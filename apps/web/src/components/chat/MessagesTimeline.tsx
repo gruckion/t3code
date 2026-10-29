@@ -46,6 +46,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { stopReadAloudInThread } from "../../readAloud/readAloudPlayer";
+import { useReadAloudStore } from "../../readAloud/readAloudStore";
 import {
   LegendList,
   type LegendListRef,
@@ -785,11 +786,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setFullscreenAppRowId((current) => (fullscreen ? rowId : current === rowId ? null : current));
   };
   const alwaysRenderIndices = restoringAlwaysRender?.indices ?? [];
+  // The reply being read stays mounted, so its highlight survives scrolling away and back.
+  const readAloudMessageId = useReadAloudStore((state) =>
+    state.session?.threadKey === routeThreadKey ? state.session.messageId : null,
+  );
+  const readAloudRow =
+    readAloudMessageId === null
+      ? undefined
+      : rows.find((row) => row.kind === "message" && row.message.id === readAloudMessageId);
   // Screen readers can only reach headings in the DOM. Keeping the first and
   // last messages mounted lets heading navigation wrap to either end.
   const firstMessageRow = rows.find(isMessageRow);
   const lastMessageRow = rows.findLast(isMessageRow);
   const alwaysRenderKeys = [
+    ...(readAloudRow ? [readAloudRow.id] : []),
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),
@@ -1320,6 +1330,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
               {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
               contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
               maintainScrollAtEnd={
+                // Read aloud follows the spoken word; pinning to the end would pull it away.
+                readAloudMessageId !== null ||
                 citationPositioning ||
                 (restoringThreadPosition && rememberedPosition?.atEnd === false) ||
                 anchoredEndSpace ||

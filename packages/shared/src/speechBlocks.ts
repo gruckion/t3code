@@ -186,7 +186,7 @@ export interface SpeechWord {
 }
 
 /** Letters and digits only, lower case, so case, punctuation and markup never decide a match. */
-function normalizeSpeechWord(word: string): string {
+export function normalizeSpeechWord(word: string): string {
   return word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
