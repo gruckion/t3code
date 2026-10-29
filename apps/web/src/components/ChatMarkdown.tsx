@@ -206,6 +206,7 @@ import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
 import { handleMarkdownFragmentClick, rehypeHeadingIds } from "./chat/markdownFragments";
 import { rehypeTextDirection } from "./chat/markdownTextDirection";
+import { rehypeSpeechOffsets, speechOffsetProps } from "../readAloud/rehypeSpeechOffsets";
 import { hastHasText, hastPlainTextDeep, plainHastText } from "./chat/markdownHast.logic";
 import {
   extractCodeBlock,
@@ -389,11 +390,13 @@ const CHAT_MARKDOWN_RENDER_REHYPE_PLUGINS = [
   ...CHAT_MARKDOWN_REHYPE_PLUGINS,
   rehypeHeadingIds,
   rehypeTextDirection,
+  rehypeSpeechOffsets,
 ] satisfies NonNullable<ReactMarkdownOptions["rehypePlugins"]>;
 
 const CHAT_MARKDOWN_LITERAL_HTML_REHYPE_PLUGINS = [
   rehypeHeadingIds,
   rehypeTextDirection,
+  rehypeSpeechOffsets,
 ] satisfies NonNullable<ReactMarkdownOptions["rehypePlugins"]>;
 
 const NO_MARKDOWN_EDITORS: ReadonlyArray<EditorId> = [];
@@ -969,7 +972,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const { skills, threadRef } = use(ChatMarkdownRendererContext);
     return <p {...props}>{renderSkillInlineMarkdownChildren(children, skills, threadRef)}</p>;
   },
-  blockquote: function MarkdownBlockquote({ node: _node, children, ...props }) {
+  blockquote: function MarkdownBlockquote({ node, children, ...props }) {
     const alert =
       GITHUB_ALERT_PRESENTATIONS[String((props as Record<string, unknown>)["data-alert"] ?? "")];
     if (!alert) {
@@ -980,6 +983,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
         role="note"
         dir={props.dir}
         className={cn("my-1 border-s-2 ps-3", alert.borderClassName)}
+        {...speechOffsetProps(node)}
       >
         <p
           data-thread-find-ignore="true"
@@ -1539,8 +1543,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
   table: function MarkdownTableRenderer({ node: _node, ...props }) {
     return <MarkdownTable {...props} />;
   },
-  details: function MarkdownDetailsRenderer({ node: _node, children, open: detailsOpen }) {
-    return <MarkdownDetails open={detailsOpen}>{children}</MarkdownDetails>;
+  details: function MarkdownDetailsRenderer({ node, children, open: detailsOpen }) {
+    return (
+      <MarkdownDetails open={detailsOpen} speechOffsets={speechOffsetProps(node)}>
+        {children}
+      </MarkdownDetails>
+    );
   },
   pre: function MarkdownPre({ node, children, ...props }) {
     const {
@@ -1594,6 +1602,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       return (
         <MarkdownMermaidCodeBlock
           code={codeBlock.code}
+          speechOffsets={speechOffsetProps(node)}
           fenceTitle={fenceTitle}
           theme={resolvedTheme}
           isStreaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)}
@@ -1606,6 +1615,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
     return (
       <MarkdownCodeBlock
         code={codeBlock.code}
+        speechOffsets={speechOffsetProps(node)}
         language={language}
         fenceTitle={fenceTitle}
         theme={resolvedTheme}

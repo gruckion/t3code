@@ -1,6 +1,7 @@
 import {
   ReadAloudErrorReason,
   WS_METHODS,
+  type ReadAloudSegment,
   type ReadAloudSynthesizeResult,
   type ReadAloudWord,
 } from "@t3tools/contracts";
@@ -49,6 +50,7 @@ export interface ReadAloudBlockTimeline {
   }>;
   /** Times are relative to the start of the block's first chunk. */
   readonly words: ReadonlyArray<ReadAloudWord>;
+  readonly segments: ReadonlyArray<ReadAloudSegment>;
   readonly durationSeconds: number;
 }
 
@@ -62,6 +64,7 @@ export function appendReadAloudChunk(
     chunkCount: chunk.chunkCount,
     chunks: [],
     words: [],
+    segments: chunk.segments,
     durationSeconds: 0,
   };
   if (chunk.chunkIndex !== base.chunks.length) return base;

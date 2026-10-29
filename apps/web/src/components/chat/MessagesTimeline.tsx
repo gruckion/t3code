@@ -19,7 +19,9 @@ import {
   type RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { useNavigate } from "@tanstack/react-router";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import { observeResize } from "~/lib/observeResize";
@@ -45,7 +47,10 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
+import { readAloudFromPoint } from "../../readAloud/readAloudCommands";
 import { stopReadAloudInThread } from "../../readAloud/readAloudPlayer";
+import { useReadAloudStore } from "../../readAloud/readAloudStore";
+import { readAloudEnvironment } from "../../state/readAloud";
 import {
   LegendList,
   type LegendListRef,
@@ -451,6 +456,40 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setExpandedAttemptIds(paintedExpandedAttemptIds);
   }
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
+  const navigate = useNavigate();
+  const canReadAloud = useAtomValue(
+    readAloudEnvironment.synthesize.permissionAtom(activeThreadEnvironmentId),
+  );
+  // Only finished replies are read, as with the read aloud button.
+  const readableMessage = (messageId: string) => {
+    const row = rows.find(
+      (candidate) => candidate.kind === "message" && candidate.message.id === messageId,
+    );
+    return row?.kind === "message" &&
+      row.message.role === "assistant" &&
+      !row.message.streaming &&
+      row.message.text.trim() !== ""
+      ? row.message
+      : null;
+  };
+  const readFromHere = canReadAloud
+    ? {
+        canRead: (messageId: string) => readableMessage(messageId) !== null,
+        read: (messageId: string, node: Node, offset: number) => {
+          const message = readableMessage(messageId);
+          if (message === null) return;
+          readAloudFromPoint({
+            environmentId: activeThreadEnvironmentId,
+            threadKey: routeThreadKey,
+            messageId,
+            markdown: message.text,
+            node,
+            offset,
+            openSettings: () => void navigate({ to: "/settings/chat", hash: "read-aloud" }),
+          });
+        },
+      }
+    : undefined;
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
   const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
   const [disclosureToggleSettling, setDisclosureToggleSettling] = useState(false);
@@ -785,11 +824,20 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setFullscreenAppRowId((current) => (fullscreen ? rowId : current === rowId ? null : current));
   };
   const alwaysRenderIndices = restoringAlwaysRender?.indices ?? [];
+  // The reply being read stays mounted, so its highlight survives scrolling away and back.
+  const readAloudMessageId = useReadAloudStore((state) =>
+    state.session?.threadKey === routeThreadKey ? state.session.messageId : null,
+  );
+  const readAloudRow =
+    readAloudMessageId === null
+      ? undefined
+      : rows.find((row) => row.kind === "message" && row.message.id === readAloudMessageId);
   // Screen readers can only reach headings in the DOM. Keeping the first and
   // last messages mounted lets heading navigation wrap to either end.
   const firstMessageRow = rows.find(isMessageRow);
   const lastMessageRow = rows.findLast(isMessageRow);
   const alwaysRenderKeys = [
+    ...(readAloudRow ? [readAloudRow.id] : []),
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),
@@ -1295,11 +1343,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
             className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
           >
-            {onCiteAssistantText && citationThreadRef ? (
+            {(onCiteAssistantText || readFromHere) && citationThreadRef ? (
               <AssistantSelectionToolbar
                 viewport={timelineViewportElement}
                 threadRef={citationThreadRef}
-                onCite={onCiteAssistantText}
+                {...(onCiteAssistantText ? { onCite: onCiteAssistantText } : {})}
+                {...(readFromHere ? { readFromHere } : {})}
               />
             ) : null}
             <LegendList<MessagesTimelineRow>
@@ -1320,6 +1369,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
               {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
               contentInsetEndAdjustment={anchoredEndSpace ? contentInsetEndAdjustment : 0}
               maintainScrollAtEnd={
+                // Read aloud follows the spoken word; pinning to the end would pull it away.
+                readAloudMessageId !== null ||
                 citationPositioning ||
                 (restoringThreadPosition && rememberedPosition?.atEnd === false) ||
                 anchoredEndSpace ||

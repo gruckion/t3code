@@ -1,21 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
-import { READ_ALOUD_SPEEDS, type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { PauseIcon, PlayIcon, SquareIcon, Volume2Icon } from "lucide-react";
 import { useRef } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { useEnvironmentSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { readAloudEnvironment } from "~/state/readAloud";
-import {
-  readAloudSessionKey,
-  startReadAloud,
-  stopReadAloud,
-  toggleReadAloud,
-  useReadAloudStore,
-} from "./readAloudPlayer";
+import { startReadAloud, stopReadAloud, toggleReadAloud } from "./readAloudPlayer";
+import { readAloudSessionKey, useReadAloudStore } from "./readAloudStore";
 
 const LONG_PRESS_MS = 600;
 
@@ -33,7 +27,6 @@ export function ReadAloudButton({
 }) {
   const navigate = useNavigate();
   const allowed = useAtomValue(readAloudEnvironment.synthesize.permissionAtom(environmentId));
-  const speed = useEnvironmentSettings(environmentId, (settings) => settings.readAloud.speed);
   const key = readAloudSessionKey(threadKey, messageId);
   const status = useReadAloudStore((state) =>
     state.session?.key === key ? state.session.status : null,
@@ -49,7 +42,6 @@ export function ReadAloudButton({
       messageId,
       markdown,
       regenerate,
-      playbackRate: READ_ALOUD_SPEEDS.find((option) => option.value === speed)?.playbackRate ?? 1,
       openSettings: () => void navigate({ to: "/settings/chat", hash: "read-aloud" }),
     });
   const cancelPress = () => {

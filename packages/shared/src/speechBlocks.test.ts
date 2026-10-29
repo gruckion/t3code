@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { plainSpeech, splitAtSentenceEnds, splitSpeechBlocks } from "./speechBlocks.ts";
+import {
+  plainSpeech,
+  speechWords,
+  splitAtSentenceEnds,
+  splitSpeechBlocks,
+  spokenWords,
+} from "./speechBlocks.ts";
 
 const slices = (markdown: string) =>
   splitSpeechBlocks(markdown).map((block) => [
@@ -96,5 +102,34 @@ describe("plainSpeech", () => {
     ["<!-- note -->", ""],
   ])("speaks %j as %j", (markdown, expected) => {
     expect(plainSpeech(markdown)).toBe(expected);
+  });
+});
+
+describe("speechWords", () => {
+  const words = (markdown: string) =>
+    speechWords(markdown).map((word) => [word.norm, markdown.slice(word.start, word.end)]);
+
+  it("finds each spoken word in the markdown, joining words split by inline markup", () => {
+    expect(words("Use **un**done `a_b.ts` — see [docs](https://x.test) 👍")).toEqual([
+      ["use", "Use"],
+      ["undone", "un**done"],
+      ["abts", "a_b.ts"],
+      ["see", "see"],
+      ["docs", "docs"],
+    ]);
+    expect(words("| A | 1\\* |\n| - | - |\n| x&amp;y | 2 |")).toEqual([
+      ["a", "A"],
+      ["1", "1\\*"],
+      ["xy", "x&amp;y"],
+      ["2", "2"],
+    ]);
+  });
+
+  it("gives the words of the reply's plain speech", () => {
+    const markdown =
+      "# Title\n\nA **b**c, `d`.\n\n- one\n- two\n\n| H | I |\n| - | - |\n| 1 | 2 |\n\n```sh\necho hi\n```";
+    expect(speechWords(markdown).map((word) => word.norm)).toEqual(
+      spokenWords(plainSpeech(markdown)).map((word) => word.norm),
+    );
   });
 });

@@ -68,9 +68,11 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  SquareIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
+  Volume2Icon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import {
@@ -90,6 +92,9 @@ import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstra
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { copyThreadReference } from "../lib/copyThreadReference";
+import { readLastReply, useCanReadAloud } from "../readAloud/readAloudCommands";
+import { stopReadAloud } from "../readAloud/readAloudPlayer";
+import { useReadAloudStore } from "../readAloud/readAloudStore";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -619,6 +624,8 @@ function OpenCommandPaletteDialog(props: {
   const supportsThreadFind =
     environments.find((environment) => environment.environmentId === activeThread?.environmentId)
       ?.serverConfig?.threadFind === true;
+  const canReadAloud = useCanReadAloud(activeThread ? activeThread.environmentId : null);
+  const readingAloud = useReadAloudStore((state) => state.session !== null);
   const currentProjectEnvironmentId =
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
@@ -1226,6 +1233,40 @@ function OpenCommandPaletteDialog(props: {
       shortcutCommand: "chat.find",
       run: async () => {
         openThreadFind(activeThreadKey);
+      },
+    });
+  }
+
+  if (activeThread && activeThreadKey !== null && canReadAloud) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:read-last-reply",
+      title: "Read last reply",
+      searchTerms: ["read aloud", "speak", "listen", "voice", "audio"],
+      icon: <Volume2Icon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "readAloud.readLastReply",
+      run: async () => {
+        const started = readLastReply({
+          threadRef,
+          threadKey: activeThreadKey,
+          openSettings: () => void navigate({ to: "/settings/chat", hash: "read-aloud" }),
+        });
+        if (!started) toastManager.add({ type: "info", title: "No finished reply to read yet" });
+      },
+    });
+  }
+
+  if (readingAloud) {
+    actionItems.push({
+      kind: "action",
+      value: "action:stop-reading",
+      title: "Stop reading",
+      searchTerms: ["read aloud", "stop", "silence", "audio"],
+      icon: <SquareIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "readAloud.stop",
+      run: async () => {
+        stopReadAloud();
       },
     });
   }

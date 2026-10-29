@@ -422,6 +422,24 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   );
 }
 
+/* Read aloud: a soft wash on the block being read, a strong one on the spoken word. Text keeps
+   its own colour, so both stay legible on either theme and under find matches. */
+::highlight(t3-read-aloud-block) {
+  background-color: color-mix(in srgb, var(--info) 9%, transparent);
+
+  @variant dark {
+    background-color: color-mix(in srgb, var(--info) 14%, transparent);
+  }
+}
+
+::highlight(t3-read-aloud-word) {
+  background-color: color-mix(in srgb, var(--info) 32%, transparent);
+
+  @variant dark {
+    background-color: color-mix(in srgb, var(--info) 45%, transparent);
+  }
+}
+
 @utility dialog-glass {
   background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));

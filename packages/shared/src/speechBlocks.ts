@@ -178,6 +178,142 @@ function inlineText(nodes: ReadonlyArray<PhrasingContent>): string {
     .join("");
 }
 
+/** A word as matching compares it; offsets index the text it came from. */
+export interface SpeechWord {
+  readonly norm: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Letters and digits only, lower case, so case, punctuation and markup never decide a match. */
+export function normalizeSpeechWord(word: string): string {
+  return word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/** The whitespace-separated words of plain text that have a letter or digit. */
+export function spokenWords(text: string): ReadonlyArray<SpeechWord> {
+  const words: SpeechWord[] = [];
+  for (const match of text.matchAll(/\S+/g)) {
+    const norm = normalizeSpeechWord(match[0]);
+    if (norm !== "") words.push({ norm, start: match.index, end: match.index + match[0].length });
+  }
+  return words;
+}
+
+/**
+ * The words `plainSpeech` speaks for `markdown`, with offsets into `markdown`. Like rendered text,
+ * a word split by inline markup (`foo**bar**`) is one word.
+ */
+export function speechWords(markdown: string): ReadonlyArray<SpeechWord> {
+  const words: SpeechWord[] = [];
+  // The last word of an inline node continues into the next node unless whitespace ends it.
+  let open: SpeechWord | null = null;
+  const close = () => {
+    if (open !== null && open.norm !== "") words.push(open);
+    open = null;
+  };
+  const leaf = (value: string, node: RootContent | PhrasingContent) => {
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (start === undefined || end === undefined) return;
+    const index = markdown.slice(start, end).indexOf(value);
+    // Escapes and entities make the value differ from its source; find each word instead.
+    const base = value === "" || index === -1 ? null : start + index;
+    let cursor = start;
+    for (const match of value.matchAll(/\s+|\S+/g)) {
+      const text = match[0];
+      if (/^\s/.test(text)) {
+        close();
+        continue;
+      }
+      let wordStart = start;
+      let wordEnd = end;
+      if (base !== null) {
+        wordStart = base + match.index;
+        wordEnd = wordStart + text.length;
+      } else {
+        const at = markdown.indexOf(text, cursor);
+        if (at !== -1 && at + text.length <= end) {
+          wordStart = at;
+          wordEnd = at + text.length;
+          cursor = wordEnd;
+        }
+      }
+      const norm = normalizeSpeechWord(text);
+      if (open !== null && match.index === 0) {
+        open = { norm: open.norm + norm, start: open.start, end: wordEnd };
+      } else {
+        close();
+        open = { norm, start: wordStart, end: wordEnd };
+      }
+    }
+  };
+  const inline = (nodes: ReadonlyArray<PhrasingContent>) => {
+    for (const node of nodes) {
+      switch (node.type) {
+        case "text":
+        case "inlineCode":
+          leaf(node.value, node);
+          break;
+        case "emphasis":
+        case "strong":
+        case "delete":
+        case "link":
+        case "linkReference":
+          inline(node.children);
+          break;
+        case "image":
+        case "imageReference":
+          if (node.alt) leaf(node.alt, node);
+          break;
+        case "break":
+          close();
+          break;
+        case "html":
+          leaf(stripTags(node.value), node);
+          break;
+        default:
+          break;
+      }
+    }
+  };
+  const blocks = (nodes: ReadonlyArray<RootContent>) => {
+    for (const node of nodes) {
+      switch (node.type) {
+        case "paragraph":
+        case "heading":
+          inline(node.children);
+          break;
+        case "blockquote":
+        case "listItem":
+        case "footnoteDefinition":
+        case "list":
+          blocks(node.children);
+          break;
+        case "code":
+          leaf(node.value, node);
+          break;
+        case "html":
+          leaf(stripTags(node.value), node);
+          break;
+        case "table":
+          for (const row of node.children) {
+            for (const cell of row.children) {
+              inline(cell.children);
+              close();
+            }
+          }
+          break;
+        default:
+          break;
+      }
+      close();
+    }
+  };
+  blocks(parser.parse(markdown).children);
+  return words;
+}
+
 function stripTags(html: string): string {
   return html.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/<[^>]*>/g, "");
 }

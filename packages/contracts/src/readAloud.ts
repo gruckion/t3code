@@ -75,6 +75,23 @@ export const ReadAloudWord = Schema.Struct({
 });
 export type ReadAloudWord = typeof ReadAloudWord.Type;
 
+export const ReadAloudSegmentKind = Schema.Literals(["verbatim", "rewrite", "summary"]);
+export type ReadAloudSegmentKind = typeof ReadAloudSegmentKind.Type;
+
+/**
+ * Which source words a run of spoken words says. `verbatim` speaks each source word as written,
+ * `rewrite` says its source span another way, and `summary` describes the block. Source offsets
+ * index the reply's markdown; spoken offsets index the block's `spokenText`.
+ */
+export const ReadAloudSegment = Schema.Struct({
+  kind: ReadAloudSegmentKind,
+  sourceStart: NonNegativeInt,
+  sourceEnd: NonNegativeInt,
+  spokenStart: NonNegativeInt,
+  spokenEnd: NonNegativeInt,
+});
+export type ReadAloudSegment = typeof ReadAloudSegment.Type;
+
 /** One chunk of a block. Word times are relative to the chunk's audio. */
 export const ReadAloudSynthesizeResult = Schema.Struct({
   /** The whole block's spoken text; the chunk is `spokenText.slice(chunkStart, chunkEnd)`. */
@@ -87,6 +104,8 @@ export const ReadAloudSynthesizeResult = Schema.Struct({
   audioUrl: Schema.String,
   durationSeconds: Schema.Finite,
   words: Schema.Array(ReadAloudWord),
+  /** The whole block's segments, in spoken order; spoken words outside every segment map to none. */
+  segments: Schema.Array(ReadAloudSegment),
 });
 export type ReadAloudSynthesizeResult = typeof ReadAloudSynthesizeResult.Type;
 
