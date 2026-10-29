@@ -40,6 +40,7 @@ import {
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import {
   storageCleanupActivityAt,
@@ -1811,6 +1812,48 @@ describe("storage cleanup reports and local file policies", () => {
         expect(yield* fs.exists(config.logsDir + "/server.log")).toBe(true);
         expect(yield* fs.exists(config.logsDir + "/server.log.1")).toBe(false);
         expect(yield* fs.exists(config.logsDir + "/server.log.2")).toBe(false);
+      }),
+    ),
+  );
+  it.live("removes unused read aloud audio and keeps audio that is playing", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const { service, fs, config, disable, setSettings } = yield* cleanupFixture();
+        disable();
+        const report = yield* service.runNow;
+        // No age limit and nothing over the size cap: nothing to report.
+        expect(report.entries.filter((entry) => entry.kind === "read-aloud-cache")).toEqual([]);
+        setSettings({
+          storageCleanup: { ...DEFAULT_SERVER_SETTINGS.storageCleanup, readAloudCacheAfterDays: 8 },
+        });
+        const cache = `${config.stateDir}/caches/read-aloud`;
+        yield* fs.makeDirectory(cache, { recursive: true });
+        // utimes takes seconds; the second clip was just played.
+        for (const { key, usedAt } of [
+          { key: "a".repeat(64), usedAt: 1 },
+          { key: "b".repeat(64), usedAt: (yield* Clock.currentTimeMillis) / 1000 },
+        ]) {
+          for (const { file, contents } of [
+            { file: `${key}.mp3`, contents: "audio" },
+            { file: `${key}.json`, contents: "{}" },
+          ]) {
+            yield* fs.writeFileString(`${cache}/${file}`, contents);
+            yield* fs.utimes(`${cache}/${file}`, usedAt, usedAt);
+          }
+        }
+        const cleaned = yield* service.runNow;
+        expect(cleaned.entries.filter((entry) => entry.kind === "read-aloud-cache")).toMatchObject([
+          {
+            outcome: "removed",
+            reason: "Removed 1 read aloud clip",
+            bytes: 7,
+            files: 1,
+          },
+        ]);
+        expect((yield* fs.readDirectory(cache)).sort()).toEqual([
+          `${"b".repeat(64)}.json`,
+          `${"b".repeat(64)}.mp3`,
+        ]);
       }),
     ),
   );

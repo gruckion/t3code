@@ -43,6 +43,11 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import { threadHasQueuedTurnStart } from "./orchestration-v2/ThreadSettlementService.ts";
 import { forkParked } from "./serverActivation.ts";
 import * as Settings from "./serverSettings.ts";
+import {
+  makeReadAloudCachePruner,
+  READ_ALOUD_CACHE_MAX_BYTES,
+} from "./speech/readAloudCacheCleanup.ts";
+import { readAloudCacheDirectory } from "./speech/readAloudCachePaths.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { isFilesystemRoot, managedWorktreesDirectories } from "./worktreesDirectory.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
@@ -1087,6 +1092,57 @@ const make = Effect.gen(function* () {
     return removed;
   });
 
+  const pruneReadAloudCache = yield* makeReadAloudCachePruner;
+  // Runs every sweep: the size cap applies even with no age limit set.
+  const cleanReadAloudCache = Effect.fn("StorageCleanup.cleanReadAloudCache")(function* (
+    days: number | null,
+    now: number,
+    entries: StorageCleanupReportEntry[],
+  ) {
+    const entry: Pick<
+      StorageCleanupReportEntry,
+      "kind" | "path" | "projectPath" | "threadId" | "threadTitle"
+    > = {
+      kind: "read-aloud-cache",
+      path: null,
+      projectPath: null,
+      threadId: null,
+      threadTitle: null,
+    };
+    yield* pruneReadAloudCache({
+      directory: readAloudCacheDirectory(path, config.stateDir),
+      now,
+      maxAgeMs: days === null ? null : days * DAY_MS,
+      maxBytes: READ_ALOUD_CACHE_MAX_BYTES,
+    }).pipe(
+      Effect.map(({ files, bytes }) => {
+        if (files === 0 && days === null) return;
+        entries.push({
+          ...entry,
+          outcome: files > 0 ? "removed" : "kept",
+          reason:
+            files === 0
+              ? "No unused audio"
+              : `Removed ${files} read aloud ${files === 1 ? "clip" : "clips"}`,
+          bytes: files > 0 ? bytes : null,
+          files: files > 0 ? files : null,
+        });
+      }),
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          entries.push({
+            ...entry,
+            outcome: "failed",
+            reason: cleanupFailureReason(error),
+            bytes: null,
+            files: null,
+          });
+          yield* Effect.logWarning("read aloud cache cleanup failed", { error });
+        }),
+      ),
+    );
+  });
+
   const reportRef = yield* SubscriptionRef.make<StorageCleanupReport | null>(null);
   const sweep = Effect.fn("StorageCleanup.sweep")(function* (
     trigger: StorageCleanupReport["trigger"],
@@ -1161,6 +1217,7 @@ const make = Effect.gen(function* () {
         ),
       );
     }
+    yield* cleanReadAloudCache(settings.readAloudCacheAfterDays, now, entries);
     const counts = { removed: 0, kept: 0, failed: 0 };
     let bytesFreed = 0;
     for (const entry of entries) {

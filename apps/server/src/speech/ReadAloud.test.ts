@@ -1,12 +1,14 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { ReadAloudSettings } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -156,6 +158,27 @@ describe("ReadAloud", () => {
         expect(requests[0]?.next_text).toBeUndefined();
         expect(requests[1]?.previous_text).toBeUndefined();
       }),
+  );
+
+  it.effect("a cache hit marks its audio in use, so storage cleanup keeps it while it plays", () =>
+    Effect.gen(function* () {
+      const readAloud = yield* ReadAloud.ReadAloud;
+      const config = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const first = yield* readAloud.synthesize({ markdown: "Hello.", blockIndex: 0 });
+      const audioPath = readAloudAudioPath(path, config.stateDir, first.audioUrl.slice(-68, -4));
+      expect(audioPath).not.toBeNull();
+      if (audioPath === null) return;
+      // utimes takes seconds.
+      yield* fileSystem.utimes(audioPath, 1, 1);
+      yield* TestClock.adjust("10 days");
+      yield* readAloud.synthesize({ markdown: "Hello.", blockIndex: 0 });
+      const modified = Option.map((yield* fileSystem.stat(audioPath)).mtime, (date) =>
+        date.getTime(),
+      );
+      expect(modified).toEqual(Option.some(yield* Clock.currentTimeMillis));
+    }).pipe(Effect.provide(layerReadAloud(KEYS))),
   );
 
   it.effect("speaks a long block in sentence chunks with one block-relative word timeline", () =>

@@ -13,6 +13,7 @@ import { plainSpeech, splitAtSentenceEnds, splitSpeechBlocks } from "@t3tools/sh
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Crypto from "effect/Crypto";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
@@ -277,11 +278,16 @@ const make = Effect.gen(function* () {
     const audioPath = readAloudAudioPath(path, config.stateDir, cacheKey);
     if (audioPath === null) return Option.none();
     const metadataPath = path.join(cacheDirectory, `${cacheKey}.json`);
+    // Touching marks the entry in use, so storage cleanup keeps it while its URL is live.
+    const now = DateTime.toDateUtc(yield* DateTime.now);
     const present = yield* Effect.all([
-      fileSystem.exists(audioPath),
-      fileSystem.exists(metadataPath),
-    ]).pipe(Effect.orElseSucceed(() => [false, false]));
-    if (!present.every(Boolean)) return Option.none();
+      fileSystem.utimes(audioPath, now, now),
+      fileSystem.utimes(metadataPath, now, now),
+    ]).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!present) return Option.none();
     const raw = yield* fileSystem.readFileString(metadataPath).pipe(Effect.orElseSucceed(() => ""));
     return decodeCachedSpeech(raw);
   });
