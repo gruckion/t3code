@@ -42,9 +42,11 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type SyntheticEvent,
 } from "react";
+import { getReadAloudRowId, subscribeReadAloud } from "./readAloudExp";
 import {
   LegendList,
   type LegendListRef,
@@ -784,11 +786,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setFullscreenAppRowId((current) => (fullscreen ? rowId : current === rowId ? null : current));
   };
   const alwaysRenderIndices = restoringAlwaysRender?.indices ?? [];
+  // THROWAWAY read-aloud experiment: keep the speaking row mounted.
+  const readAloudRowId = useSyncExternalStore(subscribeReadAloud, getReadAloudRowId);
   // Screen readers can only reach headings in the DOM. Keeping the first and
   // last messages mounted lets heading navigation wrap to either end.
   const firstMessageRow = rows.find(isMessageRow);
   const lastMessageRow = rows.findLast(isMessageRow);
   const alwaysRenderKeys = [
+    ...(readAloudRowId && rows.some((row) => row.id === readAloudRowId) ? [readAloudRowId] : []),
     ...(firstMessageRow ? [firstMessageRow.id] : []),
     ...(lastMessageRow && lastMessageRow !== firstMessageRow ? [lastMessageRow.id] : []),
     ...(citationAlwaysRender?.keys ?? []),

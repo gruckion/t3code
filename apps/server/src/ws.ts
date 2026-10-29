@@ -2170,6 +2170,9 @@ export const layerWsRpc = (
             Effect.andThen(scheduledTasks.getWebhookDelivery(input)),
           ),
         [WS_METHODS.serverProbe]: (_input) => Effect.succeed({}),
+        // THROWAWAY read-aloud experiment 7: replays a saved ElevenLabs response.
+        [WS_METHODS.readAloudExpFetch]: (input) =>
+          Effect.promise(() => readAloudExpResponse(input.name)),
         [WS_METHODS.serverGetConfig]: (_input) =>
           loadServerConfig({ usageLimitsCommand: false, workspaceSnapshotsOnDemand: false }),
         [WS_METHODS.serverSearchAcpRegistry]: (input) =>
@@ -3385,3 +3388,27 @@ export const layer = Layer.unwrap(
     );
   }),
 );
+
+// THROWAWAY read-aloud experiment 7.
+async function readAloudExpResponse(name: string) {
+  if (name === "ping") return { name, audioBase64: "", characters: [], starts: [], ends: [] };
+  if (!/^[a-z0-9-]+$/.test(name)) throw new Error("bad name");
+  const NodeFsPromises = await import("node:fs/promises");
+  const NodeOs = await import("node:os");
+  const file = `${NodeOs.homedir()}/gruckion-workdir/t3code-voice-experiments/exp3/out/${name}.json`;
+  const raw: {
+    audio_base64: string;
+    alignment: {
+      characters: string[];
+      character_start_times_seconds: number[];
+      character_end_times_seconds: number[];
+    };
+  } = JSON.parse(await NodeFsPromises.readFile(file, "utf8"));
+  return {
+    name,
+    audioBase64: raw.audio_base64,
+    characters: raw.alignment.characters,
+    starts: raw.alignment.character_start_times_seconds,
+    ends: raw.alignment.character_end_times_seconds,
+  };
+}

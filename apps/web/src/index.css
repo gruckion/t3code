@@ -422,6 +422,16 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   );
 }
 
+/* THROWAWAY read-aloud experiment: soft block, strong word. */
+::highlight(read-aloud-block) {
+  background-color: color-mix(in srgb, var(--info) 12%, transparent);
+}
+
+::highlight(read-aloud-word) {
+  color: var(--background);
+  background-color: var(--info);
+}
+
 @utility dialog-glass {
   background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));

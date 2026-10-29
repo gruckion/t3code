@@ -487,6 +487,8 @@ export const WS_METHODS = {
   deviceAction: "device.action",
 
   serverProbe: "server.probe",
+  // THROWAWAY read-aloud experiment 7.
+  readAloudExpFetch: "readAloudExp.fetch",
   serverGetConfig: "server.getConfig",
   serverRefreshProviders: "server.refreshProviders",
   serverUpdateProvider: "server.updateProvider",
@@ -617,6 +619,19 @@ const WsServerRemoveKeybindingRpc = Rpc.make(WS_METHODS.serverRemoveKeybinding, 
 const WsServerProbeRpc = Rpc.make(WS_METHODS.serverProbe, {
   payload: Schema.Struct({}),
   success: Schema.Struct({}),
+  error: EnvironmentAuthorizationError,
+});
+
+// THROWAWAY read-aloud experiment 7: an exp3 ElevenLabs response over the WS RPC.
+const WsReadAloudExpFetchRpc = Rpc.make(WS_METHODS.readAloudExpFetch, {
+  payload: Schema.Struct({ name: Schema.String }),
+  success: Schema.Struct({
+    name: Schema.String,
+    audioBase64: Schema.String,
+    characters: Schema.Array(Schema.String),
+    starts: Schema.Array(Schema.Number),
+    ends: Schema.Array(Schema.Number),
+  }),
   error: EnvironmentAuthorizationError,
 });
 
@@ -1935,6 +1950,7 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
 export const WsRpcGroup = RpcGroup.make(
   WsGuestShareCreateRpc,
   WsServerProbeRpc,
+  WsReadAloudExpFetchRpc,
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
   WsServerUpdateProviderRpc,

@@ -13,6 +13,9 @@ import { ChangedFilesCard } from "./ChangedFilesTree";
 import { useFileContextMenuHandler } from "../../fileContextMenu";
 import { useProject, useThreadShell } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { readAloudClipFor, startReadAloud, stopReadAloud } from "./readAloudExp";
+import { readAloudExpFetch } from "./readAloudExpWs";
+import { useAtomCommand } from "~/state/use-atom-command";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -178,6 +181,7 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
+      <ReadAloudExpButton message={message} />
       {projectedItem?.item.type === "assistant_message" ? (
         <AssistantForkButton projectedItem={projectedItem} />
       ) : null}
@@ -215,6 +219,48 @@ function AssistantCopyButton({
   }
 
   return <MessageCopyButton text={assistantCopyState.text ?? ""} variant="ghost" />;
+}
+
+// THROWAWAY read-aloud experiment button.
+function ReadAloudExpButton({ message }: { message: ChatMessage }) {
+  const ctx = use(TimelineRowCtx);
+  const fetchExp = useAtomCommand(readAloudExpFetch, { reportFailure: false });
+  const environmentId = ctx.activeThreadEnvironmentId;
+  const clip = message.streaming ? null : readAloudClipFor(message.text ?? "");
+  if (!clip) return null;
+  return (
+    <>
+      <Button
+        size="xs"
+        variant="ghost"
+        data-read-aloud-exp="play"
+        onClick={(event) => {
+          const rowId = event.currentTarget
+            .closest("[data-timeline-row-id]")
+            ?.getAttribute("data-timeline-row-id");
+          void startReadAloud({ messageId: message.id, rowId: rowId ?? message.id, clip });
+        }}
+      >
+        Read aloud (exp)
+      </Button>
+      <Button size="xs" variant="ghost" data-read-aloud-exp="stop" onClick={stopReadAloud}>
+        Stop
+      </Button>
+      <Button
+        size="xs"
+        variant="ghost"
+        data-read-aloud-exp="ws"
+        onClick={() => {
+          if (!environmentId) return;
+          Object.assign(window, {
+            __exp7Call: (name: string) => fetchExp({ environmentId, input: { name } }),
+          });
+        }}
+      >
+        WS (exp)
+      </Button>
+    </>
+  );
 }
 
 export function ProposedPlanTimelineRow({
