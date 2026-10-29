@@ -106,6 +106,12 @@ function clampSpokenText(text: string): string {
   return boundary > 0 ? cut.slice(0, boundary) : cut;
 }
 
+/** Rules whose text a model wrote; read only when the cleaner reports them. */
+function narratedRules(result: object): ReadonlyArray<string> {
+  if (!("narrated" in result) || !Array.isArray(result.narrated)) return [];
+  return result.narrated.filter((rule): rule is string => typeof rule === "string");
+}
+
 const isProse = (kind: ReadAloudBlockKind) =>
   kind === "paragraph" || kind === "heading" || kind === "listItem" || kind === "blockquote";
 
@@ -230,10 +236,10 @@ const make = Effect.gen(function* () {
     first: boolean,
   ) =>
     service.replace(markdown).pipe(
-      Effect.map((result) => ({ text: plainSpeech(result.text), changes: result.changes })),
+      Effect.map((result) => ({ text: plainSpeech(result.text), narrated: narratedRules(result) })),
       Effect.timeout(first ? FIRST_BLOCK_CLEAN_DEADLINE : LATER_BLOCK_CLEAN_DEADLINE),
-      Effect.catchTags({ TimeoutError: () => Effect.succeed({ text: "", changes: [] }) }),
-      Effect.map((cleaned) => (cleaned.text === "" ? { text: plain, changes: [] } : cleaned)),
+      Effect.catchTags({ TimeoutError: () => Effect.succeed({ text: "", narrated: [] }) }),
+      Effect.map((cleaned) => (cleaned.text === "" ? { text: plain, narrated: [] } : cleaned)),
     );
 
   const documentFor = Effect.fn("ReadAloud.documentFor")(function* (
@@ -271,14 +277,14 @@ const make = Effect.gen(function* () {
           Effect.exit,
           Effect.flatMap((exit) => {
             const cleaned =
-              exit._tag === "Success" ? exit.value : { text: block.plain, changes: [] };
+              exit._tag === "Success" ? exit.value : { text: block.plain, narrated: [] };
             return Deferred.succeed(block.spoken, {
               text: cleaned.text,
               segments: buildSpeechSegments({
                 source: block.source,
                 sourceStart: block.sourceStart,
                 spokenText: cleaned.text,
-                changes: cleaned.changes,
+                narrated: cleaned.narrated,
               }),
             });
           }),

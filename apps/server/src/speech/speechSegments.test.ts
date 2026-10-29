@@ -5,9 +5,9 @@ import { buildSpeechSegments } from "./speechSegments.ts";
 const PREFIX = "Intro.\n\n";
 
 /** Segments as [kind, source slice, spoken slice], with the block placed after a prefix. */
-const segments = (source: string, spokenText: string, changes: ReadonlyArray<string> = []) => {
+const segments = (source: string, spokenText: string, narrated: ReadonlyArray<string> = []) => {
   const markdown = `${PREFIX}${source}`;
-  return buildSpeechSegments({ source, sourceStart: PREFIX.length, spokenText, changes }).map(
+  return buildSpeechSegments({ source, sourceStart: PREFIX.length, spokenText, narrated }).map(
     (segment) => [
       segment.kind,
       markdown.slice(segment.sourceStart, segment.sourceEnd),
@@ -75,7 +75,7 @@ describe("buildSpeechSegments", () => {
       "a code block read as written stays verbatim",
       "```ts\nconst total = 1;\n```",
       "const total = 1;",
-      ["code-blocks"],
+      [],
       [["verbatim", "const total = 1;", "const total = 1;"]],
     ],
     [
@@ -85,8 +85,8 @@ describe("buildSpeechSegments", () => {
       ["markdown-tables"],
       [["summary", "| A | B |\n| - | - |\n| 1 | 2 |", "A is 1 and B is 2."]],
     ],
-  ])("%s", (_name, source, spoken, changes, expected) => {
-    expect(segments(source, spoken, changes)).toEqual(expected);
+  ])("%s", (_name, source, spoken, narrated, expected) => {
+    expect(segments(source, spoken, narrated)).toEqual(expected);
   });
 
   it("maps nothing when nothing is spoken and summarises speech with no source words", () => {

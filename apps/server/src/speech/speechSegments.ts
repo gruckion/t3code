@@ -2,9 +2,6 @@ import type { ReadAloudSegment } from "@t3tools/contracts";
 import { speechWords, spokenWords } from "@t3tools/shared/speechBlocks";
 import { diffArrays } from "diff";
 
-/** Cleaner rules that replace a block with a description, whose words do not follow the source. */
-const SUMMARY_RULES = new Set(["code-blocks", "markdown-tables"]);
-
 /** Word indexes, inclusive, into the source and spoken word lists. */
 interface Unit {
   readonly kind: "verbatim" | "rewrite";
@@ -15,15 +12,15 @@ interface Unit {
 /**
  * Maps a block's spoken text back to its markdown with one word diff from start to end. Equal
  * words are verbatim; a changed run is a rewrite of its source span. A spoken word with no source
- * word of its own joins the word before it. A block a summary rule changed is one summary segment.
+ * word of its own joins the word before it. A block a model narrated is one summary segment.
  */
 export function buildSpeechSegments(input: {
   /** The block's markdown; offsets in the result add `sourceStart`. */
   readonly source: string;
   readonly sourceStart: number;
   readonly spokenText: string;
-  /** Ids of the cleaner rules that changed the block. */
-  readonly changes: ReadonlyArray<string>;
+  /** Ids of the cleaner rules whose text a model wrote; their words do not follow the source. */
+  readonly narrated: ReadonlyArray<string>;
 }): ReadonlyArray<ReadAloudSegment> {
   const source = speechWords(input.source);
   const spoken = spokenWords(input.spokenText);
@@ -35,10 +32,9 @@ export function buildSpeechSegments(input: {
     spokenEnd: input.spokenText.length,
   };
   if (spoken.length === 0) return [];
-  if (source.length === 0) return [summary];
+  if (source.length === 0 || input.narrated.length > 0) return [summary];
 
   const units: Unit[] = [];
-  let changed = false;
   // Spoken words inserted before any unit exists join the first unit.
   let insertedFrom: number | null = null;
   const push = (unit: Unit) => {
@@ -55,7 +51,6 @@ export function buildSpeechSegments(input: {
     if (group === null) return;
     const { sourceFrom, sourceTo, spokenFrom, spokenTo } = group;
     group = null;
-    changed = true;
     if (spokenTo === spokenFrom) return;
     if (sourceTo > sourceFrom) {
       push({
@@ -114,7 +109,6 @@ export function buildSpeechSegments(input: {
   flush();
 
   if (units.length === 0) return [summary];
-  if (changed && input.changes.some((rule) => SUMMARY_RULES.has(rule))) return [summary];
 
   const merged: Unit[] = [];
   for (const unit of units) {
