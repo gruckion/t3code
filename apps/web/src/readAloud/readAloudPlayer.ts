@@ -1,6 +1,15 @@
-import type { EnvironmentId, ReadAloudBlock, ReadAloudSynthesizeResult } from "@t3tools/contracts";
+import {
+  READ_ALOUD_CONFIRM_CHARS,
+  type EnvironmentId,
+  type ReadAloudBlock,
+  type ReadAloudSynthesizeResult,
+} from "@t3tools/contracts";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import { readAloudFailureReason } from "@t3tools/client-runtime/state/readAloud";
+import {
+  appendReadAloudChunk,
+  readAloudFailureReason,
+  type ReadAloudBlockTimeline,
+} from "@t3tools/client-runtime/state/readAloud";
 import {
   type AtomCommandResult,
   runAtomCommand,
@@ -14,14 +23,15 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { readAloudEnvironment } from "~/state/readAloud";
 import { readPreparedConnection } from "~/state/session";
 
-/** Blocks and per-block speech stay in state so follow-along highlighting can map words later. */
+/** Blocks and per-block timelines stay in state so follow-along highlighting can map words later. */
 export interface ReadAloudSession {
   readonly key: string;
   readonly threadKey: string;
-  readonly status: "loading" | "playing" | "paused";
+  readonly status: "confirming" | "loading" | "playing" | "paused";
   readonly blocks: ReadonlyArray<ReadAloudBlock>;
   readonly blockIndex: number;
-  readonly speech: ReadonlyArray<ReadAloudSynthesizeResult | null>;
+  readonly chunkIndex: number;
+  readonly speech: ReadonlyArray<ReadAloudBlockTimeline | null>;
 }
 
 export const useReadAloudStore = create<{ readonly session: ReadAloudSession | null }>(() => ({
@@ -37,11 +47,19 @@ interface Run {
   readonly markdown: string;
   readonly regenerate: boolean;
   readonly openSettings: () => void;
-  readonly requests: Map<number, Promise<AtomCommandResult<ReadAloudSynthesizeResult, unknown>>>;
+  /** Aborted on stop, which interrupts in-flight prepare and synthesize calls. */
+  readonly controller: AbortController;
+  readonly requests: Map<string, Promise<AtomCommandResult<ReadAloudSynthesizeResult, unknown>>>;
   blockCount: number;
   paused: boolean;
-  /** The current block's audio is loaded, so resuming can play it at once. */
+  /** The current chunk's audio is loaded, so resuming can play it at once. */
   loaded: boolean;
+  closeConfirmation: (() => void) | null;
+}
+
+interface Position {
+  readonly block: number;
+  readonly chunk: number;
 }
 
 let current: Run | null = null;
@@ -76,10 +94,12 @@ export function startReadAloud(input: {
     markdown: input.markdown,
     regenerate: input.regenerate,
     openSettings: input.openSettings,
+    controller: new AbortController(),
     requests: new Map(),
     blockCount: 0,
     paused: false,
     loaded: false,
+    closeConfirmation: null,
   };
   current = run;
   playbackRate = input.playbackRate;
@@ -90,6 +110,7 @@ export function startReadAloud(input: {
       status: "loading",
       blocks: [],
       blockIndex: 0,
+      chunkIndex: 0,
       speech: [],
     },
   });
@@ -101,21 +122,62 @@ async function prepare(run: Run) {
     appAtomRegistry,
     readAloudEnvironment.prepare,
     { environmentId: run.environmentId, input: { markdown: run.markdown } },
-    { reportFailure: false },
+    { reportFailure: false, signal: run.controller.signal },
   );
   if (current !== run) return;
   if (prepared._tag === "Failure") return fail(run, prepared);
-  const { blocks } = prepared.value;
+  const { blocks, spokenChars, cached } = prepared.value;
   if (blocks.length === 0) return stopReadAloud();
   run.blockCount = blocks.length;
   updateSession(run, { blocks, speech: blocks.map(() => null) });
-  await playBlock(run, 0);
+  if (spokenChars > READ_ALOUD_CONFIRM_CHARS && (run.regenerate || !cached)) {
+    updateSession(run, { status: "confirming" });
+    if (!(await confirmCost(run, spokenChars))) {
+      if (current === run) stopReadAloud();
+      return;
+    }
+    if (current !== run) return;
+  }
+  await playChunk(run, { block: 0, chunk: 0 });
 }
 
-function request(run: Run, index: number) {
-  if (index >= run.blockCount || run.requests.has(index)) return;
+function confirmCost(run: Run, spokenChars: number) {
+  return new Promise<boolean>((resolve) => {
+    const count = new Intl.NumberFormat().format(spokenChars);
+    let answered = false;
+    const answer = (confirmed: boolean) => {
+      if (answered) return;
+      answered = true;
+      run.closeConfirmation = null;
+      resolve(confirmed);
+    };
+    const id = toastManager.add({
+      type: "warning",
+      title: "Read this long reply?",
+      description: `This reply is about ${count} characters (≈${count} ElevenLabs credits).`,
+      timeout: 0,
+      actionProps: {
+        children: "Read anyway",
+        onClick: () => {
+          answer(true);
+          toastManager.close(id);
+        },
+      },
+      onClose: () => answer(false),
+    });
+    run.closeConfirmation = () => {
+      answer(false);
+      toastManager.close(id);
+    };
+  });
+}
+
+const positionKey = ({ block, chunk }: Position) => `${block}:${chunk}`;
+
+function request(run: Run, position: Position) {
+  if (position.block >= run.blockCount || run.requests.has(positionKey(position))) return;
   run.requests.set(
-    index,
+    positionKey(position),
     runAtomCommand(
       appAtomRegistry,
       readAloudEnvironment.synthesize,
@@ -123,30 +185,39 @@ function request(run: Run, index: number) {
         environmentId: run.environmentId,
         input: {
           markdown: run.markdown,
-          blockIndex: index,
+          blockIndex: position.block,
+          ...(position.chunk > 0 ? { chunkIndex: position.chunk } : {}),
           ...(run.regenerate ? { regenerate: true } : {}),
         },
       },
-      { reportFailure: false },
+      { reportFailure: false, signal: run.controller.signal },
     ),
   );
 }
 
-async function playBlock(run: Run, index: number) {
-  if (index >= run.blockCount) return stopReadAloud();
-  // The current block and the next: at most two synthesize calls are in flight.
-  request(run, index);
-  request(run, index + 1);
+async function playChunk(run: Run, position: Position) {
+  if (position.block >= run.blockCount) return stopReadAloud();
+  request(run, position);
   run.loaded = false;
-  updateSession(run, { blockIndex: index, ...(run.paused ? {} : { status: "loading" }) });
-  const pending = run.requests.get(index);
+  updateSession(run, {
+    blockIndex: position.block,
+    chunkIndex: position.chunk,
+    ...(run.paused ? {} : { status: "loading" }),
+  });
+  const pending = run.requests.get(positionKey(position));
   if (pending === undefined) return;
   const result = await pending;
   if (current !== run) return;
   if (result._tag === "Failure") return fail(run, result);
+  const chunk = result.value;
+  const next: Position =
+    position.chunk + 1 < chunk.chunkCount
+      ? { block: position.block, chunk: position.chunk + 1 }
+      : { block: position.block + 1, chunk: 0 };
+  // Generate the next chunk while this one plays: at most two calls are ever in flight.
+  request(run, next);
   const connection = readPreparedConnection(run.environmentId);
-  const url =
-    connection === null ? null : resolveAssetUrl(connection.httpBaseUrl, result.value.audioUrl);
+  const url = connection === null ? null : resolveAssetUrl(connection.httpBaseUrl, chunk.audioUrl);
   if (url === null) {
     stopReadAloud();
     toastManager.add({
@@ -161,8 +232,8 @@ async function playBlock(run: Run, index: number) {
       ? {
           session: {
             ...session,
-            speech: session.speech.map((speech, position) =>
-              position === index ? result.value : speech,
+            speech: session.speech.map((timeline, index) =>
+              index === position.block ? appendReadAloudChunk(timeline, chunk) : timeline,
             ),
           },
         }
@@ -170,7 +241,7 @@ async function playBlock(run: Run, index: number) {
   );
   const player = audio();
   player.onended = () => {
-    if (current === run) void playBlock(run, index + 1);
+    if (current === run) void playChunk(run, next);
   };
   player.onerror = () => {
     if (current !== run) return;
@@ -212,14 +283,33 @@ export function toggleReadAloud() {
   updateSession(run, { status: "paused" });
 }
 
+function releaseSource(player: HTMLAudioElement) {
+  player.removeAttribute("src");
+  player.load();
+}
+
 export function stopReadAloud() {
+  const run = current;
   current = null;
+  run?.controller.abort();
+  run?.closeConfirmation?.();
   if (element !== null) {
-    element.onended = null;
-    element.onerror = null;
-    element.pause();
-    element.removeAttribute("src");
-    element.load();
+    const player = element;
+    player.onended = null;
+    player.onerror = null;
+    if (player.paused) {
+      releaseSource(player);
+    } else {
+      // load() drops queued media events, so release the source after `pause` is delivered.
+      player.addEventListener(
+        "pause",
+        () => {
+          if (current === null) releaseSource(player);
+        },
+        { once: true },
+      );
+      player.pause();
+    }
   }
   if (useReadAloudStore.getState().session !== null) useReadAloudStore.setState({ session: null });
 }

@@ -63,7 +63,9 @@ export function ReadAloudButton({
         ? "Resume reading"
         : status === "loading"
           ? "Preparing audio"
-          : "Read aloud";
+          : status === "confirming"
+            ? "Confirm in the notice to read this long reply"
+            : "Read aloud";
   const Icon = status === "playing" ? PauseIcon : status === "paused" ? PlayIcon : Volume2Icon;
 
   return (
@@ -99,12 +101,17 @@ export function ReadAloudButton({
                   return;
                 }
                 if (status === null) start(false);
-                else toggleReadAloud();
+                else if (status !== "confirming") toggleReadAloud();
               }}
             />
           }
         >
-          <Icon className={cn("size-3", status === "loading" && "opacity-50")} />
+          <Icon
+            className={cn(
+              "size-3",
+              (status === "loading" || status === "confirming") && "opacity-50",
+            )}
+          />
         </TooltipTrigger>
         <TooltipPopup>
           <p>{label}</p>

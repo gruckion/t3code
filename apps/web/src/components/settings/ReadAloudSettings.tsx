@@ -13,6 +13,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { AdvancedSettings } from "./AdvancedSettings";
 import { SecretInput } from "./SecretInput";
 import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+import { useSettingsScope } from "./SettingsScopeContext";
 import { searchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
@@ -33,38 +34,49 @@ export function ReadAloudSettingsSection() {
     updateSettings({ readAloud: patch });
   };
   const defaults = DEFAULT_UNIFIED_SETTINGS.readAloud;
+  const environmentKeys = useSettingsScope().environment?.serverConfig?.readAloudEnvironmentKeys;
 
   // A saved secret reaches clients only as a redaction marker, so any value means "configured".
   const secretRow = (
     field: SecretField,
+    variable: string,
     title: string,
     description: string,
     searchId?: Parameters<typeof searchableSetting>[0],
-  ) => (
-    <SettingsRow
-      {...(searchId ? searchableSetting(searchId) : {})}
-      title={title}
-      description={description}
-      serverScoped
-      resetAction={
-        settings[field] !== "" ? (
-          <SettingResetButton label={title} onClick={() => update(field, "")} />
-        ) : null
-      }
-      control={
-        <SecretInput
-          size="sm"
-          className="w-full sm:w-72"
-          configured={settings[field] !== ""}
-          value=""
-          onCommit={(next) => {
-            if (next.trim() !== "") update(field, next.trim());
-          }}
-          aria-label={title}
-        />
-      }
-    />
-  );
+  ) => {
+    const fromEnvironment = environmentKeys?.[field] === true;
+    const saved = settings[field] !== "";
+    return (
+      <SettingsRow
+        {...(searchId ? searchableSetting(searchId) : {})}
+        title={title}
+        description={
+          fromEnvironment
+            ? `${description} ${saved ? `Overrides ${variable} on the server.` : `Using ${variable} from the server environment.`}`
+            : `${description} Falls back to ${variable} on the server.`
+        }
+        serverScoped
+        resetAction={
+          settings[field] !== "" ? (
+            <SettingResetButton label={title} onClick={() => update(field, "")} />
+          ) : null
+        }
+        control={
+          <SecretInput
+            size="sm"
+            className="w-full sm:w-72"
+            configured={saved}
+            {...(fromEnvironment ? { placeholder: `Using ${variable}` } : {})}
+            value=""
+            onCommit={(next) => {
+              if (next.trim() !== "") update(field, next.trim());
+            }}
+            aria-label={title}
+          />
+        }
+      />
+    );
+  };
 
   const textRow = (
     field: "voiceId" | "modelId" | "llmBaseUrl" | "llmModel",
@@ -103,14 +115,16 @@ export function ReadAloudSettingsSection() {
     <SettingsSection id="read-aloud" title="Read aloud">
       {secretRow(
         "elevenLabsApiKey",
+        "ELEVENLABS_API_KEY",
         "ElevenLabs API key",
-        "Generates the speech. Used before ELEVENLABS_API_KEY on the server.",
+        "Generates the speech.",
         "read-aloud-keys",
       )}
       {secretRow(
         "jevApiKey",
+        "TYPESAFE_API_KEY",
         "Jev API key",
-        "TypeSafe Jev key that decides how hashes and code are spoken. Used before TYPESAFE_API_KEY.",
+        "TypeSafe Jev key that decides how hashes and code are spoken.",
       )}
       <SettingsRow
         {...searchableSetting("read-aloud-speed")}
@@ -170,8 +184,9 @@ export function ReadAloudSettingsSection() {
         )}
         {secretRow(
           "llmApiKey",
+          "OPENAI_API_KEY",
           "Narration API key",
-          "OpenAI-compatible key that turns tables and code into prose. Without it they are read as written. Used before OPENAI_API_KEY.",
+          "OpenAI-compatible key that turns tables and code into prose. Without it they are read as written.",
         )}
         {textRow(
           "llmModel",
