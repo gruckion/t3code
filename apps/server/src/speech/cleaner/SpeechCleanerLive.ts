@@ -18,13 +18,16 @@ import { migrationFiles } from "./replacers/migrationFiles.ts";
 import { separators } from "./replacers/separators.ts";
 import { urls } from "./replacers/urls.ts";
 
-/** Unwrap blocks before parsing tables; clean inline references last. */
+/**
+ * Unwrap blocks first. Clean inline references before tables: the narrator often drops the
+ * backticks around a path, and later rules would then leave its slashes in.
+ */
 const replacers: ReadonlyArray<
   Replacer<
     NarrationFailed | NarrationDisabled,
     TableNarrator | CodeNarrator | BlockClassifier | HashClassifier
   >
-> = [codeBlocks, markdownTables, urls, migrationFiles, hashes, filePaths, separators, blockquotes];
+> = [codeBlocks, urls, migrationFiles, hashes, filePaths, separators, markdownTables, blockquotes];
 
 /** Needs an `HttpClient`; the server provides `FetchHttpClient.layer` once for all features. */
 export const layer = (

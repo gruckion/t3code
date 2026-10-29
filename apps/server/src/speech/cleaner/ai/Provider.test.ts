@@ -119,11 +119,12 @@ it.effect("configured AI narrates only opted-in blocks and falls back on truncat
       });
     }
     truncated = true;
+    const spokenTable = "A table with 1 row comparing Site and Cost. Row 1. Site: A. Cost: -£12.";
     const fallback = yield* run(input);
     expect(fallback.text).toBe(
-      `Private surrounding text.\n\n${table}\n\nconst total = price * quantity;\n\nAfter.`,
+      `Private surrounding text.\n\n${spokenTable}\n\nconst total = price * quantity;\n\nAfter.`,
     );
-    expect(fallback.skipped).toEqual(["markdown-tables"]);
+    expect(fallback).toMatchObject({ skipped: [], narrated: [] });
     truncated = false;
     prose = true;
     const draft = "```rust\nPlease read this exact draft.\n```";
@@ -143,7 +144,9 @@ it.effect("configured AI narrates only opted-in blocks and falls back on truncat
     const { classifier: _classifier, ...withoutClassifier } = settings;
     expect((yield* run(draft, withoutClassifier)).text).toBe("Please read this exact draft.");
     expect((yield* run(code, { ...settings, codeEnabled: false })).text).toBe(code);
-    expect((yield* run(input, { ...settings, enabled: false })).text).toBe(input);
+    expect((yield* run(input, { ...settings, enabled: false })).text).toBe(
+      `Private surrounding text.\n\n${spokenTable}\n\n${code}\n\nAfter.`,
+    );
     expect(requests).toHaveLength(requestCount);
   }),
 );
