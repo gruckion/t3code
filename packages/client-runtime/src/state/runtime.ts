@@ -344,7 +344,10 @@ export async function runAtomCommand<W, A, E>(
   options: AtomCommandOptions & { readonly signal?: AbortSignal } = {},
   reporter: AtomCommandReporter = console,
 ): Promise<AtomCommandResult<A, E>> {
-  const result = await settleAtomCommandResult(() => command.run(registry, input, options.signal));
+  const { signal } = options;
+  const result = await settleAtomCommandResult(() =>
+    signal === undefined ? command.run(registry, input) : command.run(registry, input, signal),
+  );
   reportAtomCommandResult(result, { ...options, label: options.label ?? command.label }, reporter);
   return result;
 }

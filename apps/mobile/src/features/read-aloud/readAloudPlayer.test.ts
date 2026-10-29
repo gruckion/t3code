@@ -40,6 +40,7 @@ const chunk = (block: number, chunkIndex: number, chunkCount: number) =>
     audioUrl: `/api/assets/b${block}c${chunkIndex}.mp3`,
     durationSeconds: 1,
     words: [],
+    segments: [],
   });
 
 /** Each `next*` promise settles at the following call of that dependency. */
