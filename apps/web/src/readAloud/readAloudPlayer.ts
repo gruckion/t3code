@@ -133,7 +133,7 @@ export function startReadAloud(input: {
 }
 
 /** Jumps the reply being read to the block holding a markdown offset. */
-function seekReadAloudToOffset(offset: number) {
+export function seekReadAloudToOffset(offset: number) {
   const run = current;
   if (run === null || run.blocks.length === 0) return;
   // A long reply waits for the cost confirmation before any audio plays.

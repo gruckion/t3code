@@ -2,6 +2,16 @@
 
 T3 Code can read a finished reply to you with an ElevenLabs voice. Click the speaker button next to a reply's copy button to start. Click it again to pause or resume, and use the stop button to end. Starting another reply, or leaving the thread, stops the current one.
 
+## Follow along
+
+While a reply is read, the block being read is softly highlighted and the spoken word is highlighted more strongly. The view scrolls to keep the word in sight. If you scroll away, it stops following until you scroll the word back into view.
+
+- Click a block of the reply while it plays to jump there.
+- Select text in a reply and choose **Read from here** to start at that point.
+- Use the command palette, or the shortcuts, for **Read last reply** (`Mod+Alt+R`) and **Stop reading** (`Mod+Alt+.`). You can change them in **Settings → Keybindings**.
+
+Tables and code that are narrated as a description get the block highlight only. Words that the reply shows differently, such as file links, are not highlighted one by one.
+
 ## Set it up
 
 Open **Settings → Chat → Read aloud** and add two keys:

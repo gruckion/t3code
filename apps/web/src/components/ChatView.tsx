@@ -114,6 +114,9 @@ import { type SetStateAction, use, useEffect, useLayoutEffect, useRef, useState 
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { assistantCitationFromLocation } from "../lib/assistantCitationNavigation";
+import { readLastReply } from "../readAloud/readAloudCommands";
+import { stopReadAloud } from "../readAloud/readAloudPlayer";
+import { useReadAloudStore } from "../readAloud/readAloudStore";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
@@ -2660,6 +2663,19 @@ export default function ChatView(props: ChatViewProps) {
         if (!isServerThread || serverConfig?.threadFind !== true || activeThreadKey === null)
           return false;
         openThreadFind(activeThreadKey);
+      },
+      "readAloud.readLastReply": ({ event }) => {
+        if (event.repeat) return;
+        if (displayedThreadRef === null) return false;
+        return readLastReply({
+          threadRef: displayedThreadRef,
+          threadKey: displayedTimelineKey,
+          openSettings: () => void navigate({ to: "/settings/chat", hash: "read-aloud" }),
+        });
+      },
+      "readAloud.stop": () => {
+        if (useReadAloudStore.getState().session === null) return false;
+        stopReadAloud();
       },
       "composer.cycleHost": ({ event }) => {
         if (!canChangeEnvironment) return false;
