@@ -29,6 +29,7 @@ import {
   ProviderOptionSelections,
 } from "./model.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { ReadAloudSpeed } from "./readAloud.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
@@ -869,6 +870,25 @@ export const ObservabilitySettings = Schema.Struct({
 });
 export type ObservabilitySettings = typeof ObservabilitySettings.Type;
 
+const ReadAloudSecret = TrimmedString.pipe(
+  secretSetting,
+  Schema.withDecodingDefault(Effect.succeed("")),
+);
+
+/** Empty strings fall back to environment variables, then to built-in defaults. */
+export const ReadAloudSettings = Schema.Struct({
+  elevenLabsApiKey: ReadAloudSecret,
+  jevApiKey: ReadAloudSecret,
+  /** OpenAI-compatible key for table and code narration; narration is off without it. */
+  llmApiKey: ReadAloudSecret,
+  llmBaseUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  llmModel: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  voiceId: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  modelId: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  speed: ReadAloudSpeed.pipe(Schema.withDecodingDefault(Effect.succeed("normal"))),
+});
+export type ReadAloudSettings = typeof ReadAloudSettings.Type;
+
 export const SourceControlWritingStyleMode = Schema.Literals([
   "repo_conventions",
   "conventional_commits",
@@ -1306,6 +1326,7 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
   observability: ObservabilitySettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  readAloud: ReadAloudSettings.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   sourceControlHosts: Schema.Record(Schema.String, SourceControlHostSettings).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
@@ -1616,6 +1637,19 @@ export const ServerSettingsPatch = Schema.Struct({
       otlpTracesUrl: Schema.optionalKey(TrimmedString),
       otlpMetricsUrl: Schema.optionalKey(TrimmedString),
       otlpLogsUrl: Schema.optionalKey(TrimmedString),
+    }),
+  ),
+  /** Secrets follow the redaction-marker rules of `sourceControlHosts`. */
+  readAloud: Schema.optionalKey(
+    Schema.Struct({
+      elevenLabsApiKey: Schema.optionalKey(TrimmedString),
+      jevApiKey: Schema.optionalKey(TrimmedString),
+      llmApiKey: Schema.optionalKey(TrimmedString),
+      llmBaseUrl: Schema.optionalKey(TrimmedString),
+      llmModel: Schema.optionalKey(TrimmedString),
+      voiceId: Schema.optionalKey(TrimmedString),
+      modelId: Schema.optionalKey(TrimmedString),
+      speed: Schema.optionalKey(ReadAloudSpeed),
     }),
   ),
   /** Merges per host, replacing patched fields whole; redaction markers retain secrets, empty or omitted secrets remove them. */

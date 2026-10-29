@@ -1,0 +1,406 @@
+import {
+  READ_ALOUD_DEFAULT_MODEL_ID,
+  READ_ALOUD_DEFAULT_VOICE_ID,
+  ReadAloudError,
+  type ReadAloudBlockKind,
+  type ReadAloudPrepareInput,
+  type ReadAloudPrepareResult,
+  type ReadAloudSynthesizeInput,
+  type ReadAloudSynthesizeResult,
+} from "@t3tools/contracts";
+import { plainSpeech, splitSpeechBlocks } from "@t3tools/shared/speechBlocks";
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Crypto from "effect/Crypto";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Hex from "effect/encoding/Hex";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import { HttpClient } from "effect/http";
+
+import { issueReadAloudAudioUrl } from "../assets/AssetAccess.ts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import { JEV_DEFAULT_API_URL, JEV_DEFAULT_MODEL } from "./cleaner/ai/ClassifierSettings.ts";
+import type { ProviderSettings } from "./cleaner/ai/Provider.ts";
+import * as SpeechCleaner from "./cleaner/engine/SpeechCleaner.ts";
+import * as SpeechCleanerLive from "./cleaner/SpeechCleanerLive.ts";
+import * as ElevenLabsClient from "./ElevenLabsClient.ts";
+import { readAloudAudioPath, readAloudCacheDirectory } from "./readAloudCachePaths.ts";
+
+const DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
+/** Block 0 starts playback, so it gets a short clean and falls back to the plain text. */
+const FIRST_BLOCK_CLEAN_DEADLINE = "1500 millis";
+const LATER_BLOCK_CLEAN_DEADLINE = "20 seconds";
+const CLEAN_CONCURRENCY = 4;
+const SYNTHESIZE_CONCURRENCY = 3;
+const PREPARED_DOCUMENT_CAPACITY = 24;
+const CONTEXT_CHARS = 600;
+// multilingual_v2 accepts 10k characters per request.
+const MAX_SPOKEN_CHARS = 9_500;
+const CACHE_VERSION = 1;
+
+const CachedSpeech = Schema.Struct({
+  spokenText: Schema.String,
+  durationSeconds: Schema.Finite,
+  words: Schema.Array(
+    Schema.Struct({
+      spokenStart: Schema.Int,
+      spokenEnd: Schema.Int,
+      startSeconds: Schema.Finite,
+      endSeconds: Schema.Finite,
+    }),
+  ),
+});
+const CachedSpeechJson = Schema.fromJsonString(CachedSpeech);
+const decodeCachedSpeech = Schema.decodeUnknownOption(CachedSpeechJson);
+const encodeCachedSpeech = Schema.encodeSync(CachedSpeechJson);
+
+interface ResolvedSettings {
+  readonly elevenLabsApiKey: Redacted.Redacted<string>;
+  readonly voiceId: string;
+  readonly modelId: string;
+  readonly cleaner: ProviderSettings;
+  /** Identifies the cleaner configuration; never leaves this process. */
+  readonly cleanerFingerprint: string;
+}
+
+interface PreparedBlock {
+  readonly kind: ReadAloudBlockKind;
+  readonly sourceStart: number;
+  readonly sourceEnd: number;
+  readonly source: string;
+  /** Uncleaned speech: the fallback and the context for neighbouring blocks. */
+  readonly plain: string;
+  readonly spoken: Deferred.Deferred<string>;
+}
+
+const nonEmpty = (value: Option.Option<string>) =>
+  Option.filter(
+    Option.map(value, (text) => text.trim()),
+    (text) => text !== "",
+  );
+
+function clampSpokenText(text: string): string {
+  if (text.length <= MAX_SPOKEN_CHARS) return text;
+  const cut = text.slice(0, MAX_SPOKEN_CHARS);
+  const boundary = cut.lastIndexOf(" ");
+  return boundary > 0 ? cut.slice(0, boundary) : cut;
+}
+
+const isProse = (kind: ReadAloudBlockKind) =>
+  kind === "paragraph" || kind === "heading" || kind === "listItem" || kind === "blockquote";
+
+export class ReadAloud extends Context.Service<
+  ReadAloud,
+  {
+    readonly prepare: (
+      input: ReadAloudPrepareInput,
+    ) => Effect.Effect<ReadAloudPrepareResult, ReadAloudError>;
+    readonly synthesize: (
+      input: ReadAloudSynthesizeInput,
+    ) => Effect.Effect<ReadAloudSynthesizeResult, ReadAloudError>;
+  }
+>()("t3/speech/ReadAloud") {}
+
+const make = Effect.gen(function* () {
+  const serverSettings = yield* ServerSettingsService;
+  const elevenLabs = yield* ElevenLabsClient.ElevenLabsClient;
+  const httpClient = yield* HttpClient.HttpClient;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const config = yield* ServerConfig.ServerConfig;
+  const secretStore = yield* ServerSecretStore.ServerSecretStore;
+  const crypto = yield* Crypto.Crypto;
+  const sha256 = (parts: ReadonlyArray<string | number>) =>
+    crypto
+      .digest("SHA-256", new TextEncoder().encode(parts.join("\u0000")))
+      .pipe(Effect.map(Hex.encode), Effect.orDie);
+  const scope = yield* Effect.scope;
+  const env = yield* Config.all({
+    elevenLabsApiKey: Config.String("ELEVENLABS_API_KEY").pipe(Config.option),
+    voiceId: Config.String("ELEVENLABS_VOICE_ID").pipe(Config.option),
+    modelId: Config.String("ELEVENLABS_MODEL_ID").pipe(Config.option),
+    jevApiKey: Config.String("TYPESAFE_API_KEY").pipe(Config.option),
+    llmApiKey: Config.String("OPENAI_API_KEY").pipe(Config.option),
+  }).pipe(Effect.orDie);
+  const cacheDirectory = readAloudCacheDirectory(path, config.stateDir);
+  const cleanerLock = yield* Semaphore.make(1);
+  const synthesizeLimit = yield* Semaphore.make(SYNTHESIZE_CONCURRENCY);
+  let cleaner: {
+    readonly fingerprint: string;
+    readonly service: SpeechCleaner.SpeechCleaner["Service"];
+  } | null = null;
+  // Insertion order is recency order: a hit moves its entry to the end.
+  const documents = new Map<string, ReadonlyArray<PreparedBlock>>();
+
+  const resolveSettings = Effect.fn("ReadAloud.resolveSettings")(function* () {
+    const settings = (yield* serverSettings.getSettings.pipe(Effect.orDie)).readAloud;
+    const setting = (value: string, fallback: Option.Option<string>) =>
+      Option.orElse(nonEmpty(Option.some(value)), () => nonEmpty(fallback));
+    const elevenLabsApiKey = setting(settings.elevenLabsApiKey, env.elevenLabsApiKey);
+    const jevApiKey = setting(settings.jevApiKey, env.jevApiKey);
+    if (Option.isNone(elevenLabsApiKey) || Option.isNone(jevApiKey)) {
+      return yield* new ReadAloudError({ reason: "not-configured" });
+    }
+    const llmApiKey = setting(settings.llmApiKey, env.llmApiKey);
+    const llmModel = settings.llmModel;
+    const llmBaseUrl = settings.llmBaseUrl || DEFAULT_LLM_BASE_URL;
+    const narration = Option.isSome(llmApiKey) && llmModel !== "";
+    const cleanerSettings: ProviderSettings = {
+      enabled: narration,
+      codeEnabled: narration,
+      hashEnabled: true,
+      apiKey: Redacted.make(Option.isSome(llmApiKey) ? llmApiKey.value : ""),
+      apiUrl: llmBaseUrl,
+      model: llmModel,
+      classifier: {
+        apiKey: Redacted.make(jevApiKey.value),
+        model: JEV_DEFAULT_MODEL,
+        apiUrl: JEV_DEFAULT_API_URL,
+      },
+    };
+    return {
+      elevenLabsApiKey: Redacted.make(elevenLabsApiKey.value),
+      voiceId: Option.getOrElse(
+        setting(settings.voiceId, env.voiceId),
+        () => READ_ALOUD_DEFAULT_VOICE_ID,
+      ),
+      modelId: Option.getOrElse(
+        setting(settings.modelId, env.modelId),
+        () => READ_ALOUD_DEFAULT_MODEL_ID,
+      ),
+      cleaner: cleanerSettings,
+      cleanerFingerprint: yield* sha256([
+        narration ? Redacted.value(cleanerSettings.apiKey) : "",
+        llmBaseUrl,
+        llmModel,
+        jevApiKey.value,
+      ]),
+    } satisfies ResolvedSettings;
+  });
+
+  // Built once per configuration; old instances hold no resources beyond memory.
+  const cleanerFor = (resolved: ResolvedSettings) =>
+    cleanerLock.withPermits(1)(
+      Effect.gen(function* () {
+        if (cleaner?.fingerprint === resolved.cleanerFingerprint) return cleaner.service;
+        const context = yield* Layer.buildWithScope(
+          SpeechCleanerLive.layer(resolved.cleaner).pipe(
+            Layer.provide(Layer.succeed(HttpClient.HttpClient, httpClient)),
+          ),
+          scope,
+        ).pipe(
+          Effect.tapError((error) =>
+            Effect.logWarning("read aloud could not build the speech cleaner", {
+              problem: error.problem,
+            }),
+          ),
+          Effect.mapError(() => new ReadAloudError({ reason: "cleaner-failed" })),
+        );
+        const service = Context.get(context, SpeechCleaner.SpeechCleaner);
+        cleaner = { fingerprint: resolved.cleanerFingerprint, service };
+        return service;
+      }),
+    );
+
+  const cleanBlock = (
+    service: SpeechCleaner.SpeechCleaner["Service"],
+    markdown: string,
+    plain: string,
+    first: boolean,
+  ) =>
+    service.replace(markdown).pipe(
+      Effect.map((result) => plainSpeech(result.text)),
+      Effect.timeout(first ? FIRST_BLOCK_CLEAN_DEADLINE : LATER_BLOCK_CLEAN_DEADLINE),
+      Effect.catchTags({ TimeoutError: () => Effect.succeed("") }),
+      Effect.map((text) => (text === "" ? plain : text)),
+    );
+
+  const documentFor = Effect.fn("ReadAloud.documentFor")(function* (
+    markdown: string,
+    resolved: ResolvedSettings,
+  ) {
+    const key = yield* sha256([resolved.cleanerFingerprint, markdown]);
+    const touch = () => {
+      const existing = documents.get(key);
+      if (existing === undefined) return null;
+      documents.delete(key);
+      documents.set(key, existing);
+      return existing;
+    };
+    const cached = touch();
+    if (cached !== null) return cached;
+    const service = yield* cleanerFor(resolved);
+    // Another request may have prepared it while the cleaner was built.
+    const raced = touch();
+    if (raced !== null) return raced;
+    const blocks = splitSpeechBlocks(markdown).map((block): PreparedBlock => {
+      const source = markdown.slice(block.sourceStart, block.sourceEnd);
+      return { ...block, source, plain: plainSpeech(source), spoken: Deferred.makeUnsafe() };
+    });
+    documents.set(key, blocks);
+    for (const stale of documents.keys()) {
+      if (documents.size <= PREPARED_DOCUMENT_CAPACITY) break;
+      documents.delete(stale);
+    }
+    // Block 0 starts first; the rest clean in parallel while it plays.
+    yield* Effect.forEach(
+      blocks,
+      (block, index) =>
+        cleanBlock(service, block.source, block.plain, index === 0).pipe(
+          Effect.exit,
+          Effect.flatMap((exit) =>
+            Deferred.succeed(block.spoken, exit._tag === "Success" ? exit.value : block.plain),
+          ),
+        ),
+      { concurrency: CLEAN_CONCURRENCY, discard: true },
+    ).pipe(Effect.forkIn(scope));
+    return blocks;
+  });
+
+  const readCached = Effect.fn("ReadAloud.readCached")(function* (cacheKey: string) {
+    const audioPath = readAloudAudioPath(path, config.stateDir, cacheKey);
+    if (audioPath === null) return Option.none();
+    const metadataPath = path.join(cacheDirectory, `${cacheKey}.json`);
+    const present = yield* Effect.all([
+      fileSystem.exists(audioPath),
+      fileSystem.exists(metadataPath),
+    ]).pipe(Effect.orElseSucceed(() => [false, false]));
+    if (!present.every(Boolean)) return Option.none();
+    const raw = yield* fileSystem.readFileString(metadataPath).pipe(Effect.orElseSucceed(() => ""));
+    return decodeCachedSpeech(raw);
+  });
+
+  const writeCached = Effect.fn("ReadAloud.writeCached")(function* (
+    cacheKey: string,
+    audio: Uint8Array,
+    speech: typeof CachedSpeech.Type,
+  ) {
+    const audioPath = readAloudAudioPath(path, config.stateDir, cacheKey);
+    if (audioPath === null) return;
+    yield* fileSystem.makeDirectory(cacheDirectory, { recursive: true });
+    const writeAtomically = Effect.fnUntraced(function* (target: string, bytes: Uint8Array) {
+      const temporary = `${target}.${yield* crypto.randomUUIDv4()}.tmp`;
+      yield* fileSystem.writeFile(temporary, bytes);
+      yield* fileSystem.rename(temporary, target);
+    });
+    yield* writeAtomically(audioPath, audio);
+    // Written last: a cache hit needs both files, so a crash in between reads as a miss.
+    yield* writeAtomically(
+      path.join(cacheDirectory, `${cacheKey}.json`),
+      new TextEncoder().encode(encodeCachedSpeech(speech)),
+    );
+  });
+
+  const prepare: ReadAloud["Service"]["prepare"] = Effect.fn("ReadAloud.prepare")(
+    function* (input) {
+      const resolved = yield* resolveSettings();
+      const blocks = yield* documentFor(input.markdown, resolved);
+      return {
+        blocks: blocks.map(({ kind, sourceStart, sourceEnd }) => ({
+          kind,
+          sourceStart,
+          sourceEnd,
+        })),
+      };
+    },
+  );
+
+  const synthesize: ReadAloud["Service"]["synthesize"] = Effect.fn("ReadAloud.synthesize")(
+    function* (input) {
+      yield* Effect.annotateCurrentSpan({
+        "readAloud.blockIndex": input.blockIndex,
+        "readAloud.regenerate": input.regenerate === true,
+      });
+      const resolved = yield* resolveSettings();
+      const blocks = yield* documentFor(input.markdown, resolved);
+      const block = blocks[input.blockIndex];
+      if (block === undefined) {
+        return yield* Effect.die(new RangeError("read aloud block index is out of range"));
+      }
+      const spokenText = clampSpokenText(yield* Deferred.await(block.spoken));
+      const context = (index: number) => {
+        const neighbour = blocks[index];
+        return neighbour !== undefined && isProse(neighbour.kind) ? neighbour.plain : "";
+      };
+      const previousText = context(input.blockIndex - 1).slice(-CONTEXT_CHARS);
+      const nextText = context(input.blockIndex + 1).slice(0, CONTEXT_CHARS);
+      const cacheKey = yield* sha256([
+        CACHE_VERSION,
+        resolved.voiceId,
+        resolved.modelId,
+        ElevenLabsClient.ELEVENLABS_OUTPUT_FORMAT,
+        spokenText,
+        previousText,
+        nextText,
+      ]);
+      const cached = input.regenerate === true ? Option.none() : yield* readCached(cacheKey);
+      const speech = Option.isSome(cached)
+        ? cached.value
+        : yield* synthesizeLimit.withPermits(1)(
+            Effect.gen(function* () {
+              const generated = yield* elevenLabs
+                .synthesize({
+                  apiKey: resolved.elevenLabsApiKey,
+                  voiceId: resolved.voiceId,
+                  modelId: resolved.modelId,
+                  text: spokenText,
+                  ...(previousText ? { previousText } : {}),
+                  ...(nextText ? { nextText } : {}),
+                })
+                .pipe(
+                  // The provider error holds the request, API key header included; only the
+                  // status crosses to clients and logs.
+                  Effect.catchTags({
+                    ElevenLabsRateLimitedError: () =>
+                      Effect.fail(new ReadAloudError({ reason: "rate-limited", status: 429 })),
+                    ElevenLabsRequestError: (error) =>
+                      Effect.logWarning("read aloud speech request failed", {
+                        status: error.status,
+                      }).pipe(
+                        Effect.andThen(
+                          Effect.fail(
+                            new ReadAloudError({
+                              reason: "provider-failed",
+                              ...(error.status === undefined ? {} : { status: error.status }),
+                            }),
+                          ),
+                        ),
+                      ),
+                  }),
+                );
+              const timings = ElevenLabsClient.alignmentWords(spokenText, generated);
+              const entry = { spokenText, ...timings };
+              yield* writeCached(cacheKey, generated.audio, entry).pipe(
+                Effect.catch((cause) =>
+                  Effect.logWarning("read aloud could not cache speech audio", { cause }),
+                ),
+              );
+              return entry;
+            }),
+          );
+      const audioUrl = yield* issueReadAloudAudioUrl(cacheKey).pipe(
+        Effect.provideService(ServerSecretStore.ServerSecretStore, secretStore),
+        Effect.orDie,
+      );
+      return {
+        spokenText: speech.spokenText,
+        audioUrl: audioUrl.relativeUrl,
+        durationSeconds: speech.durationSeconds,
+        words: speech.words,
+      };
+    },
+  );
+
+  return ReadAloud.of({ prepare, synthesize });
+});
+
+export const layer = Layer.effect(ReadAloud, make).pipe(Layer.provide(ElevenLabsClient.layer));

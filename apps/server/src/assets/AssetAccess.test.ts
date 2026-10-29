@@ -31,7 +31,14 @@ import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { assetFileResponse } from "../http.ts";
-import { ASSET_ROUTE_PREFIX, issueAssetUrl, readMcpAppHtml, resolveAsset } from "./AssetAccess.ts";
+import {
+  ASSET_ROUTE_PREFIX,
+  issueAssetUrl,
+  issueReadAloudAudioUrl,
+  readMcpAppHtml,
+  resolveAsset,
+} from "./AssetAccess.ts";
+import { readAloudAudioPath } from "../speech/readAloudCachePaths.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import { fakeSourceControlDriverInstance } from "@t3tools/source-control-testing/fakeSourceControlDriver";
@@ -206,6 +213,29 @@ describe("AssetAccess", () => {
         resource: { ...resource, itemId: oversizedScreenshotItem.id },
       }).pipe(Effect.flip);
       expect(oversized._tag).toBe("AssetWorkspaceAssetNotFoundError");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("serves cached read-aloud audio for a signed key until its file is gone", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const cacheKey = "a".repeat(64);
+      const audioPath = readAloudAudioPath(path, config.stateDir, cacheKey);
+      expect(audioPath).not.toBeNull();
+      if (audioPath === null) return;
+      yield* fileSystem.makeDirectory(path.dirname(audioPath), { recursive: true });
+      yield* fileSystem.writeFile(audioPath, new Uint8Array([1, 2]));
+      const { relativeUrl } = yield* issueReadAloudAudioUrl(cacheKey);
+      const suffix = relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+      const separator = suffix.indexOf("/");
+      const resolve = resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1));
+      expect(yield* resolve).toEqual({ kind: "file", path: audioPath, mimeType: "audio/mpeg" });
+      // Keys never name paths outside the cache, even when signed.
+      expect(readAloudAudioPath(path, config.stateDir, "../secrets/x")).toBeNull();
+      yield* fileSystem.remove(audioPath);
+      expect(yield* resolve).toBeNull();
     }).pipe(Effect.provide(layerTest)),
   );
 

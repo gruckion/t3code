@@ -169,6 +169,24 @@ export function mapSettingsSecrets(
       ) as SimlockDeviceHostConfig,
   );
 
+  const readAloudSecret = (field: "elevenLabsApiKey" | "jevApiKey" | "llmApiKey") => {
+    const value = settings.readAloud[field];
+    const result = map({
+      secretName: `read-aloud-${encode(field)}`,
+      kind: "field",
+      value,
+      redacted: value === SECRET_REDACTED,
+      sensitive: true,
+    });
+    return result.redacted ? SECRET_REDACTED : result.value;
+  };
+  const readAloud = {
+    ...settings.readAloud,
+    elevenLabsApiKey: readAloudSecret("elevenLabsApiKey"),
+    jevApiKey: readAloudSecret("jevApiKey"),
+    llmApiKey: readAloudSecret("llmApiKey"),
+  };
+
   return {
     ...settings,
     providerInstances,
@@ -176,5 +194,6 @@ export function mapSettingsSecrets(
     usageLimitSources,
     easDeviceHosts,
     simlockDeviceHosts,
+    readAloud,
   };
 }

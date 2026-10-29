@@ -62,6 +62,7 @@ import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as NativeAppIconResolver from "./NativeAppIconResolver.ts";
+import { readAloudAudioPath } from "../speech/readAloudCachePaths.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { extractIcnsPng } from "./icns.ts";
 import { openMediaFile, readMediaFileHeader, type OpenMediaFile } from "./MediaFile.ts";
@@ -166,6 +167,12 @@ const AssetClaimsSchema = Schema.Union([
     threadId: ThreadId,
     itemId: TurnItemId,
     index: Schema.Number,
+    expiresAt: Schema.Number,
+  }),
+  Schema.Struct({
+    version: Schema.Literal(1),
+    kind: Schema.Literal("read-aloud-audio"),
+    cacheKey: Schema.String,
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -874,6 +881,20 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   };
 });
 
+/** Read-aloud audio is minted by the server only, so it has no client `AssetResource`. */
+export const issueReadAloudAudioUrl = Effect.fn("AssetAccess.issueReadAloudAudioUrl")(function* (
+  cacheKey: string,
+) {
+  const expiresAt = (yield* Clock.currentTimeMillis) + ASSET_TOKEN_TTL_MS;
+  const secretStore = yield* ServerSecretStore.ServerSecretStore;
+  const signingSecret = yield* secretStore.getOrCreateRandom(SIGNING_SECRET_NAME, 32);
+  const encodedPayload = base64UrlEncode(
+    encodeAssetClaims({ version: 1, kind: "read-aloud-audio", cacheKey, expiresAt }),
+  );
+  const token = `${encodedPayload}.${signPayload(encodedPayload, signingSecret)}`;
+  return { relativeUrl: `${ASSET_ROUTE_PREFIX}/${token}/${cacheKey}.mp3`, expiresAt };
+});
+
 export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   token: string,
   relativePath: string,
@@ -953,6 +974,18 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       cwd: claims.cwd,
       expiresAt: claims.expiresAt,
     } satisfies ResolvedAsset;
+  }
+
+  if (claims.kind === "read-aloud-audio") {
+    const config = yield* ServerConfig.ServerConfig;
+    const audioPath = readAloudAudioPath(yield* Path.Path, config.stateDir, claims.cacheKey);
+    if (audioPath === null) return null;
+    const exists = yield* (yield* FileSystem.FileSystem)
+      .exists(audioPath)
+      .pipe(Effect.orElseSucceed(() => false));
+    return exists
+      ? ({ kind: "file", path: audioPath, mimeType: "audio/mpeg" } satisfies ResolvedAsset)
+      : null;
   }
 
   if (claims.kind === "tool-output-image") {

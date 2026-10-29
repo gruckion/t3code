@@ -170,6 +170,13 @@ import {
 } from "./guestShare.ts";
 import { PullRequestReviewGuideResult } from "./pullRequestReviewGuide.ts";
 import {
+  ReadAloudError,
+  ReadAloudPrepareInput,
+  ReadAloudPrepareResult,
+  ReadAloudSynthesizeInput,
+  ReadAloudSynthesizeResult,
+} from "./readAloud.ts";
+import {
   PullRequestActionInput,
   PullRequestActivity,
   PullRequestChangeBreakdown,
@@ -541,6 +548,9 @@ export const WS_METHODS = {
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
+
+  readAloudPrepare: "readAloud.prepare",
+  readAloudSynthesize: "readAloud.synthesize",
 
   pullRequestsList: "pullRequests.list",
   pullRequestsListStats: "pullRequests.listStats",
@@ -1063,6 +1073,20 @@ const WsPullRequestsGenerateReviewGuideRpc = Rpc.make(WS_METHODS.pullRequestsGen
   payload: PullRequestRef,
   success: PullRequestReviewGuideResult,
   error: PullRequestRpcError,
+});
+
+const ReadAloudRpcError = Schema.Union([ReadAloudError, EnvironmentAuthorizationError]);
+
+const WsReadAloudPrepareRpc = Rpc.make(WS_METHODS.readAloudPrepare, {
+  payload: ReadAloudPrepareInput,
+  success: ReadAloudPrepareResult,
+  error: ReadAloudRpcError,
+});
+
+const WsReadAloudSynthesizeRpc = Rpc.make(WS_METHODS.readAloudSynthesize, {
+  payload: ReadAloudSynthesizeInput,
+  success: ReadAloudSynthesizeResult,
+  error: ReadAloudRpcError,
 });
 
 const WsPullRequestsThreadCommentsRpc = Rpc.make(WS_METHODS.pullRequestsThreadComments, {
@@ -2014,6 +2038,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsPullRequestsActivityRpc,
   WsPullRequestsReviewGuideRpc,
   WsPullRequestsGenerateReviewGuideRpc,
+  WsReadAloudPrepareRpc,
+  WsReadAloudSynthesizeRpc,
   WsPullRequestsThreadCommentsRpc,
   WsPullRequestsDiffFileContentsRpc,
   WsPullRequestsFilesViewedRpc,

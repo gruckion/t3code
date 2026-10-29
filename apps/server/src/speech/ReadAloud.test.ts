@@ -1,0 +1,212 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { ReadAloudSettings } from "@t3tools/contracts";
+import { describe, expect, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
+import { HttpClient, HttpClientResponse } from "effect/http";
+
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import * as ReadAloud from "./ReadAloud.ts";
+import { readAloudAudioPath } from "./readAloudCachePaths.ts";
+
+const decodeBody = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      text: Schema.String,
+      model_id: Schema.String,
+      previous_text: Schema.optional(Schema.String),
+      next_text: Schema.optional(Schema.String),
+    }),
+  ),
+);
+
+type SpeechRequest = ReturnType<typeof decodeBody> & { readonly path: string };
+
+const speechResponse = (text: string) =>
+  Response.json({
+    audio_base64: Buffer.from([7, 7, 7]).toString("base64"),
+    alignment: {
+      characters: Array.from(text),
+      character_start_times_seconds: Array.from(text, (_character, index) => index * 0.1),
+      character_end_times_seconds: Array.from(text, (_character, index) => (index + 1) * 0.1),
+    },
+  });
+
+const layerConfig = ServerConfig.ServerConfig.layerTest(process.cwd(), {
+  prefix: "t3-read-aloud-test-",
+});
+
+const layerReadAloud = (
+  settings: Partial<ReadAloudSettings>,
+  answer: (request: SpeechRequest) => Effect.Effect<Response> = (request) =>
+    Effect.succeed(speechResponse(request.text)),
+) =>
+  ReadAloud.layer.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        ServerSettingsService.layerTest({ readAloud: settings }),
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request, url) =>
+            answer({
+              path: url.pathname,
+              ...decodeBody(
+                request.body._tag === "Uint8Array"
+                  ? new TextDecoder().decode(request.body.body)
+                  : "{}",
+              ),
+            }).pipe(Effect.map((response) => HttpClientResponse.fromWeb(request, response))),
+          ),
+        ),
+        ServerSecretStore.layer.pipe(Layer.provide(layerConfig)),
+        layerConfig,
+        // Keys in the developer's shell must not configure the service under test.
+        ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
+      ),
+    ),
+    Layer.provideMerge(NodeServices.layer),
+  );
+
+const KEYS = { elevenLabsApiKey: "synthetic-eleven", jevApiKey: "synthetic-jev" };
+const MARKDOWN =
+  "Hello **there**.\n\n| A | B |\n| - | - |\n| 1 | 2 |\n\nLast [line](https://x.test).";
+
+describe("ReadAloud", () => {
+  it.effect("reports not-configured until both the ElevenLabs and Jev keys are set", () =>
+    Effect.gen(function* () {
+      for (const settings of [{}, { elevenLabsApiKey: "only-eleven" }, { jevApiKey: "only-jev" }]) {
+        const error = yield* ReadAloud.ReadAloud.use((readAloud) =>
+          readAloud.prepare({ markdown: MARKDOWN }),
+        ).pipe(Effect.provide(layerReadAloud(settings)), Effect.flip);
+        expect(error).toMatchObject({ _tag: "ReadAloudError", reason: "not-configured" });
+      }
+      const prepared = yield* ReadAloud.ReadAloud.use((readAloud) =>
+        readAloud.prepare({ markdown: MARKDOWN }),
+      ).pipe(Effect.provide(layerReadAloud(KEYS)));
+      expect(prepared.blocks.map((block) => block.kind)).toEqual([
+        "paragraph",
+        "table",
+        "paragraph",
+      ]);
+    }),
+  );
+
+  it.effect(
+    "speaks cleaned blocks with neighbour context and reuses cached audio until regenerated",
+    () =>
+      Effect.gen(function* () {
+        const requests: Array<SpeechRequest> = [];
+        yield* Effect.gen(function* () {
+          const readAloud = yield* ReadAloud.ReadAloud;
+          const config = yield* ServerConfig.ServerConfig;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+
+          const first = yield* readAloud.synthesize({ markdown: MARKDOWN, blockIndex: 0 });
+          expect(first.spokenText).toBe("Hello there.");
+          expect(
+            first.words.map((word) => first.spokenText.slice(word.spokenStart, word.spokenEnd)),
+          ).toEqual(["Hello", "there."]);
+          expect(first.audioUrl).toMatch(/^\/api\/assets\/[^/]+\/[0-9a-f]{64}\.mp3$/);
+          const cacheKey = first.audioUrl.slice(
+            -"0".repeat(64).length - ".mp3".length,
+            -".mp3".length,
+          );
+          const audioPath = readAloudAudioPath(path, config.stateDir, cacheKey);
+          expect(audioPath).not.toBeNull();
+          if (audioPath !== null) {
+            expect([...(yield* fileSystem.readFile(audioPath))]).toEqual([7, 7, 7]);
+          }
+
+          const last = yield* readAloud.synthesize({ markdown: MARKDOWN, blockIndex: 2 });
+          expect(last.spokenText).toBe("Last line.");
+
+          expect(yield* readAloud.synthesize({ markdown: MARKDOWN, blockIndex: 0 })).toMatchObject({
+            spokenText: first.spokenText,
+            words: first.words,
+          });
+          expect(requests).toHaveLength(2);
+          yield* readAloud.synthesize({ markdown: MARKDOWN, blockIndex: 0, regenerate: true });
+          expect(requests).toHaveLength(3);
+        }).pipe(
+          Effect.provide(
+            layerReadAloud(KEYS, (request) =>
+              Effect.sync(() => {
+                requests.push(request);
+                return speechResponse(request.text);
+              }),
+            ),
+          ),
+        );
+        expect(requests[0]).toMatchObject({
+          path: "/v1/text-to-speech/IKne3meq5aSn9XLyUdCD/with-timestamps",
+          model_id: "eleven_multilingual_v2",
+          text: "Hello there.",
+        });
+        // A table is no useful prosody context for the paragraphs around it.
+        expect(requests[0]?.next_text).toBeUndefined();
+        expect(requests[1]?.previous_text).toBeUndefined();
+      }),
+  );
+
+  it.effect("passes the plain text of neighbouring prose as context", () =>
+    Effect.gen(function* () {
+      const requests: Array<SpeechRequest> = [];
+      yield* ReadAloud.ReadAloud.use((readAloud) =>
+        readAloud.synthesize({ markdown: "One.\n\n- Two\n\n# Three", blockIndex: 1 }),
+      ).pipe(
+        Effect.provide(
+          layerReadAloud({ ...KEYS, voiceId: "voice-x", modelId: "model-y" }, (request) =>
+            Effect.sync(() => {
+              requests.push(request);
+              return speechResponse(request.text);
+            }),
+          ),
+        ),
+      );
+      expect(requests).toEqual([
+        {
+          path: "/v1/text-to-speech/voice-x/with-timestamps",
+          text: "Two",
+          model_id: "model-y",
+          previous_text: "One.",
+          next_text: "Three",
+        },
+      ]);
+    }),
+  );
+
+  it.effect("reports a provider rate limit that outlasts the retry", () =>
+    Effect.gen(function* () {
+      const answered = yield* Deferred.make<void>();
+      const fiber = yield* ReadAloud.ReadAloud.use((readAloud) =>
+        readAloud.synthesize({ markdown: "Hello.", blockIndex: 0 }),
+      ).pipe(
+        Effect.provide(
+          layerReadAloud(KEYS, () =>
+            Deferred.succeed(answered, undefined).pipe(
+              Effect.as(new Response("busy", { status: 429 })),
+            ),
+          ),
+        ),
+        Effect.flip,
+        Effect.forkChild(),
+      );
+      yield* Deferred.await(answered);
+      yield* TestClock.adjust("1500 millis");
+      expect(yield* Fiber.join(fiber)).toMatchObject({
+        _tag: "ReadAloudError",
+        reason: "rate-limited",
+      });
+    }),
+  );
+});

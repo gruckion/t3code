@@ -1198,6 +1198,7 @@ it.layer(NodeServices.layer)("server settings", (it) => {
               maxConcurrentSessions: 2,
             },
           ],
+          readAloud: { elevenLabsApiKey: "speech-secret", voiceId: "voice-1" },
         });
         const values = [
           "config-secret",
@@ -1207,6 +1208,7 @@ it.layer(NodeServices.layer)("server settings", (it) => {
           "gitcafe-secret",
           "quota-secret",
           "expo-secret",
+          "speech-secret",
         ];
         const client = ServerSettingsModule.redactServerSettingsForClient(saved);
         const disk = yield* fs.readFileString(config.settingsPath);
@@ -1217,11 +1219,13 @@ it.layer(NodeServices.layer)("server settings", (it) => {
         }
         assert.include(JSON.stringify(client), "https://example.test");
         assert.include(JSON.stringify(client), "me@example.test");
+        assert.equal(client.readAloud.voiceId, "voice-1");
         const echoed = yield* service.updateSettings({
           providerInstances: client.providerInstances,
           sourceControlHosts: client.sourceControlHosts,
           usageLimitSources: client.usageLimitSources,
           easDeviceHosts: client.easDeviceHosts,
+          readAloud: client.readAloud,
         });
         for (const value of values) assert.include(JSON.stringify(echoed), value);
         const renamed = yield* service.updateProviderInstance({
@@ -1271,6 +1275,7 @@ it.layer(NodeServices.layer)("server settings", (it) => {
           }),
           sourceControlHostSecretName({ kind: "gitcafe", field: "token", serverHost: null }),
           "usage-limit-source-aHVi",
+          "read-aloud-ZWxldmVuTGFic0FwaUtleQ",
         ];
         for (const name of secretNames) {
           assert.isTrue(Option.isSome(yield* store.get(name)), name);
@@ -1283,6 +1288,7 @@ it.layer(NodeServices.layer)("server settings", (it) => {
             gitcafe: { token: "" },
           },
           usageLimitSources: { [UsageLimitSourceId.make("hub")]: null },
+          readAloud: { elevenLabsApiKey: "" },
         });
         for (const name of secretNames) {
           assert.isTrue(Option.isNone(yield* store.get(name)));

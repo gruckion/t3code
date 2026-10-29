@@ -43,6 +43,12 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("keeps read aloud, which spends speech and narration credit, behind operate scope", () => {
+    for (const method of [WS_METHODS.readAloudPrepare, WS_METHODS.readAloudSynthesize]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthOrchestrationOperateScope);
+    }
+  });
+
   it("keeps triage, which seeds an agent that reads logs and the database, behind operate scope", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.serverPrepareTriage)).toBe(
       AuthOrchestrationOperateScope,
