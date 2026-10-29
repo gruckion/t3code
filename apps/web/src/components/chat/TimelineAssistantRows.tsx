@@ -13,6 +13,7 @@ import { ChangedFilesCard } from "./ChangedFilesTree";
 import { useFileContextMenuHandler } from "../../fileContextMenu";
 import { useProject, useThreadShell } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { ReadAloudButton } from "../../readAloud/ReadAloudButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -178,6 +179,20 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
+      {/* Same rules as copy: only completed replies with text. */}
+      {message.text &&
+      resolveAssistantMessageCopyState({
+        text: message.text,
+        showCopyButton,
+        streaming: copyStreaming,
+      }).visible ? (
+        <ReadAloudButton
+          environmentId={ctx.activeThreadEnvironmentId}
+          threadKey={ctx.routeThreadKey}
+          messageId={message.id}
+          markdown={message.text}
+        />
+      ) : null}
       {projectedItem?.item.type === "assistant_message" ? (
         <AssistantForkButton projectedItem={projectedItem} />
       ) : null}

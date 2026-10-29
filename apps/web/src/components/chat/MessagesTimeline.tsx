@@ -45,6 +45,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
+import { stopReadAloudInThread } from "../../readAloud/readAloudPlayer";
 import {
   LegendList,
   type LegendListRef,
@@ -1174,6 +1175,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rows,
     contentInsetEndAdjustment,
   });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the read-aloud player lives outside React; leaving a thread stops its reply
+  useEffect(() => () => stopReadAloudInThread(routeThreadKey), [routeThreadKey]);
 
   useThreadFindNavigation({
     // Find reveals its match only after the opening restore settles; both

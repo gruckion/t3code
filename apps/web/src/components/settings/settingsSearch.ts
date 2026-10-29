@@ -581,6 +581,29 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["queue steer running turn send default behavior composer"],
   },
   {
+    id: "read-aloud-keys",
+    title: "Read aloud",
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    searchTerms: [
+      "speech text to speech tts listen speak voice elevenlabs jev typesafe api key audio",
+    ],
+  },
+  {
+    id: "read-aloud-speed",
+    title: "Read aloud speed",
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    searchTerms: ["playback rate slow normal fast faster speech voice tts"],
+  },
+  {
+    id: "read-aloud-voice",
+    title: "Read aloud voice",
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    searchTerms: ["elevenlabs voice id model charlie multilingual narration openai table code tts"],
+  },
+  {
     id: "provider-update-checks",
     title: "Provider update checks",
     to: "/settings/maintenance",

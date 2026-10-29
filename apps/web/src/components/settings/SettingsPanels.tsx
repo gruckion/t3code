@@ -95,6 +95,7 @@ import {
 import { searchableSetting } from "./settingsSearch";
 import { BackgroundActivitySettingsRow } from "./BackgroundActivitySettings";
 import { AdvancedSettings } from "./AdvancedSettings";
+import { ReadAloudSettingsSection } from "./ReadAloudSettings";
 import { PullRequestLinksOpenInAppSetting } from "./IntegrationsSettings";
 import { StorageCleanupSections } from "./StorageSettings";
 import { UpdateTrackSwitchDialog } from "./UpdateTrackSwitchDialog";
@@ -1211,6 +1212,8 @@ export function ChatSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      <ReadAloudSettingsSection />
     </SettingsPageContainer>
   );
 }

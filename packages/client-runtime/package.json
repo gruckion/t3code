@@ -151,6 +151,10 @@
       "types": "./src/state/attachments.ts",
       "default": "./src/state/attachments.ts"
     },
+    "./state/readAloud": {
+      "types": "./src/state/readAloud.ts",
+      "default": "./src/state/readAloud.ts"
+    },
     "./text-paste": {
       "types": "./src/textPaste.ts",
       "default": "./src/textPaste.ts"
