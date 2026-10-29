@@ -63,6 +63,30 @@ it.effect("speech reads file paths as words while preserving ratios and code", (
   }),
 );
 
+it.effect("speech reads owner/repo names without the slash", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      // From real replies: the slash used to stay and was spoken.
+      [
+        "For a simple 🔊 button on each reply, start from #2356. The code is in `EricsenSemedo/t3code-custom`.",
+        "For a simple 🔊 button on each reply, start from #2356. The code is in `EricsenSemedo t3code custom`.",
+      ],
+      [
+        "I forked T3 Code to [gruckion/t3code](https://github.com/gruckion/t3code) and cloned it to `~/gruckion-workdir/t3code`.",
+        "I forked T3 Code to [gruckion t3code](https://github.com/gruckion/t3code) and cloned it to `~ gruckion workdir t3code`.",
+      ],
+      [
+        "Clone `pingdotgg/t3code` and `feat/read-aloud`.",
+        "Clone `pingdotgg t3code` and `feat read aloud`.",
+      ],
+      // Short pairs, links to other places and prose keep their slash.
+      ["`km/h` `A/B` `in/out` and/or", "`km/h` `A/B` `in/out` and/or"],
+      ["[docs/guide](https://example.com/help)", "[docs/guide](https://example.com/help)"],
+    ];
+    for (const [source, expected] of cases) expect((yield* clean(source)).text).toBe(expected);
+  }),
+);
+
 it.effect("speech shortens visible raw URLs and preserves meaningful link labels and code", () =>
   Effect.gen(function* () {
     const attachment =
