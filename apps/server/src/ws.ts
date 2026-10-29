@@ -1757,6 +1757,7 @@ export const layerWsRpc = (
             remoteOpenTargets.resolveTargets(),
           ),
           directEndpoints: yield* resolveAvailableEditorsForConfig(directEndpoints.resolve()),
+          readAloudEnvironmentKeys: readAloud.environmentKeys,
           observability: {
             logsDirectoryPath: config.logsDir,
             localTracingEnabled: true,

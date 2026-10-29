@@ -3,12 +3,13 @@ import {
   READ_ALOUD_DEFAULT_VOICE_ID,
   ReadAloudError,
   type ReadAloudBlockKind,
+  type ReadAloudEnvironmentKeys,
   type ReadAloudPrepareInput,
   type ReadAloudPrepareResult,
   type ReadAloudSynthesizeInput,
   type ReadAloudSynthesizeResult,
 } from "@t3tools/contracts";
-import { plainSpeech, splitSpeechBlocks } from "@t3tools/shared/speechBlocks";
+import { plainSpeech, splitAtSentenceEnds, splitSpeechBlocks } from "@t3tools/shared/speechBlocks";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Crypto from "effect/Crypto";
@@ -43,6 +44,11 @@ const CLEAN_CONCURRENCY = 4;
 const SYNTHESIZE_CONCURRENCY = 3;
 const PREPARED_DOCUMENT_CAPACITY = 24;
 const CONTEXT_CHARS = 600;
+/**
+ * Generation time grows with text length (about 3.5 ms per character), so long blocks are spoken
+ * in chunks: the first plays while the next is generated.
+ */
+const CHUNK_CHARS = 400;
 // multilingual_v2 accepts 10k characters per request.
 const MAX_SPOKEN_CHARS = 9_500;
 const CACHE_VERSION = 1;
@@ -107,6 +113,7 @@ export class ReadAloud extends Context.Service<
     readonly synthesize: (
       input: ReadAloudSynthesizeInput,
     ) => Effect.Effect<ReadAloudSynthesizeResult, ReadAloudError>;
+    readonly environmentKeys: ReadAloudEnvironmentKeys;
   }
 >()("t3/speech/ReadAloud") {}
 
@@ -300,24 +307,76 @@ const make = Effect.gen(function* () {
     );
   });
 
+  // Written when a reply's last chunk is spoken, so every chunk before it is cached too.
+  const replyMarkerPath = (markdown: string, resolved: ResolvedSettings) =>
+    sha256([
+      CACHE_VERSION,
+      resolved.voiceId,
+      resolved.modelId,
+      resolved.cleanerFingerprint,
+      markdown,
+    ]).pipe(Effect.map((key) => path.join(cacheDirectory, `${key}.reply`)));
+
   const prepare: ReadAloud["Service"]["prepare"] = Effect.fn("ReadAloud.prepare")(
     function* (input) {
       const resolved = yield* resolveSettings();
       const blocks = yield* documentFor(input.markdown, resolved);
+      const cached = yield* fileSystem
+        .exists(yield* replyMarkerPath(input.markdown, resolved))
+        .pipe(Effect.orElseSucceed(() => false));
       return {
         blocks: blocks.map(({ kind, sourceStart, sourceEnd }) => ({
           kind,
           sourceStart,
           sourceEnd,
         })),
+        spokenChars: blocks.reduce((total, block) => total + block.plain.length, 0),
+        cached,
       };
     },
   );
 
+  const speak = (
+    resolved: ResolvedSettings,
+    text: string,
+    previousText: string,
+    nextText: string,
+  ) =>
+    elevenLabs
+      .synthesize({
+        apiKey: resolved.elevenLabsApiKey,
+        voiceId: resolved.voiceId,
+        modelId: resolved.modelId,
+        text,
+        ...(previousText ? { previousText } : {}),
+        ...(nextText ? { nextText } : {}),
+      })
+      .pipe(
+        // The provider error holds the request, API key header included; only the status
+        // crosses to clients and logs.
+        Effect.catchTags({
+          ElevenLabsRateLimitedError: () =>
+            Effect.fail(new ReadAloudError({ reason: "rate-limited", status: 429 })),
+          ElevenLabsRequestError: (error) =>
+            Effect.logWarning("read aloud speech request failed", { status: error.status }).pipe(
+              Effect.andThen(
+                Effect.fail(
+                  new ReadAloudError({
+                    reason: "provider-failed",
+                    ...(error.status === undefined ? {} : { status: error.status }),
+                  }),
+                ),
+              ),
+            ),
+        }),
+      );
+
   const synthesize: ReadAloud["Service"]["synthesize"] = Effect.fn("ReadAloud.synthesize")(
     function* (input) {
+      const chunkIndex = input.chunkIndex ?? 0;
       yield* Effect.annotateCurrentSpan({
         "readAloud.blockIndex": input.blockIndex,
+        "readAloud.chunkIndex": chunkIndex,
         "readAloud.regenerate": input.regenerate === true,
       });
       const resolved = yield* resolveSettings();
@@ -326,19 +385,35 @@ const make = Effect.gen(function* () {
       if (block === undefined) {
         return yield* Effect.die(new RangeError("read aloud block index is out of range"));
       }
-      const spokenText = clampSpokenText(yield* Deferred.await(block.spoken));
-      const context = (index: number) => {
+      const spokenText = yield* Deferred.await(block.spoken);
+      const chunks = splitAtSentenceEnds(spokenText, CHUNK_CHARS);
+      const chunk = chunks[chunkIndex];
+      if (chunk === undefined) {
+        return yield* Effect.die(new RangeError("read aloud chunk index is out of range"));
+      }
+      const chunkStart = chunk[0];
+      const chunkText = clampSpokenText(spokenText.slice(chunkStart, chunk[1]));
+      const chunkTextAt = (index: number) => {
+        const range = chunks[index];
+        return range === undefined ? "" : spokenText.slice(range[0], range[1]);
+      };
+      const blockContext = (index: number) => {
         const neighbour = blocks[index];
         return neighbour !== undefined && isProse(neighbour.kind) ? neighbour.plain : "";
       };
-      const previousText = context(input.blockIndex - 1).slice(-CONTEXT_CHARS);
-      const nextText = context(input.blockIndex + 1).slice(0, CONTEXT_CHARS);
+      const lastChunk = chunkIndex === chunks.length - 1;
+      const previousText = (
+        chunkIndex > 0 ? chunkTextAt(chunkIndex - 1) : blockContext(input.blockIndex - 1)
+      ).slice(-CONTEXT_CHARS);
+      const nextText = (
+        lastChunk ? blockContext(input.blockIndex + 1) : chunkTextAt(chunkIndex + 1)
+      ).slice(0, CONTEXT_CHARS);
       const cacheKey = yield* sha256([
         CACHE_VERSION,
         resolved.voiceId,
         resolved.modelId,
         ElevenLabsClient.ELEVENLABS_OUTPUT_FORMAT,
-        spokenText,
+        chunkText,
         previousText,
         nextText,
       ]);
@@ -347,38 +422,11 @@ const make = Effect.gen(function* () {
         ? cached.value
         : yield* synthesizeLimit.withPermits(1)(
             Effect.gen(function* () {
-              const generated = yield* elevenLabs
-                .synthesize({
-                  apiKey: resolved.elevenLabsApiKey,
-                  voiceId: resolved.voiceId,
-                  modelId: resolved.modelId,
-                  text: spokenText,
-                  ...(previousText ? { previousText } : {}),
-                  ...(nextText ? { nextText } : {}),
-                })
-                .pipe(
-                  // The provider error holds the request, API key header included; only the
-                  // status crosses to clients and logs.
-                  Effect.catchTags({
-                    ElevenLabsRateLimitedError: () =>
-                      Effect.fail(new ReadAloudError({ reason: "rate-limited", status: 429 })),
-                    ElevenLabsRequestError: (error) =>
-                      Effect.logWarning("read aloud speech request failed", {
-                        status: error.status,
-                      }).pipe(
-                        Effect.andThen(
-                          Effect.fail(
-                            new ReadAloudError({
-                              reason: "provider-failed",
-                              ...(error.status === undefined ? {} : { status: error.status }),
-                            }),
-                          ),
-                        ),
-                      ),
-                  }),
-                );
-              const timings = ElevenLabsClient.alignmentWords(spokenText, generated);
-              const entry = { spokenText, ...timings };
+              const generated = yield* speak(resolved, chunkText, previousText, nextText);
+              const entry = {
+                spokenText: chunkText,
+                ...ElevenLabsClient.alignmentWords(chunkText, generated),
+              };
               yield* writeCached(cacheKey, generated.audio, entry).pipe(
                 Effect.catch((cause) =>
                   Effect.logWarning("read aloud could not cache speech audio", { cause }),
@@ -387,20 +435,44 @@ const make = Effect.gen(function* () {
               return entry;
             }),
           );
+      if (lastChunk && input.blockIndex === blocks.length - 1) {
+        yield* Effect.gen(function* () {
+          yield* fileSystem.makeDirectory(cacheDirectory, { recursive: true });
+          yield* fileSystem.writeFileString(yield* replyMarkerPath(input.markdown, resolved), "");
+        }).pipe(
+          Effect.catch((cause) =>
+            Effect.logWarning("read aloud could not mark the reply cached", { cause }),
+          ),
+        );
+      }
       const audioUrl = yield* issueReadAloudAudioUrl(cacheKey).pipe(
         Effect.provideService(ServerSecretStore.ServerSecretStore, secretStore),
         Effect.orDie,
       );
       return {
-        spokenText: speech.spokenText,
+        spokenText,
+        chunkIndex,
+        chunkCount: chunks.length,
+        chunkStart,
+        chunkEnd: chunkStart + chunkText.length,
         audioUrl: audioUrl.relativeUrl,
         durationSeconds: speech.durationSeconds,
-        words: speech.words,
+        words: speech.words.map((word) => ({
+          ...word,
+          spokenStart: word.spokenStart + chunkStart,
+          spokenEnd: word.spokenEnd + chunkStart,
+        })),
       };
     },
   );
 
-  return ReadAloud.of({ prepare, synthesize });
+  const environmentKeys = {
+    elevenLabsApiKey: Option.isSome(nonEmpty(env.elevenLabsApiKey)),
+    jevApiKey: Option.isSome(nonEmpty(env.jevApiKey)),
+    llmApiKey: Option.isSome(nonEmpty(env.llmApiKey)),
+  };
+
+  return ReadAloud.of({ prepare, synthesize, environmentKeys });
 });
 
 export const layer = Layer.effect(ReadAloud, make).pipe(Layer.provide(ElevenLabsClient.layer));

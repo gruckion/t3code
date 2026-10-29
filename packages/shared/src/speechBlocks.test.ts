@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { plainSpeech, splitSpeechBlocks } from "./speechBlocks.ts";
+import { plainSpeech, splitAtSentenceEnds, splitSpeechBlocks } from "./speechBlocks.ts";
 
 const slices = (markdown: string) =>
   splitSpeechBlocks(markdown).map((block) => [
@@ -59,6 +59,25 @@ describe("splitSpeechBlocks", () => {
       .map((block) => markdown.slice(block.sourceStart, block.sourceEnd))
       .join(" ");
     expect(prose).toBe(sentence.repeat(90).trim());
+  });
+});
+
+describe("splitAtSentenceEnds", () => {
+  const pieces = (text: string, max: number) =>
+    splitAtSentenceEnds(text, max).map(([start, end]) => text.slice(start, end));
+
+  it.each([
+    ["One. Two! Three? Four.", 10, ["One. Two!", "Three?", "Four."]],
+    ["One. Two.", 50, ["One. Two."]],
+    ["Row a.\nRow b\nRow c", 8, ["Row a.", "Row b", "Row c"]],
+    // A sentence longer than the limit is never cut inside.
+    [
+      "Short. A sentence that is far too long to fit. End.",
+      10,
+      ["Short.", "A sentence that is far too long to fit.", "End."],
+    ],
+  ])("splits %j at %i chars", (text, max, expected) => {
+    expect(pieces(text, max)).toEqual(expected);
   });
 });
 

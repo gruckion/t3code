@@ -158,6 +158,57 @@ describe("ReadAloud", () => {
       }),
   );
 
+  it.effect("speaks a long block in sentence chunks with one block-relative word timeline", () =>
+    Effect.gen(function* () {
+      const requests: Array<SpeechRequest> = [];
+      const sentences = Array.from(
+        { length: 12 },
+        (_value, index) => `Sentence number ${index} keeps this paragraph long enough to chunk.`,
+      );
+      const markdown = sentences.join(" ");
+      yield* Effect.gen(function* () {
+        const readAloud = yield* ReadAloud.ReadAloud;
+        const prepared = yield* readAloud.prepare({ markdown });
+        expect(prepared).toMatchObject({ spokenChars: markdown.length, cached: false });
+        const first = yield* readAloud.synthesize({ markdown, blockIndex: 0 });
+        expect(first.chunkCount).toBeGreaterThan(1);
+        expect(first.chunkEnd - first.chunkStart).toBeLessThanOrEqual(400);
+        const chunks = [first];
+        for (let chunkIndex = 1; chunkIndex < first.chunkCount; chunkIndex += 1) {
+          chunks.push(yield* readAloud.synthesize({ markdown, blockIndex: 0, chunkIndex }));
+        }
+        // Chunks cover the block in order, and word offsets point into the block's text.
+        expect(
+          chunks.map((chunk) => first.spokenText.slice(chunk.chunkStart, chunk.chunkEnd)).join(" "),
+        ).toBe(first.spokenText);
+        const second = chunks[1];
+        expect(second?.words[0]).toMatchObject({
+          spokenStart: second?.chunkStart,
+          startSeconds: 0,
+        });
+        expect(requests.map((request) => request.text)).toEqual(
+          chunks.map((chunk) => first.spokenText.slice(chunk.chunkStart, chunk.chunkEnd)),
+        );
+        expect(requests[0]?.previous_text).toBeUndefined();
+        expect(requests[0]?.next_text).toBe(requests[1]?.text);
+        expect(requests[1]?.previous_text).toBe(requests[0]?.text);
+        // Speaking the last chunk of the last block marks the whole reply cached.
+        expect((yield* readAloud.prepare({ markdown })).cached).toBe(true);
+        yield* readAloud.synthesize({ markdown, blockIndex: 0, chunkIndex: 1 });
+        expect(requests).toHaveLength(chunks.length);
+      }).pipe(
+        Effect.provide(
+          layerReadAloud(KEYS, (request) =>
+            Effect.sync(() => {
+              requests.push(request);
+              return speechResponse(request.text);
+            }),
+          ),
+        ),
+      );
+    }),
+  );
+
   it.effect("passes the plain text of neighbouring prose as context", () =>
     Effect.gen(function* () {
       const requests: Array<SpeechRequest> = [];

@@ -44,18 +44,29 @@ const ReadAloudMarkdown = Schema.String.check(Schema.isMaxLength(200_000));
 export const ReadAloudPrepareInput = Schema.Struct({ markdown: ReadAloudMarkdown });
 export type ReadAloudPrepareInput = typeof ReadAloudPrepareInput.Type;
 
-export const ReadAloudPrepareResult = Schema.Struct({ blocks: Schema.Array(ReadAloudBlock) });
+/** Replies longer than this, in spoken characters, ask before spending credits on them. */
+export const READ_ALOUD_CONFIRM_CHARS = 10_000;
+
+export const ReadAloudPrepareResult = Schema.Struct({
+  blocks: Schema.Array(ReadAloudBlock),
+  /** Estimate before narration; ElevenLabs bills about one credit per character. */
+  spokenChars: NonNegativeInt,
+  /** The whole reply was read before with this voice, so replaying it costs nothing. */
+  cached: Schema.Boolean,
+});
 export type ReadAloudPrepareResult = typeof ReadAloudPrepareResult.Type;
 
 export const ReadAloudSynthesizeInput = Schema.Struct({
   markdown: ReadAloudMarkdown,
   blockIndex: NonNegativeInt,
+  /** Long blocks are spoken in sentence-end chunks; the first result reports how many. */
+  chunkIndex: Schema.optionalKey(NonNegativeInt),
   /** Skip the audio cache and replace its entry. */
   regenerate: Schema.optionalKey(Schema.Boolean),
 });
 export type ReadAloudSynthesizeInput = typeof ReadAloudSynthesizeInput.Type;
 
-/** `spokenStart`/`spokenEnd` are UTF-16 indexes into `spokenText`. */
+/** `spokenStart`/`spokenEnd` are UTF-16 indexes into the block's `spokenText`. */
 export const ReadAloudWord = Schema.Struct({
   spokenStart: NonNegativeInt,
   spokenEnd: NonNegativeInt,
@@ -64,14 +75,28 @@ export const ReadAloudWord = Schema.Struct({
 });
 export type ReadAloudWord = typeof ReadAloudWord.Type;
 
+/** One chunk of a block. Word times are relative to the chunk's audio. */
 export const ReadAloudSynthesizeResult = Schema.Struct({
+  /** The whole block's spoken text; the chunk is `spokenText.slice(chunkStart, chunkEnd)`. */
   spokenText: Schema.String,
+  chunkIndex: NonNegativeInt,
+  chunkCount: NonNegativeInt,
+  chunkStart: NonNegativeInt,
+  chunkEnd: NonNegativeInt,
   /** A signed `/api/assets` path; resolve it against the environment's HTTP origin. */
   audioUrl: Schema.String,
   durationSeconds: Schema.Finite,
   words: Schema.Array(ReadAloudWord),
 });
 export type ReadAloudSynthesizeResult = typeof ReadAloudSynthesizeResult.Type;
+
+/** Which keys the server's environment variables provide. Never the values. */
+export const ReadAloudEnvironmentKeys = Schema.Struct({
+  elevenLabsApiKey: Schema.Boolean,
+  jevApiKey: Schema.Boolean,
+  llmApiKey: Schema.Boolean,
+});
+export type ReadAloudEnvironmentKeys = typeof ReadAloudEnvironmentKeys.Type;
 
 export const ReadAloudErrorReason = Schema.Literals([
   "not-configured",

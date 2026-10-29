@@ -14,9 +14,9 @@ export interface SpeechBlock {
 // ChatMarkdown parses with remark-parse + remark-gfm, so these offsets line up with its DOM.
 const parser = unified().use(remarkParse).use(remarkGfm);
 
-/** Long prose is split at sentence ends so each request stays well under provider limits. */
+/** Long prose is split into blocks at sentence ends, so a block stays a readable unit. */
 const MAX_PROSE_BLOCK_CHARS = 2_500;
-const SENTENCE_END = /[.!?]["')\]]*\s+/g;
+const SPEECH_BREAK = /[.!?]["')\]]*\s+|\n+/g;
 
 type Container = "root" | "listItem" | "blockquote";
 
@@ -37,8 +37,11 @@ export function splitSpeechBlocks(markdown: string): ReadonlyArray<SpeechBlock> 
       blocks.push({ kind, sourceStart: start, sourceEnd: end });
       return;
     }
-    for (const [chunkStart, chunkEnd] of splitAtSentences(markdown, start, end)) {
-      blocks.push({ kind, sourceStart: chunkStart, sourceEnd: chunkEnd });
+    for (const [chunkStart, chunkEnd] of splitAtSentenceEnds(
+      markdown.slice(start, end),
+      MAX_PROSE_BLOCK_CHARS,
+    )) {
+      blocks.push({ kind, sourceStart: start + chunkStart, sourceEnd: start + chunkEnd });
     }
   };
   const visit = (nodes: ReadonlyArray<RootContent>, container: Container) => {
@@ -74,25 +77,30 @@ export function splitSpeechBlocks(markdown: string): ReadonlyArray<SpeechBlock> 
   return blocks;
 }
 
-function splitAtSentences(
-  markdown: string,
-  start: number,
-  end: number,
+/**
+ * Ranges of `text` of at most `maxChars`, cut after sentence ends or line breaks. A sentence longer
+ * than `maxChars` stays whole. Ranges cover the text in order; each drops its trailing whitespace.
+ */
+export function splitAtSentenceEnds(
+  text: string,
+  maxChars: number,
 ): ReadonlyArray<readonly [number, number]> {
-  const text = markdown.slice(start, end);
-  const chunks: Array<readonly [number, number]> = [];
-  let chunkStart = 0;
-  let lastBreak = 0;
-  for (const match of text.matchAll(SENTENCE_END)) {
-    const sentenceEnd = match.index + match[0].length;
-    if (sentenceEnd - chunkStart > MAX_PROSE_BLOCK_CHARS && lastBreak > chunkStart) {
-      chunks.push([start + chunkStart, start + text.slice(0, lastBreak).trimEnd().length]);
-      chunkStart = lastBreak;
+  const breaks = [...text.matchAll(SPEECH_BREAK)]
+    .map((match) => match.index + match[0].length)
+    .filter((index) => index < text.length);
+  breaks.push(text.length);
+  const ranges: Array<readonly [number, number]> = [];
+  let start = 0;
+  let last = 0;
+  for (const next of breaks) {
+    if (next - start > maxChars && last > start) {
+      ranges.push([start, text.slice(0, last).trimEnd().length]);
+      start = last;
     }
-    lastBreak = sentenceEnd;
+    last = next;
   }
-  chunks.push([start + chunkStart, end]);
-  return chunks;
+  ranges.push([start, text.length]);
+  return ranges;
 }
 
 /**
