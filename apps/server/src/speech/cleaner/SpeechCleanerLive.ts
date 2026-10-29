@@ -1,0 +1,27 @@
+import * as Layer from "effect/Layer";
+
+import type { BlockClassifier } from "./ai/BlockClassifier.ts";
+import type { CodeNarrator } from "./ai/CodeNarrator.ts";
+import type { HashClassifier } from "./ai/HashClassifier.ts";
+import type { NarrationFailed } from "./ai/Narration.ts";
+import * as Provider from "./ai/Provider.ts";
+import type { TableNarrator } from "./ai/TableNarrator.ts";
+import type { Replacer } from "./engine/Replacer.ts";
+import * as SpeechCleaner from "./engine/SpeechCleaner.ts";
+import { blockquotes } from "./replacers/blockquotes.ts";
+import { codeBlocks } from "./replacers/codeBlocks.ts";
+import { filePaths } from "./replacers/filePaths.ts";
+import { hashes } from "./replacers/hashes.ts";
+import { markdownTables } from "./replacers/markdownTables.ts";
+import { migrationFiles } from "./replacers/migrationFiles.ts";
+import { separators } from "./replacers/separators.ts";
+import { urls } from "./replacers/urls.ts";
+
+/** Unwrap blocks before parsing tables; clean inline references last. */
+const replacers: ReadonlyArray<
+  Replacer<NarrationFailed, TableNarrator | CodeNarrator | BlockClassifier | HashClassifier>
+> = [codeBlocks, markdownTables, urls, migrationFiles, hashes, filePaths, separators, blockquotes];
+
+/** Needs an `HttpClient`; the server provides `FetchHttpClient.layer` once for all features. */
+export const layer = (settings: Provider.ProviderSettings) =>
+  SpeechCleaner.layer(replacers).pipe(Layer.provide(Provider.narratorLayer(settings)));
