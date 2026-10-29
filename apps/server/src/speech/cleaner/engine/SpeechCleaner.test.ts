@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
 import { separators } from "../replacers/separators.ts";
-import { createSpeechCleaner, defineReplacer } from "./Replacer.ts";
+import { createSpeechCleaner, defineReplacer, narrated } from "./Replacer.ts";
 import * as SpeechCleaner from "./SpeechCleaner.ts";
 
 const pullRequests = defineReplacer({
@@ -100,9 +100,32 @@ it.effect("registered rules compose in order with dependencies and scoped matchi
       text: "pull request 42 in `my project/` for Claude",
       applied: true,
       changes: ["pull-requests", "separators", "vocabulary"],
+      narrated: [],
       skipped: [],
     });
     expect(input).toBe("PR #42 in `my_project/`");
+  }),
+);
+
+it.effect("rules that return model-written text are listed as narrated, not just changed", () =>
+  Effect.gen(function* () {
+    const summary = defineReplacer({
+      id: "summary",
+      description: "Replace the block with a model summary",
+      replace: (text) => Effect.succeed(narrated(text.includes("code") ? "A summary." : text)),
+    });
+    const clean = yield* createSpeechCleaner([summary, pullRequests]);
+    expect(yield* clean("PR #7 adds code.")).toMatchObject({
+      text: "A summary.",
+      changes: ["summary"],
+      narrated: ["summary"],
+    });
+    // Narrated output that equals its input changed nothing, so it is in neither list.
+    expect(yield* clean("PR #7 is merged.")).toMatchObject({
+      text: "pull request 7 is merged.",
+      changes: ["pull-requests"],
+      narrated: [],
+    });
   }),
 );
 
@@ -159,6 +182,7 @@ it.effect("registry rejects duplicate IDs and unchanged input reports no changes
       text: "Hello there.",
       applied: false,
       changes: [],
+      narrated: [],
       skipped: [],
     });
   }),
