@@ -467,6 +467,10 @@
       "types": "./src/markdownPipeline.ts",
       "import": "./src/markdownPipeline.ts"
     },
+    "./speechBlocks": {
+      "types": "./src/speechBlocks.ts",
+      "import": "./src/speechBlocks.ts"
+    },
     "./threadFindText": {
       "types": "./src/threadFindText.ts",
       "import": "./src/threadFindText.ts"
