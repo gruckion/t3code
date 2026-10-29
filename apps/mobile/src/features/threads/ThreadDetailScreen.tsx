@@ -139,6 +139,7 @@ import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { useThreadServerBrowserTabs } from "../../state/preview";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { stopReadAloudInThread } from "../read-aloud/readAloudSession";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
@@ -531,6 +532,10 @@ function ThreadDetailBody(props: ThreadDetailScreenProps) {
   const [statusRequest, setStatusRequest] = useState<{ threadKey: string } | null>(null);
   const statusPending = statusRequest?.threadKey === selectedThreadKey;
   const [lifecycleNow, setLifecycleNow] = useState(() => new Date().toISOString());
+  // Leaving the thread, or opening another one, stops a reply it is reading aloud.
+  useFocusEffect(
+    useCallback(() => () => stopReadAloudInThread(selectedThreadKey), [selectedThreadKey]),
+  );
   useFocusEffect(
     useCallback(() => {
       setLifecycleNow(new Date().toISOString());
