@@ -2,11 +2,13 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { makeNarrator, type NarrationFailed } from "./Narration.ts";
+import { makeNarrator, type NarrationDisabled, type NarrationFailed } from "./Narration.ts";
 
 export class TableNarrator extends Context.Service<
   TableNarrator,
-  { readonly narrate: (table: string) => Effect.Effect<string, NarrationFailed> }
+  {
+    readonly narrate: (table: string) => Effect.Effect<string, NarrationFailed | NarrationDisabled>;
+  }
 >()("t3/speech/cleaner/ai/TableNarrator") {}
 
 export const layer = Layer.effect(

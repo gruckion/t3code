@@ -149,7 +149,11 @@ it.effect(
 it.effect("registry rejects duplicate IDs and unchanged input reports no changes", () =>
   Effect.gen(function* () {
     const invalid = yield* createSpeechCleaner([separators, separators]).pipe(Effect.flip);
-    expect(invalid._tag).toBe("InvalidRegistry");
+    expect(invalid).toMatchObject({
+      _tag: "InvalidRegistry",
+      problem: "duplicate-id",
+      id: "separators",
+    });
     const clean = yield* createSpeechCleaner([separators]);
     expect(yield* clean("Hello there.")).toEqual({
       text: "Hello there.",

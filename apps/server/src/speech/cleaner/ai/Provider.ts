@@ -7,7 +7,7 @@ import * as BlockClassifier from "./BlockClassifier.ts";
 import { ClassifierSettings } from "./ClassifierSettings.ts";
 import * as CodeNarrator from "./CodeNarrator.ts";
 import * as HashClassifier from "./HashClassifier.ts";
-import { NarrationFailed } from "./Narration.ts";
+import { NarrationDisabled } from "./Narration.ts";
 import * as TableNarrator from "./TableNarrator.ts";
 
 export const ProviderSettings = Schema.Struct({
@@ -26,7 +26,7 @@ export type ProviderSettings = typeof ProviderSettings.Type;
 
 const disabledNarration = {
   narrate: Effect.fn("Narration.generate")(function* () {
-    return yield* new NarrationFailed({ reason: "disabled" });
+    return yield* new NarrationDisabled();
   }),
 };
 const disabledCode = Layer.succeed(
@@ -34,21 +34,26 @@ const disabledCode = Layer.succeed(
   CodeNarrator.CodeNarrator.of(disabledNarration),
 );
 
-/** Both narrators share a provider, but code transmission requires its own opt-in. */
+/**
+ * Both narrators share a provider, but code transmission requires its own opt-in. Hash
+ * classification needs only the classifier, so it runs without a narration provider.
+ */
 export const narratorLayer = (settings: ProviderSettings) => {
+  const hashClassifier =
+    settings.hashEnabled && settings.classifier
+      ? HashClassifier.layer(settings.classifier)
+      : HashClassifier.disabled;
   if (!settings.enabled)
     return Layer.mergeAll(
       Layer.succeed(TableNarrator.TableNarrator, TableNarrator.TableNarrator.of(disabledNarration)),
       disabledCode,
       BlockClassifier.disabled,
-      HashClassifier.disabled,
+      hashClassifier,
     );
   return Layer.mergeAll(
     TableNarrator.layer,
     settings.codeEnabled ? CodeNarrator.layer : disabledCode,
-    settings.hashEnabled && settings.classifier
-      ? HashClassifier.layer(settings.classifier)
-      : HashClassifier.disabled,
+    hashClassifier,
     !settings.codeEnabled
       ? BlockClassifier.disabled
       : settings.classifier

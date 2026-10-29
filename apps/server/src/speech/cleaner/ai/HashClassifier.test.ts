@@ -134,9 +134,11 @@ it.effect(
       yield* run(excluded);
       expect(bodies).toHaveLength(before);
       yield* run(source, { ...settings, hashEnabled: false });
-      yield* run(source, { ...settings, enabled: false });
       expect((yield* run(source, { ...settings, classifier: undefined })).text).toBe(source);
       expect(bodies).toHaveLength(before);
+      // Hash classification needs only the classifier, not a narration provider.
+      yield* run(source, { ...settings, enabled: false });
+      expect(bodies).toHaveLength(before + 1);
 
       for (answers of [
         {},

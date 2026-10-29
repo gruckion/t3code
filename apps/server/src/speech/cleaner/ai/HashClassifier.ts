@@ -78,7 +78,9 @@ export const layer = (settings: typeof ClassifierSettings.Type) =>
             }),
             client.execute,
             Effect.flatMap(HttpClientResponse.schemaBodyJson(Response)),
-            Effect.mapError(() => new NarrationFailed({ reason: "hash-classification" })),
+            Effect.mapError(
+              (cause) => new NarrationFailed({ reason: "hash-classification", cause }),
+            ),
           );
           return candidates.map(
             (_candidate, index) => (response.answers[`hash_${index}`]?.noul ?? 0) >= 0.9,

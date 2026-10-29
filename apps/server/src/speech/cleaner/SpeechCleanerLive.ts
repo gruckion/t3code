@@ -3,9 +3,10 @@ import * as Layer from "effect/Layer";
 import type { BlockClassifier } from "./ai/BlockClassifier.ts";
 import type { CodeNarrator } from "./ai/CodeNarrator.ts";
 import type { HashClassifier } from "./ai/HashClassifier.ts";
-import type { NarrationFailed } from "./ai/Narration.ts";
+import type { NarrationDisabled, NarrationFailed } from "./ai/Narration.ts";
 import * as Provider from "./ai/Provider.ts";
 import type { TableNarrator } from "./ai/TableNarrator.ts";
+import { CleanerTimeouts } from "./engine/CleanerTimeouts.ts";
 import type { Replacer } from "./engine/Replacer.ts";
 import * as SpeechCleaner from "./engine/SpeechCleaner.ts";
 import { blockquotes } from "./replacers/blockquotes.ts";
@@ -19,9 +20,18 @@ import { urls } from "./replacers/urls.ts";
 
 /** Unwrap blocks before parsing tables; clean inline references last. */
 const replacers: ReadonlyArray<
-  Replacer<NarrationFailed, TableNarrator | CodeNarrator | BlockClassifier | HashClassifier>
+  Replacer<
+    NarrationFailed | NarrationDisabled,
+    TableNarrator | CodeNarrator | BlockClassifier | HashClassifier
+  >
 > = [codeBlocks, markdownTables, urls, migrationFiles, hashes, filePaths, separators, blockquotes];
 
 /** Needs an `HttpClient`; the server provides `FetchHttpClient.layer` once for all features. */
-export const layer = (settings: Provider.ProviderSettings) =>
-  SpeechCleaner.layer(replacers).pipe(Layer.provide(Provider.narratorLayer(settings)));
+export const layer = (
+  settings: Provider.ProviderSettings,
+  timeouts: (typeof CleanerTimeouts)["Service"] = CleanerTimeouts.defaultValue(),
+) =>
+  SpeechCleaner.layer(replacers).pipe(
+    Layer.provide(Provider.narratorLayer(settings)),
+    Layer.provide(Layer.succeed(CleanerTimeouts, timeouts)),
+  );

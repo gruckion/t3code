@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import { visibleCandidates } from "./visibleCandidates.ts";
 import * as HashClassifier from "../ai/HashClassifier.ts";
+import { CleanerTimeouts } from "../engine/CleanerTimeouts.ts";
 import { defineReplacer } from "../engine/Replacer.ts";
 
 // Exclude parts of identifiers, filenames, URL paths, colors and signed values.
@@ -14,11 +15,12 @@ export const hashes = defineReplacer({
   replace: Effect.fn("hashes.replace")(function* (text: string) {
     const candidates = visibleCandidates(text, candidatePattern);
     if (!candidates.length) return text;
+    const timeouts = yield* CleanerTimeouts;
     const classifier = yield* HashClassifier.HashClassifier;
     const decisions = yield* classifier
       .classify(candidates.map(({ value, context }) => ({ value, context })))
       .pipe(
-        Effect.timeout(1500),
+        Effect.timeout(timeouts.classifierMs),
         Effect.orElseSucceed(() => candidates.map(() => false)),
       );
     let output = "";

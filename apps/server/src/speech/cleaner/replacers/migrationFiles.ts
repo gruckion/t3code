@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as HashClassifier from "../ai/HashClassifier.ts";
+import { CleanerTimeouts } from "../engine/CleanerTimeouts.ts";
 import { defineReplacer } from "../engine/Replacer.ts";
 import { visibleCandidates } from "./visibleCandidates.ts";
 
@@ -14,6 +15,7 @@ export const migrationFiles = defineReplacer({
   replace: Effect.fn("migrationFiles.replace")(function* (text: string) {
     const candidates = visibleCandidates(text, filenamePattern);
     if (!candidates.length) return text;
+    const timeouts = yield* CleanerTimeouts;
     const classifier = yield* HashClassifier.HashClassifier;
     const decisions = yield* classifier
       .classify(
@@ -24,7 +26,7 @@ export const migrationFiles = defineReplacer({
         })),
       )
       .pipe(
-        Effect.timeout(1500),
+        Effect.timeout(timeouts.classifierMs),
         Effect.orElseSucceed(() => candidates.map(() => false)),
       );
     let output = "";

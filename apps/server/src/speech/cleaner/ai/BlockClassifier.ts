@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import type { ClassifierSettings } from "./ClassifierSettings.ts";
-import { NarrationFailed } from "./Narration.ts";
+import { NarrationDisabled, NarrationFailed } from "./Narration.ts";
 
 const Probability = Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 1 })));
 const Answer = Schema.Union([
@@ -28,7 +28,7 @@ export class BlockClassifier extends Context.Service<
   {
     readonly classify: (
       blocks: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyArray<BlockTreatment>, NarrationFailed>;
+    ) => Effect.Effect<ReadonlyArray<BlockTreatment>, NarrationFailed | NarrationDisabled>;
   }
 >()("t3/speech/cleaner/ai/BlockClassifier") {}
 
@@ -40,7 +40,7 @@ export const verbatim = Layer.succeed(BlockClassifier, {
 
 export const disabled = Layer.succeed(BlockClassifier, {
   classify: Effect.fn("BlockClassifier.classify")(function* () {
-    return yield* new NarrationFailed({ reason: "disabled" });
+    return yield* new NarrationDisabled();
   }),
 });
 
@@ -87,7 +87,7 @@ export const layer = (settings: typeof ClassifierSettings.Type) =>
             }),
             client.execute,
             Effect.flatMap(HttpClientResponse.schemaBodyJson(Response)),
-            Effect.mapError(() => new NarrationFailed({ reason: "classification" })),
+            Effect.mapError((cause) => new NarrationFailed({ reason: "classification", cause })),
           );
           return blocks.map((_block, index): BlockTreatment => {
             const kind = response.answers[`kind_${index}`];

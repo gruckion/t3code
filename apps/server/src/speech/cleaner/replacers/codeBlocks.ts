@@ -5,6 +5,7 @@ import * as BlockClassifier from "../ai/BlockClassifier.ts";
 import { readableBlock } from "./blockText.ts";
 import { NarrationFailed } from "../ai/Narration.ts";
 import * as CodeNarrator from "../ai/CodeNarrator.ts";
+import { CleanerTimeouts } from "../engine/CleanerTimeouts.ts";
 import { defineReplacer } from "../engine/Replacer.ts";
 
 export const codeBlocks = defineReplacer({
@@ -24,19 +25,17 @@ export const codeBlocks = defineReplacer({
     }
     visit(tree.children);
     if (!blocks.length) return text;
+    const timeouts = yield* CleanerTimeouts;
     const classifier = yield* BlockClassifier.BlockClassifier;
     const narrator = yield* CodeNarrator.CodeNarrator;
     const sources = blocks.map((block) => text.slice(block.start, block.end));
     const originals = sources.map((source) => readableBlock(source));
     const replacements = yield* Effect.gen(function* () {
       const decisions = yield* classifier.classify(sources).pipe(
-        Effect.timeout(1500),
+        Effect.timeout(timeouts.classifierMs),
         Effect.catchTags({
           TimeoutError: () => Effect.succeed(sources.map(() => "read" as const)),
-          NarrationFailed: (error) =>
-            error.reason === "disabled"
-              ? Effect.fail(error)
-              : Effect.succeed(sources.map(() => "read" as const)),
+          NarrationFailed: () => Effect.succeed(sources.map(() => "read" as const)),
         }),
       );
       return yield* Effect.forEach(
@@ -62,12 +61,9 @@ export const codeBlocks = defineReplacer({
         { concurrency: 2 },
       );
     }).pipe(
-      Effect.timeout(3500),
-      Effect.catchTags({
-        TimeoutError: () => Effect.succeed(originals),
-        NarrationFailed: (error) =>
-          error.reason === "disabled" ? Effect.fail(error) : Effect.succeed(originals),
-      }),
+      Effect.timeout(timeouts.codeNarrationMs),
+      // NarrationDisabled passes through, so the engine leaves the text unchanged.
+      Effect.catchTags({ TimeoutError: () => Effect.succeed(originals) }),
     );
     let output = "";
     let cursor = 0;
