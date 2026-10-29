@@ -1028,6 +1028,28 @@ describe("runtime command runner", () => {
     registry.dispose();
   });
 
+  it("interrupts a running command when the caller aborts its signal", async () => {
+    const running = Promise.withResolvers<void>();
+    const interrupted = Promise.withResolvers<void>();
+    const command = createRuntimeCommand(Atom.runtime(Layer.empty), {
+      label: "test.abortable",
+      execute: () =>
+        Effect.sync(() => running.resolve()).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() => Effect.sync(() => interrupted.resolve())),
+        ),
+    });
+    const registry = AtomRegistry.make();
+    const controller = new AbortController();
+    const pending = command.run(registry, undefined, controller.signal);
+    await running.promise;
+    controller.abort();
+    const result = await pending;
+    expect(result._tag === "Failure" && Cause.hasInterruptsOnly(result.cause)).toBe(true);
+    await interrupted.promise;
+    registry.dispose();
+  });
+
   it("serializes commands that share a scheduler and lane", async () => {
     const firstLatch = Latch.makeUnsafe();
     const events: string[] = [];
