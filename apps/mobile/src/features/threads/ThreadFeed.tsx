@@ -160,6 +160,7 @@ import { VideoPreviewModal, type VideoPreviewSource } from "../../components/Vid
 import { markdownFileEmbedLabel, resolveMarkdownMediaPreview } from "../../lib/markdownMedia";
 import { attachmentVideoPreviewSource } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
+import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { getReviewSectionIdForCheckpoint } from "../review/reviewModel";
 import { setReviewSelectedSectionId } from "../review/reviewState";
 import { Menu } from "../../components/ui/Menu";
@@ -1849,6 +1850,15 @@ function renderFeedEntry(
               buttonSize={28}
               iconSize={13}
             />
+            {message.text.trim().length > 0 ? (
+              <ReadAloudButton
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                messageId={message.id}
+                markdown={message.text}
+                iconColor={iconSubtleColor}
+              />
+            ) : null}
             {message.projectedItem ? (
               <AssistantForkButton
                 environmentId={props.environmentId}

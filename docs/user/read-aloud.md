@@ -18,3 +18,9 @@ Tables and code are read as written unless you also set a narration key and mode
 Choose a speed in the same section. The environment keeps the audio it generates, so playing a reply again costs nothing, at any speed. Hold the speaker button to generate fresh audio instead; the new audio replaces the saved copy.
 
 ElevenLabs bills about one credit per character. Before reading a reply of more than 10,000 characters that has no saved audio, T3 Code asks first.
+
+## On the mobile app
+
+Tap the speaker button under a finished reply to start, tap it again to pause or resume, and tap the stop button to end. Hold the speaker button to generate fresh audio. Reading stops when you leave the thread or put the app in the background.
+
+**Settings → Chat** shows the read aloud speed, which you can change, and whether each environment has both keys. Add or change the keys on the web or desktop app.
