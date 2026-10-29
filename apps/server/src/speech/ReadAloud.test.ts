@@ -18,7 +18,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as ReadAloud from "./ReadAloud.ts";
-import { readAloudAudioPath } from "./readAloudCachePaths.ts";
+import { readAloudAudioPath, readAloudCacheKeyParts } from "./readAloudCachePaths.ts";
 
 const decodeBody = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -159,6 +159,99 @@ describe("ReadAloud", () => {
         expect(requests[1]?.previous_text).toBeUndefined();
       }),
   );
+
+  it.effect(
+    "gives each clip a new cache entry when its voice, model, text or context changes",
+    () =>
+      Effect.gen(function* () {
+        const requests: Array<SpeechRequest> = [];
+        yield* Effect.gen(function* () {
+          const readAloud = yield* ReadAloud.ReadAloud;
+          const settings = yield* ServerSettingsService;
+          // Block 1 is the clip "Two."; block 0 is its context.
+          const cacheKey = (markdown: string) =>
+            readAloud
+              .synthesize({ markdown, blockIndex: 1 })
+              .pipe(Effect.map((result) => result.audioUrl.slice(-68, -4)));
+          const base = yield* cacheKey("One.\n\nTwo.");
+          expect(yield* cacheKey("One.\n\nTwo.")).toBe(base);
+          expect(requests).toHaveLength(1);
+          const keys = [base, yield* cacheKey("Zero.\n\nTwo."), yield* cacheKey("One.\n\nThree.")];
+          yield* settings.updateSettings({ readAloud: { ...KEYS, voiceId: "voice-2" } });
+          keys.push(yield* cacheKey("One.\n\nTwo."));
+          yield* settings.updateSettings({
+            readAloud: { ...KEYS, voiceId: "voice-2", modelId: "model-2" },
+          });
+          keys.push(yield* cacheKey("One.\n\nTwo."));
+          expect(new Set(keys).size).toBe(5);
+          expect(requests).toHaveLength(5);
+        }).pipe(
+          Effect.provide(
+            layerReadAloud(KEYS, (request) =>
+              Effect.sync(() => {
+                requests.push(request);
+                return speechResponse(request.text);
+              }),
+            ),
+          ),
+        );
+        expect(
+          requests.map(({ path, model_id, text, previous_text }) => ({
+            voice: path.split("/")[3],
+            model_id,
+            text,
+            previous_text,
+          })),
+        ).toEqual([
+          {
+            voice: "IKne3meq5aSn9XLyUdCD",
+            model_id: "eleven_multilingual_v2",
+            text: "Two.",
+            previous_text: "One.",
+          },
+          {
+            voice: "IKne3meq5aSn9XLyUdCD",
+            model_id: "eleven_multilingual_v2",
+            text: "Two.",
+            previous_text: "Zero.",
+          },
+          {
+            voice: "IKne3meq5aSn9XLyUdCD",
+            model_id: "eleven_multilingual_v2",
+            text: "Three.",
+            previous_text: "One.",
+          },
+          {
+            voice: "voice-2",
+            model_id: "eleven_multilingual_v2",
+            text: "Two.",
+            previous_text: "One.",
+          },
+          { voice: "voice-2", model_id: "model-2", text: "Two.", previous_text: "One." },
+        ]);
+      }),
+  );
+
+  it("keys the cache on every input of a clip, including the audio format", () => {
+    const clip = {
+      voiceId: "voice",
+      modelId: "model",
+      outputFormat: "mp3_44100_128",
+      text: "Two.",
+      previousText: "One.",
+      nextText: "Three.",
+    };
+    const keys = [
+      clip,
+      { ...clip, voiceId: "voice-2" },
+      { ...clip, modelId: "model-2" },
+      { ...clip, outputFormat: "mp3_44100_64" },
+      { ...clip, text: "Two!" },
+      { ...clip, previousText: "Zero." },
+      { ...clip, nextText: "Four." },
+    ].map((input) => readAloudCacheKeyParts(input).join("\u0000"));
+    expect(new Set(keys).size).toBe(keys.length);
+  });
 
   it.effect("a cache hit marks its audio in use, so storage cleanup keeps it while it plays", () =>
     Effect.gen(function* () {

@@ -35,7 +35,11 @@ import type { ProviderSettings } from "./cleaner/ai/Provider.ts";
 import * as SpeechCleaner from "./cleaner/engine/SpeechCleaner.ts";
 import * as SpeechCleanerLive from "./cleaner/SpeechCleanerLive.ts";
 import * as ElevenLabsClient from "./ElevenLabsClient.ts";
-import { readAloudAudioPath, readAloudCacheDirectory } from "./readAloudCachePaths.ts";
+import {
+  readAloudAudioPath,
+  readAloudCacheDirectory,
+  readAloudCacheKeyParts,
+} from "./readAloudCachePaths.ts";
 
 const DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
 /** Block 0 starts playback, so it gets a short clean and falls back to the plain text. */
@@ -416,12 +420,14 @@ const make = Effect.gen(function* () {
       ).slice(0, CONTEXT_CHARS);
       const cacheKey = yield* sha256([
         CACHE_VERSION,
-        resolved.voiceId,
-        resolved.modelId,
-        ElevenLabsClient.ELEVENLABS_OUTPUT_FORMAT,
-        chunkText,
-        previousText,
-        nextText,
+        ...readAloudCacheKeyParts({
+          voiceId: resolved.voiceId,
+          modelId: resolved.modelId,
+          outputFormat: ElevenLabsClient.ELEVENLABS_OUTPUT_FORMAT,
+          text: chunkText,
+          previousText,
+          nextText,
+        }),
       ]);
       const cached = input.regenerate === true ? Option.none() : yield* readCached(cacheKey);
       const speech = Option.isSome(cached)

@@ -10,3 +10,20 @@ export const readAloudAudioPath = (path: Path.Path, stateDir: string, cacheKey: 
   CACHE_KEY.test(cacheKey)
     ? path.join(readAloudCacheDirectory(path, stateDir), `${cacheKey}.mp3`)
     : null;
+
+/** Everything that changes a clip's audio. A field left out here would replay stale audio. */
+export const readAloudCacheKeyParts = (input: {
+  readonly voiceId: string;
+  readonly modelId: string;
+  readonly outputFormat: string;
+  readonly text: string;
+  readonly previousText: string;
+  readonly nextText: string;
+}) => [
+  input.voiceId,
+  input.modelId,
+  input.outputFormat,
+  input.text,
+  input.previousText,
+  input.nextText,
+];
