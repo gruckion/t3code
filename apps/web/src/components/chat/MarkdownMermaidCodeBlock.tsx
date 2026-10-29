@@ -1,6 +1,7 @@
 import { CodeIcon, WorkflowIcon } from "lucide-react";
 import { Suspense, use, useState, type ReactNode } from "react";
 
+import type { SpeechOffsetProps } from "../../readAloud/rehypeSpeechOffsets";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -10,6 +11,7 @@ import { MermaidDiagram } from "./MermaidDiagram";
 
 export function MarkdownMermaidCodeBlock({
   code,
+  speechOffsets,
   fenceTitle,
   theme,
   isStreaming,
@@ -17,6 +19,7 @@ export function MarkdownMermaidCodeBlock({
   children,
 }: {
   code: string;
+  speechOffsets?: SpeechOffsetProps;
   fenceTitle: string | null;
   theme: "light" | "dark";
   isStreaming: boolean;
@@ -32,6 +35,7 @@ export function MarkdownMermaidCodeBlock({
   return (
     <MarkdownCodeBlock
       code={code}
+      {...(speechOffsets ? { speechOffsets } : {})}
       language="mermaid"
       fenceTitle={fenceTitle}
       theme={theme}

@@ -8,13 +8,17 @@ import {
   type ReactNode,
 } from "react";
 
+import type { SpeechOffsetProps } from "../../readAloud/rehypeSpeechOffsets";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { findRevealRef, MarkdownFindContext } from "./markdownFindContext";
 
 export function MarkdownDetails({
   children,
   open = false,
-}: Pick<ComponentProps<"details">, "children" | "open">) {
+  speechOffsets,
+}: Pick<ComponentProps<"details">, "children" | "open"> & {
+  readonly speechOffsets?: SpeechOffsetProps;
+}) {
   const [isOpen, setIsOpen] = useState(open);
   const searching = use(MarkdownFindContext);
   const expanded = isOpen;
@@ -34,7 +38,7 @@ export function MarkdownDetails({
   const content = childNodes.filter((_, index) => index !== summaryIndex);
 
   return (
-    <div className="my-2 border-y border-border/60">
+    <div className="my-2 border-y border-border/60" {...speechOffsets}>
       <Collapsible
         open={expanded}
         onOpenChange={setIsOpen}

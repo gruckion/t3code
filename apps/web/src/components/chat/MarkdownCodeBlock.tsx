@@ -26,6 +26,7 @@ import {
   estimateHighlightedSize,
   extractFenceLanguage,
 } from "./MarkdownCodeBlock.logic";
+import type { SpeechOffsetProps } from "../../readAloud/rehypeSpeechOffsets";
 import { reportMarkdownActionFailure } from "./markdownActionFailure";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 
@@ -50,6 +51,7 @@ export function MarkdownCodeBlockFrame({
   title,
   actions,
   headerProps,
+  speechOffsets,
   children,
 }: {
   as?: React.ElementType;
@@ -60,10 +62,13 @@ export function MarkdownCodeBlockFrame({
   title?: React.ReactNode;
   actions?: React.ReactNode;
   headerProps?: React.HTMLAttributes<HTMLDivElement>;
+  /** Shiki replaces the fenced `pre`, so its markdown offsets move to this wrapper. */
+  speechOffsets?: SpeechOffsetProps | undefined;
   children: React.ReactNode;
 }) {
   return (
     <Wrapper
+      {...speechOffsets}
       dir="ltr"
       className="chat-markdown-codeblock my-[0.65rem] overflow-hidden rounded-lg border border-border/70 bg-secondary leading-snug dark:border-transparent dark:bg-input/32"
       data-language={language}
@@ -130,6 +135,7 @@ function MarkdownCodeBlockTitleContent({
 
 export function MarkdownCodeBlock({
   code,
+  speechOffsets,
   language,
   fenceTitle,
   theme,
@@ -141,6 +147,7 @@ export function MarkdownCodeBlock({
   children,
 }: {
   code: string;
+  speechOffsets?: SpeechOffsetProps;
   language: string;
   fenceTitle: string | null;
   theme: "light" | "dark";
@@ -201,7 +208,11 @@ export function MarkdownCodeBlock({
 
   if (diagram) {
     return (
-      <div className="my-[0.65rem] border border-transparent" data-language={language}>
+      <div
+        {...speechOffsets}
+        className="my-[0.65rem] border border-transparent"
+        data-language={language}
+      >
         <div className="flex items-center justify-end gap-0.5 pt-1.5 pr-1.5 select-none">
           {viewToggle}
           {copyButton}
@@ -218,6 +229,7 @@ export function MarkdownCodeBlock({
       theme={theme}
       wrapped={wrapped}
       headerProps={THREAD_FIND_IGNORE_PROPS}
+      speechOffsets={speechOffsets}
       actions={
         <span className="flex items-center gap-0.5" role="toolbar" aria-label="Code block actions">
           {canWrap ? (
