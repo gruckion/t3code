@@ -199,7 +199,9 @@ function CleanupResults({
                 : entry.path?.split(/[\\/]/).findLast(Boolean)) ?? "Worktrees")
             : entry.kind === "logs"
               ? "Rotated logs"
-              : "Browser artifacts";
+              : entry.kind === "read-aloud-cache"
+                ? "Read aloud audio"
+                : "Browser artifacts";
         return (
           <SettingsRow
             key={`${entry.path ?? entry.kind}:${entry.threadId ?? index}`}
@@ -308,6 +310,7 @@ function CleanupSection() {
     return (
       settings.storageCleanup.browserArtifactsAfterDays !== null ||
       settings.storageCleanup.logsAfterDays !== null ||
+      settings.storageCleanup.readAloudCacheAfterDays !== null ||
       enabled(resolveWorktreeCleanup(settings, null)) ||
       Object.values(settings.projectSettingsOverrides).some(
         (override) =>
@@ -689,14 +692,16 @@ export function WorktreeCleanupSection() {
   );
 }
 
-/** Retention for logs and captures, and the manual cleanup run, which covers worktrees too. */
+/** Retention for logs, captures and read aloud audio, and the manual cleanup run, which covers worktrees too. */
 export function StorageCleanupSections() {
   const { scope, connectedEnvironments, targets } = useSettingsScope();
   const scopedSettings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   if (scope.kind === "project" || scope.kind === "checkout") return null;
   const settings = scopedSettings.storageCleanup;
-  const ruleStatus = (key: "browserArtifactsAfterDays" | "logsAfterDays") =>
+  const ruleStatus = (
+    key: "browserArtifactsAfterDays" | "logsAfterDays" | "readAloudCacheAfterDays",
+  ) =>
     targets.some((target) => target.settings.storageCleanup[key] !== settings[key])
       ? "Mixed across selected machines"
       : undefined;
@@ -748,6 +753,19 @@ export function StorageCleanupSections() {
               label="Delete old rotated logs"
               value={settings.logsAfterDays}
               onChange={(logsAfterDays) => update({ logsAfterDays })}
+            />
+          }
+        />
+        <SettingsRow
+          title="Delete unused read aloud audio"
+          status={ruleStatus("readAloudCacheAfterDays")}
+          description="Delete cached read aloud audio not played for this many days. The cache never grows past 1 GB either way, oldest audio first. Playing a reply again creates new audio, which costs ElevenLabs credits."
+          serverScoped
+          control={
+            <RetentionControl
+              label="Delete unused read aloud audio"
+              value={settings.readAloudCacheAfterDays}
+              onChange={(readAloudCacheAfterDays) => update({ readAloudCacheAfterDays })}
             />
           }
         />

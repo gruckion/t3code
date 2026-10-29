@@ -37,6 +37,7 @@ it.effect(
       expect(result.text).toBe(
         "Before **bold** and `my_file.ts`.\n\nExplanation 1.\n\nBetween.\n\nExplanation 2.\n\nBetween.\n\nExplanation 3.\n\nAfter.",
       );
+      expect(result.narrated).toEqual(["code-blocks"]);
     }),
 );
 
@@ -105,6 +106,8 @@ it.effect(
       expect(result.text).toBe(
         "Before.\n\nHere is the draft:\n\nCall `enqueue route optimizations after commit`.\n\nAfter.",
       );
+      // Unwrapped prose keeps its words, so callers can still highlight it word by word.
+      expect(result).toMatchObject({ changes: ["code-blocks", "separators"], narrated: [] });
     }),
 );
 

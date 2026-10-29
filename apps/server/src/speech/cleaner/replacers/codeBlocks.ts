@@ -6,7 +6,7 @@ import { readableBlock } from "./blockText.ts";
 import { NarrationFailed } from "../ai/Narration.ts";
 import * as CodeNarrator from "../ai/CodeNarrator.ts";
 import { CleanerTimeouts } from "../engine/CleanerTimeouts.ts";
-import { defineReplacer } from "../engine/Replacer.ts";
+import { defineReplacer, narrated, type Narrated } from "../engine/Replacer.ts";
 
 export const codeBlocks = defineReplacer({
   id: "code-blocks",
@@ -40,7 +40,7 @@ export const codeBlocks = defineReplacer({
       );
       return yield* Effect.forEach(
         sources,
-        (source, index) => {
+        (source, index): Effect.Effect<string | Narrated> => {
           if (decisions[index] !== "summarize") return Effect.succeed(originals[index]!);
           return narrator.narrate(source).pipe(
             Effect.flatMap((summary) => {
@@ -52,7 +52,7 @@ export const codeBlocks = defineReplacer({
                 spoken.replace(/[^\p{L}\p{N}]/gu, ""),
               );
               return /[\p{L}\p{N}]/u.test(spoken) && !labelOnly
-                ? Effect.succeed(spoken)
+                ? Effect.succeed(narrated(spoken))
                 : Effect.fail(new NarrationFailed({ reason: "placeholder" }));
             }),
             Effect.orElseSucceed(() => originals[index]!),
@@ -68,9 +68,15 @@ export const codeBlocks = defineReplacer({
     let output = "";
     let cursor = 0;
     for (const [index, block] of blocks.entries()) {
-      output += text.slice(cursor, block.start) + replacements[index];
+      const replacement = replacements[index]!;
+      output +=
+        text.slice(cursor, block.start) +
+        (typeof replacement === "string" ? replacement : replacement.text);
       cursor = block.end;
     }
-    return output + text.slice(cursor);
+    output += text.slice(cursor);
+    return replacements.some((replacement) => typeof replacement !== "string")
+      ? narrated(output)
+      : output;
   }),
 });

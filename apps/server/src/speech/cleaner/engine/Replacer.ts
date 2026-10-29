@@ -3,12 +3,20 @@ import * as Schema from "effect/Schema";
 
 import { CleanerTimeouts } from "./CleanerTimeouts.ts";
 
+/** Text the narration model wrote, rather than a word-for-word cleanup of the source. */
+export interface Narrated {
+  readonly text: string;
+  readonly narrated: true;
+}
+
+export const narrated = (text: string): Narrated => ({ text, narrated: true });
+
 /** A rule sees the output of the preceding rule. Never mutate the conversation. */
 export interface Replacer<E = never, R = never> {
   readonly id: string;
   readonly description: string;
   readonly matches?: (text: string) => boolean;
-  readonly replace: (text: string) => Effect.Effect<string, E, R>;
+  readonly replace: (text: string) => Effect.Effect<string | Narrated, E, R>;
 }
 
 export const defineReplacer = <E, R>(rule: Replacer<E, R>): Replacer<E, R> => rule;
@@ -27,7 +35,10 @@ export class InvalidRegistry extends Schema.TaggedError<InvalidRegistry>()("Inva
 export interface ReplacementResult {
   readonly text: string;
   readonly applied: boolean;
+  /** Ids of the rules that changed the text, in order. */
   readonly changes: ReadonlyArray<string>;
+  /** The subset of `changes` whose new text a model wrote, so it is a summary of the source. */
+  readonly narrated: ReadonlyArray<string>;
   readonly skipped: ReadonlyArray<string>;
 }
 
@@ -54,10 +65,11 @@ export const createSpeechCleaner = Effect.fnUntraced(function* <E, R>(
   ): Effect.fn.Return<ReplacementResult, never, R> {
     let text = input;
     const changes: string[] = [];
+    const narratedBy: string[] = [];
     const skipped: string[] = [];
     for (const rule of registry) {
       const before = text;
-      text = yield* Effect.suspend(() =>
+      const output = yield* Effect.suspend((): Effect.Effect<string | Narrated, E, R> =>
         rule.matches && !rule.matches(before) ? Effect.succeed(before) : rule.replace(before),
       ).pipe(
         Effect.timeout(timeoutMs),
@@ -66,8 +78,11 @@ export const createSpeechCleaner = Effect.fnUntraced(function* <E, R>(
           return Effect.succeed(before);
         }),
       );
-      if (text !== before) changes.push(rule.id);
+      text = typeof output === "string" ? output : output.text;
+      if (text === before) continue;
+      changes.push(rule.id);
+      if (typeof output !== "string") narratedBy.push(rule.id);
     }
-    return { text, applied: text !== input, changes, skipped };
+    return { text, applied: text !== input, changes, narrated: narratedBy, skipped };
   });
 });

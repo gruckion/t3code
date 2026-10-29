@@ -13,6 +13,7 @@ import { plainSpeech, splitAtSentenceEnds, splitSpeechBlocks } from "@t3tools/sh
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Crypto from "effect/Crypto";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
@@ -34,7 +35,11 @@ import type { ProviderSettings } from "./cleaner/ai/Provider.ts";
 import * as SpeechCleaner from "./cleaner/engine/SpeechCleaner.ts";
 import * as SpeechCleanerLive from "./cleaner/SpeechCleanerLive.ts";
 import * as ElevenLabsClient from "./ElevenLabsClient.ts";
-import { readAloudAudioPath, readAloudCacheDirectory } from "./readAloudCachePaths.ts";
+import {
+  readAloudAudioPath,
+  readAloudCacheDirectory,
+  readAloudCacheKeyParts,
+} from "./readAloudCachePaths.ts";
 
 const DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
 /** Block 0 starts playback, so it gets a short clean and falls back to the plain text. */
@@ -277,11 +282,16 @@ const make = Effect.gen(function* () {
     const audioPath = readAloudAudioPath(path, config.stateDir, cacheKey);
     if (audioPath === null) return Option.none();
     const metadataPath = path.join(cacheDirectory, `${cacheKey}.json`);
+    // Touching marks the entry in use, so storage cleanup keeps it while its URL is live.
+    const now = DateTime.toDateUtc(yield* DateTime.now);
     const present = yield* Effect.all([
-      fileSystem.exists(audioPath),
-      fileSystem.exists(metadataPath),
-    ]).pipe(Effect.orElseSucceed(() => [false, false]));
-    if (!present.every(Boolean)) return Option.none();
+      fileSystem.utimes(audioPath, now, now),
+      fileSystem.utimes(metadataPath, now, now),
+    ]).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!present) return Option.none();
     const raw = yield* fileSystem.readFileString(metadataPath).pipe(Effect.orElseSucceed(() => ""));
     return decodeCachedSpeech(raw);
   });
@@ -410,12 +420,14 @@ const make = Effect.gen(function* () {
       ).slice(0, CONTEXT_CHARS);
       const cacheKey = yield* sha256([
         CACHE_VERSION,
-        resolved.voiceId,
-        resolved.modelId,
-        ElevenLabsClient.ELEVENLABS_OUTPUT_FORMAT,
-        chunkText,
-        previousText,
-        nextText,
+        ...readAloudCacheKeyParts({
+          voiceId: resolved.voiceId,
+          modelId: resolved.modelId,
+          outputFormat: ElevenLabsClient.ELEVENLABS_OUTPUT_FORMAT,
+          text: chunkText,
+          previousText,
+          nextText,
+        }),
       ]);
       const cached = input.regenerate === true ? Option.none() : yield* readCached(cacheKey);
       const speech = Option.isSome(cached)
