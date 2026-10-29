@@ -6,6 +6,7 @@ import {
   type ReadAloudEnvironmentKeys,
   type ReadAloudPrepareInput,
   type ReadAloudPrepareResult,
+  type ReadAloudSegment,
   type ReadAloudSynthesizeInput,
   type ReadAloudSynthesizeResult,
 } from "@t3tools/contracts";
@@ -35,6 +36,7 @@ import * as SpeechCleaner from "./cleaner/engine/SpeechCleaner.ts";
 import * as SpeechCleanerLive from "./cleaner/SpeechCleanerLive.ts";
 import * as ElevenLabsClient from "./ElevenLabsClient.ts";
 import { readAloudAudioPath, readAloudCacheDirectory } from "./readAloudCachePaths.ts";
+import { buildSpeechSegments } from "./speechSegments.ts";
 
 const DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
 /** Block 0 starts playback, so it gets a short clean and falls back to the plain text. */
@@ -85,7 +87,10 @@ interface PreparedBlock {
   readonly source: string;
   /** Uncleaned speech: the fallback and the context for neighbouring blocks. */
   readonly plain: string;
-  readonly spoken: Deferred.Deferred<string>;
+  readonly spoken: Deferred.Deferred<{
+    readonly text: string;
+    readonly segments: ReadonlyArray<ReadAloudSegment>;
+  }>;
 }
 
 const nonEmpty = (value: Option.Option<string>) =>
@@ -225,10 +230,10 @@ const make = Effect.gen(function* () {
     first: boolean,
   ) =>
     service.replace(markdown).pipe(
-      Effect.map((result) => plainSpeech(result.text)),
+      Effect.map((result) => ({ text: plainSpeech(result.text), changes: result.changes })),
       Effect.timeout(first ? FIRST_BLOCK_CLEAN_DEADLINE : LATER_BLOCK_CLEAN_DEADLINE),
-      Effect.catchTags({ TimeoutError: () => Effect.succeed("") }),
-      Effect.map((text) => (text === "" ? plain : text)),
+      Effect.catchTags({ TimeoutError: () => Effect.succeed({ text: "", changes: [] }) }),
+      Effect.map((cleaned) => (cleaned.text === "" ? { text: plain, changes: [] } : cleaned)),
     );
 
   const documentFor = Effect.fn("ReadAloud.documentFor")(function* (
@@ -264,9 +269,19 @@ const make = Effect.gen(function* () {
       (block, index) =>
         cleanBlock(service, block.source, block.plain, index === 0).pipe(
           Effect.exit,
-          Effect.flatMap((exit) =>
-            Deferred.succeed(block.spoken, exit._tag === "Success" ? exit.value : block.plain),
-          ),
+          Effect.flatMap((exit) => {
+            const cleaned =
+              exit._tag === "Success" ? exit.value : { text: block.plain, changes: [] };
+            return Deferred.succeed(block.spoken, {
+              text: cleaned.text,
+              segments: buildSpeechSegments({
+                source: block.source,
+                sourceStart: block.sourceStart,
+                spokenText: cleaned.text,
+                changes: cleaned.changes,
+              }),
+            });
+          }),
         ),
       { concurrency: CLEAN_CONCURRENCY, discard: true },
     ).pipe(Effect.forkIn(scope));
@@ -385,7 +400,7 @@ const make = Effect.gen(function* () {
       if (block === undefined) {
         return yield* Effect.die(new RangeError("read aloud block index is out of range"));
       }
-      const spokenText = yield* Deferred.await(block.spoken);
+      const { text: spokenText, segments } = yield* Deferred.await(block.spoken);
       const chunks = splitAtSentenceEnds(spokenText, CHUNK_CHARS);
       const chunk = chunks[chunkIndex];
       if (chunk === undefined) {
@@ -462,6 +477,7 @@ const make = Effect.gen(function* () {
           spokenStart: word.spokenStart + chunkStart,
           spokenEnd: word.spokenEnd + chunkStart,
         })),
+        segments,
       };
     },
   );

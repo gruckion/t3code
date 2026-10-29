@@ -16,6 +16,7 @@ const chunk = (
   audioUrl: `/api/assets/token/${chunkIndex}.mp3`,
   durationSeconds: 1.5,
   words,
+  segments: [],
 });
 
 describe("appendReadAloudChunk", () => {

@@ -116,6 +116,13 @@ describe("ReadAloud", () => {
           expect(
             first.words.map((word) => first.spokenText.slice(word.spokenStart, word.spokenEnd)),
           ).toEqual(["Hello", "there."]);
+          expect(
+            first.segments.map((segment) => [
+              segment.kind,
+              MARKDOWN.slice(segment.sourceStart, segment.sourceEnd),
+              first.spokenText.slice(segment.spokenStart, segment.spokenEnd),
+            ]),
+          ).toEqual([["verbatim", "Hello **there**.", "Hello there."]]);
           expect(first.audioUrl).toMatch(/^\/api\/assets\/[^/]+\/[0-9a-f]{64}\.mp3$/);
           const cacheKey = first.audioUrl.slice(
             -"0".repeat(64).length - ".mp3".length,
