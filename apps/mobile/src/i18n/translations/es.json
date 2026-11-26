@@ -5740,5 +5740,7 @@
   "3d51047fc9aedef3": "Nube a través de {environment}",
   "61088464d1b7174d": "entorno no disponible",
   "0eceb5780908eb6c": "Leer en voz alta",
-  "f7323911c24ed501": "Predeterminada"
+  "f7323911c24ed501": "Predeterminada",
+  "81923647f1ef9740": "Cancelar la generación de voz",
+  "e5ad64bb69db1045": "Pausar lectura"
 }

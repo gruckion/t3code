@@ -5746,5 +5746,7 @@
   "3d51047fc9aedef3": "Cloud über {environment}",
   "9ac9077a6ddae9e3": "Sprachmodelle konnten nicht geladen werden. Prüfen Sie die Verbindung zur Umgebung und die Einrichtung des Sprachservers.",
   "8ee326cccca4ffe0": "{percent} % heruntergeladen",
-  "146f81a19a54107f": "Der API-Schlüssel konnte nicht entfernt werden."
+  "146f81a19a54107f": "Der API-Schlüssel konnte nicht entfernt werden.",
+  "e5ad64bb69db1045": "Vorlesen pausieren",
+  "81923647f1ef9740": "Sprachausgabe abbrechen"
 }

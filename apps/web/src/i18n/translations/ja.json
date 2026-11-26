@@ -3214,7 +3214,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(このページを開いたコンピューター上)"]
+      "c": [
+        " ",
+        "(このページを開いたコンピューター上)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3226,7 +3229,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 実行した人にこのアクセス権が付与されます"]
+      "c": [
+        " ",
+        "· 実行した人にこのアクセス権が付与されます"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "自分で開始したばかりのサインインだけを承認してください。",
@@ -12966,7 +12972,6 @@
   "c2be8693c77597a3": "ダウンロードサイズ {size}。",
   "d33ab3b324ba0b36": "読み上げモデル",
   "951a30714876977f": "読み上げ時にコードブロックをスキップ",
-  "0fed42221c860bd6": "本文とインラインの識別子を読み上げ、コードブロックは読み上げません。",
   "a3f488b311b42bbf": "選択範囲の操作",
   "a60a03c2d5907920": "ここから読み上げ",
   "0097b134ae6e9d9c": "読み上げ用キーを管理",
@@ -12983,5 +12988,36 @@
   "69a7c539add37d29": "そのパスに音声モデルのファイルが見つかりませんでした。",
   "5a640ef031aed4a2": "読み上げの音声",
   "6e4d05cd77caff7c": "読み上げを再開できませんでした。",
-  "65a238ad6bebf802": "{name} で返信を読み上げますか？"
+  "65a238ad6bebf802": "{name} で返信を読み上げますか？",
+  "ebe0bcb100afeb0e": "Hashes",
+  "7c07afe790d1f072": "Comparisons",
+  "acab7eb180427dbb": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
+  "a433d8eef6cba19b": "Narrate whole Markdown tables with the narration model.",
+  "5c2bc7a7fd58cf2d": "Read quoted text without the quote markers.",
+  "00fa402398675fcd": "Tables",
+  "72f2aa5be05ffe3b": "File paths",
+  "acbd6fd42700e950": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
+  "4d596ffc45ec946c": "Narration base URL",
+  "e5ad64bb69db1045": "読み上げを一時停止",
+  "3b548795318c1063": "Narration API key",
+  "475738d292756505": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
+  "de3047ff571e4598": "Read web addresses as their site name, without the path.",
+  "86bac3cf5bcc598f": "Names and identifiers",
+  "2c5674665579a329": "Remove",
+  "1ac9e43d3982234c": "Links",
+  "323a066d1902e642": "Narration model",
+  "6f04398aad1ae5ad": "The key for the narration model.",
+  "3e76c798d0067523": "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets {variable}.",
+  "daf1bcaffad911d8": "Read a database migration filename as its revision suffix.",
+  "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
+  "684566f9c98200cc": "Leave it empty to use OpenAI.",
+  "48f869a5c4d7e5e7": "Migration files",
+  "e30c1d35422efa6b": "Code blocks",
+  "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code.",
+  "2c538ce2d903b446": "Read commit hashes and checksums as their last four characters.",
+  "fd5ed46717bcb0c3": "Jev API key",
+  "7f7b9cfef86b0bbd": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
+  "55f1e566cf4bec61": "Quotes",
+  "c0ab2095d400be72": "Read the slashes in file paths as spaces.",
+  "cd0c73d22740762d": "Speech cleaner"
 }

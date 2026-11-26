@@ -3215,7 +3215,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(이 페이지를 연 컴퓨터)"]
+      "c": [
+        " ",
+        "(이 페이지를 연 컴퓨터)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3227,7 +3230,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
+      "c": [
+        " ",
+        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
@@ -12980,5 +12986,35 @@
   "8ed4191b261076ff": "선택한 음성 제공자로 짧은 샘플을 재생합니다.",
   "09bc28a37e6caf92": "선택한 환경에 한 번 다운로드되며, 텍스트가 환경 밖으로 나가지 않고 답변을 읽습니다.",
   "9fa6e93a8218ad60": "음성",
-  "0fed42221c860bd6": "본문과 인라인 식별자는 읽고 코드 블록은 읽지 않습니다."
+  "acab7eb180427dbb": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
+  "daf1bcaffad911d8": "Read a database migration filename as its revision suffix.",
+  "7c07afe790d1f072": "Comparisons",
+  "6f04398aad1ae5ad": "The key for the narration model.",
+  "cd0c73d22740762d": "Speech cleaner",
+  "5c2bc7a7fd58cf2d": "Read quoted text without the quote markers.",
+  "48f869a5c4d7e5e7": "Migration files",
+  "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
+  "2c538ce2d903b446": "Read commit hashes and checksums as their last four characters.",
+  "e30c1d35422efa6b": "Code blocks",
+  "00fa402398675fcd": "Tables",
+  "a433d8eef6cba19b": "Narrate whole Markdown tables with the narration model.",
+  "72f2aa5be05ffe3b": "File paths",
+  "1ac9e43d3982234c": "Links",
+  "ebe0bcb100afeb0e": "Hashes",
+  "3b548795318c1063": "Narration API key",
+  "acbd6fd42700e950": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
+  "323a066d1902e642": "Narration model",
+  "e5ad64bb69db1045": "읽기 일시정지",
+  "c0ab2095d400be72": "Read the slashes in file paths as spaces.",
+  "3e76c798d0067523": "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets {variable}.",
+  "2c5674665579a329": "Remove",
+  "de3047ff571e4598": "Read web addresses as their site name, without the path.",
+  "475738d292756505": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
+  "86bac3cf5bcc598f": "Names and identifiers",
+  "4d596ffc45ec946c": "Narration base URL",
+  "7f7b9cfef86b0bbd": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
+  "55f1e566cf4bec61": "Quotes",
+  "684566f9c98200cc": "Leave it empty to use OpenAI.",
+  "fd5ed46717bcb0c3": "Jev API key",
+  "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code."
 }

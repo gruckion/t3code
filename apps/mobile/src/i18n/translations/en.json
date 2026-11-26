@@ -5748,5 +5748,7 @@
   "52e8f8accdca2d32": "System voices",
   "556985284689ced7": "On an environment",
   "345b1f480ff71400": "Could not save the API key.",
-  "0dde517387ea2d57": "Stop preview"
+  "0dde517387ea2d57": "Stop preview",
+  "e5ad64bb69db1045": "Pause reading",
+  "81923647f1ef9740": "Cancel speech generation"
 }

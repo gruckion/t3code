@@ -3,6 +3,7 @@ import {
   type EnvironmentId,
   type ReadAloudSettings,
   type ReadAloudWordTimings,
+  type SpeechSynthesisBlock,
   type SpeechSynthesisTimings,
   type SpeechSynthesisWord,
 } from "@t3tools/contracts";
@@ -160,20 +161,49 @@ export function createTimedWords(input: {
   };
 }
 
+export type ReadAloudState = {
+  readonly id: string | null;
+  readonly status: "idle" | "loading" | "playing" | "paused" | "error";
+  readonly error?: string;
+  /** Whether this reading has played audio, so a later wait is a gap and not the first load. */
+  readonly started?: boolean;
+};
+
+/**
+ * What the read-aloud button of message `id` does: start reading, cancel the first speech
+ * generation, pause, or resume. `stoppable` adds a separate Stop control while the message plays
+ * or is paused.
+ */
+export function readAloudButtonMode(
+  state: ReadAloudState,
+  id: string,
+): { readonly action: "read" | "cancel" | "pause" | "resume"; readonly stoppable: boolean } {
+  if (state.id !== id) return { action: "read", stoppable: false };
+  switch (state.status) {
+    case "playing":
+      return { action: "pause", stoppable: true };
+    case "paused":
+      return { action: "resume", stoppable: true };
+    case "loading":
+      return state.started
+        ? { action: "pause", stoppable: true }
+        : { action: "cancel", stoppable: false };
+    default:
+      return { action: "read", stoppable: false };
+  }
+}
+
 export function createReadAloudController(
   prepare: (
     text: string,
     settings: ReadAloudSettings,
     signal: AbortSignal,
+    /** The blocks of `text`, so environments synthesize and cache each block alone. */
+    blocks: ReadonlyArray<SpeechSynthesisBlock>,
   ) => Promise<SpeechPlayback>,
   resolve: MFunctionType = mFallback,
 ) {
-  type State = {
-    id: string | null;
-    status: "idle" | "loading" | "playing" | "paused" | "error";
-    error?: string;
-  };
-  let state: State = { id: null, status: "idle" };
+  let state: ReadAloudState = { id: null, status: "idle" };
   let active: AbortController | null = null;
   let playback: SpeechPlayback | null = null;
   let disposing = false;
@@ -195,7 +225,7 @@ export function createReadAloudController(
       });
   };
   const listeners = new Set<() => void>();
-  const publish = (next: State) => {
+  const publish = (next: ReadAloudState) => {
     state = next;
     for (const listener of listeners) listener();
   };
@@ -258,10 +288,19 @@ export function createReadAloudController(
     if (!chunks.length) return;
     const owner = new AbortController();
     active = owner;
+    let started = false;
     try {
       for (const chunk of chunks) {
-        publish({ id, status: paused ? "paused" : "loading" });
-        const next = await prepare(chunk.text, settings, owner.signal);
+        publish({ id, status: paused ? "paused" : "loading", started });
+        const chunkEnd = chunk.start + chunk.text.length;
+        const blocks = speech.blocks
+          .filter((block) => block.spokenStart >= chunk.start && block.spokenEnd <= chunkEnd)
+          .map((block) => ({
+            start: block.spokenStart - chunk.start,
+            end: block.spokenEnd - chunk.start,
+            markdown: block.markdown.length <= SPEECH_SYNTHESIS_MAX_TEXT ? block.markdown : "",
+          }));
+        const next = await prepare(chunk.text, settings, owner.signal, blocks);
         if (active !== owner) {
           dispose(next);
           return;
@@ -288,7 +327,8 @@ export function createReadAloudController(
             if (active !== owner) return;
           } else break;
         } while (active === owner);
-        publish({ id, status: "playing" });
+        started = true;
+        publish({ id, status: "playing", started });
         await next.finished;
         if (active !== owner) return;
         stopFollowing();

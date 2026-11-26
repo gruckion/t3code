@@ -3216,7 +3216,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "на компьютере, который открыл эту страницу"]
+      "c": [
+        " ",
+        "на компьютере, который открыл эту страницу"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3228,7 +3231,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· этот доступ получит любой, кто это запустит"]
+      "c": [
+        " ",
+        "· этот доступ получит любой, кто это запустит"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Подтверждайте только тот вход, который вы только что начали.",
@@ -12997,7 +13003,6 @@
   "d33ab3b324ba0b36": "Модели чтения вслух",
   "5a640ef031aed4a2": "Голос для чтения вслух",
   "3985d8550c7bc219": "tts синтез речи озвучка чтение вслух голос воспроизведение OpenAI Grok OpenRouter ElevenLabs",
-  "0fed42221c860bd6": "Читает текст и встроенные идентификаторы, не озвучивая блоки кода.",
   "0dde517387ea2d57": "Остановить пример",
   "b02cc7b7adaa2361": "Не удалось прочитать этот ответ.",
   "bff81cb00fc73544": "Скорость воспроизведения.",
@@ -13047,5 +13052,36 @@
   "6e58953ca9c7fad5": "Любой, у кого есть доступ к {environment}, может тратить средства по этому ключу.",
   "09bc28a37e6caf92": "Скачивается один раз в выбранное окружение, которое читает ответы, не передавая текст наружу.",
   "88f2bec553b72827": "Воспроизвести пример",
-  "bec2c35646e0496a": "Пример"
+  "bec2c35646e0496a": "Пример",
+  "e5ad64bb69db1045": "Приостановить чтение",
+  "3e76c798d0067523": "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets {variable}.",
+  "daf1bcaffad911d8": "Read a database migration filename as its revision suffix.",
+  "5c2bc7a7fd58cf2d": "Read quoted text without the quote markers.",
+  "55f1e566cf4bec61": "Quotes",
+  "2c5674665579a329": "Remove",
+  "cd0c73d22740762d": "Speech cleaner",
+  "a433d8eef6cba19b": "Narrate whole Markdown tables with the narration model.",
+  "48f869a5c4d7e5e7": "Migration files",
+  "fd5ed46717bcb0c3": "Jev API key",
+  "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code.",
+  "e30c1d35422efa6b": "Code blocks",
+  "c0ab2095d400be72": "Read the slashes in file paths as spaces.",
+  "3b548795318c1063": "Narration API key",
+  "de3047ff571e4598": "Read web addresses as their site name, without the path.",
+  "4d596ffc45ec946c": "Narration base URL",
+  "00fa402398675fcd": "Tables",
+  "72f2aa5be05ffe3b": "File paths",
+  "ebe0bcb100afeb0e": "Hashes",
+  "1ac9e43d3982234c": "Links",
+  "acab7eb180427dbb": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
+  "7c07afe790d1f072": "Comparisons",
+  "acbd6fd42700e950": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
+  "7f7b9cfef86b0bbd": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
+  "323a066d1902e642": "Narration model",
+  "684566f9c98200cc": "Leave it empty to use OpenAI.",
+  "86bac3cf5bcc598f": "Names and identifiers",
+  "2c538ce2d903b446": "Read commit hashes and checksums as their last four characters.",
+  "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
+  "6f04398aad1ae5ad": "The key for the narration model.",
+  "475738d292756505": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written."
 }

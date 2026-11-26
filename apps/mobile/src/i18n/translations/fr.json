@@ -5740,5 +5740,7 @@
   "3d51047fc9aedef3": "Cloud via {environment}",
   "8cbd6854fc18ea5d": "Environnement indisponible",
   "6d95b5e135d13908": "Laissez vide pour continuer à utiliser la clé déjà enregistrée pour la dictée.",
-  "6e4d05cd77caff7c": "Impossible de reprendre la lecture."
+  "6e4d05cd77caff7c": "Impossible de reprendre la lecture.",
+  "81923647f1ef9740": "Annuler la génération vocale",
+  "e5ad64bb69db1045": "Mettre la lecture en pause"
 }
