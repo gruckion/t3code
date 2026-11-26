@@ -3216,10 +3216,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "på datorn som öppnade den här sidan"
-      ]
+      "c": [" ", "på datorn som öppnade den här sidan"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3231,10 +3228,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· den som kör den får den här åtkomsten"
-      ]
+      "c": [" ", "· den som kör den får den här åtkomsten"]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -13090,5 +13084,7 @@
   "ebe0bcb100afeb0e": "Hashes",
   "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code.",
   "2c5674665579a329": "Remove",
-  "3e76c798d0067523": "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets {variable}."
+  "3e76c798d0067523": "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets {variable}.",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

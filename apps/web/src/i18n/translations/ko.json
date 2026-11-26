@@ -3215,10 +3215,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "(이 페이지를 연 컴퓨터)"
-      ]
+      "c": [" ", "(이 페이지를 연 컴퓨터)"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3230,10 +3227,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
-      ]
+      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
     }
   ],
   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
@@ -13016,5 +13010,7 @@
   "55f1e566cf4bec61": "Quotes",
   "684566f9c98200cc": "Leave it empty to use OpenAI.",
   "fd5ed46717bcb0c3": "Jev API key",
-  "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code."
+  "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code.",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

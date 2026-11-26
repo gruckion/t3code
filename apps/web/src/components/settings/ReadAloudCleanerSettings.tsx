@@ -142,6 +142,10 @@ export function ReadAloudCleanerSettings({ environmentId }: { environmentId: Env
       title: gt("Comparisons"),
       description: gt("Read symbols such as >= and != as words."),
     },
+    "month-names": {
+      title: gt("Month names"),
+      description: gt("Read short month names in dates, such as 11 Nov, as the full month."),
+    },
   };
   const enabled = cleaner.jevApiKey !== "";
   return (

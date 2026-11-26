@@ -3216,10 +3216,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "на компьютере, который открыл эту страницу"
-      ]
+      "c": [" ", "на компьютере, который открыл эту страницу"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3231,10 +3228,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· этот доступ получит любой, кто это запустит"
-      ]
+      "c": [" ", "· этот доступ получит любой, кто это запустит"]
     }
   ],
   "c54cc9c75db9dc58": "Подтверждайте только тот вход, который вы только что начали.",
@@ -13083,5 +13077,7 @@
   "2c538ce2d903b446": "Read commit hashes and checksums as their last four characters.",
   "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
   "6f04398aad1ae5ad": "The key for the narration model.",
-  "475738d292756505": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written."
+  "475738d292756505": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

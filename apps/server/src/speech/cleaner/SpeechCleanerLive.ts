@@ -16,6 +16,7 @@ import { filePaths } from "./replacers/filePaths.ts";
 import { hashes } from "./replacers/hashes.ts";
 import { markdownTables } from "./replacers/markdownTables.ts";
 import { migrationFiles } from "./replacers/migrationFiles.ts";
+import { monthNames } from "./replacers/monthNames.ts";
 import { separators } from "./replacers/separators.ts";
 import { urls } from "./replacers/urls.ts";
 
@@ -23,7 +24,7 @@ import { urls } from "./replacers/urls.ts";
  * Unwrap blocks first. Clean inline references before tables: the narrator often drops the
  * backticks around a path, and later rules would then leave its slashes in.
  * Comparisons come last: a leading `>` must first be read as a quote marker, and a narrated
- * table can contain one.
+ * table can contain one. Month names come after tables, because the narrator can abbreviate them.
  */
 const replacers: ReadonlyArray<
   Replacer<
@@ -40,6 +41,7 @@ const replacers: ReadonlyArray<
   markdownTables,
   blockquotes,
   comparisons,
+  monthNames,
 ];
 
 /** Settings name rules by these ids, in the order they run. */

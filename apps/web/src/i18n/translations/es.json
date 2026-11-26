@@ -3216,10 +3216,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "en el ordenador que abrió esta página"
-      ]
+      "c": [" ", "en el ordenador que abrió esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3231,10 +3228,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quien lo ejecute obtiene este acceso"
-      ]
+      "c": [" ", "· quien lo ejecute obtiene este acceso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -13078,5 +13072,7 @@
   "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code.",
   "c0ab2095d400be72": "Read the slashes in file paths as spaces.",
   "00fa402398675fcd": "Tables",
-  "2c5674665579a329": "Remove"
+  "2c5674665579a329": "Remove",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

@@ -3216,10 +3216,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "on the computer that opened this page"
-      ]
+      "c": [" ", "on the computer that opened this page"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3231,10 +3228,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· whoever runs it gets this access"
-      ]
+      "c": [" ", "· whoever runs it gets this access"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -13092,5 +13086,7 @@
   "7f7b9cfef86b0bbd": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
   "475738d292756505": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "48f869a5c4d7e5e7": "Migration files",
-  "081f8e0a6ed4ee74": "Read symbols such as >= and != as words."
+  "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

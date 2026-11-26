@@ -3217,10 +3217,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "auf dem Computer, der diese Seite geöffnet hat"
-      ]
+      "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3232,10 +3229,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· wer es ausführt, erhält diesen Zugriff"
-      ]
+      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -13083,5 +13077,7 @@
   "de3047ff571e4598": "Read web addresses as their site name, without the path.",
   "daf1bcaffad911d8": "Read a database migration filename as its revision suffix.",
   "1ac9e43d3982234c": "Links",
-  "55f1e566cf4bec61": "Quotes"
+  "55f1e566cf4bec61": "Quotes",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }
