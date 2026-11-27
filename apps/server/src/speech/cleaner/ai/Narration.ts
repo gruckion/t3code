@@ -9,6 +9,7 @@ export class NarrationFailed extends Schema.TaggedError<NarrationFailed>()("Narr
     "placeholder",
     "classification",
     "hash-classification",
+    "number-classification",
   ]),
   cause: Schema.optional(Schema.Defect()),
 }) {

@@ -73,7 +73,7 @@ it.effect(
         Effect.gen(function* () {
           const fiber = yield* run(source).pipe(Effect.forkChild());
           yield* Queue.take(stalled);
-          yield* TestClock.adjust(1500);
+          yield* TestClock.adjust(3000);
           return yield* Fiber.join(fiber);
         });
       const source =

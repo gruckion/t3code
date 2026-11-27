@@ -296,12 +296,13 @@ it.effect("speech reads abbreviated months in dates as the full month", () =>
     const cases: ReadonlyArray<readonly [string, string]> = [
       [
         "History shows the DB was set up by hand before (11 Nov: hold tables dropped).",
-        "History shows the DB was set up by hand before (11 November: hold tables dropped).",
+        "History shows the DB was set up by hand before (11th November: hold tables dropped).",
       ],
-      ["Released Nov 11, 2026.", "Released November 11, 2026."],
+      ["Released Nov 11, 2026.", "Released November 11th, 2026."],
       ["Due Sept. 3rd and 14th Feb 2027.", "Due September 3rd and 14th February 2027."],
-      ["Shipped on 3 Dec.", "Shipped on 3 December."],
-      ["From 1–4 Jan or Aug 2026.", "From 1–4 January or August 2026."],
+      ["Seen 1 Oct, 22 Oct and 23 Oct.", "Seen 1st October, 22nd October and 23rd October."],
+      ["Shipped on 3 Dec.", "Shipped on 3rd December."],
+      ["From 1–4 Jan or Aug 2026.", "From 1st to 4th January or August 2026."],
       // Not dates: words, names, version numbers, code.
       ["Dec counts down and Mar the record.", "Dec counts down and Mar the record."],
       ["Read v1.2 Oct notes.", "Read v1.2 Oct notes."],
