@@ -110,6 +110,43 @@ On web and desktop, press `Cmd+S` (macOS) or `Ctrl+S` (Windows/Linux) to stash t
 - Holds up to 100 prompts in browser storage; stashes are never auto-deleted.
 - Stashes with uploaded files must be restored in their original environment. Uploads expire after 24 hours; use **Attach again** or remove expired files before sending.
 
+## Read replies aloud
+
+Choose a speech provider in **Settings → Voice → Read aloud**, then use **Read aloud**
+beside a completed assistant reply. Select it again to stop playback. Leaving the
+thread stops it. Code blocks are skipped by default.
+
+The paragraph and the word being read are highlighted, and the thread scrolls along until
+you scroll away. ElevenLabs reports when each word is spoken. For Grok TTS, local models and
+OpenRouter voices that return raw audio, your environment works it out from the audio with a
+small speech recognition model, downloaded the first time you choose one of them: 135 MB for
+English, or 740 MB for 25 languages, which non-English app languages use and which you can turn
+on under **Multilingual word timing**. Until it is installed, and for Japanese, Korean and
+Chinese replies, the highlighted word is an estimate.
+
+While a reply is read, a small player above the composer pauses, stops, and changes the speed,
+and brings you back to the word being read after you scroll away. Click or tap any word in the
+reply to continue reading from it. On web and desktop, you can also select text in a reply and
+choose **Read from here**.
+
+System voices run on your device. Grok TTS, OpenRouter, and ElevenLabs send the reply text
+through your selected environment and use API billing. They share the API keys saved for dictation. Choose a model and
+voice, then use the preview to try it. For OpenRouter, you can choose **Sign in with OpenRouter**
+instead of pasting a key: OpenRouter creates a key for your environment after you approve it. If
+your environment isn't reachable over HTTPS or on this computer, OpenRouter shows a code to paste
+back into T3 Code instead.
+
+**Local model** reads replies on your selected environment, so the text never leaves it.
+Download a model once from the same settings page. Kokoro (about 220 MB) is the default, with
+natural English voices plus Spanish, French, Hindi, Italian, and Portuguese. Supertonic 3
+(330–360 MB) speaks 31 languages and is fastest with a GPU. Pocket TTS (about 200 MB) speaks
+English and stays fast on machines without one. Like dictation models, they reuse a copy already in the Hugging Face
+cache, and on web or desktop you can paste the path of a copy elsewhere and choose **Use
+existing**. Local models use the GPU through Metal on Apple silicon Macs and Vulkan on Windows
+and Linux, and run on macOS, Windows, and Linux with glibc 2.28 or newer.
+
+On mobile, **Background playback** allows speech to continue while the app is in the background.
+
 ## Voice input
 
 Dictate into the composer with the microphone button or `mod+shift+d` (web and desktop). Audio stays on-device or goes only to an environment/provider you explicitly choose in **Settings → Voice**. See [Voice input](./voice-input.md) for setup, mobile dictation, and microphone priority.

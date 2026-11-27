@@ -3237,7 +3237,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3249,7 +3252,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -7956,7 +7962,6 @@
   "9a284b5893dc04a2": "OpenRouter model",
   "c8361c16c47d5fb5": "Search transcription models",
   "d72eccdd92d4f989": "Couldn’t save this change. Check your connection and try again.",
-  "ef5fef499da688e8": "Replace API key",
   "cad38c8893ab98e4": "API key",
   "42ec8bbd6819af00": "{company} API key",
   "03d751a890780a70": "{company} API key reference",
@@ -7964,9 +7969,7 @@
   "7aa0d5470ed46175": "Enter an API key, not a URL or secret reference.",
   "dad7aceef19f0f5b": "Updating the key keeps dictation enabled.",
   "015e394f14d5ede0": "Leave blank to keep the saved key.",
-  "0a9e4d44c145cd07": "Anyone with dictation access to {environment} can bill this key.",
   "55803224ee096dc0": "Remove the {company} key?",
-  "0a7813c7df04ffe9": "Manage OpenRouter dictation",
   "9996968084688efe": "Manage {company} key",
   "bf6a4f30c36e0a87": "Use {name} for dictation?",
   "710bec893f7881d1": "Everyone using {name} for dictation on {environment} will lose access.",
@@ -11667,7 +11670,6 @@
   "4b2f68f90eb004f6": "No speech recognized. Try again.",
   "cc04b357924afb36": "Close model test",
   "25607ff5f39ac0ac": "Apple Speech (unavailable)",
-  "97ce6c61f0039edd": "Manage OpenRouter",
   "ca50ce902d534122": "Manage key",
   "4993d154ece9c92f": "Voice input uses the first connected microphone in this list.",
   "501bce0d4bd2b113": "Dictation shortcut",
@@ -13051,5 +13053,145 @@
   "95435f0b59cb2193": "Audio preview",
   "4a12506938295127": "Enter the {field} first.",
   "5807c08e225c6b3d": "Download",
-  "0d50b5bfe7151ece": "Could not download file"
+  "0d50b5bfe7151ece": "Could not download file",
+  "944dfe57d9653d32": "This environment has no {company} API key. Add one with the key button.",
+  "951a30714876977f": "Skip code blocks when reading",
+  "8ed4191b261076ff": "Play a short sample using the selected speech provider.",
+  "0d5aac55ed15a52c": "Couldn’t reach OpenRouter. Try again.",
+  "2fc5076786a6b6ed": "Skip code blocks",
+  "6e4d05cd77caff7c": "Could not resume speech.",
+  "60609aae479dd41c": "Could not download the model. Check the environment’s connection and disk space.",
+  "09f85302ef58020c": "Updating the key keeps read aloud on.",
+  "81923647f1ef9740": "Cancel speech generation",
+  "7bc4af4101c8997b": "{environment} has no {company} API key. Add one with the key button.",
+  "53dac468c9738c4e": "Jump to current",
+  "44e370c9cc900c63": "Read-aloud model",
+  "eae80365006fbe17": "An empty value uses the provider’s default voice.",
+  "936895b764543aea": "Read-aloud speed",
+  "154bec57dbece73c": "Stop reading",
+  "1c3796a6ec44558f": "Read completed replies with the play button beside Copy. Hosted providers receive the response text through the selected environment; a local model runs on it.",
+  "1405f6ff92c1041a": "Could not change the model. Try again.",
+  "f7323911c24ed501": "Default",
+  "b4b7580d21c53b5f": "Could not load speech models. Check the selected environment and provider configuration.",
+  "09bc28a37e6caf92": "Downloaded once to the selected environment, which reads replies without the text leaving it.",
+  "b362d4f1c293a461": "Model",
+  "bec2c35646e0496a": "Preview",
+  "2830c15ca3574a86": "Highlight the spoken word in 25 languages, not just English. Downloads a 740 MB model to the selected environment instead of a 135 MB one.",
+  "449e39e08a0879ce": "Code from OpenRouter",
+  "9bb4c18ca561c5c7": [
+    "Everyone using ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " for dictation or read aloud on",
+    " ",
+    {
+      "t": "strong",
+      "i": 2,
+      "c": {
+        "i": 3,
+        "k": "_gt_value_3",
+        "v": "v"
+      }
+    },
+    " ",
+    "will lose access."
+  ],
+  "5a640ef031aed4a2": "Read-aloud voice",
+  "1b978e981c03ece2": "OpenRouter didn’t accept this code. Sign in again.",
+  "bc5e8f45269a432e": "or paste an API key",
+  "b0900f4938210634": "API key",
+  "d5a4a3f4c97e473c": "Reading aloud",
+  "3fb69cb2e760f23d": "Speech model",
+  "1730c80a86d1ceb9": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " ",
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        "via",
+        " ",
+        {
+          "i": 3,
+          "k": "_gt_value_3",
+          "v": "v"
+        }
+      ]
+    }
+  ],
+  "69a7c539add37d29": "No speech model file was found at that path.",
+  "c2be8693c77597a3": "{size} download.",
+  "ee6859d2ad7f5842": "Read-aloud provider",
+  "6793112a0a873441": "Manage key",
+  "cf0740520675dcb9": [
+    "Connect to ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " to continue."
+  ],
+  "b02cc7b7adaa2361": "Could not read this response.",
+  "57f3bffc6b444c3d": [
+    "Replies you play are sent to ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " through",
+    " ",
+    {
+      "t": "strong",
+      "i": 2,
+      "c": {
+        "i": 3,
+        "k": "_gt_value_3",
+        "v": "v"
+      }
+    },
+    ", which bills its API key. The key is shared with dictation."
+  ],
+  "98f5e5fa1c6b0c62": "Finish signing in on OpenRouter, then come back here.",
+  "4b009ef01c76df8e": "This is T3 Code. Your agent’s response is ready to read aloud.",
+  "1ca2facc399b6d4c": "Finish",
+  "d8e91bcf106d3bca": "Preparing to read",
+  "e5ad64bb69db1045": "Pause reading",
+  "b9c9fc9b61d7243e": "Default voice",
+  "26aafec418058787": "On this device",
+  "2cf284a7b130b411": "Sign in again",
+  "a3f488b311b42bbf": "Selection actions",
+  "0097b134ae6e9d9c": "Manage read-aloud key",
+  "65a238ad6bebf802": "Read replies aloud with {name}?",
+  "d5b9ecbc5062b6a7": "{size}.",
+  "52e8f8accdca2d32": "System voices",
+  "88f2bec553b72827": "Play preview",
+  "ac1541a6ce6ec81e": "Time words in 25 languages",
+  "17076b27f1f3ada5": "Off",
+  "d33ab3b324ba0b36": "Read-aloud models",
+  "796ab9d04e7b4f96": "This OpenRouter sign-in expired. Sign in again.",
+  "0fed42221c860bd6": "Read the prose and inline identifiers without narrating fenced code blocks.",
+  "2d2ee6c94580e79f": "Choose a speech model from the provider catalog.",
+  "9fa6e93a8218ad60": "Voice",
+  "09a3f02127015c7d": "Could not read aloud",
+  "bff81cb00fc73544": "Playback speed.",
+  "236b7b3f5ff18a4d": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
+  "34065b700e23a8ae": "Couldn’t start signing in with OpenRouter. Try again.",
+  "c10f66d628754b10": "Speed",
+  "0dde517387ea2d57": "Stop preview",
+  "20a054556a7395b2": "Sign in with OpenRouter",
+  "13682ea76b1efa5d": "The OpenRouter model that transcribes your dictation.",
+  "a60a03c2d5907920": "Read from here",
+  "e3c3d4bcfa9727b9": "Resume reading",
+  "b1404122fa62a7d8": "OpenRouter didn’t accept this sign-in. Sign in again.",
+  "293d67c7b56e7b69": "Speech provider",
+  "1235caa9d67f09c6": "Multilingual word timing"
 }
