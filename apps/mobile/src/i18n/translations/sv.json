@@ -5779,5 +5779,6 @@
   "556985284689ced7": "På en miljö",
   "9ac9077a6ddae9e3": "Det gick inte att läsa in talmodeller. Kontrollera miljöns anslutning och talserverns konfiguration.",
   "28aa23301e49739e": "Uppspelning i bakgrunden",
-  "6d95b5e135d13908": "Lämna tomt för att fortsätta använda nyckeln som redan sparats för diktering."
+  "6d95b5e135d13908": "Lämna tomt för att fortsätta använda nyckeln som redan sparats för diktering.",
+  "81923647f1ef9740": "Avbryt talgenereringen"
 }

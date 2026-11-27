@@ -5773,5 +5773,6 @@
   "1b978e981c03ece2": "OpenRouter no aceptó este código. Vuelve a iniciar sesión.",
   "0d5aac55ed15a52c": "No se pudo contactar con OpenRouter. Inténtalo de nuevo.",
   "6d95b5e135d13908": "Déjalo vacío para seguir usando la clave ya guardada para el dictado.",
-  "20a054556a7395b2": "Iniciar sesión con OpenRouter"
+  "20a054556a7395b2": "Iniciar sesión con OpenRouter",
+  "81923647f1ef9740": "Cancelar la generación de voz"
 }

@@ -3,6 +3,7 @@ import {
   SPEECH_SYNTHESIS_MAX_TEXT,
   type EnvironmentId,
   type ReadAloudSettings,
+  type SpeechSynthesisBlock,
   type SpeechSynthesisLevels,
   type SpeechSynthesisTimings,
   type SpeechSynthesisWord,
@@ -245,6 +246,8 @@ export function createReadAloudController(
     text: string,
     settings: ReadAloudSettings,
     signal: AbortSignal,
+    /** The blocks of `text`, so environments synthesize and cache each block alone. */
+    blocks: ReadonlyArray<SpeechSynthesisBlock>,
   ) => Promise<SpeechPlayback>,
   resolve: MFunctionType = mFallback,
   /** Words for the reply's formulas when replies render them, so they are not read as TeX. */
@@ -375,7 +378,15 @@ export function createReadAloudController(
     try {
       for (const chunk of chunks) {
         publish({ id, status: paused ? "paused" : "loading" });
-        const next = await prepare(chunk.text, settings, owner.signal);
+        const end = chunk.start + chunk.text.length;
+        const blocks = speech.blocks
+          .filter((block) => block.spokenStart >= chunk.start && block.spokenEnd <= end)
+          .map((block) => ({
+            start: block.spokenStart - chunk.start,
+            end: block.spokenEnd - chunk.start,
+            markdown: block.markdown.length <= SPEECH_SYNTHESIS_MAX_TEXT ? block.markdown : "",
+          }));
+        const next = await prepare(chunk.text, settings, owner.signal, blocks);
         if (active !== owner) {
           dispose(next);
           return;

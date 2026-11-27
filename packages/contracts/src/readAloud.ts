@@ -69,6 +69,17 @@ export const ReadAloudPreference = ReadAloudSettings.pipe(
 export const SPEECH_SYNTHESIS_MAX_TEXT = 32_000;
 /** Serves a started synthesis as one MP3 stream that native players read while it is produced. */
 export const SPEECH_SYNTHESIS_AUDIO_PATH = "/api/voice/synthesis/audio";
+/**
+ * A block of the request text, `start` to `end`, and markdown that reads as it alone. Providers
+ * synthesize each block on its own, so reading from any block repeats the same requests, and the
+ * environment may rewrite the markdown for speech, such as paths and code.
+ */
+export const SpeechSynthesisBlock = Schema.Struct({
+  start: NonNegativeInt,
+  end: NonNegativeInt,
+  markdown: Schema.String.check(Schema.isMaxLength(SPEECH_SYNTHESIS_MAX_TEXT)),
+});
+export type SpeechSynthesisBlock = typeof SpeechSynthesisBlock.Type;
 /** Which speech recognition model times the words of providers that report none. */
 export const SpeechWordAlignment = Schema.Literals(["english", "multilingual"]);
 export type SpeechWordAlignment = typeof SpeechWordAlignment.Type;
@@ -78,6 +89,9 @@ export const SpeechSynthesisRequest = Schema.Struct({
   voice: Schema.String.check(Schema.isMaxLength(160)),
   speed: Schema.Number.check(Schema.isBetween({ minimum: 0.7, maximum: 1.5 })),
   language: Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(16)),
+  blocks: Schema.optionalKey(
+    Schema.Array(SpeechSynthesisBlock).check(Schema.isMaxLength(SPEECH_SYNTHESIS_MAX_TEXT)),
+  ),
   alignment: Schema.optionalKey(SpeechWordAlignment),
 });
 export const SpeechSynthesisCatalogQuery = Schema.Struct({
