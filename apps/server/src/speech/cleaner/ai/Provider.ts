@@ -82,7 +82,11 @@ const chatModelLayer = (settings: ProviderSettings) =>
  * Both narrators share a provider, but code transmission requires its own opt-in. Hash
  * and number classification need only the classifier, so they run without a narration provider.
  */
-export const narratorLayer = (settings: ProviderSettings) => {
+export const narratorLayer = (
+  settings: ProviderSettings,
+  /** Replaces the chat-completions endpoint, for a model reached through a provider sign-in. */
+  chatModel?: Layer.Layer<ChatModel>,
+) => {
   const classifiers =
     settings.hashEnabled && settings.classifier
       ? Layer.merge(
@@ -106,5 +110,5 @@ export const narratorLayer = (settings: ProviderSettings) => {
       : settings.classifier
         ? BlockClassifier.layer(settings.classifier)
         : BlockClassifier.verbatim,
-  ).pipe(Layer.provide(chatModelLayer(settings)));
+  ).pipe(Layer.provide(chatModel === undefined ? chatModelLayer(settings) : chatModel));
 };

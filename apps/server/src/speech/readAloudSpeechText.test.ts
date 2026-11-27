@@ -13,6 +13,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { expect, vi } from "vite-plus/test";
 
 import * as ServerSettings from "../serverSettings.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import type { ReplacementResult } from "./cleaner/engine/Replacer.ts";
 import * as SpeechCleaner from "./cleaner/engine/SpeechCleaner.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
@@ -95,6 +96,8 @@ describe("read aloud speech text", () => {
               Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest()),
               Layer.provide(cacheIn(directory)),
               Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+              Layer.provide(Layer.mock(TextGeneration.TextGeneration)({})),
+              Layer.provide(NodeServices.layer),
               Layer.provide(FetchHttpClient.layer),
               Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
             ),

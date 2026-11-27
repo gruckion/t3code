@@ -3,7 +3,7 @@ import * as Layer from "effect/Layer";
 import type { BlockClassifier } from "./ai/BlockClassifier.ts";
 import type { CodeNarrator } from "./ai/CodeNarrator.ts";
 import type { HashClassifier } from "./ai/HashClassifier.ts";
-import type { NarrationDisabled, NarrationFailed } from "./ai/Narration.ts";
+import type { ChatModel, NarrationDisabled, NarrationFailed } from "./ai/Narration.ts";
 import type { NumberClassifier } from "./ai/NumberClassifier.ts";
 import * as Provider from "./ai/Provider.ts";
 import type { TableNarrator } from "./ai/TableNarrator.ts";
@@ -57,8 +57,9 @@ export const layer = (
   timeouts: (typeof CleanerTimeouts)["Service"] = CleanerTimeouts.defaultValue(),
   /** Rule ids that leave their text unchanged. */
   disabledRules: ReadonlyArray<string> = [],
+  chatModel?: Layer.Layer<ChatModel>,
 ) =>
   SpeechCleaner.layer(replacers.filter((rule) => !disabledRules.includes(rule.id))).pipe(
-    Layer.provide(Provider.narratorLayer(settings)),
+    Layer.provide(Provider.narratorLayer(settings, chatModel)),
     Layer.provide(Layer.succeed(CleanerTimeouts, timeouts)),
   );
