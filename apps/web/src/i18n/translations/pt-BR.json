@@ -3237,10 +3237,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "no computador que abriu esta página"
-      ]
+      "c": [" ", "no computador que abriu esta página"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3252,10 +3249,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· quem executar recebe este acesso"
-      ]
+      "c": [" ", "· quem executar recebe este acesso"]
     }
   ],
   "c54cc9c75db9dc58": "Aprove apenas um login que você acabou de iniciar.",
@@ -13214,5 +13208,7 @@
   "ebab53aedbe5a3f0": "Month names",
   "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
   "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "1c8425c1dd726b0a": "File and site names",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
   "8a44863c273efcb1": "Numbers and units"
 }

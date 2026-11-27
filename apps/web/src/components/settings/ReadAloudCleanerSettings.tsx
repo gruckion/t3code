@@ -152,6 +152,10 @@ export function ReadAloudCleanerSettings({ environmentId }: { environmentId: Env
       title: gt("Month names"),
       description: gt("Read short month names in dates, such as 11 Nov, as 11th November."),
     },
+    dots: {
+      title: gt("File and site names"),
+      description: gt("Read the dot in names such as settings.json and github.com as dot."),
+    },
   };
   const enabled = cleaner.jevApiKey !== "";
   return (

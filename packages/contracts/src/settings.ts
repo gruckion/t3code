@@ -1423,6 +1423,7 @@ export const ReadAloudCleanerRule = Schema.Literals([
   "comparisons",
   "numbers",
   "month-names",
+  "dots",
 ]);
 export type ReadAloudCleanerRule = typeof ReadAloudCleanerRule.Type;
 

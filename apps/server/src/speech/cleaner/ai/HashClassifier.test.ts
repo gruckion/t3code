@@ -112,7 +112,7 @@ it.effect(
       );
       expect(JSON.stringify(bodies.at(-1))).not.toContain("private");
       const migrationFallback =
-        "I re-pointed our migration and renamed it to `1791970000 b310dd58c6da.py`.";
+        "I re-pointed our migration and renamed it to `1791970000 b310dd58c6da dot py`.";
       answers = { hash_0: { type: "noul", noul: 0.3 } };
       expect((yield* run(migration)).text).toBe(migrationFallback);
       expect((yield* run(migration, { ...settings, hashEnabled: false })).text).toBe(

@@ -23,7 +23,7 @@ import * as ReadAloudCache from "./readAloudCache.ts";
 import { spokenTextMap, type TextRange } from "./spokenTextMap.ts";
 
 /** Change it when the cleaner's rules change, so cached rewrites are made again. */
-const CLEANER_VERSION = "2";
+const CLEANER_VERSION = "3";
 const DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
 /** A block waits this long for its rewrite; a later one plays it, and its audio is cached then. */
 const REWRITE_WAIT = "15 seconds";

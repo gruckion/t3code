@@ -21,16 +21,21 @@ const offline = Layer.succeed(
   HttpClient.make(() => Effect.die("Disabled AI must not reach the network")),
 );
 
-const clean = (text: string) =>
+// Older cases check the other rules; the dots rule has its own test on the full pipeline.
+const clean = (text: string, disabledRules: ReadonlyArray<string> = ["dots"]) =>
   SpeechCleaner.SpeechCleaner.use((cleaner) => cleaner.replace(text)).pipe(
     Effect.provide(
-      SpeechCleanerLive.layer({
-        enabled: false,
-        codeEnabled: false,
-        apiKey: Redacted.make(""),
-        apiUrl: "",
-        model: "",
-      }).pipe(Layer.provide(offline)),
+      SpeechCleanerLive.layer(
+        {
+          enabled: false,
+          codeEnabled: false,
+          apiKey: Redacted.make(""),
+          apiUrl: "",
+          model: "",
+        },
+        undefined,
+        disabledRules,
+      ).pipe(Layer.provide(offline)),
     ),
   );
 
@@ -315,3 +320,25 @@ it.effect("speech reads abbreviated months in dates as the full month", () =>
 it("settings can turn off every rule the cleaner runs", () => {
   expect(SpeechCleanerLive.ruleIds).toEqual(ReadAloudCleanerRule.literals);
 });
+
+it.effect("speech reads the dot in file and site names", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["Edit settings.json and README.md.", "Edit settings dot json and README dot md."],
+      ["See https://github.com/gruckion/t3code/pull/1.", "See link to github dot com."],
+      ["Open `src/read-aloud.test.ts`.", "Open `src read aloud dot test dot ts`."],
+      ["Node.js runs it.", "Node dot js runs it."],
+      // Not names: decimals, versions, initials, sentence ends, ellipses and code.
+      [
+        "It took 1.5 s on v1.2.3, e.g. here... Done.",
+        "It took 1.5 s on v1.2.3, e.g. here... Done.",
+      ],
+      ["Call `a.b(c)` now.", "Call `a.b(c)` now."],
+      ["```json\nsettings.json\n```", "```json\nsettings.json\n```"],
+    ];
+    for (const [input, expected] of cases) {
+      const result = yield* clean(input, []);
+      expect(result.text).toBe(expected);
+    }
+  }),
+);

@@ -78,11 +78,11 @@ describe("read aloud speech text", () => {
           });
           yield* settings.updateSettings({ readAloudCleaner: { jevApiKey: "jev-key" } });
           expect((yield* speak("Open `src/main.ts`.", "Open src/main.ts.")).text).toBe(
-            "Open src main.ts.",
+            "Open src main dot ts.",
           );
           yield* settings.updateSettings({ readAloudCleaner: { disabledRules: ["file-paths"] } });
           expect((yield* speak("Open `src/other.ts`.", "Open src/other.ts.")).text).toBe(
-            "Open src/other.ts.",
+            "Open src/other dot ts.",
           );
           yield* settings.updateSettings({ readAloudCleaner: { jevApiKey: "" } });
           expect((yield* speak("Open `src/third.ts`.", "Open src/third.ts.")).text).toBe(

@@ -13,6 +13,7 @@ import * as SpeechCleaner from "./engine/SpeechCleaner.ts";
 import { blockquotes } from "./replacers/blockquotes.ts";
 import { codeBlocks } from "./replacers/codeBlocks.ts";
 import { comparisons } from "./replacers/comparisons.ts";
+import { dots } from "./replacers/dots.ts";
 import { filePaths } from "./replacers/filePaths.ts";
 import { hashes } from "./replacers/hashes.ts";
 import { markdownTables } from "./replacers/markdownTables.ts";
@@ -23,10 +24,9 @@ import { separators } from "./replacers/separators.ts";
 import { urls } from "./replacers/urls.ts";
 
 /**
- * Unwrap blocks first. Clean inline references before tables: the narrator often drops the
- * backticks around a path, and later rules would then leave its slashes in.
- * Comparisons come last: a leading `>` must first be read as a quote marker, and a narrated
- * table can contain one. Numbers and month names come after tables, because the narrator can write them short.
+ * Unwrap blocks first; clean inline references before tables, whose narrator drops backticks.
+ * Comparisons follow quotes and tables, which can start with `>`. Numbers, month names and
+ * dots come last, because links, paths and narration write the values they read.
  */
 const replacers: ReadonlyArray<
   Replacer<
@@ -45,6 +45,7 @@ const replacers: ReadonlyArray<
   comparisons,
   numbers,
   monthNames,
+  dots,
 ];
 
 /** Settings name rules by these ids, in the order they run. */
