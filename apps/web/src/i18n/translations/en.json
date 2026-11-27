@@ -13222,5 +13222,7 @@
   "daf1bcaffad911d8": "Read a database migration filename as its revision suffix.",
   "e30c1d35422efa6b": "Code blocks",
   "7c07afe790d1f072": "Comparisons",
-  "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code."
+  "b182148b70191bbe": "Summarize code blocks with the narration model, instead of reading the code.",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

@@ -13224,5 +13224,7 @@
   "ebe0bcb100afeb0e": "Hashes",
   "5c2bc7a7fd58cf2d": "Read quoted text without the quote markers.",
   "acab7eb180427dbb": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
-  "081f8e0a6ed4ee74": "Read symbols such as >= and != as words."
+  "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

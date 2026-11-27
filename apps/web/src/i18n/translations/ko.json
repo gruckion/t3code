@@ -13142,5 +13142,7 @@
   "86bac3cf5bcc598f": "Names and identifiers",
   "48f869a5c4d7e5e7": "Migration files",
   "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
-  "00fa402398675fcd": "Tables"
+  "00fa402398675fcd": "Tables",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

@@ -13210,5 +13210,7 @@
   "5c2bc7a7fd58cf2d": "Read quoted text without the quote markers.",
   "6f04398aad1ae5ad": "The key for the narration model.",
   "081f8e0a6ed4ee74": "Read symbols such as >= and != as words.",
-  "72f2aa5be05ffe3b": "File paths"
+  "72f2aa5be05ffe3b": "File paths",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }

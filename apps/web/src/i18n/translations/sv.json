@@ -13217,5 +13217,7 @@
   "7f7b9cfef86b0bbd": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
   "c0ab2095d400be72": "Read the slashes in file paths as spaces.",
   "2c538ce2d903b446": "Read commit hashes and checksums as their last four characters.",
-  "cd0c73d22740762d": "Speech cleaner"
+  "cd0c73d22740762d": "Speech cleaner",
+  "ebab53aedbe5a3f0": "Month names",
+  "6146fae937a95701": "Read short month names in dates, such as 11 Nov, as the full month."
 }
