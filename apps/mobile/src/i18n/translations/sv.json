@@ -11485,6 +11485,19 @@
   ],
   "ef26178bd63b5b75": "Fäller ihop de arbetande trådarna.",
   "59f956b4745a8a17": "Fäller ut de arbetande trådarna.",
+  "f252a80e7d4c2df6": "Under granskning",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tråd under granskning"],
+        "other": [["count"], " trådar under granskning"]
+      }
+    ]
+  ],
+  "4e6f7b8a383477e2": "Fäller ihop trådarna under granskning.",
+  "5adb9cf5be45891e": "Fäller ut trådarna under granskning.",
   "e590a7ed65dffcee": [
     [
       "count",

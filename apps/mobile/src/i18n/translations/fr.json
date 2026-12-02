@@ -11632,6 +11632,19 @@
   ],
   "ef26178bd63b5b75": "Réduit les fils en cours.",
   "59f956b4745a8a17": "Développe les fils en cours.",
+  "f252a80e7d4c2df6": "En revue",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fil en revue"],
+        "other": [["count"], " fils en revue"]
+      }
+    ]
+  ],
+  "4e6f7b8a383477e2": "Réduit les fils en revue.",
+  "5adb9cf5be45891e": "Développe les fils en revue.",
   "e590a7ed65dffcee": [
     [
       "count",

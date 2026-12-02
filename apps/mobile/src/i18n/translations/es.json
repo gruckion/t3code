@@ -11583,6 +11583,19 @@
   ],
   "ef26178bd63b5b75": "Contrae los hilos en curso.",
   "59f956b4745a8a17": "Expande los hilos en curso.",
+  "f252a80e7d4c2df6": "En revisión",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hilo en revisión"],
+        "other": [["count"], " hilos en revisión"]
+      }
+    ]
+  ],
+  "4e6f7b8a383477e2": "Contrae los hilos en revisión.",
+  "5adb9cf5be45891e": "Expande los hilos en revisión.",
   "e590a7ed65dffcee": [
     [
       "count",

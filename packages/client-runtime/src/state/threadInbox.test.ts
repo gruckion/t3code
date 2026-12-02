@@ -1,8 +1,16 @@
-import { EnvironmentId, ProviderInstanceId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderInstanceId,
+  RunId,
+  ThreadId,
+  type ThreadPullRequestLink,
+  type ThreadPullRequestSnapshot,
+} from "@t3tools/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createInboxReturnTracker,
+  isThreadInReview,
   isThreadWorking,
   sortInboxThreadsByReturn,
   sortWorkingThreadsBySend,
@@ -289,5 +297,80 @@ describe("sortWorkingThreadsBySend", () => {
     expect(
       sortWorkingThreadsBySend([launched, sentFirst, sentLast]).map((thread) => thread.id),
     ).toEqual(["sent-last", "sent-first", "launched"]);
+  });
+});
+
+describe("isThreadInReview", () => {
+  const visitedAt = "2026-06-02T00:00:00.000Z";
+  const pullRequest = (
+    snapshot: Partial<ThreadPullRequestSnapshot> = {},
+  ): ThreadPullRequestLink => ({
+    host: "github.com",
+    repository: "acme/app",
+    number: 7,
+    url: "https://github.com/acme/app/pull/7",
+    source: "created",
+    linkedAt: "2026-06-01T00:00:00.000Z",
+    stack: null,
+    snapshot: {
+      state: "open",
+      title: "Add billing pause",
+      headBranch: "billing-pause",
+      baseBranch: "main",
+      isDraft: false,
+      updatedAt: "2026-06-01T12:00:00.000Z",
+      syncedAt: "2026-06-01T12:00:00.000Z",
+      checksState: "passing",
+      reviewDecision: "review-required",
+      ...snapshot,
+    },
+  });
+  const quiet = (pullRequests = [pullRequest()]) => ({
+    ...thread("quiet", false),
+    lastVisitedAt: visitedAt,
+    pullRequests,
+  });
+
+  it("holds a seen thread whose open pull request passed checks and is quiet", () => {
+    expect(isThreadInReview(quiet())).toBe(true);
+    expect(isThreadInReview(quiet([pullRequest({ reviewDecision: "approved" })]))).toBe(true);
+  });
+
+  it("returns the thread when the pull request changes after the last visit", () => {
+    expect(isThreadInReview(quiet([pullRequest({ updatedAt: "2026-06-03T00:00:00.000Z" })]))).toBe(
+      false,
+    );
+  });
+
+  it("returns the thread when the user has something to act on", () => {
+    for (const snapshot of [
+      { checksState: "failing" as const },
+      { checksState: "pending" as const },
+      { reviewDecision: "changes-requested" as const },
+      { mergeability: "conflicting" as const },
+      { isDraft: true },
+    ]) {
+      expect(isThreadInReview(quiet([pullRequest(snapshot)]))).toBe(false);
+    }
+    expect(isThreadInReview({ ...quiet(), hasPendingUserInput: true })).toBe(false);
+    expect(isThreadInReview({ ...quiet(), lastVisitedAt: null })).toBe(false);
+    expect(
+      isThreadInReview({
+        ...quiet(),
+        latestRun: {
+          runId: RunId.make("run:unseen"),
+          status: "completed" as const,
+          requestedAt: "2026-06-02T01:00:00.000Z",
+          startedAt: "2026-06-02T01:00:00.000Z",
+          completedAt: "2026-06-02T02:00:00.000Z",
+          assistantMessageId: null,
+        },
+      }),
+    ).toBe(false);
+  });
+
+  it("needs an open pull request", () => {
+    expect(isThreadInReview(quiet([]))).toBe(false);
+    expect(isThreadInReview(quiet([pullRequest({ state: "merged" })]))).toBe(false);
   });
 });

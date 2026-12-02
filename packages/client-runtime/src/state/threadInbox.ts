@@ -1,4 +1,9 @@
 // @effect-diagnostics globalTimers:off - Shelf placement timers run in web and native clients, outside an Effect runtime.
+import {
+  threadPullRequestUpdatedAtMs,
+  visibleThreadPullRequests,
+} from "@t3tools/shared/threadPullRequests";
+
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import { toSortableTimestamp } from "./threadSort.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
@@ -128,6 +133,52 @@ type TrackedInboxThread = WorkingThreadInput &
 
 type ThreadKeyInput = Pick<EnvironmentThreadShell, "environmentId" | "id">;
 
+type ActionableThreadInput = WorkingThreadInput &
+  Partial<Pick<EnvironmentThreadShell, "pendingGuestMessageCount">>;
+
+function threadNeedsAction(thread: ActionableThreadInput): boolean {
+  return (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0 ||
+    (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||
+    thread.runtime?.lastError != null ||
+    thread.latestRun?.status === "failed"
+  );
+}
+
+type InReviewThreadInput = ActionableThreadInput &
+  Pick<EnvironmentThreadShell, "pullRequests" | "lastVisitedAt">;
+
+/**
+ * A thread whose open pull requests are quiet since the user last opened it: checks passed, no
+ * requested changes, no conflict, and nothing new on the PR. Only a reviewer can move it next.
+ */
+export function isThreadInReview(thread: InReviewThreadInput): boolean {
+  if (thread.lastVisitedAt == null || threadNeedsAction(thread)) return false;
+  const visitedAt = Date.parse(thread.lastVisitedAt);
+  if (Number.isNaN(visitedAt)) return false;
+  const completedAt = toSortableTimestamp(thread.latestRun?.completedAt ?? undefined);
+  if (completedAt !== null && completedAt > visitedAt) return false;
+  const open = visibleThreadPullRequests(thread.pullRequests).filter(
+    (link) => link.snapshot?.state === "open",
+  );
+  return (
+    open.length > 0 &&
+    open.every(
+      (link) =>
+        link.snapshot != null &&
+        !link.snapshot.isDraft &&
+        link.snapshot.checksState !== "failing" &&
+        link.snapshot.checksState !== "pending" &&
+        link.snapshot.reviewDecision !== "changes-requested" &&
+        link.snapshot.mergeability !== "conflicting" &&
+        threadPullRequestUpdatedAtMs(link) <= visitedAt,
+    )
+  );
+}
+
 /**
  * How long a thread that stopped working keeps reading as working. An orchestrator
  * run can end moments before its continuation starts, so clients wait this long
@@ -232,14 +283,7 @@ export function createInboxReturnTracker() {
                 thread.activeOrderKey,
               ])
             : null;
-        const actionable =
-          thread.hasPendingApprovals ||
-          thread.hasPendingUserInput ||
-          thread.pendingSubagentRequest != null ||
-          (thread.pendingGuestMessageCount ?? 0) > 0 ||
-          (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||
-          thread.runtime?.lastError != null ||
-          thread.latestRun?.status === "failed";
+        const actionable = threadNeedsAction(thread);
         const moved = previous !== undefined && previous.placement !== placement;
         const excluded =
           thread.archivedAt != null ||
