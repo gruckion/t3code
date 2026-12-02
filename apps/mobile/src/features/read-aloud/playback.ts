@@ -146,7 +146,7 @@ function prepareReadAloudMath(markdown: string): Promise<SpeakMath> | undefined 
 }
 
 export const readAloudController = createReadAloudController(
-  async (text, settings, signal, from) => {
+  async (text, settings, signal, blocks, from) => {
     if (settings.provider === "system") {
       const voices =
         settings.voice || Platform.OS === "android" ? await Speech.getAvailableVoicesAsync() : [];
@@ -156,7 +156,7 @@ export const readAloudController = createReadAloudController(
         voice: voices.some((voice) => voice.identifier === settings.voice) ? settings.voice : "",
       });
     }
-    const speech = await environmentReadAloud.start(text, settings, signal, from);
+    const speech = await environmentReadAloud.start(text, settings, signal, blocks, from);
     const player = createAudioPlayer(speech.url, { updateInterval: 500 });
     if (speech.rate(settings.speed) !== 1) player.setPlaybackRate(speech.rate(settings.speed));
     // Where in the speech the player's audio starts: Android opens it again to seek.

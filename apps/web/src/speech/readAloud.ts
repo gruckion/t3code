@@ -75,10 +75,10 @@ const environmentReadAloud = createEnvironmentReadAloud({
 export const warmReadAloud = environmentReadAloud.warm;
 
 export const readAloudController = createReadAloudController(
-  async (text, settings, signal, from) => {
+  async (text, settings, signal, blocks, from) => {
     if (settings.provider === "system")
       return systemPlayback(text, settings.voice, settings.speed, settings.language);
-    const speech = await environmentReadAloud.start(text, settings, signal, from);
+    const speech = await environmentReadAloud.start(text, settings, signal, blocks, from);
     const audio = new Audio();
     // CORS mode, like the environment's API requests, so the waveform can read what plays.
     audio.crossOrigin = "anonymous";
