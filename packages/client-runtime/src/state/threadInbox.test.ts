@@ -333,7 +333,6 @@ describe("isThreadInReview", () => {
 
   it("holds a seen thread whose open pull request passed checks and is quiet", () => {
     expect(isThreadInReview(quiet())).toBe(true);
-    expect(isThreadInReview(quiet([pullRequest({ reviewDecision: "approved" })]))).toBe(true);
   });
 
   it("returns the thread when the pull request changes after the last visit", () => {
@@ -347,6 +346,7 @@ describe("isThreadInReview", () => {
       { checksState: "failing" as const },
       { checksState: "pending" as const },
       { reviewDecision: "changes-requested" as const },
+      { reviewDecision: "approved" as const },
       { mergeability: "conflicting" as const },
       { isDraft: true },
     ]) {

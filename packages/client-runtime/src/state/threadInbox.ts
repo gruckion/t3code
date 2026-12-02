@@ -152,8 +152,9 @@ type InReviewThreadInput = ActionableThreadInput &
   Pick<EnvironmentThreadShell, "pullRequests" | "lastVisitedAt">;
 
 /**
- * A thread whose open pull requests are quiet since the user last opened it: checks passed, no
- * requested changes, no conflict, and nothing new on the PR. Only a reviewer can move it next.
+ * A thread whose open pull requests are quiet since the user last opened it: checks passed, not
+ * yet approved, no requested changes, no conflict, and nothing new on the PR. Only a reviewer can
+ * move it next.
  */
 export function isThreadInReview(thread: InReviewThreadInput): boolean {
   if (thread.lastVisitedAt == null || threadNeedsAction(thread)) return false;
@@ -173,6 +174,8 @@ export function isThreadInReview(thread: InReviewThreadInput): boolean {
         link.snapshot.checksState !== "failing" &&
         link.snapshot.checksState !== "pending" &&
         link.snapshot.reviewDecision !== "changes-requested" &&
+        // One approval is enough to merge, so an approved PR waits on the user, not on more reviewers.
+        link.snapshot.reviewDecision !== "approved" &&
         link.snapshot.mergeability !== "conflicting" &&
         threadPullRequestUpdatedAtMs(link) <= visitedAt,
     )
