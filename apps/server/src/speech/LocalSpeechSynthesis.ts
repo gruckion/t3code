@@ -1169,20 +1169,34 @@ const totalSize = (files: readonly SpeechModelStore.ModelFile[]) =>
 
 const IDLE_UNLOAD_MS = 10 * 60_000;
 
-export class LocalSynthesisInstallError extends Schema.TaggedError<LocalSynthesisInstallError>()(
-  "LocalSynthesisInstallError",
-  {
-    reason: Schema.Literals([
-      "unknown-model",
-      "unsupported-platform",
-      "busy",
-      "not-found",
-      "failed",
-    ]),
-    cause: Schema.optionalKey(Schema.Defect()),
-  },
+class LocalSynthesisUnknownModel extends Schema.TaggedError<LocalSynthesisUnknownModel>()(
+  "LocalSynthesisUnknownModel",
+  {},
 ) {}
-const isInstallError = Schema.is(LocalSynthesisInstallError);
+class LocalSynthesisUnsupportedPlatform extends Schema.TaggedError<LocalSynthesisUnsupportedPlatform>()(
+  "LocalSynthesisUnsupportedPlatform",
+  {},
+) {}
+class LocalSynthesisBusy extends Schema.TaggedError<LocalSynthesisBusy>()(
+  "LocalSynthesisBusy",
+  {},
+) {}
+class LocalSynthesisModelNotFound extends Schema.TaggedError<LocalSynthesisModelNotFound>()(
+  "LocalSynthesisModelNotFound",
+  {},
+) {}
+class LocalSynthesisInstallFailed extends Schema.TaggedError<LocalSynthesisInstallFailed>()(
+  "LocalSynthesisInstallFailed",
+  { cause: Schema.Defect() },
+) {}
+const isInstallFailed = Schema.is(LocalSynthesisInstallFailed);
+
+export type LocalSynthesisInstallError =
+  | LocalSynthesisUnknownModel
+  | LocalSynthesisUnsupportedPlatform
+  | LocalSynthesisBusy
+  | LocalSynthesisModelNotFound
+  | LocalSynthesisInstallFailed;
 
 export class LocalSpeechSynthesis extends Context.Service<
   LocalSpeechSynthesis,
@@ -1328,8 +1342,7 @@ const make = Effect.gen(function* () {
       );
       const exitCode = yield* child.exitCode;
       if (exitCode !== 0 || !(yield* fs.exists(path.join(staging, library))))
-        return yield* new LocalSynthesisInstallError({
-          reason: "failed",
+        return yield* new LocalSynthesisInstallFailed({
           cause: `tar exited with ${exitCode} or the archive has no library.`,
         });
       yield* fs.writeFileString(path.join(staging, ".t3-complete"), AUDIO_CPP_VERSION);
@@ -1356,20 +1369,17 @@ const make = Effect.gen(function* () {
     );
   });
 
-  const installRuntime = Effect.fnUntraced(function* (progress: {
+  const installRuntime = Effect.fn("LocalSpeechSynthesis.installRuntime")(function* (progress: {
     readonly onProgress: (downloaded: number) => void;
     readonly onVerificationStart: () => void;
   }) {
-    if (!runtime || !runtimeFile)
-      return yield* new LocalSynthesisInstallError({ reason: "unsupported-platform" });
+    if (!runtime || !runtimeFile) return yield* new LocalSynthesisUnsupportedPlatform();
     const archivePath = yield* store
       .download(runtimeFile, progress)
-      .pipe(
-        Effect.mapError((cause) => new LocalSynthesisInstallError({ reason: "failed", cause })),
-      );
+      .pipe(Effect.mapError((cause) => new LocalSynthesisInstallFailed({ cause })));
     yield* extract(runtime.library, archivePath).pipe(
       Effect.mapError((cause) =>
-        isInstallError(cause) ? cause : new LocalSynthesisInstallError({ reason: "failed", cause }),
+        isInstallFailed(cause) ? cause : new LocalSynthesisInstallFailed({ cause }),
       ),
     );
     yield* store.remove(runtimeFile).pipe(Effect.ignore);
@@ -1457,11 +1467,9 @@ const make = Effect.gen(function* () {
     } satisfies SpeechSynthesisCatalog;
   });
 
-  const installFailed = (cause: unknown) =>
-    new LocalSynthesisInstallError({ reason: "failed", cause });
   const findModel = (modelId: string) =>
     Effect.fromNullishOr(LOCAL_SYNTHESIS_MODELS.find((model) => model.id === modelId)).pipe(
-      Effect.mapError(() => new LocalSynthesisInstallError({ reason: "unknown-model" })),
+      Effect.mapError(() => new LocalSynthesisUnknownModel()),
     );
   const findFiles = (modelId: string) =>
     modelId === WORD_TIMING_MODEL_ID
@@ -1471,11 +1479,10 @@ const make = Effect.gen(function* () {
   // Publishes the transfer before forking: a cached file can finish before forkIn returns.
   const reserve = Effect.fn("LocalSpeechSynthesis.reserve")(function* (modelId: string) {
     const files = yield* findFiles(modelId);
-    if (!runtimeFile || !runtime)
-      return yield* new LocalSynthesisInstallError({ reason: "unsupported-platform" });
+    if (!runtimeFile || !runtime) return yield* new LocalSynthesisUnsupportedPlatform();
     // Checked and claimed without yielding, so a concurrent download or removal cannot interleave.
     if (changing || (transfer && transfer.modelId !== modelId))
-      return yield* new LocalSynthesisInstallError({ reason: "busy" });
+      return yield* new LocalSynthesisBusy();
     if (!transfer) {
       const state: Transfer = {
         modelId,
@@ -1536,8 +1543,10 @@ const make = Effect.gen(function* () {
 
   const download = Effect.fn("LocalSpeechSynthesis.download")(function* (modelId: string) {
     const exit = yield* Fiber.await(yield* reserve(modelId));
-    if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-      return yield* installFailed(Cause.squash(exit.cause));
+    if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) {
+      const cause = Cause.squash(exit.cause);
+      return yield* isInstallFailed(cause) ? cause : new LocalSynthesisInstallFailed({ cause });
+    }
     return yield* catalog;
   });
 
@@ -1595,7 +1604,7 @@ const make = Effect.gen(function* () {
   ) {
     const modelPath = yield* store.installedPath(SPEECH_ALIGNER_FILE);
     if (!runtime || !libraryPath || !modelPath || !(yield* runtimeReady))
-      return yield* failure("missing-model");
+      return yield* new SpeechSynthesisError({ provider: "local", reason: "missing-model" });
     return yield* alignerPermit.withPermits(1)(
       Effect.gen(function* () {
         if (!aligner?.alive) {
@@ -1609,7 +1618,8 @@ const make = Effect.gen(function* () {
                 threads: Math.max(1, Math.min(8, NodeOS.availableParallelism() - 1)),
                 signal: lifetime.signal,
               }),
-            catch: (cause) => failure("unavailable", cause),
+            catch: (cause) =>
+              new SpeechSynthesisError({ provider: "local", reason: "unavailable", cause }),
           }).pipe(
             Effect.tap((model) =>
               Effect.sync(() => {
@@ -1622,7 +1632,8 @@ const make = Effect.gen(function* () {
         const loaded = aligner!;
         return yield* Effect.tryPromise({
           try: () => loaded.align(request),
-          catch: (cause) => failure("unavailable", cause),
+          catch: (cause) =>
+            new SpeechSynthesisError({ provider: "local", reason: "unavailable", cause }),
         });
       }).pipe(
         Effect.ensuring(Effect.sync(() => Queue.offerUnsafe(alignerIdleDeadlines, undefined))),
@@ -1634,7 +1645,7 @@ const make = Effect.gen(function* () {
   const exclusive = <A, E>(effect: Effect.Effect<A, E>) =>
     Effect.acquireUseRelease(
       Effect.suspend(() => {
-        if (transfer || changing) return new LocalSynthesisInstallError({ reason: "busy" });
+        if (transfer || changing) return new LocalSynthesisBusy();
         changing = true;
         return Effect.void;
       }),
@@ -1646,19 +1657,18 @@ const make = Effect.gen(function* () {
     );
 
   const link = Effect.fn("LocalSpeechSynthesis.link")(function* (source: string) {
-    if (!runtimeFile)
-      return yield* new LocalSynthesisInstallError({ reason: "unsupported-platform" });
+    if (!runtimeFile) return yield* new LocalSynthesisUnsupportedPlatform();
     const linked = yield* exclusive(
       store
         .link(LOCAL_SYNTHESIS_MODELS.flatMap(modelFiles), source)
-        .pipe(Effect.mapError(installFailed)),
+        .pipe(Effect.mapError((cause) => new LocalSynthesisInstallFailed({ cause }))),
     );
     // File ids name repositories, which several models share.
     const isLinked = (file: SpeechModelStore.ModelFile) =>
       linked.some((entry) => entry.filename === file.filename);
     const owners = LOCAL_SYNTHESIS_MODELS.filter((model) => modelFiles(model).some(isLinked));
     const model = owners.find((entry) => isLinked(entry.file)) ?? owners[0];
-    if (!model) return yield* new LocalSynthesisInstallError({ reason: "not-found" });
+    if (!model) return yield* new LocalSynthesisModelNotFound();
     const missing = yield* Effect.filter(modelFiles(model), (file) =>
       store.isReady(file).pipe(Effect.map((fileReady) => !fileReady)),
     );
@@ -1676,13 +1686,17 @@ const make = Effect.gen(function* () {
     if (used.length === 0)
       yield* fs
         .remove(runtimeDirectory, { recursive: true, force: true })
-        .pipe(Effect.mapError(installFailed));
+        .pipe(Effect.mapError((cause) => new LocalSynthesisInstallFailed({ cause })));
   });
 
   const removeWordTiming = exclusive(
     alignerPermit.withPermits(1)(
       unloadAligner.pipe(
-        Effect.andThen(store.remove(SPEECH_ALIGNER_FILE).pipe(Effect.mapError(installFailed))),
+        Effect.andThen(
+          store
+            .remove(SPEECH_ALIGNER_FILE)
+            .pipe(Effect.mapError((cause) => new LocalSynthesisInstallFailed({ cause }))),
+        ),
         Effect.andThen(removeUnusedRuntime),
       ),
     ),
@@ -1706,24 +1720,17 @@ const make = Effect.gen(function* () {
           yield* Effect.forEach(
             modelFiles(model).filter((file) => !shared.has(file.filename)),
             (file) => store.remove(file),
-          ).pipe(Effect.mapError(installFailed));
+          ).pipe(Effect.mapError((cause) => new LocalSynthesisInstallFailed({ cause })));
           if (model.espeakData && !remaining.some((entry) => entry.espeakData))
             yield* fs
               .remove(espeakCache, { recursive: true, force: true })
-              .pipe(Effect.mapError(installFailed));
+              .pipe(Effect.mapError((cause) => new LocalSynthesisInstallFailed({ cause })));
           yield* removeUnusedRuntime;
         }),
       ),
     );
     return yield* catalog;
   });
-
-  const failure = (reason: SpeechSynthesisError["reason"], cause?: unknown) =>
-    new SpeechSynthesisError({
-      provider: "local",
-      reason,
-      ...(cause === undefined ? {} : { cause }),
-    });
 
   const findDefinition = (modelId: string) =>
     LOCAL_SYNTHESIS_MODELS.find((model) => model.id === (modelId || LOCAL_SYNTHESIS_MODELS[0]!.id));
@@ -1742,7 +1749,8 @@ const make = Effect.gen(function* () {
     definition: LocalModel,
     paths: { readonly modelPath: string; readonly espeakPath: string | undefined },
   ) {
-    if (!runtime || !libraryPath) return yield* failure("unavailable");
+    if (!runtime || !libraryPath)
+      return yield* new SpeechSynthesisError({ provider: "local", reason: "unavailable" });
     if (worker?.model.alive && worker.modelId === definition.id) return worker.model;
     yield* unloadWorker;
     // Uninterruptible, so a stream stopped mid-load still records the process it started.
@@ -1758,7 +1766,8 @@ const make = Effect.gen(function* () {
           threads: Math.max(1, Math.min(8, NodeOS.availableParallelism() - 1)),
           signal: lifetime.signal,
         }),
-      catch: (cause) => failure("unavailable", cause),
+      catch: (cause) =>
+        new SpeechSynthesisError({ provider: "local", reason: "unavailable", cause }),
     }).pipe(
       Effect.tap((model) =>
         Effect.sync(() => {
@@ -1789,15 +1798,18 @@ const make = Effect.gen(function* () {
 
   // Checked once per request, before any block is read from the cache or synthesized.
   const resolveSynthesis = Effect.fnUntraced(function* (request: SpeechSynthesisRequest) {
-    if (!runtime || !libraryPath) return yield* failure("unavailable");
+    if (!runtime || !libraryPath)
+      return yield* new SpeechSynthesisError({ provider: "local", reason: "unavailable" });
     const definition = findDefinition(request.model);
-    if (!definition) return yield* failure("model-unavailable");
+    if (!definition)
+      return yield* new SpeechSynthesisError({ provider: "local", reason: "model-unavailable" });
     const paths = yield* loadablePaths(definition);
     const voice =
       definition.voices.find((entry) => entry.id === request.voice) ?? definition.voices[0]!;
     const voiceFile = voice.file ?? voice.clip?.file;
     const voicePath = voiceFile && (yield* store.installedPath(voiceFile));
-    if (!paths || (voiceFile && !voicePath)) return yield* failure("missing-model");
+    if (!paths || (voiceFile && !voicePath))
+      return yield* new SpeechSynthesisError({ provider: "local", reason: "missing-model" });
     return { definition, paths, voice, voicePath };
   });
   type Synthesis = Effect.Success<ReturnType<typeof resolveSynthesis>>;
@@ -1854,7 +1866,13 @@ const make = Effect.gen(function* () {
       )
       .then(
         () => Queue.endUnsafe(queue),
-        (cause) => Queue.failCauseUnsafe(queue, Cause.fail(failure("unavailable", cause))),
+        (cause) =>
+          Queue.failCauseUnsafe(
+            queue,
+            Cause.fail(
+              new SpeechSynthesisError({ provider: "local", reason: "unavailable", cause }),
+            ),
+          ),
       );
     yield* Effect.addFinalizer(() =>
       Effect.promise(() => {

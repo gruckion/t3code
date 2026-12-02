@@ -1,6 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
-import { DEFAULT_READ_ALOUD_SETTINGS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { READ_ALOUD_SPEEDS, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { memo, useEffect, useSyncExternalStore } from "react";
 import { Pressable, View } from "react-native";
@@ -20,14 +18,13 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
-import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { alertReadAloudError } from "./ReadAloudButton";
+import { useReadAloudSettings } from "./useReadAloudSettings";
 import { readAloudController } from "./playback";
 import { getReadAloudAway, scrollToReadAloud, subscribeReadAloudAway } from "./readAloudFollow";
 
-/** The settings schema caps read-aloud speed at 1.5. */
-const SPEEDS = [0.75, 1, 1.25, 1.5] as const;
 // The same meter as web's player: newest level on the right, bars resting at a fifth.
 const WAVEFORM_BAR_COUNT = 24;
 const WAVEFORM_HEIGHT = 16;
@@ -72,11 +69,8 @@ function ReadAloudBarControls(props: {
 }) {
   const { id, status } = props;
   const gt = useGT();
-  const preferences = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
-  const settings = AsyncResult.isSuccess(preferences)
-    ? (preferences.value.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS)
-    : DEFAULT_READ_ALOUD_SETTINGS;
+  const settings = useReadAloudSettings();
   const away = useSyncExternalStore(subscribeReadAloudAway, getReadAloudAway);
   const levels = useSharedValue(SILENT_LEVELS);
   const silent = useSharedValue(SILENT_LEVELS);
@@ -89,25 +83,25 @@ function ReadAloudBarControls(props: {
     });
   }, [levels]);
 
-  const reportError = () => alertReadAloudError(id, gt("Could not read aloud"));
+  const reportError = () => alertReadAloudError(id, gt`Could not read aloud`);
   const changeSpeed = (speed: number) => {
     if (speed === settings.speed) return;
     void savePreferences({ readAloud: { ...settings, speed } });
     void readAloudController.setSpeed(speed)?.then(reportError);
   };
-  const speedLabel = gt("{speed}×", { speed: settings.speed });
+  const speedLabel = gt`${{ speed: settings.speed }}×`;
 
   return (
     <ComposerSurface animateLayout={false} style={BAR_SHAPE}>
       <View
         accessibilityRole="toolbar"
-        accessibilityLabel={gt("Read aloud")}
+        accessibilityLabel={gt`Read aloud`}
         className="h-11 flex-row items-center"
       >
         {status === "loading" ? (
           <View
             accessible
-            accessibilityLabel={gt("Preparing speech")}
+            accessibilityLabel={gt`Preparing speech`}
             accessibilityState={{ busy: true }}
             className="h-11 w-11 items-center justify-center"
           >
@@ -115,7 +109,7 @@ function ReadAloudBarControls(props: {
           </View>
         ) : (
           <BarButton
-            label={status === "playing" ? gt("Pause reading") : gt("Resume reading")}
+            label={status === "playing" ? gt`Pause reading` : gt`Resume reading`}
             icon={status === "playing" ? "pause.fill" : "play.fill"}
             onPress={() => {
               if (status === "playing") return readAloudController.pause();
@@ -128,7 +122,7 @@ function ReadAloudBarControls(props: {
           {away?.id === id ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={gt("Jump to current")}
+              accessibilityLabel={gt`Jump to current`}
               className="h-11 min-w-0 shrink flex-row items-center gap-1 active:opacity-70"
               onPress={scrollToReadAloud}
             >
@@ -142,7 +136,7 @@ function ReadAloudBarControls(props: {
                 className="min-w-0 shrink font-t3-medium text-sm text-foreground"
                 numberOfLines={1}
               >
-                {gt("Jump to current")}
+                {gt`Jump to current`}
               </Text>
             </Pressable>
           ) : (
@@ -151,10 +145,10 @@ function ReadAloudBarControls(props: {
               numberOfLines={1}
             >
               {status === "loading"
-                ? gt("Preparing to read")
+                ? gt`Preparing to read`
                 : status === "paused"
-                  ? gt("Paused")
-                  : gt("Reading aloud")}
+                  ? gt`Paused`
+                  : gt`Reading aloud`}
             </Text>
           )}
         </View>
@@ -162,11 +156,11 @@ function ReadAloudBarControls(props: {
         <Menu
           accessible
           accessibilityRole="button"
-          accessibilityLabel={gt("Playback speed: {speed}×", { speed: settings.speed })}
-          title={gt("Playback speed")}
-          actions={SPEEDS.map((speed) => ({
+          accessibilityLabel={gt`Playback speed: ${{ speed: settings.speed }}×`}
+          title={gt`Playback speed`}
+          actions={READ_ALOUD_SPEEDS.map((speed) => ({
             id: String(speed),
-            title: gt("{speed}×", { speed }),
+            title: gt`${{ speed }}×`,
             state: speed === settings.speed ? ("on" as const) : ("off" as const),
           }))}
           onPressAction={({ nativeEvent }) => changeSpeed(Number(nativeEvent.event))}
@@ -184,7 +178,7 @@ function ReadAloudBarControls(props: {
             />
           </View>
         </Menu>
-        <BarButton label={gt("Stop reading")} icon="stop.fill" onPress={readAloudController.stop} />
+        <BarButton label={gt`Stop reading`} icon="stop.fill" onPress={readAloudController.stop} />
       </View>
     </ComposerSurface>
   );
