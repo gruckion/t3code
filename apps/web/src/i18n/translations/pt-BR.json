@@ -36833,5 +36833,6 @@
   "717adb76e87c2058": "Comparisons",
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
   "bd1b7dcaebc94718": "Links",
-  "556f23b082be9a7d": "Narration base URL"
+  "556f23b082be9a7d": "Narration base URL",
+  "63bb7c8a36a4be22": "Em revisão"
 }

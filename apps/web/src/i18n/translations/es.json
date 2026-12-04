@@ -36901,5 +36901,6 @@
   "94b29e3b4cdb6de9": "Narration model",
   "795f6b613f378165": "Remove",
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
-  "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code."
+  "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
+  "63bb7c8a36a4be22": "En revisión"
 }
