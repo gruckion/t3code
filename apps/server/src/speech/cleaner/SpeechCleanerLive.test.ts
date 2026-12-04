@@ -21,16 +21,21 @@ const offline = Layer.succeed(
   HttpClient.make(() => Effect.die("Disabled AI must not reach the network")),
 );
 
-const clean = (text: string) =>
+// Older cases check the other rules; the dots rule has its own test on the full pipeline.
+const clean = (text: string, disabledRules: ReadonlyArray<string> = ["dots"]) =>
   SpeechCleaner.SpeechCleaner.use((cleaner) => cleaner.replace(text)).pipe(
     Effect.provide(
-      SpeechCleanerLive.layer({
-        enabled: false,
-        codeEnabled: false,
-        apiKey: Redacted.make(""),
-        apiUrl: "",
-        model: "",
-      }).pipe(Layer.provide(offline)),
+      SpeechCleanerLive.layer(
+        {
+          enabled: false,
+          codeEnabled: false,
+          apiKey: Redacted.make(""),
+          apiUrl: "",
+          model: "",
+        },
+        undefined,
+        disabledRules,
+      ).pipe(Layer.provide(offline)),
     ),
   );
 
@@ -139,6 +144,8 @@ it.effect("speech reads comparison operators as words", () =>
   Effect.gen(function* () {
     const cases: ReadonlyArray<readonly [string, string]> = [
       ["The check passes when x > 3.", "The check passes when x is greater than 3."],
+      ["The count must be != 0.", "The count must be not equal to 0."],
+      ["Check `a != b`.", "Check `a is not equal to b`."],
       ["Fails when x < 3.", "Fails when x is less than 3."],
       [
         "Use x >= 3 or x <= 10.",
@@ -291,6 +298,49 @@ it.effect("table cells reach the narrator with paths cleaned and links as their 
   }),
 );
 
+it.effect("speech reads abbreviated months in dates as the full month", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      [
+        "History shows the DB was set up by hand before (11 Nov: hold tables dropped).",
+        "History shows the DB was set up by hand before (11th November: hold tables dropped).",
+      ],
+      ["Released Nov 11, 2026.", "Released November 11th, 2026."],
+      ["Due Sept. 3rd and 14th Feb 2027.", "Due September 3rd and 14th February 2027."],
+      ["Seen 1 Oct, 22 Oct and 23 Oct.", "Seen 1st October, 22nd October and 23rd October."],
+      ["Shipped on 3 Dec.", "Shipped on 3rd December."],
+      ["From 1–4 Jan or Aug 2026.", "From 1st to 4th January or August 2026."],
+      // Not dates: words, names, version numbers, code.
+      ["Dec counts down and Mar the record.", "Dec counts down and Mar the record."],
+      ["Read v1.2 Oct notes.", "Read v1.2 Oct notes."],
+      ["Run `date +%d Nov` here.", "Run `date +%d Nov` here."],
+    ];
+    for (const [source, expected] of cases) expect((yield* clean(source)).text).toBe(expected);
+  }),
+);
+
 it("settings can turn off every rule the cleaner runs", () => {
   expect(SpeechCleanerLive.ruleIds).toEqual(ReadAloudCleanerRule.literals);
 });
+
+it.effect("speech reads the dot in file and site names", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["Edit settings.json and README.md.", "Edit settings dot json and README dot md."],
+      ["See https://github.com/gruckion/t3code/pull/1.", "See link to github dot com."],
+      ["Open `src/read-aloud.test.ts`.", "Open `src read aloud dot test dot ts`."],
+      ["Node.js runs it.", "Node dot js runs it."],
+      // Not names: decimals, versions, initials, sentence ends, ellipses and code.
+      [
+        "It took 1.5 s on v1.2.3, e.g. here... Done.",
+        "It took 1.5 s on v1.2.3, e.g. here... Done.",
+      ],
+      ["Call `a.b(c)` now.", "Call `a.b(c)` now."],
+      ["```json\nsettings.json\n```", "```json\nsettings.json\n```"],
+    ];
+    for (const [input, expected] of cases) {
+      const result = yield* clean(input, []);
+      expect(result.text).toBe(expected);
+    }
+  }),
+);

@@ -138,6 +138,18 @@ export function ReadAloudCleanerSettings({ environmentId }: { environmentId: Env
       title: gt`Comparisons`,
       description: gt`Read symbols such as >= and != as words.`,
     },
+    numbers: {
+      title: gt`Numbers and units`,
+      description: gt`Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.`,
+    },
+    "month-names": {
+      title: gt`Month names`,
+      description: gt`Read short month names in dates, such as 11 Nov, as 11th November.`,
+    },
+    dots: {
+      title: gt`File and site names`,
+      description: gt`Read the dot in names such as settings.json and github.com as dot.`,
+    },
   };
   const enabled = cleaner.jevApiKey !== "";
   return (

@@ -26,7 +26,7 @@ export interface ReadAloudBlock {
   readonly spokenEnd: number;
   readonly sourceStart: number;
   readonly sourceEnd: number;
-  /** Markdown that reads as this block on its own; a table row is its cells joined by commas. */
+  /** Markdown that reads as this block on its own. */
   readonly markdown: string;
 }
 
@@ -91,18 +91,6 @@ function located(markdown: string, value: string, node: Positioned): Run {
       (_, index) => start + Math.floor((index * span) / value.length),
     ),
   };
-}
-
-/** A table cell's own markdown, without the pipes around it. */
-function cellMarkdown(markdown: string, cell: Positioned) {
-  const start = cell.position?.start.offset;
-  const end = cell.position?.end.offset;
-  if (start === undefined || end === undefined) return "";
-  return markdown
-    .slice(start, end)
-    .replace(/^\s*\|/, "")
-    .replace(/(?<!\\)\|\s*$/, "")
-    .trim();
 }
 
 /** Words for a TeX formula, or undefined to read its source. */
@@ -275,7 +263,7 @@ export function readAloudSpeech(
     text += run.text;
     sources.push(...run.sources);
   };
-  const speak = (run: Run, node: Positioned, own?: string) => {
+  const speak = (run: Run, node: Positioned) => {
     let spokenStart: number | null = null;
     let lineStart = 0;
     while (lineStart <= run.text.length) {
@@ -312,7 +300,7 @@ export function readAloudSpeech(
         spokenEnd: text.length,
         sourceStart,
         sourceEnd,
-        markdown: own ?? markdown.slice(sourceStart, sourceEnd),
+        markdown: markdown.slice(sourceStart, sourceEnd),
       });
   };
   const inline = (node: RootContent): Run => {
@@ -344,15 +332,14 @@ export function readAloudSpeech(
   };
   const block = (node: Root | RootContent) => {
     if (node.type === "paragraph" || node.type === "heading") speak(inline(node), node);
-    else if (node.type === "tableRow") {
-      const cells = node.children
-        .map((cell) => ({ run: trim(inline(cell)), cell }))
-        .filter(({ run }) => run.text);
-      speak(
-        concat(cells.flatMap(({ run }, index) => (index ? [added(", "), run] : [run]))),
-        node,
-        cells.map(({ cell }) => cellMarkdown(markdown, cell)).join(", "),
-      );
+    // One block per table, so the speech cleaner can summarise the whole table; each row is
+    // still its own sentence when the table is read as written.
+    else if (node.type === "table") {
+      const rows = node.children.map((row) => {
+        const cells = row.children.map((cell) => trim(inline(cell))).filter((run) => run.text);
+        return concat(cells.flatMap((run, index) => (index ? [added(", "), run] : [run])));
+      });
+      speak(concat(rows.flatMap((run, index) => (index ? [added("\n"), run] : [run]))), node);
     } else if (node.type === "math" || (speakMath && node.type === "code" && node.lang === "math"))
       speak(spread(formula(node.value, node), node), node);
     else if (node.type === "code") {

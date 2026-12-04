@@ -73,13 +73,13 @@ it.effect(
         Effect.gen(function* () {
           const fiber = yield* run(source).pipe(Effect.forkChild());
           yield* Queue.take(stalled);
-          yield* TestClock.adjust(1500);
+          yield* TestClock.adjust(3000);
           return yield* Fiber.join(fiber);
         });
       const source =
         "Migration `2bde899ec541` follows [b310dd58c6da](https://example.com/secret/deadbeef1234). Invoice 12345678 is unrelated.";
       expect((yield* run(source)).text).toBe(
-        "Migration `hash ending c541` follows [hash ending c6da](https://example.com/secret/deadbeef1234). Invoice 12345678 is unrelated.",
+        "Migration `hash ending C 5 4 1` follows [hash ending C 6 D A](https://example.com/secret/deadbeef1234). Invoice 12345678 is unrelated.",
       );
       expect(auth).toEqual(["Bearer synthetic-jev-key"]);
       expect(bodies[0]?.state.candidates.map((item) => item.value)).toEqual([
@@ -92,15 +92,15 @@ it.effect(
       expect(Object.keys(bodies[0]!.questions)).toEqual(["hash_0", "hash_1", "hash_2"]);
 
       const migration =
-        "I re-pointed our migration and renamed it to `1791970000_b310dd58c6da.py`.";
+        "I re-pointed our Alembic head and renamed it to `1791970000_b310dd58c6da.py`.";
       expect((yield* run(migration)).text).toBe(
-        "I re-pointed our migration and renamed it to `migration ending c6da`.",
+        "I re-pointed our Alembic head and renamed it to `migration ending C 6 D A`.",
       );
       expect(bodies.at(-1)?.state.candidates).toEqual([
         {
           value: "1791970000_b310dd58c6da.py",
           kind: "migration-file",
-          context: expect.stringContaining("re-pointed our migration"),
+          context: expect.stringContaining("re-pointed our Alembic head"),
         },
       ]);
       expect(
@@ -108,11 +108,21 @@ it.effect(
           "Migration [1791970000_DEADBEEF.py](https://example.com/private/1791970000_DEADBEEF.py). Next migration 1791970001_b310dd58c6da.py.",
         )).text,
       ).toBe(
-        "Migration [migration ending BEEF](https://example.com/private/1791970000_DEADBEEF.py). Next migration migration ending c6da.",
+        "Migration [migration ending B E E F](https://example.com/private/1791970000_DEADBEEF.py). Next migration ending C 6 D A.",
       );
       expect(JSON.stringify(bodies.at(-1))).not.toContain("private");
+      // A sentence that names the hash or the migration needs no Jev call.
+      const namedCalls = bodies.length;
+      expect(
+        (yield* run(
+          "The fix landed in commit 247018c7da. Run the migration `1764158400_3f9a2c7b1d4e.py` first.",
+        )).text,
+      ).toBe(
+        "The fix landed in commit hash ending C 7 D A. Run the migration `ending 1 D 4 E` first.",
+      );
+      expect(bodies).toHaveLength(namedCalls);
       const migrationFallback =
-        "I re-pointed our migration and renamed it to `1791970000 b310dd58c6da.py`.";
+        "I re-pointed our Alembic head and renamed it to `1791970000 b310dd58c6da dot py`.";
       answers = { hash_0: { type: "noul", noul: 0.3 } };
       expect((yield* run(migration)).text).toBe(migrationFallback);
       expect((yield* run(migration, { ...settings, hashEnabled: false })).text).toBe(
@@ -146,27 +156,27 @@ it.effect(
         { hash_0: { type: "noul", noul: 1.5 } },
         { hash_0: { type: "choice", choice: "hash" } },
       ]) {
-        expect((yield* run("Commit abcdef123456.")).text).toBe("Commit abcdef123456.");
+        expect((yield* run("Token abcdef123456.")).text).toBe("Token abcdef123456.");
       }
       status = 503;
-      expect((yield* run("Commit abcdef123456.")).text).toBe("Commit abcdef123456.");
+      expect((yield* run("Token abcdef123456.")).text).toBe("Token abcdef123456.");
       status = 200;
       answers = { hash_0: yes };
       yield* run(
         "unrelated paragraph\n\n" +
           "Padding ".repeat(100) +
-          "Commit abcdef123456. " +
+          "Token abcdef123456. " +
           "After ".repeat(100),
       );
       const context = bodies.at(-1)!.state.candidates[0]!.context;
-      expect(context).toContain("Commit abcdef123456");
+      expect(context).toContain("Token abcdef123456");
       expect(context.length).toBeLessThanOrEqual(384);
       expect(context).not.toContain("unrelated paragraph");
-      expect((yield* run("Commit DEADBEEF.")).text).toBe("Commit hash ending BEEF.");
-      yield* run(Array.from({ length: 40 }, () => "Commit abcdef123456.").join("\n\n"));
+      expect((yield* run("Commit DEADBEEF.")).text).toBe("Commit hash ending B E E F.");
+      yield* run(Array.from({ length: 40 }, () => "Token abcdef123456.").join("\n\n"));
       expect(bodies.at(-1)?.state.candidates).toHaveLength(32);
       slow = true;
       expect((yield* runStalled(migration)).text).toBe(migrationFallback);
-      expect((yield* runStalled("Commit abcdef123456.")).text).toBe("Commit abcdef123456.");
+      expect((yield* runStalled("Token abcdef123456.")).text).toBe("Token abcdef123456.");
     }),
 );

@@ -33238,5 +33238,11 @@
   "bd1b7dcaebc94718": "Links",
   "55a51f193885c533": "Speech cleaner",
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
-  "63bb7c8a36a4be22": "レビュー中"
+  "63bb7c8a36a4be22": "レビュー中",
+  "ebab53aedbe5a3f0": "Month names",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "8a44863c273efcb1": "Numbers and units",
+  "1c8425c1dd726b0a": "File and site names",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot."
 }

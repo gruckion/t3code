@@ -122,8 +122,7 @@ it("maps each spoken word back to its markdown, leaving added punctuation unmapp
       "Use **readAloud** and `message.id`.\nNext  line",
     ],
     ["Tom & Jerry.", "Tom &amp; Jerry"],
-    ["a, b.", "| a | b |"],
-    ["c, d.", "| c | d |"],
+    ["a, b.\nc, d.", "| a | b |\n| - | - |\n| c | d |"],
     ["code();", "```ts\ncode();\n```"],
   ]);
   // Each block's markdown reads as the block on its own, so it can be rewritten for speech alone.
@@ -131,7 +130,6 @@ it("maps each spoken word back to its markdown, leaving added punctuation unmapp
     expect(readAloudSpeech(block.markdown, false).text).toBe(
       speech.text.slice(block.spokenStart, block.spokenEnd),
     );
-  expect(speech.blocks.map((block) => block.markdown).slice(3, 5)).toEqual(["a, b", "c, d"]);
 });
 
 it("locates a spoken word by markdown range and by its repeats in the block", () => {
@@ -218,7 +216,8 @@ it("finds the block and word being read in text a renderer shows", () => {
   expect(at("docs.")).toEqual({ block: "Use readAloud and see the docs.", word: "docs." });
   // The block is its whole line, marker included.
   expect(at("Second")).toEqual({ block: "• Second item", word: "Second" });
-  expect(at("Adds")).toEqual({ block: "a.ts\tAdds x", word: "Adds" });
+  // A table is one block, so the narration model can summarise it.
+  expect(at("Adds")).toEqual({ block: "File\tChange\na.ts\tAdds x", word: "Adds" });
   expect(at("cat.")).toEqual({ block: "The cat saw the cat.", word: "cat." });
 
   // A renderer that shows only part of the reply still finds the words it shows.

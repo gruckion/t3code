@@ -7,6 +7,11 @@ import { defineReplacer } from "../engine/Replacer.ts";
 // Exclude parts of identifiers, filenames, URL paths, colors and signed values.
 const candidatePattern =
   /(?<![\p{L}\p{N}_/@#.-])[a-f\d]{7,64}(?![\p{L}\p{N}_/-]|\.[\p{L}\p{N}])/giu;
+// "commit 247018c7da" names a hash outright, so Jev is not asked.
+const NAMED = /\b(?:commit|hash|sha|revision|checksum)[\s:`*_]*$/iu;
+
+/** The last four characters one by one, such as "7 C D A", so a voice does not read "da" as a word. */
+export const spokenEnding = (value: string) => value.slice(-4).toUpperCase().split("").join(" ");
 
 export const hashes = defineReplacer({
   id: "hashes",
@@ -15,19 +20,23 @@ export const hashes = defineReplacer({
   replace: Effect.fn("hashes.replace")(function* (text: string) {
     const candidates = visibleCandidates(text, candidatePattern);
     if (!candidates.length) return text;
+    const unnamed = candidates.filter(
+      ({ start }) => !NAMED.test(text.slice(Math.max(0, start - 40), start)),
+    );
     const timeouts = yield* CleanerTimeouts;
     const classifier = yield* HashClassifier.HashClassifier;
-    const decisions = yield* classifier
-      .classify(candidates.map(({ value, context }) => ({ value, context })))
-      .pipe(
-        Effect.timeout(timeouts.classifierMs),
-        Effect.orElseSucceed(() => candidates.map(() => false)),
-      );
+    const decisions = unnamed.length
+      ? yield* classifier.classify(unnamed.map(({ value, context }) => ({ value, context }))).pipe(
+          Effect.timeout(timeouts.classifierMs),
+          Effect.orElseSucceed(() => unnamed.map(() => false)),
+        )
+      : [];
     let output = "";
     let cursor = 0;
-    for (const [index, candidate] of candidates.entries()) {
-      if (decisions[index] !== true) continue;
-      output += text.slice(cursor, candidate.start) + `hash ending ${candidate.value.slice(-4)}`;
+    for (const candidate of candidates) {
+      const asked = unnamed.indexOf(candidate);
+      if (asked !== -1 && decisions[asked] !== true) continue;
+      output += text.slice(cursor, candidate.start) + `hash ending ${spokenEnding(candidate.value)}`;
       cursor = candidate.end;
     }
     return output + text.slice(cursor);

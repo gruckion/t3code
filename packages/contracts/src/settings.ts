@@ -1444,6 +1444,9 @@ export const ReadAloudCleanerRule = Schema.Literals([
   "markdown-tables",
   "blockquotes",
   "comparisons",
+  "numbers",
+  "month-names",
+  "dots",
 ]);
 export type ReadAloudCleanerRule = typeof ReadAloudCleanerRule.Type;
 
