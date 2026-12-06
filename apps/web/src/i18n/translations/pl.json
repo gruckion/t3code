@@ -45036,5 +45036,6 @@
   "556f23b082be9a7d": "Narration base URL",
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
-  "e109b5e284006128": "Hashes"
+  "e109b5e284006128": "Hashes",
+  "63bb7c8a36a4be22": "W recenzji"
 }

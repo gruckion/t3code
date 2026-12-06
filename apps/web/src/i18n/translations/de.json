@@ -37748,5 +37748,6 @@
   "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
   "2095de010ee668a9": "File paths",
   "94eb1e2ca5841177": "Names and identifiers",
-  "1691f316af02e210": "Read web addresses as their site name, without the path."
+  "1691f316af02e210": "Read web addresses as their site name, without the path.",
+  "63bb7c8a36a4be22": "In Prüfung"
 }

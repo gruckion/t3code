@@ -34023,5 +34023,6 @@
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
   "be0ed48aab54a835": "Code blocks",
-  "89af81952b03702b": "Quotes"
+  "89af81952b03702b": "Quotes",
+  "63bb7c8a36a4be22": "レビュー中"
 }
