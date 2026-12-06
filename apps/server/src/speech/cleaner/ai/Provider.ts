@@ -7,6 +7,7 @@ import * as BlockClassifier from "./BlockClassifier.ts";
 import { ClassifierSettings } from "./ClassifierSettings.ts";
 import * as CodeNarrator from "./CodeNarrator.ts";
 import * as HashClassifier from "./HashClassifier.ts";
+import * as NumberClassifier from "./NumberClassifier.ts";
 import { ChatModel, NarrationDisabled, NarrationFailed } from "./Narration.ts";
 import * as TableNarrator from "./TableNarrator.ts";
 
@@ -79,28 +80,35 @@ const chatModelLayer = (settings: ProviderSettings) =>
 
 /**
  * Both narrators share a provider, but code transmission requires its own opt-in. Hash
- * classification needs only the classifier, so it runs without a narration provider.
+ * and number classification need only the classifier, so they run without a narration provider.
  */
-export const narratorLayer = (settings: ProviderSettings) => {
-  const hashClassifier =
+export const narratorLayer = (
+  settings: ProviderSettings,
+  /** Replaces the chat-completions endpoint, for a model reached through a provider sign-in. */
+  chatModel?: Layer.Layer<ChatModel>,
+) => {
+  const classifiers =
     settings.hashEnabled && settings.classifier
-      ? HashClassifier.layer(settings.classifier)
-      : HashClassifier.disabled;
+      ? Layer.merge(
+          HashClassifier.layer(settings.classifier),
+          NumberClassifier.layer(settings.classifier),
+        )
+      : Layer.merge(HashClassifier.disabled, NumberClassifier.disabled);
   if (!settings.enabled)
     return Layer.mergeAll(
       Layer.succeed(TableNarrator.TableNarrator, TableNarrator.TableNarrator.of(disabledNarration)),
       disabledCode,
       BlockClassifier.disabled,
-      hashClassifier,
+      classifiers,
     );
   return Layer.mergeAll(
     TableNarrator.layer,
     settings.codeEnabled ? CodeNarrator.layer : disabledCode,
-    hashClassifier,
+    classifiers,
     !settings.codeEnabled
       ? BlockClassifier.disabled
       : settings.classifier
         ? BlockClassifier.layer(settings.classifier)
         : BlockClassifier.verbatim,
-  ).pipe(Layer.provide(chatModelLayer(settings)));
+  ).pipe(Layer.provide(chatModel === undefined ? chatModelLayer(settings) : chatModel));
 };
