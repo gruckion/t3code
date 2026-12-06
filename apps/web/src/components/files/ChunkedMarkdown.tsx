@@ -4,6 +4,14 @@ import { useRef, type MouseEvent as ReactMouseEvent } from "react";
 
 import { normalizeMarkdownFragmentId } from "~/components/chat/markdownFragments";
 import { Spinner } from "~/components/ui/spinner";
+import { toastReadAloudError } from "~/components/chat/ReadAloudButton";
+import {
+  clearReadAloudHover,
+  hoverReadAloudWord,
+  jumpReadAloudOnClick,
+  readAloudHighlightRoot,
+} from "~/speech/readAloudHighlight";
+import { useGT } from "gt-react";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { selectRenderedContentOnSelectAll } from "./fileSurfaceChrome";
@@ -71,8 +79,11 @@ export function ChunkedMarkdown(props: {
   readonly onTaskListChange?:
     | ((input: { readonly markerOffset: number; readonly checked: boolean }) => void)
     | undefined;
+  /** The file's read-aloud id and the Markdown it reads, so the reading is highlighted here. */
+  readonly readAloud?: { readonly id: string; readonly text: string } | undefined;
 }) {
-  const { chunks, onTaskListChange } = props;
+  const { chunks, onTaskListChange, readAloud } = props;
+  const gt = useGT();
   const items: ChunkItem[] = [];
   let start = 0;
   let lines = 0;
@@ -170,7 +181,24 @@ export function ChunkedMarkdown(props: {
 
   return (
     <div
-      ref={containerRef}
+      ref={(element) => {
+        containerRef.current = element;
+        const release = readAloud && readAloudHighlightRoot(readAloud.id)(element);
+        return () => {
+          containerRef.current = null;
+          release?.();
+        };
+      }}
+      {...(readAloud && {
+        onMouseMove: (event: ReactMouseEvent) =>
+          hoverReadAloudWord(readAloud.id, event.nativeEvent),
+        onMouseLeave: () => clearReadAloudHover(readAloud.id),
+        onClick: (event: ReactMouseEvent) => {
+          const reading = jumpReadAloudOnClick(readAloud.id, readAloud.text, event.nativeEvent);
+          if (reading)
+            void reading.then(() => toastReadAloudError(readAloud.id, gt`Could not read aloud`));
+        },
+      })}
       // Clicking the text focuses the preview, so Select All stays inside it.
       tabIndex={-1}
       className="flex min-h-0 flex-1 flex-col outline-none"
@@ -227,7 +255,7 @@ export function ChunkedMarkdown(props: {
         renderItem={({ item }) => {
           if (item.kind === "footnotes") {
             return (
-              <div className="pb-5">
+              <div className="pb-5" data-speech-base="none">
                 <FileMarkdownPreview
                   text={item.section.text}
                   cwd={props.cwd}
@@ -272,7 +300,7 @@ export function ChunkedMarkdown(props: {
                 ? CHUNK_FOOTNOTES_OMIT
                 : undefined;
           return (
-            <div className="pb-5">
+            <div className="pb-5" data-speech-base={item.start - prepared.offsetShift}>
               <FileMarkdownPreview
                 text={prepared.text}
                 cwd={props.cwd}

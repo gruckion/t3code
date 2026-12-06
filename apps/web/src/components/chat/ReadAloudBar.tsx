@@ -4,6 +4,7 @@ import { useGT } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { readAloudController } from "../../speech/readAloud";
+import { isFileReadAloudId } from "../../speech/readAloudFile";
 import {
   readAloudAway,
   returnToReadAloud,
@@ -16,8 +17,11 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ComposerBanner } from "./ComposerBanner";
 import { VoiceWaveform } from "./VoiceInputPill";
 
-/** Tucked above the composer while a reply is read: what it is doing, how loud, how fast. */
-export function ReadAloudBar() {
+/**
+ * Tucked above the composer while a reply is read: what it is doing, how loud, how fast. With
+ * `fileId` it is a card of its own in that file's preview, which a maximized panel keeps in view.
+ */
+export function ReadAloudBar({ fileId }: { readonly fileId?: string }) {
   const gt = useGT();
   const state = useSyncExternalStore(
     readAloudController.subscribe,
@@ -25,8 +29,11 @@ export function ReadAloudBar() {
   );
   const away = useSyncExternalStore(subscribeReadAloudAway, readAloudAway);
   const settings = useClientSettings((value) => value.readAloud);
+  const mine =
+    state.id !== null &&
+    (fileId === undefined ? !isFileReadAloudId(state.id) : state.id === fileId);
   const shown =
-    state.status === "loading" || state.status === "playing" || state.status === "paused";
+    mine && (state.status === "loading" || state.status === "playing" || state.status === "paused");
   const [level, setLevel] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follows the playing audio's loudness, which only the player reports.
   useEffect(() => (shown ? readAloudController.subscribeLevel(setLevel) : undefined), [shown]);
@@ -42,9 +49,14 @@ export function ReadAloudBar() {
   if (!shown) return null;
   const paused = state.status === "paused";
   const toggle = paused ? gt`Resume reading` : gt`Pause reading`;
+  const Wrapper = fileId === undefined ? ComposerBanner.Attachment : "div";
   return (
-    <ComposerBanner.Attachment className="transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none">
-      <ComposerBanner.Root role="toolbar" aria-label={gt`Read aloud`}>
+    <Wrapper className="transition-opacity duration-150 ease-out starting:opacity-0 motion-reduce:transition-none">
+      <ComposerBanner.Root
+        role="toolbar"
+        aria-label={gt`Read aloud`}
+        detached={fileId !== undefined}
+      >
         <ComposerBanner.Row>
           <ComposerBanner.Content className="gap-1.5">
             <BarButton
@@ -110,7 +122,7 @@ export function ReadAloudBar() {
           </ComposerBanner.Actions>
         </ComposerBanner.Row>
       </ComposerBanner.Root>
-    </ComposerBanner.Attachment>
+    </Wrapper>
   );
 }
 
