@@ -203,7 +203,7 @@ it.effect("speech keeps arrows, menus, generics and shell redirects as they are"
       "Open Settings > General > Privacy.",
       "Step 1 > Step 2",
       "Return `Array<string>` and `Map<K, V>` from T<U>.",
-      "Use `(a) => a + 1`, `items >> 1`, `a <> b`, `value |> f` and a -> b.",
+      "Use `(a) => a + 1`, `items >> 1`, `a <> b`, `value |> f` and a->b.",
       "Run `echo 3 > out.txt` and `cmd 2>/dev/null` and `cmd 2>&1`.",
       "Write 3 > out.txt",
       "Print `echo $$` and `$&` as they are.",
@@ -342,5 +342,50 @@ it.effect("speech reads the dot in file and site names", () =>
       const result = yield* clean(input, []);
       expect(result.text).toBe(expected);
     }
+  }),
+);
+
+it.effect("speech reads file patterns as what they match", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      [
+        "Add `**/fixtures/**`, `**/*golden*.json` and `**/*.jsonl` to `exclude`.",
+        "Add any fixtures folder, any JSON file with golden in its name and any JSON L file to `exclude`.",
+      ],
+      ["Match `src/**/*.test.ts` and `*.md`.", "Match any test dot TS file in src and any MD file."],
+      ["Keep `docs/**` and `README*`.", "Keep anything in docs and any file starting with README."],
+      // Braces, and a command with a star, stay as typed.
+      ["Run `ls *.ts | wc` on `src/**/*.{ts,tsx}`.", "Run `ls *.ts | wc` on `src/**/*.{ts,tsx}`."],
+    ];
+    for (const [source, expected] of cases) expect((yield* clean(source)).text).toBe(expected);
+  }),
+);
+
+it.effect("speech reads arrows and commit ranges as words", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["Step one → step two → done.", "Step one to step two to done."],
+      ["Old ← new, A ↔ B, cost ↑ and speed ↓.", "Old from new, A and B, cost up and speed down."],
+      ["Then x -> y, a => b, c <- d and e <-> f.", "Then x to y, a to b, c from d and e and f."],
+      ["Stream ⇒ **queue** ⟶ socket.", "Stream to **queue** to socket."],
+      ["Diff `base..HEAD` and `main...feature`.", "Diff base to HEAD and main to feature."],
+      // Keys after a modifier, code, and unspaced ASCII arrows stay as typed.
+      ["Press ⌘→ and run `a -> b` on p->next.", "Press ⌘→ and run `a -> b` on p->next."],
+      ["```ts\nconst f = (a) => a;\n```", "```ts\nconst f = (a) => a;\n```"],
+    ];
+    for (const [source, expected] of cases) expect((yield* clean(source)).text).toBe(expected);
+  }),
+);
+
+it.effect("speech reads long hashes by their ending and says the dot in .env", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      [
+        "Audio: `~/.t3/caches/read-aloud/125c8ecf8fb6631ac99efe45f10c45e923612049df04251bd8be5e4bfe89dce6.mp3`",
+        "Audio: `~ dot t3 caches read aloud hash ending D C E 6 dot mp3`",
+      ],
+      ["Run `.env` and `.gitignore`.", "Run `dot E N V` and `dot gitignore`."],
+    ];
+    for (const [source, expected] of cases) expect((yield* clean(source, [])).text).toBe(expected);
   }),
 );

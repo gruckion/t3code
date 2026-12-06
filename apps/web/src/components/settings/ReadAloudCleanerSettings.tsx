@@ -118,6 +118,10 @@ export function ReadAloudCleanerSettings({ environmentId }: { environmentId: Env
       title: gt`Hashes`,
       description: gt`Read commit hashes and checksums as their last four characters.`,
     },
+    globs: {
+      title: gt`File patterns`,
+      description: gt`Read patterns such as **/*.json as what they match, such as any JSON file.`,
+    },
     "file-paths": {
       title: gt`File paths`,
       description: gt`Read the slashes in file paths as spaces.`,
@@ -126,6 +130,10 @@ export function ReadAloudCleanerSettings({ environmentId }: { environmentId: Env
       title: gt`Names and identifiers`,
       description: gt`Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.`,
     },
+    "long-hashes": {
+      title: gt`Long hashes`,
+      description: gt`Read hashes of 32 or more characters, such as cache file names, as their last four characters.`,
+    },
     "markdown-tables": {
       title: gt({ context: "Markdown tables in a reply" })`Tables`,
       description: gt`Narrate whole Markdown tables with the narration model.`,
@@ -133,6 +141,10 @@ export function ReadAloudCleanerSettings({ environmentId }: { environmentId: Env
     blockquotes: {
       title: gt({ context: "quoted text in a reply" })`Quotes`,
       description: gt`Read quoted text without the quote markers.`,
+    },
+    arrows: {
+      title: gt`Arrows`,
+      description: gt`Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.`,
     },
     comparisons: {
       title: gt`Comparisons`,

@@ -49,7 +49,7 @@ it("reads file chips as they show, and bare addresses as a person would say them
       "Open `apps/server/src/SpeechAligner.ts:120`, [`a.ts:4`](/repo/a.ts#L4), `b.ts:10-20`, and [the reader](src/reader.ts).",
       true,
     ),
-  ).toBe("Open SpeechAligner.ts line 120, a.ts line 4, b.ts lines 10 to 20, and the reader.");
+  ).toBe("Open SpeechAligner dot ts line 120, a dot ts line 4, b dot ts lines 10 to 20, and the reader.");
   expect(
     readAloudText(
       [
@@ -256,7 +256,7 @@ it("finds words a renderer shows some other way between the words around them", 
   expect(at("squared")).toEqual({ block: "Einstein wrote \uFFFC in 1905.", word: "\uFFFC" });
   // A block of nothing but a formula still has a place.
   expect(at("x")).toEqual({ block: "\uFFFC", word: "\uFFFC" });
-  expect(at("ThreadList.tsx")).toEqual({
+  expect(at("ThreadList dot tsx")).toEqual({
     block: "See the ThreadList file for the list.",
     word: "ThreadList",
   });

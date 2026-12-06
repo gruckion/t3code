@@ -6,6 +6,8 @@ import { defineReplacer } from "../engine/Replacer.ts";
 // `settings.json`, `github.com`, `read-aloud.test.ts`. A trailing sentence period is not part of it.
 const DOTTED =
   /(?<![\p{L}\p{N}_.-])[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])/gu;
+// `.env` and `.gitignore`, or `.t3` inside a path read with spaces for slashes.
+const LEADING_DOT = /(^|[\s/~])\.(\p{L}[\p{L}\p{N}_-]*)/gu;
 // Inline code that is only a name or a path; commands and expressions stay as code.
 const INLINE_NAME = /^[\p{L}\p{N}_ ./~-]+$/u;
 // In code, `x.length` is a property, so only these endings count as a file or site name there.
@@ -59,7 +61,13 @@ const speakNames = (text: string): string => {
       let replacement: string | undefined;
       if (node.type === "text") replacement = speakDots(source);
       else if (node.type === "inlineCode" && INLINE_NAME.test(node.value))
-        replacement = source.replace(node.value, speakDots(node.value, true));
+        replacement = source.replace(
+          node.value,
+          speakDots(node.value, true).replace(LEADING_DOT, (_match, before: string, name: string) =>
+            // A voice reads "dot env" as "dot end", so a short name is spelled: "dot E N V".
+            `${before}dot ${/^\p{L}{1,3}$/u.test(name) ? name.toUpperCase().split("").join(" ") : name}`,
+          ),
+        );
       else if ("children" in node) visit(node.children);
       if (replacement !== undefined) {
         output += text.slice(cursor, start) + replacement;
@@ -74,6 +82,6 @@ const speakNames = (text: string): string => {
 export const dots = defineReplacer({
   id: "dots",
   description: "Read the dot in file names and site names as the word dot",
-  matches: (text) => /\p{L}\.\p{L}/u.test(text),
+  matches: (text) => /[\p{L}\p{N}]\.\p{L}|(?:^|[\s`/~])\.\p{L}/u.test(text),
   replace: (text) => Effect.sync(() => speakNames(text)),
 });

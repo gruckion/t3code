@@ -69,6 +69,7 @@ it.effect("numbers are read the way Jev classifies them in context", () =>
       "200ms": "amount",
       "1 h": "amount",
       "5 min": "duration",
+      "64 KiB": "amount",
       "v1.2": "version",
       "1.2.3": "version",
       "192.168.0.1": "address",
@@ -98,6 +99,7 @@ it.effect("numbers are read the way Jev classifies them in context", () =>
       ["Not a day: 2026-02-30.", "Not a day: 2026-02-30."],
       ["Run `sleep 20 s` after 20 s.", "Run `sleep 20 s` after 20 seconds."],
       ["Retry every 5 min.", "Retry every 5 minutes."],
+      ["The report is cut at 64 KiB.", "The report is cut at 64 kilobytes."],
     ];
     for (const [source, expected] of cases)
       expect((yield* clean(source, http)).text).toBe(expected);

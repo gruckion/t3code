@@ -10,12 +10,14 @@ import type { TableNarrator } from "./ai/TableNarrator.ts";
 import { CleanerTimeouts } from "./engine/CleanerTimeouts.ts";
 import type { Replacer } from "./engine/Replacer.ts";
 import * as SpeechCleaner from "./engine/SpeechCleaner.ts";
+import { arrows } from "./replacers/arrows.ts";
 import { blockquotes } from "./replacers/blockquotes.ts";
 import { codeBlocks } from "./replacers/codeBlocks.ts";
 import { comparisons } from "./replacers/comparisons.ts";
 import { dots } from "./replacers/dots.ts";
 import { filePaths } from "./replacers/filePaths.ts";
-import { hashes } from "./replacers/hashes.ts";
+import { globs } from "./replacers/globs.ts";
+import { hashes, longHashes } from "./replacers/hashes.ts";
 import { markdownTables } from "./replacers/markdownTables.ts";
 import { migrationFiles } from "./replacers/migrationFiles.ts";
 import { monthNames } from "./replacers/monthNames.ts";
@@ -38,10 +40,13 @@ const replacers: ReadonlyArray<
   urls,
   migrationFiles,
   hashes,
+  globs,
   filePaths,
   separators,
+  longHashes,
   markdownTables,
   blockquotes,
+  arrows,
   comparisons,
   numbers,
   monthNames,

@@ -43960,5 +43960,11 @@
   "d06628033e8cf69c": "The key for the narration model.",
   "55a51f193885c533": "Speech cleaner",
   "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
-  "63bb7c8a36a4be22": "W recenzji"
+  "63bb7c8a36a4be22": "W recenzji",
+  "a7e78345a62dd090": "File patterns",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "ac3e353b5810eb66": "Long hashes",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "ac40ecf63bda42be": "Arrows",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD."
 }

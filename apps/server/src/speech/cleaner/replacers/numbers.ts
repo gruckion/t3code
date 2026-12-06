@@ -23,8 +23,12 @@ const UNITS = new Map([
   ["MB", ["megabyte", "megabytes"]],
   ["GB", ["gigabyte", "gigabytes"]],
   ["TB", ["terabyte", "terabytes"]],
+  ["KiB", ["kilobyte", "kilobytes"]],
+  ["MiB", ["megabyte", "megabytes"]],
+  ["GiB", ["gigabyte", "gigabytes"]],
+  ["TiB", ["terabyte", "terabytes"]],
 ]);
-const UNIT = "(?:ms|secs?|s|mins?|hrs?|h|d|kB|KB|MB|GB|TB)";
+const UNIT = "(?:ms|secs?|s|mins?|hrs?|h|d|kB|KB|MB|GB|TB|KiB|MiB|GiB|TiB)";
 const CORE = String.raw`\d{4}-\d{2}-\d{2}|\d+(?::\d+)+|v?\d+(?:\.\d+)+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+`;
 const END = String.raw`(?![\p{L}\p{N}_])`;
 // Shapes only. Jev decides from the sentence whether `1.2.3` is a version or an address, or

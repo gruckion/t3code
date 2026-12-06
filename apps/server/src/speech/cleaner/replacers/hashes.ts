@@ -42,3 +42,23 @@ export const hashes = defineReplacer({
     return output + text.slice(cursor);
   }),
 });
+
+// 32 or more hex characters, such as an MD5 or SHA-256 cache name, even inside a path or before
+// an extension. Nothing else is that long, so Jev is not asked.
+const LONG = /(?<![\p{L}\p{N}_])(?=[a-f\d]*\d)(?=[a-f\d]*[a-f])[a-f\d]{32,}(?![\p{L}\p{N}_])/giu;
+
+export const longHashes = defineReplacer({
+  id: "long-hashes",
+  description: "Speak only the last four characters of a hash of 32 or more characters",
+  matches: (text) => /[a-f\d]{32}/i.test(text),
+  replace: (text) =>
+    Effect.sync(() => {
+      let output = "";
+      let cursor = 0;
+      for (const { start, end, value } of visibleCandidates(text, LONG)) {
+        output += text.slice(cursor, start) + `hash ending ${spokenEnding(value)}`;
+        cursor = end;
+      }
+      return output + text.slice(cursor);
+    }),
+});

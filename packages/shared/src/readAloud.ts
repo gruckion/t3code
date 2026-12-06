@@ -191,7 +191,10 @@ const sayKeys = (keys: string) => Array.from(keys, (key) => KEY_NAMES[key]).join
 function spokenFile(href: string) {
   const file = parseMarkdownFileLink(href);
   if (!file) return undefined;
-  const name = fileBasename(file.path).normalize("NFC");
+  // "run dot ts": a voice reads `run.ts` as two sentences, "Run. TS".
+  const name = fileBasename(file.path)
+    .normalize("NFC")
+    .replace(/(?<=.)\.(?=\p{L})/gu, " dot ");
   if (file.line === undefined) return name;
   return file.endLine === undefined
     ? `${name} line ${file.line}`
