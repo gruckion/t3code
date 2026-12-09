@@ -57,10 +57,12 @@ import {
   homeListFilterEnvironments,
   homeListFilterProjects,
 } from "./home-list-filter-menu";
+import { useThreadListDisplayMenuItem } from "../threads/thread-list-display";
 
 export function HomeRouteScreen() {
   const gt = useGT();
   const m = useMessages();
+  const displayMenuItem = useThreadListDisplayMenuItem();
   const nativePrimaryColumn = use(NativePrimaryColumnContext);
   const { layout, setPrimarySidebarSearchQuery, startNewTask } = useAdaptiveWorkspaceLayout();
   const { primarySidebarSearchQuery } = useWorkspacePaneState();
@@ -216,21 +218,24 @@ export function HomeRouteScreen() {
         }}
         filter={{
           customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
-          items: buildHomeListFilterMenuItems(
-            {
-              environments,
-              projects: projectFilterOptions.projects,
-              allProjectCounts: projectFilterOptions.allCounts,
-              selectedEnvironmentId,
-              selectedProjectKey,
-              onEnvironmentChange: setSelectedEnvironmentId,
-              onProjectChange: setSelectedProjectKey,
-              ...(hasSelectableThreads && !effectiveSelection.active
-                ? { onSelectThreads: () => setSelection(enterThreadSelection()) }
-                : {}),
-            },
-            m,
-          ),
+          items: [
+            ...buildHomeListFilterMenuItems(
+              {
+                environments,
+                projects: projectFilterOptions.projects,
+                allProjectCounts: projectFilterOptions.allCounts,
+                selectedEnvironmentId,
+                selectedProjectKey,
+                onEnvironmentChange: setSelectedEnvironmentId,
+                onProjectChange: setSelectedProjectKey,
+                ...(hasSelectableThreads && !effectiveSelection.active
+                  ? { onSelectThreads: () => setSelection(enterThreadSelection()) }
+                  : {}),
+              },
+              m,
+            ),
+            displayMenuItem,
+          ],
         }}
       />
 
