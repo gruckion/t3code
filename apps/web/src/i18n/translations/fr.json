@@ -38135,5 +38135,6 @@
   "55a51f193885c533": "Speech cleaner",
   "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
   "556f23b082be9a7d": "Narration base URL",
-  "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text."
+  "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
+  "63bb7c8a36a4be22": "En revue"
 }

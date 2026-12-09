@@ -34636,5 +34636,6 @@
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "6d1ef2e90f7aa2c4": "Summarize code blocks with the narration model, instead of reading the code.",
   "556f23b082be9a7d": "Narration base URL",
-  "1691f316af02e210": "Read web addresses as their site name, without the path."
+  "1691f316af02e210": "Read web addresses as their site name, without the path.",
+  "63bb7c8a36a4be22": "리뷰 중"
 }

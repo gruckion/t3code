@@ -45612,5 +45612,6 @@
   "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
   "2095de010ee668a9": "File paths",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
-  "128cfea81112556b": "Read commit hashes and checksums as their last four characters."
+  "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
+  "63bb7c8a36a4be22": "W recenzji"
 }
