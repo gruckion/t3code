@@ -3,6 +3,7 @@ import {
   speechSpeedAppliedByProvider,
   type EnvironmentId,
   type ReadAloudSettings,
+  type SpeechSynthesisBlock,
   type SpeechSynthesisCatalog,
   type SpeechSynthesisLevel,
   type SpeechSynthesisTimings,
@@ -284,6 +285,7 @@ export function createEnvironmentReadAloud(options: {
       text: string,
       settings: ReadAloudSettings,
       signal: AbortSignal,
+      blocks: ReadonlyArray<SpeechSynthesisBlock>,
       from: number | undefined,
     ) => {
       const { provider } = settings;
@@ -306,6 +308,7 @@ export function createEnvironmentReadAloud(options: {
           voice: settings.voice,
           speed: settings.speed,
           language: settings.language,
+          blocks,
           ...(from === undefined ? {} : { from }),
         }),
         signal,
@@ -366,6 +369,9 @@ export function createReadAloudController(
     text: string,
     settings: ReadAloudSettings,
     signal: AbortSignal,
+    /** The blocks of `text`, so environments synthesize and cache each block alone. */
+    blocks: ReadonlyArray<SpeechSynthesisBlock>,
+    /** Where in `text` the audio starts; the text before it is spoken only for context. */
     from?: number,
   ) => Promise<SpeechPlayback>,
   resolve: M = mFallback,
@@ -516,12 +522,21 @@ export function createReadAloudController(
     try {
       for (const chunk of chunks) {
         publish({ id, status: paused ? "paused" : "loading" });
-        const from = Math.max(0, Math.min(offset, chunk.start + chunk.text.length) - chunk.start);
+        const end = chunk.start + chunk.text.length;
+        const blocks = speech.blocks
+          .filter((block) => block.spokenStart >= chunk.start && block.spokenEnd <= end)
+          .map((block) => ({
+            start: block.spokenStart - chunk.start,
+            end: block.spokenEnd - chunk.start,
+            markdown: block.markdown.length <= SPEECH_SYNTHESIS_MAX_TEXT ? block.markdown : "",
+          }));
+        const from = Math.max(0, Math.min(offset, end) - chunk.start);
         // A speed picked during the reading applies to the chunks after it too.
         const next = await prepare(
           chunk.text,
           reading?.settings ?? settings,
           owner.signal,
+          blocks,
           from > 0 ? from : undefined,
         );
         if (active !== owner) {
