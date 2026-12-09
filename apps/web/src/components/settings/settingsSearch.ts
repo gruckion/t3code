@@ -431,6 +431,45 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "sidebar-activity-heatmap",
+    title: msg("Activity heatmap"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar calendar grid contributions days weeks filter history")],
+  },
+  {
+    id: "sidebar-group-by-date",
+    title: msg("Group by date"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar headers today yesterday week month year settled folders")],
+  },
+  {
+    id: "sidebar-compact-rows",
+    title: msg("Compact rows"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar one line dense small thread row status dot")],
+  },
+  {
+    id: "sidebar-compact-status-text",
+    title: msg("Status text"),
+    to: "/settings/appearance",
+    // Shown inside the compact rows row only while it is on, so search lands on the parent.
+    targetId: "sidebar-compact-rows",
+    searchTerms: [msg("sidebar compact done woke working label dot")],
+  },
+  {
+    id: "sidebar-short-issue-keys",
+    title: msg("Short ticket"),
+    to: "/settings/appearance",
+    targetId: "sidebar-compact-rows",
+    searchTerms: [msg("sidebar compact issue key number ticket linear jira")],
+  },
+  {
+    id: "sidebar-hide-issue-key-in-title",
+    title: msg("Hide ticket in title"),
+    to: "/settings/appearance",
+    searchTerms: [msg("sidebar thread title issue key ticket prefix strip linear jira")],
+  },
+  {
     id: "effort-display",
     title: msg("Effort display"),
     to: "/settings/appearance",
