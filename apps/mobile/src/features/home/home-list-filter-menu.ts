@@ -1,4 +1,11 @@
+import type { HomeProjectScope } from "@t3tools/client-runtime/state/home-project-scopes";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
+import {
+  countThreadsByProject,
+  sumProjectThreadCounts,
+  type ProjectThreadCounts,
+} from "@t3tools/client-runtime/state/thread-list";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
@@ -34,12 +41,44 @@ export function homeListFilterEnvironments(environments: ReadonlyArray<Workspace
 export interface HomeListFilterMenuProject {
   readonly key: string;
   readonly label: string;
+  readonly counts: ProjectThreadCounts;
+}
+
+export function homeListFilterProjects(input: {
+  readonly scopes: ReadonlyArray<HomeProjectScope>;
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly delegatedUnderParent: ReadonlySet<string>;
+  readonly now: string;
+}): { readonly projects: HomeListFilterMenuProject[]; readonly allCounts: ProjectThreadCounts } {
+  const counts = countThreadsByProject(input);
+  return {
+    projects: input.scopes.map((scope) => ({
+      key: scope.key,
+      label: scope.title,
+      counts: sumProjectThreadCounts(
+        counts,
+        scope.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
+      ),
+    })),
+    allCounts: sumProjectThreadCounts(counts, null),
+  };
+}
+
+export function projectThreadCountsLabel(
+  counts: ProjectThreadCounts,
+  resolve: MessageResolver = m,
+): string | null {
+  if (counts.working + counts.unsettled === 0) return null;
+  return resolve(
+    msg`${{ working: counts.working }} working, ${{ unsettled: counts.unsettled }} unsettled`,
+  );
 }
 
 export function buildHomeListFilterMenuItems(
   props: {
     readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
     readonly projects: ReadonlyArray<HomeListFilterMenuProject>;
+    readonly allProjectCounts: ProjectThreadCounts;
     readonly selectedEnvironmentId: EnvironmentId | null;
     readonly selectedProjectKey: string | null;
     readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
@@ -88,16 +127,22 @@ export function buildHomeListFilterMenuItems(
         {
           id: "project:all",
           title: resolve(msg("All projects")),
-          subtitle: resolve(msg("Show threads from every project")),
+          subtitle:
+            projectThreadCountsLabel(props.allProjectCounts, resolve) ??
+            resolve(msg("Show threads from every project")),
           selected: props.selectedProjectKey === null,
           onPress: () => props.onProjectChange(null),
         },
-        ...props.projects.map((project) => ({
-          id: `project:${project.key}`,
-          title: project.label,
-          selected: props.selectedProjectKey === project.key,
-          onPress: () => props.onProjectChange(project.key),
-        })),
+        ...props.projects.map((project) => {
+          const countsLabel = projectThreadCountsLabel(project.counts, resolve);
+          return {
+            id: `project:${project.key}`,
+            title: project.label,
+            ...(countsLabel === null ? {} : { subtitle: countsLabel }),
+            selected: props.selectedProjectKey === project.key,
+            onPress: () => props.onProjectChange(project.key),
+          };
+        }),
       ],
     });
   }

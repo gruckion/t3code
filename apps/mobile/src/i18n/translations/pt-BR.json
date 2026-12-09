@@ -24217,5 +24217,15 @@
     ]
   ],
   "4e6f7b8a383477e2": "Recolhe as threads em revisão.",
-  "5adb9cf5be45891e": "Expande as threads em revisão."
+  "5adb9cf5be45891e": "Expande as threads em revisão.",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " em andamento, ",
+    [
+      "unsettled"
+    ],
+    " em aberto"
+  ]
 }

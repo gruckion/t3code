@@ -38357,5 +38357,15 @@
   ],
   "5d0049730d9679bb": "Jev API key",
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
-  "63bb7c8a36a4be22": "In review"
+  "63bb7c8a36a4be22": "In review",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " working, ",
+    [
+      "unsettled"
+    ],
+    " unsettled"
+  ]
 }

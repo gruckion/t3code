@@ -38353,5 +38353,15 @@
   ],
   "94eb1e2ca5841177": "Names and identifiers",
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
-  "63bb7c8a36a4be22": "En revisión"
+  "63bb7c8a36a4be22": "En revisión",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en curso, ",
+    [
+      "unsettled"
+    ],
+    " sin cerrar"
+  ]
 }

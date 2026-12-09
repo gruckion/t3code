@@ -45613,5 +45613,15 @@
   "2095de010ee668a9": "File paths",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
   "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
-  "63bb7c8a36a4be22": "W recenzji"
+  "63bb7c8a36a4be22": "W recenzji",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " w toku, ",
+    [
+      "unsettled"
+    ],
+    " nierozliczonych"
+  ]
 }
