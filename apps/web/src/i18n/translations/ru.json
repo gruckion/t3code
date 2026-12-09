@@ -45888,5 +45888,17 @@
   "5d0049730d9679bb": "Jev API key",
   "94b29e3b4cdb6de9": "Narration model",
   "bd1b7dcaebc94718": "Links",
-  "63bb7c8a36a4be22": "На ревью"
+  "63bb7c8a36a4be22": "На ревью",
+  "ebab53aedbe5a3f0": "Month names",
+  "8a44863c273efcb1": "Numbers and units",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "1c8425c1dd726b0a": "File and site names",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "ac3e353b5810eb66": "Long hashes",
+  "ac40ecf63bda42be": "Arrows",
+  "a7e78345a62dd090": "File patterns"
 }

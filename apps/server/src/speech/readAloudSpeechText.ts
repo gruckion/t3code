@@ -6,6 +6,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -14,16 +15,19 @@ import * as Semaphore from "effect/Semaphore";
 import { HttpClient } from "effect/http";
 
 import * as ServerSettings from "../serverSettings.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import { JEV_DEFAULT_API_URL, JEV_DEFAULT_MODEL } from "./cleaner/ai/ClassifierSettings.ts";
 import type { ProviderSettings } from "./cleaner/ai/Provider.ts";
+import * as SubscriptionChatModel from "./cleaner/ai/SubscriptionChatModel.ts";
+import { CleanerTimeouts } from "./cleaner/engine/CleanerTimeouts.ts";
 import * as SpeechCleaner from "./cleaner/engine/SpeechCleaner.ts";
 import * as SpeechCleanerLive from "./cleaner/SpeechCleanerLive.ts";
 import * as ReadAloudCache from "./readAloudCache.ts";
 import { spokenTextMap, type TextRange } from "./spokenTextMap.ts";
 
 /** Change it when the cleaner's rules change, so cached rewrites are made again. */
-const CLEANER_VERSION = "2";
+const CLEANER_VERSION = "7";
 const DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
 /** A block waits this long for its rewrite; a later one plays it, and its audio is cached then. */
 const REWRITE_WAIT = "15 seconds";
@@ -147,6 +151,8 @@ const make = Effect.gen(function* () {
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const resolver = yield* SecretResolver.SecretResolver;
   const http = yield* HttpClient.HttpClient;
+  const textGeneration = yield* TextGeneration.TextGeneration;
+  const fileSystem = yield* FileSystem.FileSystem;
   const layerScope = yield* Effect.scope;
   const lock = yield* Semaphore.make(1);
   let built: {
@@ -191,11 +197,23 @@ const make = Effect.gen(function* () {
       Option.isSome(llmApiKey) && Option.isSome(llmModel)
         ? { apiKey: llmApiKey.value, model: llmModel.value }
         : null;
+    // Without an API key, the model runs on the sign-in T3 already uses to write titles.
+    const subscription =
+      narrator === null && Option.isSome(llmModel)
+        ? {
+            instanceId: settings.value.textGenerationModelSelection.instanceId,
+            model: llmModel.value,
+          }
+        : null;
     const disabledRules = [...saved.disabledRules].sort();
     // What changes a rewrite, without the keys, so a new key keeps the cached rewrites.
     const configuration = [
       CLEANER_VERSION,
-      narrator ? `${llmBaseUrl} ${narrator.model}` : "",
+      narrator
+        ? `${llmBaseUrl} ${narrator.model}`
+        : subscription
+          ? `subscription ${subscription.instanceId} ${subscription.model}`
+          : "",
       `${JEV_DEFAULT_API_URL} ${JEV_DEFAULT_MODEL}`,
       `off: ${disabledRules.join(",")}`,
     ];
@@ -206,8 +224,8 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         if (built?.fingerprint === fingerprint) return built.cleaner;
         const settings: ProviderSettings = {
-          enabled: narrator !== null,
-          codeEnabled: narrator !== null,
+          enabled: narrator !== null || subscription !== null,
+          codeEnabled: narrator !== null || subscription !== null,
           hashEnabled: true,
           apiKey: Redacted.make(narrator ? narrator.apiKey : ""),
           apiUrl: llmBaseUrl,
@@ -220,9 +238,17 @@ const make = Effect.gen(function* () {
         };
         const scope = yield* Scope.fork(layerScope);
         const context = yield* Layer.buildWithScope(
-          SpeechCleanerLive.layer(settings, undefined, disabledRules).pipe(
-            Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
-          ),
+          SpeechCleanerLive.layer(
+            settings,
+            // A subscription call starts the provider, so code gets as long as a table.
+            subscription
+              ? { ...CleanerTimeouts.defaultValue(), codeNarrationMs: 10_000 }
+              : undefined,
+            disabledRules,
+            subscription
+              ? SubscriptionChatModel.layer(textGeneration, fileSystem, subscription)
+              : undefined,
+          ).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, http))),
           scope,
         ).pipe(Effect.option);
         if (Option.isNone(context)) {

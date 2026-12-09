@@ -45593,5 +45593,11 @@
     ],
     "."
   ],
-  "63bb7c8a36a4be22": "W recenzji"
+  "63bb7c8a36a4be22": "W recenzji",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "a7e78345a62dd090": "File patterns",
+  "ac3e353b5810eb66": "Long hashes",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "ac40ecf63bda42be": "Arrows",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD."
 }

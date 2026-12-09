@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import type { ClassifierSettings } from "./ClassifierSettings.ts";
+import { JevUsage, recordJevUsage, withJevMetrics } from "./JevMetrics.ts";
 import { NarrationDisabled, NarrationFailed } from "./Narration.ts";
 
 const Probability = Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 1 })));
@@ -20,7 +21,10 @@ const Answer = Schema.Union([
   }),
   Schema.Struct({ type: Schema.Literal("noul"), noul: Probability }),
 ]);
-const Response = Schema.Struct({ answers: Schema.Record(Schema.String, Answer) });
+const Response = Schema.Struct({
+  answers: Schema.Record(Schema.String, Answer),
+  usage: JevUsage,
+});
 export type BlockTreatment = "read" | "summarize";
 
 export class BlockClassifier extends Context.Service<
@@ -88,7 +92,9 @@ export const layer = (settings: typeof ClassifierSettings.Type) =>
             client.execute,
             Effect.flatMap(HttpClientResponse.schemaBodyJson(Response)),
             Effect.mapError((cause) => new NarrationFailed({ reason: "classification", cause })),
+            withJevMetrics("block"),
           );
+          yield* recordJevUsage("block", response.usage);
           return blocks.map((_block, index): BlockTreatment => {
             const kind = response.answers[`kind_${index}`];
             const readable = response.answers[`verbatim_${index}`];
