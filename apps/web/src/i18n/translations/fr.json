@@ -38115,5 +38115,6 @@
   "ad67c2355f8baec8": "Migration files",
   "5d0049730d9679bb": "Jev API key",
   "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
-  "795f6b613f378165": "Remove"
+  "795f6b613f378165": "Remove",
+  "63bb7c8a36a4be22": "En revue"
 }

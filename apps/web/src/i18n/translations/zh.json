@@ -34850,5 +34850,6 @@
   "ad67c2355f8baec8": "Migration files",
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "d06628033e8cf69c": "The key for the narration model.",
-  "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces."
+  "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
+  "63bb7c8a36a4be22": "审查中"
 }

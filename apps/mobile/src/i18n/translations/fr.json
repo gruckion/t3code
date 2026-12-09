@@ -24076,5 +24076,28 @@
     " · associé directement"
   ],
   "d26940b4c84bc412": "Impossible d’associer directement",
-  "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association."
+  "cf60d69dc03bf548": "Cette route a été modifiée ou supprimée pendant l’association.",
+  "4e6f7b8a383477e2": "Réduit les fils en revue.",
+  "f252a80e7d4c2df6": "En revue",
+  "5adb9cf5be45891e": "Développe les fils en revue.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " fil en revue"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " fils en revue"
+        ]
+      }
+    ]
+  ]
 }

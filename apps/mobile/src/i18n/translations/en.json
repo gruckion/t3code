@@ -24187,5 +24187,28 @@
     " · paired directly"
   ],
   "d26940b4c84bc412": "Could not pair directly",
-  "cf60d69dc03bf548": "This route changed or was removed while pairing."
+  "cf60d69dc03bf548": "This route changed or was removed while pairing.",
+  "5adb9cf5be45891e": "Expands the threads in review.",
+  "4e6f7b8a383477e2": "Collapses the threads in review.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread in review"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads in review"
+        ]
+      }
+    ]
+  ],
+  "f252a80e7d4c2df6": "In review"
 }

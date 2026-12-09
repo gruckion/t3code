@@ -38276,5 +38276,6 @@
   "2796a1f0bd2aad7d": "Tables",
   "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
   "1182937a142eb2d4": "Narration API key",
-  "d06628033e8cf69c": "The key for the narration model."
+  "d06628033e8cf69c": "The key for the narration model.",
+  "63bb7c8a36a4be22": "Em revisão"
 }

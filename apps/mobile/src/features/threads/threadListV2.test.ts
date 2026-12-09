@@ -1256,6 +1256,92 @@ describe("Working section beta", () => {
     expect(ids(off)).toContain("working");
     expect(off.workingCount).toBe(0);
   });
+
+  it("parks quiet pull request threads in review between Working and Snoozed", () => {
+    const inReview = makeThread({
+      id: ThreadId.make("in-review"),
+      title: "in-review",
+      lastVisitedAt: NOW,
+      pullRequests: [
+        {
+          host: "github.com",
+          repository: "acme/app",
+          number: 7,
+          url: "https://github.com/acme/app/pull/7",
+          source: "created",
+          linkedAt: "2026-06-01T00:00:00.000Z",
+          stack: null,
+          snapshot: {
+            state: "open",
+            title: "Add billing pause",
+            headBranch: "billing-pause",
+            baseBranch: "main",
+            isDraft: false,
+            updatedAt: "2026-06-01T12:00:00.000Z",
+            syncedAt: "2026-06-01T12:00:00.000Z",
+            checksState: "passing",
+            reviewDecision: "review-required",
+          },
+        },
+      ],
+    });
+    const reviewBuild = (input: Partial<Parameters<typeof buildThreadListV2Items>[0]> = {}) =>
+      buildThreadListV2Items({
+        threads: [
+          makeThread({ id: ThreadId.make("active"), title: "active" }),
+          makeThread({ id: ThreadId.make("working"), title: "working", runtime: running }),
+          inReview,
+          makeThread({
+            id: ThreadId.make("snoozed"),
+            title: "snoozed",
+            snoozedUntil: "2026-06-03T09:00:00.000Z",
+            snoozedAt: "2026-06-01T12:00:00.000Z",
+          }),
+        ],
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        workingShelfEnabled: true,
+        workingShelfExpanded: true,
+        snoozedShelfExpanded: true,
+        ...input,
+      });
+    const layout = reviewBuild({ reviewShelfExpanded: true });
+    expect(layout.reviewCount).toBe(1);
+    const items = buildThreadListV2ListItems({
+      items: layout.items,
+      pendingTasks: [],
+      workingCount: layout.workingCount,
+      workingShelfExpanded: true,
+      workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
+      reviewCount: layout.reviewCount,
+      reviewShelfExpanded: true,
+      reviewShelfHeaderIndex: layout.reviewShelfHeaderIndex,
+      snoozedCount: layout.snoozedCount,
+      snoozedShelfExpanded: true,
+      snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
+    });
+    expect(
+      items.map((item) => (item.type === "v2-thread" ? item.item.thread.id : item.type)),
+    ).toEqual([
+      "active",
+      "v2-working-shelf",
+      "working",
+      "v2-review-shelf",
+      "in-review",
+      "v2-snoozed-shelf",
+      "snoozed",
+    ]);
+
+    expect(ids(reviewBuild())).not.toContain("in-review");
+    expect(ids(reviewBuild({ selectedThreadKey: `${environmentId}:in-review` }))).toContain(
+      "in-review",
+    );
+
+    const off = reviewBuild({ workingShelfEnabled: false });
+    expect(off.reviewCount).toBe(0);
+    expect(ids(off)).toContain("in-review");
+  });
 });
 
 describe("thread list search filtering and multi-environment metadata", () => {

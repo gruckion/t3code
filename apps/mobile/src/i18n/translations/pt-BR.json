@@ -24193,5 +24193,28 @@
     " · pareado diretamente"
   ],
   "d26940b4c84bc412": "Não foi possível parear diretamente",
-  "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento."
+  "cf60d69dc03bf548": "Esta rota foi alterada ou removida durante o pareamento.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread em revisão"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads em revisão"
+        ]
+      }
+    ]
+  ],
+  "5adb9cf5be45891e": "Expande as threads em revisão.",
+  "4e6f7b8a383477e2": "Recolhe as threads em revisão.",
+  "f252a80e7d4c2df6": "Em revisão"
 }
