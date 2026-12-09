@@ -34713,5 +34713,17 @@
   "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
   "a7e78345a62dd090": "File patterns",
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
-  "ac40ecf63bda42be": "Arrows"
+  "ac40ecf63bda42be": "Arrows",
+  "642075e1392a39b9": "라이브 음성 중지",
+  "5479be0be707a237": "라이브 음성 시작",
+  "70c601990cc16cdc": "라이브 음성에는 로컬 받아쓰기가 필요합니다",
+  "7e6744d8b6db5d3b": "설정 → 음성에서 환경의 음성 모델을 선택하세요.",
+  "4ebb0015542b3d8d": "라이브 음성이 중지됨",
+  "2f659dc7a0e46fc4": "말하는 중… 말하면 중단됩니다",
+  "ef84de1d6d09d9da": "음소거됨",
+  "fa081cfca6657e83": "음소거 해제",
+  "fdacfa462e6fa207": "음소거",
+  "3002643bba9a3c1d": "라이브 음성 종료 (Esc)",
+  "4ccdfafcfe5a744f": "라이브 음성 종료",
+  "2bed5ffe26275ba6": "작성기: 라이브 음성 시작 또는 중지"
 }

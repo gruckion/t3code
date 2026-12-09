@@ -34622,5 +34622,17 @@
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
   "ac40ecf63bda42be": "Arrows",
   "ac3e353b5810eb66": "Long hashes",
-  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD."
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "642075e1392a39b9": "ライブ音声を停止",
+  "5479be0be707a237": "ライブ音声を開始",
+  "70c601990cc16cdc": "ライブ音声にはローカル文字起こしが必要です",
+  "7e6744d8b6db5d3b": "設定 → 音声 で環境の音声モデルを選択してください。",
+  "4ebb0015542b3d8d": "ライブ音声が停止しました",
+  "2f659dc7a0e46fc4": "読み上げ中… 話すと中断します",
+  "ef84de1d6d09d9da": "ミュート中",
+  "fa081cfca6657e83": "ミュート解除",
+  "fdacfa462e6fa207": "ミュート",
+  "3002643bba9a3c1d": "ライブ音声を終了 (Esc)",
+  "4ccdfafcfe5a744f": "ライブ音声を終了",
+  "2bed5ffe26275ba6": "コンポーザー: ライブ音声を開始/停止"
 }

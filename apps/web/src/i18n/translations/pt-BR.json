@@ -38379,5 +38379,17 @@
   "ac3e353b5810eb66": "Long hashes",
   "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
   "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
-  "a7e78345a62dd090": "File patterns"
+  "a7e78345a62dd090": "File patterns",
+  "642075e1392a39b9": "Parar voz ao vivo",
+  "5479be0be707a237": "Iniciar voz ao vivo",
+  "70c601990cc16cdc": "A voz ao vivo precisa de transcrição local",
+  "7e6744d8b6db5d3b": "Escolha o modelo de fala de um ambiente em Configurações → Voz.",
+  "4ebb0015542b3d8d": "Voz ao vivo parada",
+  "2f659dc7a0e46fc4": "Falando… fale para interromper",
+  "ef84de1d6d09d9da": "Sem som",
+  "fa081cfca6657e83": "Ativar som",
+  "fdacfa462e6fa207": "Silenciar",
+  "3002643bba9a3c1d": "Encerrar voz ao vivo (Esc)",
+  "4ccdfafcfe5a744f": "Encerrar voz ao vivo",
+  "2bed5ffe26275ba6": "Editor: iniciar ou parar voz ao vivo"
 }

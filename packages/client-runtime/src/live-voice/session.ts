@@ -144,7 +144,7 @@ function lastSentence(text: string) {
 }
 
 /** The message sent for `text` after the user talked over a reply, so the agent knows what they heard. */
-export function liveVoiceInterruptedMessage(heard: string | null, text: string) {
+function liveVoiceInterruptedMessage(heard: string | null, text: string) {
   return heard
     ? `[You were interrupted after: "${heard}"]\n\n${text}`
     : `[You were interrupted before your reply was read aloud]\n\n${text}`;
@@ -206,8 +206,18 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
     return "listening";
   };
   const publish = (patch: Partial<LiveVoiceSnapshot> = {}) => {
-    const next = { ...snapshot, ...patch };
-    snapshot = { ...next, state: derive(next.transcript) };
+    const merged = { ...snapshot, ...patch };
+    const next = { ...merged, state: derive(merged.transcript) };
+    // Thread updates arrive on every render; only a real change may re-render listeners.
+    if (
+      next.state === snapshot.state &&
+      next.transcript === snapshot.transcript &&
+      next.muted === snapshot.muted &&
+      next.error === snapshot.error &&
+      next.interrupted === snapshot.interrupted
+    )
+      return;
+    snapshot = next;
     for (const listener of listeners) listener();
   };
 
