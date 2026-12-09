@@ -34870,5 +34870,15 @@
   "e109b5e284006128": "Hashes",
   "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
   "94b29e3b4cdb6de9": "Narration model",
-  "63bb7c8a36a4be22": "审查中"
+  "63bb7c8a36a4be22": "审查中",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    "个进行中，",
+    [
+      "unsettled"
+    ],
+    "个未完成"
+  ]
 }

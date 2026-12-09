@@ -38260,5 +38260,15 @@
   "ad67c2355f8baec8": "Migration files",
   "e109b5e284006128": "Hashes",
   "be0ed48aab54a835": "Code blocks",
-  "63bb7c8a36a4be22": "Under granskning"
+  "63bb7c8a36a4be22": "Under granskning",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }

@@ -24190,5 +24190,15 @@
   ],
   "4e6f7b8a383477e2": "Fäller ihop trådarna under granskning.",
   "f252a80e7d4c2df6": "Under granskning",
-  "5adb9cf5be45891e": "Fäller ut trådarna under granskning."
+  "5adb9cf5be45891e": "Fäller ut trådarna under granskning.",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }

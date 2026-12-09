@@ -3,7 +3,12 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { previewThreads } from "../threadRowPreviewThreads.ts";
 // Through the entry apps import, which evaluates threadListV2.ts before threadList.ts.
-import { buildThreadListV2Items, buildThreadListV2ListItems } from "./threadList.ts";
+import {
+  buildThreadListV2Items,
+  buildThreadListV2ListItems,
+  countThreadsByProject,
+  sumProjectThreadCounts,
+} from "./threadList.ts";
 
 const NOW = "2026-06-02T00:00:00.000Z";
 const [pinned, active, working, settledOpen, settledOther] = previewThreads({
@@ -62,5 +67,20 @@ describe("buildThreadListV2Items", () => {
       "v2-settled-shelf",
       settledOpen!.id,
     ]);
+  });
+});
+
+describe("countThreadsByProject", () => {
+  it("counts running threads as working and leaves settled, snoozed and archived out of unsettled", () => {
+    const threads = [
+      working!,
+      active!,
+      { ...pinned!, snoozedUntil: "2026-06-03T00:00:00.000Z" },
+      { ...settledOpen!, settledOverride: "settled" as const },
+      { ...settledOther!, archivedAt: NOW },
+    ];
+    const counts = countThreadsByProject({ threads, now: NOW });
+
+    expect(sumProjectThreadCounts(counts, null)).toEqual({ working: 1, unsettled: 2 });
   });
 });

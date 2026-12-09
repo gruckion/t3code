@@ -18,6 +18,7 @@ import {
 import { adjacentGroupMembers, placePinnedGroups } from "./threadGroups.ts";
 import { effectiveSnoozed } from "./threadSettled.ts";
 import { isShownUnderParent, movedThreadCopyKeys } from "./threadShell.ts";
+import { resolveThreadListStatus } from "./threadStatus.ts";
 import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
@@ -301,6 +302,56 @@ export function partitionThreadList<T extends PartitionableThread>(
     ],
     nextSnoozeWakeAt,
   };
+}
+
+export interface ProjectThreadCounts {
+  readonly working: number;
+  readonly unsettled: number;
+}
+
+export const NO_PROJECT_THREADS: ProjectThreadCounts = { working: 0, unsettled: 0 };
+
+/**
+ * Per-project counts for project pickers, keyed `environmentId:projectId`.
+ * Counts listed threads only. Working is what a row shows as Working or Setting up.
+ * Unsettled is the open shelves (pinned, active, working): snoozed threads are parked, so they are left out.
+ */
+export function countThreadsByProject(input: {
+  readonly threads: readonly EnvironmentThreadShell[];
+  readonly now: string;
+  readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
+}): ReadonlyMap<string, ProjectThreadCounts> {
+  const counts = new Map<string, ProjectThreadCounts>();
+  for (const thread of filterVisibleThreadListThreads(input.threads, input)) {
+    const status = resolveThreadListStatus(thread);
+    const working = status === "preparing" || status === "working" ? 1 : 0;
+    const unsettled =
+      thread.settledOverride === "settled" || effectiveSnoozed(thread, { now: input.now }) ? 0 : 1;
+    if (working + unsettled === 0) continue;
+    const key = `${thread.environmentId}:${thread.projectId}`;
+    const current = counts.get(key) ?? NO_PROJECT_THREADS;
+    counts.set(key, {
+      working: current.working + working,
+      unsettled: current.unsettled + unsettled,
+    });
+  }
+  return counts;
+}
+
+/** Sums counts over `environmentId:projectId` keys, or over every project when `keys` is null. */
+export function sumProjectThreadCounts(
+  counts: ReadonlyMap<string, ProjectThreadCounts>,
+  keys: Iterable<string> | null,
+): ProjectThreadCounts {
+  let working = 0;
+  let unsettled = 0;
+  for (const key of keys ?? counts.keys()) {
+    const entry = counts.get(key);
+    if (entry === undefined) continue;
+    working += entry.working;
+    unsettled += entry.unsettled;
+  }
+  return { working, unsettled };
 }
 
 function pushToSection<T>(

@@ -45907,5 +45907,15 @@
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "795f6b613f378165": "Remove",
   "89af81952b03702b": "Quotes",
-  "63bb7c8a36a4be22": "На ревью"
+  "63bb7c8a36a4be22": "На ревью",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " в работе, ",
+    [
+      "unsettled"
+    ],
+    " не завершено"
+  ]
 }
