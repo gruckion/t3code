@@ -443,12 +443,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("sidebar headers today yesterday week month year settled folders")],
   },
   {
-    id: "sidebar-sort-active-by-time",
-    title: msg("Sort active by time"),
-    to: "/settings/appearance",
-    searchTerms: [msg("sidebar active order newest recent drag manual")],
-  },
-  {
     id: "sidebar-compact-rows",
     title: msg("Compact rows"),
     to: "/settings/appearance",

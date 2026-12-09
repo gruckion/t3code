@@ -38288,7 +38288,7 @@
   "e3dfebc5528f7afa": "Ansichtsoptionen der Seitenleiste",
   "6568de29b404428c": "Zeigt über den Threads der Seitenleiste ein Raster der letzten 13 Wochen mit einem Feld pro Tag. Klicke auf einen Tag, um nur seine Threads aufzulisten.",
   "73f3511661c97bb6": "Aktivitäts-Heatmap",
-  "430d88d1d7558e45": "Fügt in zeitlich sortierte Listen der Seitenleiste, etwa Erledigt und Projektordner, Überschriften wie Heute und Gestern ein.",
+  "553b71a8947b58d6": "Listet jeden Abschnitt der Seitenleiste mit den neuesten zuerst unter Überschriften wie Heute, Gestern und früher. Angeheftet behält deine Reihenfolge. Schalte es aus, um deine Reihenfolge in Aktiv zurückzubekommen.",
   "f78565db1bae9fbb": "Nach Datum gruppieren",
   "5299b2286ac207e3": "Zeigt jeden Thread der Seitenleiste in einer kurzen Zeile mit Statuspunkt, Titel, verknüpftem Issue und Zeit.",
   "57bd94f6f6554806": "Kompakte Zeilen",
@@ -38355,9 +38355,5 @@
       "unsettled"
     ],
     " offen"
-  ],
-  "8bfbd7a4d425cf35": "Listet aktive Threads mit den neuesten zuerst statt in der Reihenfolge, in die du sie gezogen hast. Schalte es aus, um deine Reihenfolge zurückzubekommen.",
-  "056a4d064c71dff0": "Aktive nach Zeit sortieren",
-  "c058ca3e099b0d80": "Seitenleiste aktiv Reihenfolge neueste kürzlich ziehen manuell",
-  "8c3de78d271b56a4": "Aktive nach Zeit sortieren"
+  ]
 }

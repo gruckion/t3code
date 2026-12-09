@@ -587,7 +587,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.sidebarActivityHeatmap !== DEFAULT_UNIFIED_SETTINGS.sidebarActivityHeatmap ||
     settings.sidebarGroupByDate !== DEFAULT_UNIFIED_SETTINGS.sidebarGroupByDate ||
-    settings.sidebarSortActiveByTime !== DEFAULT_UNIFIED_SETTINGS.sidebarSortActiveByTime ||
     settings.sidebarCompactRows !== DEFAULT_UNIFIED_SETTINGS.sidebarCompactRows ||
     settings.sidebarCompactStatusText !== DEFAULT_UNIFIED_SETTINGS.sidebarCompactStatusText ||
     settings.sidebarShortIssueKeys !== DEFAULT_UNIFIED_SETTINGS.sidebarShortIssueKeys ||
@@ -791,7 +790,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
       sidebarActivityHeatmap: DEFAULT_UNIFIED_SETTINGS.sidebarActivityHeatmap,
       sidebarGroupByDate: DEFAULT_UNIFIED_SETTINGS.sidebarGroupByDate,
-      sidebarSortActiveByTime: DEFAULT_UNIFIED_SETTINGS.sidebarSortActiveByTime,
       sidebarCompactRows: DEFAULT_UNIFIED_SETTINGS.sidebarCompactRows,
       sidebarCompactStatusText: DEFAULT_UNIFIED_SETTINGS.sidebarCompactStatusText,
       sidebarShortIssueKeys: DEFAULT_UNIFIED_SETTINGS.sidebarShortIssueKeys,

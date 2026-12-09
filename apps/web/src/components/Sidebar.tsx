@@ -484,7 +484,8 @@ interface SidebarThreadPartitionInput {
   readonly workingShelfEnabled: boolean;
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
-  readonly sortActiveByActivity: boolean;
+  /** Group by date: sections other than Pinned and Settled go newest first by activity. */
+  readonly sortByActivity: boolean;
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
   // on the clock, so the minute tick, the precise snooze-wake tick and the inbox
   // tracker's expiry version are inputs: a new key repartitions.
@@ -594,9 +595,7 @@ function useSidebarThreads(input: {
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
     useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
-  // Folders already list active threads by time.
-  const sortActiveByActivity =
-    useClientSettings((s) => s.sidebarSortActiveByTime) && folderGroups === null;
+  const groupByDate = useClientSettings((s) => s.sidebarGroupByDate);
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -653,7 +652,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
-    sortActiveByActivity,
+    sortByActivity: groupByDate,
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -750,7 +749,8 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     threads,
-    activeSortedByTime: sortActiveByActivity,
+    // Folders already list active threads by send time.
+    activeSortedByTime: groupByDate && folderGroups === null,
     searchableThreads: [
       ...pinnedThreads,
       ...activeThreads,
@@ -823,7 +823,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend,
-    sortActiveByActivity,
+    sortByActivity,
   } = input;
   const preciseNow = new Date().toISOString();
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
@@ -837,7 +837,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     settlementEnvironmentIds: serverConfigs,
     workingShelfEnabled,
     sortActiveBySend,
-    sortActiveByActivity,
+    sortByActivity,
     isWorking: inboxObservation.isWorking,
     inboxReturnAt: inboxObservation.returnedAt,
     overrideThread:
@@ -905,11 +905,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             getId: threadShellKey,
           }),
     workingThreads: partition.workingThreads,
-    reviewThreads: sortInboxThreadsByReturn(
-      review,
-      inboxObservation.returnedAt,
-      partition.visibleThreads,
-    ),
+    reviewThreads: sortByActivity
+      ? review
+      : sortInboxThreadsByReturn(review, inboxObservation.returnedAt, partition.visibleThreads),
     snoozedThreads: partition.snoozedThreads,
     settledThreads: partition.settledThreads,
     visibleThreads: partition.visibleThreads,
@@ -2441,12 +2439,18 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
   );
-  // Only time-sorted lists group by date: Settled, Active sorted by time, and boring-mode
-  // folders, which sort by send.
+  // Grouping sorts every section but Pinned by time; boring-mode folders sort by send.
   const dateMarks: SidebarDateMarks = { headers: new Map(), times: new Map() };
   if (groupByDate) {
     if (activeSortedByTime) {
       addSidebarDateMarks(dateMarks, activeThreads, threadActivityTimestampMs, dayNowMs);
+    }
+    for (const [expanded, list] of [
+      [workingShelfExpanded, visibleWorkingThreads],
+      [reviewShelfExpanded, visibleReviewThreads],
+      [snoozedShelfExpanded, visibleSnoozedThreads],
+    ] as const) {
+      if (expanded) addSidebarDateMarks(dateMarks, list, threadActivityTimestampMs, dayNowMs);
     }
     if (settledShelfExpanded) {
       addSidebarDateMarks(dateMarks, renderedSettledThreads, settledTimestampMs, dayNowMs);
@@ -4543,7 +4547,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-divider"
                               marker="pinned-divider"
                               label={gt({ context: "sidebar section" })`Active`}
-                              visible={from !== null}
+                              // Date headers need their section's name above them.
+                              visible={
+                                from !== null || (activeSortedByTime && activeThreads.length > 0)
+                              }
                               isDropTarget={dragTargetSection === "active"}
                             />,
                           );

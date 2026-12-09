@@ -178,7 +178,6 @@ export interface Preferences {
   readonly boringSidebarEnabled?: boolean;
   readonly sidebarActivityHeatmap?: boolean;
   readonly sidebarGroupByDate?: boolean;
-  readonly sidebarSortActiveByTime?: boolean;
   readonly sidebarCompactRows?: boolean;
   readonly sidebarCompactStatusText?: boolean;
   readonly sidebarShortIssueKeys?: boolean;
@@ -291,7 +290,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     boringSidebarEnabled?: boolean;
     sidebarActivityHeatmap?: boolean;
     sidebarGroupByDate?: boolean;
-    sidebarSortActiveByTime?: boolean;
     sidebarCompactRows?: boolean;
     sidebarCompactStatusText?: boolean;
     sidebarShortIssueKeys?: boolean;
@@ -479,8 +477,6 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.sidebarActivityHeatmap = parsed.sidebarActivityHeatmap;
   if (typeof parsed.sidebarGroupByDate === "boolean")
     preferences.sidebarGroupByDate = parsed.sidebarGroupByDate;
-  if (typeof parsed.sidebarSortActiveByTime === "boolean")
-    preferences.sidebarSortActiveByTime = parsed.sidebarSortActiveByTime;
   if (typeof parsed.sidebarCompactRows === "boolean")
     preferences.sidebarCompactRows = parsed.sidebarCompactRows;
   if (typeof parsed.sidebarCompactStatusText === "boolean")

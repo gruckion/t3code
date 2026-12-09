@@ -86,6 +86,7 @@ import {
 } from "../threads/thread-list-activity-heatmap";
 import {
   renderThreadListV2ProjectFolderRow,
+  ThreadListV2ActiveHeader,
   ThreadListV2DateHeader,
   ThreadListV2PendingRow,
   ThreadListV2ReviewShelfHeader,
@@ -572,7 +573,6 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     compactRows: display.sidebarCompactRows,
     groupByDate: display.sidebarGroupByDate,
-    sortActiveByTime: display.sidebarSortActiveByTime,
     activityDayStartMs,
   });
   const activityHeatmap = useThreadActivityHeatmap({
@@ -777,6 +777,9 @@ export function HomeScreen(props: HomeScreenProps) {
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
+    }
+    if (item.type === "v2-active-header") {
+      return <ThreadListV2ActiveHeader pane={sidebarSurface ? "sidebar" : "screen"} />;
     }
     if (item.type === "v2-date-header") {
       return (

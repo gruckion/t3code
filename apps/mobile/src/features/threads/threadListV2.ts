@@ -480,6 +480,13 @@ export interface ThreadListV2SettledShelfListItem {
   readonly disabled: boolean;
 }
 
+/** Names Active above its date headers; without grouping Active has no header. */
+export interface ThreadListV2ActiveHeaderListItem {
+  readonly type: "v2-active-header";
+  readonly key: "v2-active-header";
+  readonly count: number;
+}
+
 export interface ThreadListV2DateHeaderListItem {
   readonly type: "v2-date-header";
   readonly key: string;
@@ -489,6 +496,7 @@ export interface ThreadListV2DateHeaderListItem {
 
 export type ThreadListV2ListItem =
   | ThreadListV2ThreadListItem
+  | ThreadListV2ActiveHeaderListItem
   | ThreadListV2DateHeaderListItem
   | ThreadListV2PendingListItem
   | ThreadListV2ProjectFolderListItem
@@ -510,7 +518,8 @@ export function isThreadListV2ListItem(value: {
     value.type === "v2-review-shelf" ||
     value.type === "v2-snoozed-shelf" ||
     value.type === "v2-settled-shelf" ||
-    value.type === "v2-date-header"
+    value.type === "v2-date-header" ||
+    value.type === "v2-active-header"
   );
 }
 
@@ -578,6 +587,8 @@ export function threadListV2ListItemsAreEqual(
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
       );
+    case "v2-active-header":
+      return previous.type === "v2-active-header" && previous.count === item.count;
     case "v2-date-header":
       return (
         previous.type === "v2-date-header" &&
@@ -749,7 +760,7 @@ export function buildThreadListV2ListItems(input: {
   readonly shelfPreferencesLoading?: boolean;
   /** Compact rows show their status as a dot, so every row shows its time. */
   readonly compactRows?: boolean;
-  /** Set to put the Settled shelf's rows, and Active's when sorted by time, under date headers. */
+  /** Set to put each section's rows but Pinned's under date headers. */
   readonly dateGrouping?: ThreadListV2DateGrouping;
   readonly activeByTimeIndex?: number | null;
   readonly resolve?: MessageResolver;
@@ -820,16 +831,30 @@ export function buildThreadListV2ListItems(input: {
   const activeEnd = workingShelfHeaderIndex ?? workingEnd;
   const shelfDisabled = input.shelfPreferencesLoading === true;
   const activeByTimeIndex = input.activeByTimeIndex ?? null;
+  const dateGrouping = input.dateGrouping ?? null;
+  const groupShelf = (
+    entries: ThreadListV2ListItem[],
+    expanded: boolean | undefined,
+    prefix: string,
+  ) =>
+    dateGrouping && expanded === true
+      ? groupListItemsByDate(entries, dateGrouping, resolve, activityTimestampMs, prefix)
+      : entries;
   const result: ThreadListV2ListItem[] = [
     ...pendingItems,
     ...(input.projectFolders != null
       ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
-      : input.dateGrouping && activeByTimeIndex !== null
+      : dateGrouping && activeByTimeIndex !== null && activeByTimeIndex < activeEnd
         ? [
             ...threadItems.slice(0, activeByTimeIndex),
+            {
+              type: "v2-active-header",
+              key: "v2-active-header",
+              count: activeEnd - activeByTimeIndex,
+            } satisfies ThreadListV2ActiveHeaderListItem,
             ...groupListItemsByDate(
               threadItems.slice(activeByTimeIndex, activeEnd),
-              input.dateGrouping,
+              dateGrouping,
               resolve,
               activityTimestampMs,
               "v2-date:active:",
@@ -845,7 +870,13 @@ export function buildThreadListV2ListItems(input: {
       expanded: input.workingShelfExpanded === true,
       disabled: shelfDisabled,
     });
-    result.push(...threadItems.slice(workingShelfHeaderIndex, workingEnd));
+    result.push(
+      ...groupShelf(
+        threadItems.slice(workingShelfHeaderIndex, workingEnd),
+        input.workingShelfExpanded,
+        "v2-date:working:",
+      ),
+    );
   }
   if (reviewShelfHeaderIndex !== null && reviewCount > 0) {
     result.push({
@@ -855,7 +886,13 @@ export function buildThreadListV2ListItems(input: {
       expanded: input.reviewShelfExpanded === true,
       disabled: shelfDisabled,
     });
-    result.push(...threadItems.slice(reviewShelfHeaderIndex, reviewEnd));
+    result.push(
+      ...groupShelf(
+        threadItems.slice(reviewShelfHeaderIndex, reviewEnd),
+        input.reviewShelfExpanded,
+        "v2-date:review:",
+      ),
+    );
   }
   if (snoozedShelfHeaderIndex !== null && snoozedCount > 0) {
     result.push({
@@ -865,7 +902,13 @@ export function buildThreadListV2ListItems(input: {
       expanded: input.snoozedShelfExpanded === true,
       disabled: shelfDisabled,
     });
-    result.push(...threadItems.slice(snoozedShelfHeaderIndex, snoozedEnd));
+    result.push(
+      ...groupShelf(
+        threadItems.slice(snoozedShelfHeaderIndex, snoozedEnd),
+        input.snoozedShelfExpanded,
+        "v2-date:snoozed:",
+      ),
+    );
   }
   if (settledShelfHeaderIndex !== null && settledCount > 0) {
     result.push({
@@ -877,14 +920,8 @@ export function buildThreadListV2ListItems(input: {
     });
     const settledItems = threadItems.slice(settledShelfHeaderIndex);
     result.push(
-      ...(input.dateGrouping
-        ? groupListItemsByDate(
-            settledItems,
-            input.dateGrouping,
-            resolve,
-            settledTimestampMs,
-            "v2-date:",
-          )
+      ...(dateGrouping
+        ? groupListItemsByDate(settledItems, dateGrouping, resolve, settledTimestampMs, "v2-date:")
         : settledItems),
     );
   }
@@ -932,8 +969,8 @@ export function buildThreadListV2Items(input: {
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
   /** Settled threads in scope that are not local (older settled threads not loaded). */
   readonly unloadedSettledCount?: number;
-  /** Lists Active newest first by activity instead of the user's order. */
-  readonly sortActiveByActivity?: boolean;
+  /** Group by date: sections other than Pinned and Settled go newest first by activity. */
+  readonly sortByActivity?: boolean;
 }): ThreadListV2Layout {
   const now = input.now;
   const pending =
@@ -952,8 +989,8 @@ export function buildThreadListV2Items(input: {
     : null;
   const projectFolders = input.projectFolders ?? null;
   const workingShelfEnabled = input.workingShelfEnabled === true && projectFolders === null;
-  // Folders already list active threads by time.
-  const sortActiveByActivity = input.sortActiveByActivity === true && projectFolders === null;
+  // Folders already list active threads by send time.
+  const sortActiveByActivity = input.sortByActivity === true && projectFolders === null;
   const partition = partitionThreadList({
     threads: input.threads,
     now,
@@ -965,7 +1002,7 @@ export function buildThreadListV2Items(input: {
     queuedThreadKeys: input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined,
     workingShelfEnabled,
     sortActiveBySend: projectFolders !== null,
-    sortActiveByActivity,
+    sortByActivity: input.sortByActivity === true,
     isWorking: input.isWorking,
     inboxReturnAt: input.inboxReturnAt,
     sortSettled: sortSettledThreadsReusingLast,

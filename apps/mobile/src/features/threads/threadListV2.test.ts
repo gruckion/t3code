@@ -751,8 +751,8 @@ describe("buildThreadListV2ListItems", () => {
   });
 });
 
-describe("active sorted by time", () => {
-  it("lists Active newest first under date headers, ignoring the stored order and Pinned", () => {
+describe("group by date", () => {
+  it("lists Active newest first under its header and date headers, ignoring the stored order and Pinned", () => {
     const threads = [
       makeThread({
         id: ThreadId.make("pinned"),
@@ -779,13 +779,13 @@ describe("active sorted by time", () => {
         settledAt: "2026-06-01T22:00:00.000Z",
       }),
     ];
-    const build = (sortActiveByActivity: boolean) => {
+    const build = (sortByActivity: boolean) => {
       const layout = buildThreadListV2Items({
         threads,
         environmentId: null,
         searchQuery: "",
         now: NOW,
-        sortActiveByActivity,
+        sortByActivity,
       });
       return buildThreadListV2ListItems({
         items: layout.items,
@@ -818,7 +818,7 @@ describe("active sorted by time", () => {
       "older",
       "settled",
     ]);
-    expect(sorted.indexOf("pinned")).toBe(0);
+    expect(sorted.slice(0, 2)).toEqual(["pinned", "v2-active-header"]);
     const headers = sorted.filter((key) => key.startsWith("v2-date:"));
     expect(headers).toHaveLength(3);
     expect(new Set(headers).size).toBe(3);

@@ -38281,7 +38281,7 @@
   "e3dfebc5528f7afa": "Opções de exibição da barra lateral",
   "6568de29b404428c": "Mostra acima das threads da barra lateral uma grade das últimas 13 semanas, uma célula por dia. Clique em um dia para listar só as threads dele.",
   "73f3511661c97bb6": "Mapa de atividade",
-  "430d88d1d7558e45": "Coloca cabeçalhos como Hoje e Ontem nas listas da barra lateral ordenadas por tempo, como Concluídas e as pastas de projeto.",
+  "553b71a8947b58d6": "Lista cada seção da barra lateral da mais recente para a mais antiga, sob cabeçalhos como Hoje, Ontem e anteriores. Fixadas mantém sua ordem. Desative para recuperar sua ordem em Ativas.",
   "f78565db1bae9fbb": "Agrupar por data",
   "5299b2286ac207e3": "Mostra cada thread da barra lateral em uma linha curta com um ponto de status, o título, a issue vinculada e o horário.",
   "57bd94f6f6554806": "Linhas compactas",
@@ -38348,9 +38348,5 @@
       "unsettled"
     ],
     " em aberto"
-  ],
-  "8bfbd7a4d425cf35": "Lista as threads ativas da mais recente para a mais antiga, em vez da ordem em que você as arrastou. Desative para recuperar a sua ordem.",
-  "056a4d064c71dff0": "Ordenar ativas por tempo",
-  "c058ca3e099b0d80": "barra lateral ativas ordem mais recente recente arrastar manual",
-  "8c3de78d271b56a4": "Ordenar ativas por tempo"
+  ]
 }

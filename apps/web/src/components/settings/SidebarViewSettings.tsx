@@ -28,24 +28,12 @@ export function SidebarViewSettings() {
       <SettingsRow
         {...searchableSetting("sidebar-group-by-date")}
         devicePreference
-        description={gt`Put Today, Yesterday, and earlier headers in sidebar lists sorted by time, such as Settled and project folders.`}
+        description={gt`List each sidebar section newest first under Today, Yesterday, and earlier headers. Pinned keeps your order. Turn it off to get your Active order back.`}
         control={
           <Switch
             checked={settings.sidebarGroupByDate}
             onCheckedChange={(checked) => updateSettings({ sidebarGroupByDate: checked })}
             aria-label={gt`Group by date`}
-          />
-        }
-      />
-      <SettingsRow
-        {...searchableSetting("sidebar-sort-active-by-time")}
-        devicePreference
-        description={gt`List Active threads newest first instead of in the order you dragged them. Turn it off to get your order back.`}
-        control={
-          <Switch
-            checked={settings.sidebarSortActiveByTime}
-            onCheckedChange={(checked) => updateSettings({ sidebarSortActiveByTime: checked })}
-            aria-label={gt`Sort active by time`}
           />
         }
       />

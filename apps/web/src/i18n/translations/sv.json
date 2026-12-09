@@ -38245,7 +38245,7 @@
   "e3dfebc5528f7afa": "Visningsalternativ för sidofältet",
   "6568de29b404428c": "Visar ett rutnät över de senaste 13 veckorna ovanför trådarna i sidofältet, en ruta per dag. Klicka på en dag för att bara lista dess trådar.",
   "73f3511661c97bb6": "Aktivitetskarta",
-  "430d88d1d7558e45": "Lägger till rubriker som I dag och I går i sidofältets tidssorterade listor, till exempel Klara och projektmappar.",
+  "553b71a8947b58d6": "Listar varje avsnitt i sidofältet med de nyaste först under rubriker som I dag, I går och tidigare. Fästa behåller din ordning. Stäng av för att få tillbaka din ordning i Aktiva.",
   "f78565db1bae9fbb": "Gruppera efter datum",
   "5299b2286ac207e3": "Visar varje tråd i sidofältet på en kort rad med en statusprick, titel, länkat ärende och tid.",
   "57bd94f6f6554806": "Kompakta rader",
@@ -38312,9 +38312,5 @@
       "unsettled"
     ],
     " ej avslutade"
-  ],
-  "8bfbd7a4d425cf35": "Listar aktiva trådar med de nyaste först i stället för i den ordning du dragit dem. Stäng av för att få tillbaka din ordning.",
-  "056a4d064c71dff0": "Sortera aktiva efter tid",
-  "c058ca3e099b0d80": "sidofält aktiva ordning nyaste senaste dra manuell",
-  "8c3de78d271b56a4": "Sortera aktiva efter tid"
+  ]
 }

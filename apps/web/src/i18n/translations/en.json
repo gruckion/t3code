@@ -38340,7 +38340,7 @@
   "e3dfebc5528f7afa": "Sidebar view options",
   "6568de29b404428c": "Show a grid of the last 13 weeks above the sidebar threads, one cell per day. Click a day to list only its threads.",
   "73f3511661c97bb6": "Activity heatmap",
-  "430d88d1d7558e45": "Put Today, Yesterday, and earlier headers in sidebar lists sorted by time, such as Settled and project folders.",
+  "553b71a8947b58d6": "List each sidebar section newest first under Today, Yesterday, and earlier headers. Pinned keeps your order. Turn it off to get your Active order back.",
   "f78565db1bae9fbb": "Group by date",
   "5299b2286ac207e3": "Show each sidebar thread on one short line with a status dot, its title, linked issue, and time.",
   "57bd94f6f6554806": "Compact rows",
@@ -38407,9 +38407,5 @@
       "unsettled"
     ],
     " unsettled"
-  ],
-  "8bfbd7a4d425cf35": "List Active threads newest first instead of in the order you dragged them. Turn it off to get your order back.",
-  "056a4d064c71dff0": "Sort active by time",
-  "c058ca3e099b0d80": "sidebar active order newest recent drag manual",
-  "8c3de78d271b56a4": "Sort active by time"
+  ]
 }

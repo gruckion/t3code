@@ -45597,7 +45597,7 @@
   "e3dfebc5528f7afa": "Opcje widoku paska bocznego",
   "6568de29b404428c": "Pokazuje nad wątkami w pasku bocznym siatkę ostatnich 13 tygodni, jedno pole na dzień. Kliknij dzień, aby wyświetlić tylko jego wątki.",
   "73f3511661c97bb6": "Mapa aktywności",
-  "430d88d1d7558e45": "Dodaje nagłówki, takie jak Dzisiaj i Wczoraj, do list w pasku bocznym sortowanych według czasu, np. Dokończone i foldery projektów.",
+  "553b71a8947b58d6": "Wyświetla każdą sekcję paska bocznego od najnowszych, pod nagłówkami takimi jak Dzisiaj, Wczoraj i wcześniej. Przypięte zachowują Twoją kolejność. Wyłącz, aby przywrócić swoją kolejność w Aktywne.",
   "f78565db1bae9fbb": "Grupuj według daty",
   "5299b2286ac207e3": "Pokazuje każdy wątek w pasku bocznym w jednym krótkim wierszu z kropką stanu, tytułem, powiązanym zgłoszeniem i czasem.",
   "57bd94f6f6554806": "Kompaktowe wiersze",
@@ -45676,9 +45676,5 @@
       "unsettled"
     ],
     " nierozliczonych"
-  ],
-  "8bfbd7a4d425cf35": "Pokazuje aktywne wątki od najnowszych zamiast w kolejności, w jakiej je przeciągnięto. Wyłącz, aby przywrócić swoją kolejność.",
-  "056a4d064c71dff0": "Sortuj aktywne według czasu",
-  "c058ca3e099b0d80": "pasek boczny aktywne kolejność najnowsze ostatnie przeciąganie ręcznie",
-  "8c3de78d271b56a4": "Sortuj aktywne według czasu"
+  ]
 }

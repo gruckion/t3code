@@ -66,7 +66,7 @@ export function threadActivityTimestampMs(
   return timestamp === null ? null : Date.parse(timestamp);
 }
 
-/** Newest activity first: the Active section when the user sorts it by time, not by hand. */
+/** Newest activity first: the sidebar sections when they are grouped by date. */
 export function sortThreadsByActivity<
   T extends Pick<
     EnvironmentThreadShell,

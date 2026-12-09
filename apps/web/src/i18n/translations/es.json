@@ -38337,7 +38337,7 @@
   "e3dfebc5528f7afa": "Opciones de vista de la barra lateral",
   "6568de29b404428c": "Muestra sobre los hilos de la barra lateral una cuadrícula de las últimas 13 semanas, con una celda por día. Haz clic en un día para ver solo sus hilos.",
   "73f3511661c97bb6": "Mapa de actividad",
-  "430d88d1d7558e45": "Añade encabezados como Hoy y Ayer en las listas de la barra lateral ordenadas por tiempo, como Resueltos y las carpetas de proyecto.",
+  "553b71a8947b58d6": "Muestra cada sección de la barra lateral con lo más reciente primero, bajo encabezados como Hoy, Ayer y anteriores. Fijados mantiene tu orden. Desactívalo para recuperar tu orden en Activos.",
   "f78565db1bae9fbb": "Agrupar por fecha",
   "5299b2286ac207e3": "Muestra cada hilo de la barra lateral en una línea corta con un punto de estado, su título, la issue vinculada y la hora.",
   "57bd94f6f6554806": "Filas compactas",
@@ -38404,9 +38404,5 @@
       "unsettled"
     ],
     " sin cerrar"
-  ],
-  "8bfbd7a4d425cf35": "Muestra los hilos activos del más reciente al más antiguo en lugar del orden en que los arrastraste. Desactívalo para recuperar tu orden.",
-  "056a4d064c71dff0": "Ordenar activos por tiempo",
-  "c058ca3e099b0d80": "barra lateral activos orden más reciente reciente arrastrar manual",
-  "8c3de78d271b56a4": "Ordenar activos por tiempo"
+  ]
 }

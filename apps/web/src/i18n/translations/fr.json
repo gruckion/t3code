@@ -38120,7 +38120,7 @@
   "e3dfebc5528f7afa": "Options d’affichage de la barre latérale",
   "6568de29b404428c": "Affiche au-dessus des fils de la barre latérale une grille des 13 dernières semaines, une case par jour. Cliquez sur un jour pour n’afficher que ses fils.",
   "73f3511661c97bb6": "Carte d’activité",
-  "430d88d1d7558e45": "Ajoute des en-têtes comme Aujourd’hui et Hier dans les listes de la barre latérale triées par date, comme Clos et les dossiers de projet.",
+  "553b71a8947b58d6": "Affiche chaque section de la barre latérale du plus récent au plus ancien, sous des en-têtes comme Aujourd’hui, Hier et plus tôt. Épinglés garde votre ordre. Désactivez-le pour retrouver votre ordre dans Actifs.",
   "f78565db1bae9fbb": "Grouper par date",
   "5299b2286ac207e3": "Affiche chaque fil de la barre latérale sur une ligne courte avec un point d’état, son titre, le ticket associé et l’heure.",
   "57bd94f6f6554806": "Lignes compactes",
@@ -38187,9 +38187,5 @@
       "unsettled"
     ],
     " non réglés"
-  ],
-  "8bfbd7a4d425cf35": "Affiche les fils actifs du plus récent au plus ancien au lieu de l’ordre dans lequel vous les avez glissés. Désactivez l’option pour retrouver votre ordre.",
-  "056a4d064c71dff0": "Trier les actifs par date",
-  "c058ca3e099b0d80": "barre latérale actifs ordre plus récent récent glisser manuel",
-  "8c3de78d271b56a4": "Trier les actifs par date"
+  ]
 }

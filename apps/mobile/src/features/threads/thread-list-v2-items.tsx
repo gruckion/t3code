@@ -560,6 +560,16 @@ export const ThreadListV2SettledShelfHeader = memo(function ThreadListV2SettledS
   return <ThreadListV2ShelfHeader {...props} kind="settled" />;
 });
 
+/** Names Active when its rows sit under date headers. */
+export const ThreadListV2ActiveHeader = memo(function ThreadListV2ActiveHeader(props: {
+  readonly pane?: "screen" | "sidebar";
+}) {
+  const gt = useGT();
+  return (
+    <ThreadListV2Section label={gt({ context: "thread list section" })`Active`} pane={props.pane} />
+  );
+});
+
 /** A date heading inside a time-sorted shelf, such as Today or March. */
 export const ThreadListV2DateHeader = memo(function ThreadListV2DateHeader(props: {
   readonly label: string;
