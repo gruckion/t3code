@@ -113,7 +113,11 @@ import {
 } from "../threads/thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
 import { useThreadListV2ShelfPreferences } from "../threads/use-thread-list-v2-shelf-preferences";
-import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
+import { useDelegatedUnderParent } from "../../state/entities";
+import {
+  homeListFilterProjects,
+  type HomeListFilterMenuEnvironment,
+} from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
   homeProjectIconFallbacksByKey,
@@ -515,6 +519,7 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
   });
   const now = useThreadListNow(props.threads);
+  const delegatedUnderParent = useDelegatedUnderParent();
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
     providersByEnvironmentId,
@@ -989,17 +994,19 @@ export function HomeScreen(props: HomeScreenProps) {
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
           environments={props.environments}
-          projects={pickableProjectGroups(
-            sortHomeProjectScopes({
-              scopes: projectScopes,
-              threads: props.threads,
-              pendingTasks: [],
-              projectSortOrder: "updated_at",
-            }),
-          ).map((scope) => ({
-            key: scope.key,
-            label: scope.title,
-          }))}
+          {...homeListFilterProjects({
+            scopes: pickableProjectGroups(
+              sortHomeProjectScopes({
+                scopes: projectScopes,
+                threads: props.threads,
+                pendingTasks: [],
+                projectSortOrder: "updated_at",
+              }),
+            ),
+            threads: props.threads,
+            delegatedUnderParent,
+            now,
+          })}
           selectedEnvironmentId={props.selectedEnvironmentId}
           selectedProjectKey={props.selectedProjectKey}
           onEnvironmentChange={props.onEnvironmentChange}

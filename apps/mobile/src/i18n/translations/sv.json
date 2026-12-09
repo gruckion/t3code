@@ -24238,5 +24238,15 @@
   "da2d76003ad10b3a": "Dölj ärende i titeln",
   "333462e0353dd2eb": "Idag",
   "027122edb0efe04d": "Igår",
-  "5dffebcef78e85e0": "Förra veckan"
+  "5dffebcef78e85e0": "Förra veckan",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }

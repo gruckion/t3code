@@ -24264,5 +24264,15 @@
   "da2d76003ad10b3a": "Ocultar ticket no título",
   "333462e0353dd2eb": "Hoje",
   "027122edb0efe04d": "Ontem",
-  "5dffebcef78e85e0": "Semana passada"
+  "5dffebcef78e85e0": "Semana passada",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " em andamento, ",
+    [
+      "unsettled"
+    ],
+    " em aberto"
+  ]
 }

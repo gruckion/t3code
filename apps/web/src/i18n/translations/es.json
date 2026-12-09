@@ -38394,5 +38394,15 @@
   "aa4548f6b500cc9e": "Ticket corto",
   "195328c194e426d1": "Nombre de la máquina",
   "b8480c6dfd09d39c": "Ocultar el ticket en el título",
-  "8eac0d613f6e0471": "Más opciones de diseño de filas…"
+  "8eac0d613f6e0471": "Más opciones de diseño de filas…",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en curso, ",
+    [
+      "unsettled"
+    ],
+    " sin cerrar"
+  ]
 }

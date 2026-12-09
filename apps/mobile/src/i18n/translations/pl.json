@@ -29669,5 +29669,15 @@
   "da2d76003ad10b3a": "Ukryj zgłoszenie w tytule",
   "333462e0353dd2eb": "Dziś",
   "027122edb0efe04d": "Wczoraj",
-  "5dffebcef78e85e0": "Zeszły tydzień"
+  "5dffebcef78e85e0": "Zeszły tydzień",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " w toku, ",
+    [
+      "unsettled"
+    ],
+    " nierozliczonych"
+  ]
 }

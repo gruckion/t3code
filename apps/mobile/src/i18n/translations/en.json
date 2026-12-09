@@ -24258,5 +24258,15 @@
   "da2d76003ad10b3a": "Hide ticket in title",
   "333462e0353dd2eb": "Today",
   "027122edb0efe04d": "Yesterday",
-  "5dffebcef78e85e0": "Last week"
+  "5dffebcef78e85e0": "Last week",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " working, ",
+    [
+      "unsettled"
+    ],
+    " unsettled"
+  ]
 }

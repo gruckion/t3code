@@ -45666,5 +45666,15 @@
   "aa4548f6b500cc9e": "Krótki numer zgłoszenia",
   "195328c194e426d1": "Nazwa maszyny",
   "b8480c6dfd09d39c": "Ukryj zgłoszenie w tytule",
-  "8eac0d613f6e0471": "Więcej opcji układu wierszy…"
+  "8eac0d613f6e0471": "Więcej opcji układu wierszy…",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " w toku, ",
+    [
+      "unsettled"
+    ],
+    " nierozliczonych"
+  ]
 }

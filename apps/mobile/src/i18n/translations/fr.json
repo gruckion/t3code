@@ -24147,5 +24147,15 @@
   "da2d76003ad10b3a": "Masquer le ticket dans le titre",
   "333462e0353dd2eb": "Aujourd’hui",
   "027122edb0efe04d": "Hier",
-  "5dffebcef78e85e0": "La semaine dernière"
+  "5dffebcef78e85e0": "La semaine dernière",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en cours, ",
+    [
+      "unsettled"
+    ],
+    " non réglés"
+  ]
 }

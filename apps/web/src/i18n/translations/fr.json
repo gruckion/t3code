@@ -38177,5 +38177,15 @@
   "aa4548f6b500cc9e": "Ticket court",
   "195328c194e426d1": "Nom de la machine",
   "b8480c6dfd09d39c": "Masquer le ticket dans le titre",
-  "8eac0d613f6e0471": "Plus d’options de disposition des lignes…"
+  "8eac0d613f6e0471": "Plus d’options de disposition des lignes…",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en cours, ",
+    [
+      "unsettled"
+    ],
+    " non réglés"
+  ]
 }

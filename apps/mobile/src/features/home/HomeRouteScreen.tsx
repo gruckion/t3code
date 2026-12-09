@@ -16,7 +16,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-selection";
 import { useThreadSearchHistory } from "./useThreadSearchHistory";
 
-import { useProjects } from "../../state/entities";
+import { useDelegatedUnderParent, useProjects } from "../../state/entities";
 import {
   searchThreadShellsAtom,
   steadyNavigationThreadShellsAtom,
@@ -51,7 +51,12 @@ import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
-import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
+import { useThreadListNow } from "../threads/use-thread-list-now";
+import {
+  buildHomeListFilterMenuItems,
+  homeListFilterEnvironments,
+  homeListFilterProjects,
+} from "./home-list-filter-menu";
 import { useThreadListDisplayMenuItem } from "../threads/thread-list-display";
 
 export function HomeRouteScreen() {
@@ -157,20 +162,24 @@ export function HomeRouteScreen() {
       ),
     [listOptions.projectGroupingMode, projects, selectedEnvironmentId, m],
   );
+  const delegatedUnderParent = useDelegatedUnderParent();
+  const now = useThreadListNow(threads);
   const projectFilterOptions = useMemo(
     () =>
-      pickableProjectGroups(
-        sortHomeProjectScopes({
-          scopes: projectScopes,
-          threads,
-          pendingTasks: [],
-          projectSortOrder: "updated_at",
-        }),
-      ).map((scope) => ({
-        key: scope.key,
-        label: scope.title,
-      })),
-    [projectScopes, threads],
+      homeListFilterProjects({
+        scopes: pickableProjectGroups(
+          sortHomeProjectScopes({
+            scopes: projectScopes,
+            threads,
+            pendingTasks: [],
+            projectSortOrder: "updated_at",
+          }),
+        ),
+        threads,
+        delegatedUnderParent,
+        now,
+      }),
+    [projectScopes, threads, delegatedUnderParent, now],
   );
   const selectedProjectKey =
     resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
@@ -213,7 +222,8 @@ export function HomeRouteScreen() {
             ...buildHomeListFilterMenuItems(
               {
                 environments,
-                projects: projectFilterOptions,
+                projects: projectFilterOptions.projects,
+                allProjectCounts: projectFilterOptions.allCounts,
                 selectedEnvironmentId,
                 selectedProjectKey,
                 onEnvironmentChange: setSelectedEnvironmentId,

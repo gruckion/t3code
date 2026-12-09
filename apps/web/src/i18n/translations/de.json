@@ -38345,5 +38345,15 @@
   "aa4548f6b500cc9e": "Kurze Ticketnummer",
   "195328c194e426d1": "Rechnername",
   "b8480c6dfd09d39c": "Ticket im Titel ausblenden",
-  "8eac0d613f6e0471": "Weitere Zeilenlayout-Optionen…"
+  "8eac0d613f6e0471": "Weitere Zeilenlayout-Optionen…",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " in Arbeit, ",
+    [
+      "unsettled"
+    ],
+    " offen"
+  ]
 }

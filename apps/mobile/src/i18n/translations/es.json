@@ -24285,5 +24285,15 @@
   "da2d76003ad10b3a": "Ocultar el ticket en el título",
   "333462e0353dd2eb": "Hoy",
   "027122edb0efe04d": "Ayer",
-  "5dffebcef78e85e0": "La semana pasada"
+  "5dffebcef78e85e0": "La semana pasada",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en curso, ",
+    [
+      "unsettled"
+    ],
+    " sin cerrar"
+  ]
 }
