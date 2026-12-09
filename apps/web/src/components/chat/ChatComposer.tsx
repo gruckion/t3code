@@ -172,7 +172,7 @@ import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
 import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
-import { LiveVoiceBar, LiveVoiceButton, useComposerLiveVoice } from "./ComposerLiveVoice";
+import { LiveVoiceBar, useComposerLiveVoice } from "./ComposerLiveVoice";
 import { stopLiveVoice } from "../../speech/liveVoice";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
@@ -2186,7 +2186,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     enabled: routeKind === "server" && !dictationDisabled && !questionAttachmentTarget,
     runtimeMode,
     projectName,
-    keybindings,
   });
   // A compact footer gives the dictation capsule the whole row beside the send button.
   const dictationTakesFooter = isComposerFooterCompact && speechInput.state.phase !== "idle";
@@ -4700,15 +4699,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {liveVoice.available &&
-                    !liveVoice.active &&
-                    speechInput.state.phase === "idle" ? (
-                      <LiveVoiceButton
-                        shortcutLabel={liveVoice.shortcutLabel}
-                        disabled={dictationDisabled}
-                        onStart={liveVoice.toggle}
-                      />
-                    ) : null}
                     {speechInput.available && !liveVoice.active ? (
                       <>
                         <ComposerSpeechRecordingPill

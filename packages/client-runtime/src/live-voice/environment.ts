@@ -5,8 +5,36 @@ import {
   type SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
 import { readAloudSpeech } from "@t3tools/shared/read-aloud";
+import * as Effect from "effect/Effect";
+import type { PreparedConnection } from "../connection/model.ts";
 import type { createEnvironmentReadAloud } from "../readAloud.ts";
+import {
+  downloadEnvironmentSpeechModel,
+  getEnvironmentSpeechModels,
+  getSpeechModelDownloadOutcome,
+} from "../voice-input/environment.ts";
 import { openSpeechStream } from "../voice-input/stream.ts";
+
+/** Moonshine Streaming Tiny: small and fast, with partial text while the user talks. */
+export const LIVE_VOICE_SPEECH_MODEL_ID = "handy-computer/moonshine-streaming-tiny-gguf";
+
+/**
+ * Live voice's streaming model on the environment, downloaded first when missing. Undefined keeps
+ * the environment's chosen model, when this one is not in its catalog or cannot be downloaded.
+ */
+export const prepareLiveVoiceModel = Effect.fn("clientRuntime.liveVoice.prepareModel")(
+  function* (prepared: PreparedConnection) {
+    const { models } = yield* getEnvironmentSpeechModels(prepared);
+    const model = models.find(({ id }) => id === LIVE_VOICE_SPEECH_MODEL_ID);
+    if (!model) return undefined;
+    if (model.state === "installed") return model.id;
+    const downloaded = yield* downloadEnvironmentSpeechModel(prepared, model.id);
+    return getSpeechModelDownloadOutcome(downloaded, model.id) === "incomplete"
+      ? undefined
+      : model.id;
+  },
+  Effect.orElseSucceed(() => undefined),
+);
 import type { LiveVoiceClip, LiveVoiceStream, LiveVoiceStreamHandlers } from "./session.ts";
 
 /**
@@ -26,7 +54,10 @@ export function openLiveVoiceStream(input: {
     let accepted = false;
     const stream = openSpeechStream({
       url,
-      options: input.options(),
+      options: {
+        ...input.options(),
+        ...(handlers.speechModelId ? { speechModelId: handlers.speechModelId } : {}),
+      },
       signal: handlers.signal,
       canSend: input.canSend,
       onText: handlers.onText,

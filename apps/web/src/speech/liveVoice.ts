@@ -3,6 +3,7 @@ import {
   createLiveVoiceSynthesizer,
   liveVoiceSpeechSettings,
   openLiveVoiceStream,
+  prepareLiveVoiceModel,
   type LiveVoiceAudioSource,
   type LiveVoiceClip,
   type LiveVoicePlayer,
@@ -190,6 +191,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
       for (const listener of levelListeners) listener();
     }),
     player: createBrowserPlayer(),
+    prepareModel: () => runEnvironmentSpeech(prepareLiveVoiceModel(input.prepared)),
     openStream: openLiveVoiceStream({
       url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
       options: input.transcriptionOptions,
@@ -273,18 +275,25 @@ export function useLiveVoiceInterruption(threadKey: string, messageId: string) {
   return useSyncExternalStore(subscribe, () => interrupted.get(`${threadKey}:${messageId}`));
 }
 
-// Composers that can start a live session, by thread, for the command palette.
+// Composers that can start a live session, by thread, for the header toggle and command palette.
 const starters = new Map<string, () => void>();
 
 export function registerLiveVoiceStarter(threadKey: string, start: () => void) {
   starters.set(threadKey, start);
+  notify();
   return () => {
-    if (starters.get(threadKey) === start) starters.delete(threadKey);
+    if (starters.get(threadKey) !== start) return;
+    starters.delete(threadKey);
+    notify();
   };
 }
 
 export function canToggleLiveVoice(threadKey: string) {
   return active?.threadKey === threadKey || starters.has(threadKey);
+}
+
+export function useCanToggleLiveVoice(threadKey: string) {
+  return useSyncExternalStore(subscribe, () => canToggleLiveVoice(threadKey));
 }
 
 /** Stops the thread's live session, or starts one from its composer. */

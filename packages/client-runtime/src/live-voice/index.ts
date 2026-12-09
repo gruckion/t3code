@@ -14,6 +14,8 @@ export {
 } from "./session.ts";
 export {
   createLiveVoiceSynthesizer,
+  LIVE_VOICE_SPEECH_MODEL_ID,
   liveVoiceSpeechSettings,
   openLiveVoiceStream,
+  prepareLiveVoiceModel,
 } from "./environment.ts";
