@@ -209,13 +209,15 @@ export function LiveVoiceBar(props: { snapshot: LiveVoiceSnapshot; onEnd(): void
   const { state, transcript, muted } = props.snapshot;
   const heard = transcript.committed + transcript.tentative;
   const status =
-    state === "speaking"
-      ? gt`Speaking… talk to interrupt`
-      : state === "working"
-        ? gt`Working…`
-        : muted
-          ? gt`Muted`
-          : gt`Listening`;
+    state === "preparing"
+      ? gt`Getting the live voice model ready…`
+      : state === "speaking"
+        ? gt`Speaking… talk to interrupt`
+        : state === "working"
+          ? gt`Working…`
+          : muted
+            ? gt`Muted`
+            : gt`Listening`;
   return (
     <div
       data-live-voice-bar="true"
@@ -232,7 +234,9 @@ export function LiveVoiceBar(props: { snapshot: LiveVoiceSnapshot; onEnd(): void
           </p>
         ) : (
           <p className="flex items-center gap-2 text-muted-foreground">
-            {state === "working" ? <Spinner aria-hidden size="sm" tone="muted" /> : null}
+            {state === "working" || state === "preparing" ? (
+              <Spinner aria-hidden size="sm" tone="muted" />
+            ) : null}
             {status}
           </p>
         )}

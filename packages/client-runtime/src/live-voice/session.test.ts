@@ -39,6 +39,7 @@ function harness() {
   const session = createLiveVoiceSession({
     audioSource,
     player,
+    prepareModel: async () => "live-model",
     openStream: async (handlers) => {
       const entry = {
         handlers,
@@ -95,6 +96,7 @@ describe("createLiveVoiceSession", () => {
     expect(live.session.getSnapshot().state).toBe("listening");
     live.pcm(1600);
     expect(live.streams[0]!.fed).toBe(1600);
+    expect(live.streams[0]!.handlers.speechModelId).toBe("live-model");
 
     await live.say("What changed?");
     expect(live.sent).toEqual(["What changed?"]);

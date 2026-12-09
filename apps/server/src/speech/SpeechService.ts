@@ -297,6 +297,10 @@ const make = Effect.gen(function* () {
     getSpeechModel(settings.speechModelId) ?? getSpeechModel(DEFAULT_SPEECH_MODEL_ID)!;
 
   let silenceRetryAt = 0;
+  const recordingModel = (settings: SettingsSnapshot, options: SpeechTranscriptionOptions) =>
+    (options.speechModelId ? getSpeechModel(options.speechModelId) : undefined) ??
+    selectedModel(settings);
+
   const acquireSilenceModel = Effect.fn("SpeechService.acquireSilenceModel")(function* (
     purpose: "installation" | "recording",
   ) {
@@ -633,7 +637,7 @@ const make = Effect.gen(function* () {
           if (pcm.length === 0) return "";
           activeTranscriptions += 1;
           return yield* Effect.gen(function* () {
-            const definition = selectedModel(settings);
+            const definition = recordingModel(settings, options);
             const language = effectiveSpeechLanguage(definition, options.speechLanguage);
             const translateToEnglish =
               options.speechTranslateToEnglish &&
@@ -783,7 +787,7 @@ const make = Effect.gen(function* () {
       }),
     );
     const settings = yield* readSettings(operation);
-    const definition = selectedModel(settings);
+    const definition = recordingModel(settings, options);
     if (downloading?.modelId === definition.id) return yield* new SpeechBusyError({ operation });
     const language = effectiveSpeechLanguage(definition, options.speechLanguage);
     const dictionary = normalizeSpeechCustomWords(options.speechCustomWords);

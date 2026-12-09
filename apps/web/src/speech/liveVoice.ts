@@ -3,6 +3,7 @@ import {
   createLiveVoiceSynthesizer,
   liveVoiceSpeechSettings,
   openLiveVoiceStream,
+  prepareLiveVoiceModel,
   type LiveVoiceAudioSource,
   type LiveVoiceClip,
   type LiveVoicePlayer,
@@ -190,6 +191,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
       for (const listener of levelListeners) listener();
     }),
     player: createBrowserPlayer(),
+    prepareModel: () => runEnvironmentSpeech(prepareLiveVoiceModel(input.prepared)),
     openStream: openLiveVoiceStream({
       url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
       options: input.transcriptionOptions,

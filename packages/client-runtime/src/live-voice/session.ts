@@ -6,7 +6,13 @@ import type { SpeechStreamText, SpeechVoiceActivity } from "@t3tools/contracts";
  * nothing to say yet. `speaking`: a reply plays. `interrupted`: the user talked over a reply and
  * their next message is not sent yet. `off`: the microphone is released.
  */
-export type LiveVoiceState = "off" | "listening" | "working" | "speaking" | "interrupted";
+export type LiveVoiceState =
+  | "off"
+  | "preparing"
+  | "listening"
+  | "working"
+  | "speaking"
+  | "interrupted";
 
 /**
  * The microphone. `start` opens it with echo cancellation, noise suppression and gain control,
@@ -49,6 +55,8 @@ export type LiveVoiceStream = {
 
 export type LiveVoiceStreamHandlers = {
   readonly signal: AbortSignal;
+  /** The model `prepareModel` chose; undefined keeps the environment's chosen model. */
+  readonly speechModelId: string | undefined;
   readonly onText: (text: SpeechStreamText) => void;
   readonly onVoiceActivity: (state: SpeechVoiceActivity) => void;
   readonly onError: (error: Error) => void;
@@ -69,6 +77,8 @@ export type LiveVoiceThread = {
 export type LiveVoiceDependencies = {
   readonly audioSource: LiveVoiceAudioSource;
   readonly player: LiveVoicePlayer;
+  /** Readies the streams' speech model before the microphone opens; see `prepareLiveVoiceModel`. */
+  readonly prepareModel: () => Promise<string | undefined>;
   /** Opens a `/ws/voice` stream that reports voice activity; see `openLiveVoiceStream`. */
   readonly openStream: (handlers: LiveVoiceStreamHandlers) => Promise<LiveVoiceStream>;
   /** Makes speech for reply markdown, or null when it says nothing; see `createLiveVoiceSynthesizer`. */
@@ -188,6 +198,8 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
   let streamSamples = 0;
   let pending: Float32Array[] = [];
   let pendingSamples = 0;
+  let preparing = false;
+  let speechModelId: string | undefined;
   let opening = false;
   let finishing = false;
   let userSpeaking = false;
@@ -210,6 +222,7 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
 
   const derive = (transcript: SpeechStreamText): LiveVoiceState => {
     if (!lifetime) return "off";
+    if (preparing) return "preparing";
     if (bargedIn) return "interrupted";
     if (userSpeaking || transcript.committed || transcript.tentative) return "listening";
     if (clips.length || synthesizing) return "speaking";
@@ -239,13 +252,14 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
 
   const openNextStream = async (attempt = 0): Promise<void> => {
     const owner = lifetime;
-    if (!owner || stream || opening) return;
+    if (!owner || preparing || stream || opening) return;
     opening = true;
     const controller = new AbortController();
     streamOwner = controller;
     try {
       const opened = await dependencies.openStream({
         signal: controller.signal,
+        speechModelId,
         onText: (text) => {
           if (streamOwner === controller) publish({ transcript: liveVoiceSpacedText(text) });
         },
@@ -430,7 +444,14 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
     heard = null;
     speech = new AbortController();
     unsubscribePlayer = dependencies.player.onSpokenText(onSpokenText);
+    preparing = true;
     publish({ error: null, transcript: EMPTY_TEXT, interrupted: new Map(), muted: false });
+    // A failure here only costs live voice its own model; the chosen one still transcribes.
+    const model = await dependencies.prepareModel().catch(() => undefined);
+    if (lifetime !== owner) return;
+    preparing = false;
+    speechModelId = model;
+    publish();
     try {
       await dependencies.audioSource.start(onPcm);
     } catch (error) {
@@ -445,6 +466,7 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
     if (!lifetime) return;
     lifetime.abort();
     lifetime = null;
+    preparing = false;
     clearTimeout(endTimer);
     streamOwner?.abort();
     streamOwner = null;
