@@ -34544,5 +34544,6 @@
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
   "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
   "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
-  "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written."
+  "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
+  "63bb7c8a36a4be22": "レビュー中"
 }

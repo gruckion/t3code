@@ -38295,5 +38295,6 @@
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "94eb1e2ca5841177": "Names and identifiers",
   "1691f316af02e210": "Read web addresses as their site name, without the path.",
-  "6d1ef2e90f7aa2c4": "Summarize code blocks with the narration model, instead of reading the code."
+  "6d1ef2e90f7aa2c4": "Summarize code blocks with the narration model, instead of reading the code.",
+  "63bb7c8a36a4be22": "Em revisão"
 }

@@ -38355,5 +38355,6 @@
   "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
   "6d1ef2e90f7aa2c4": "Summarize code blocks with the narration model, instead of reading the code.",
   "d06628033e8cf69c": "The key for the narration model.",
-  "795f6b613f378165": "Remove"
+  "795f6b613f378165": "Remove",
+  "63bb7c8a36a4be22": "In review"
 }
