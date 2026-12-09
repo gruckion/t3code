@@ -38306,5 +38306,70 @@
       "unsettled"
     ],
     " em aberto"
-  ]
+  ],
+  "8645583332ec940f": "Nome do projeto",
+  "5299b2286ac207e3": "Mostra cada thread da barra lateral em uma linha curta com um ponto de status, o título, a issue vinculada e o horário.",
+  "8c3de78d271b56a4": "Ordenar ativas por tempo",
+  "5d90bee6bc773d1f": "Mostrar nas linhas",
+  "8eac0d613f6e0471": "Mais opções de layout das linhas…",
+  "cfb14a099a6e6757": "Linhas compactas",
+  "b8480c6dfd09d39c": "Ocultar ticket no título",
+  "f98d069c2f236017": "barra lateral uma linha denso pequeno thread linha status ponto",
+  "22d0e8695940086f": "Mostra uma issue vinculada pelo número, como #5890 para SOL-5890.",
+  "430d88d1d7558e45": "Coloca cabeçalhos como Hoje e Ontem nas listas da barra lateral ordenadas por tempo, como Concluídas e as pastas de projeto.",
+  "ed977dccee4fdf71": "Semana passada",
+  "056a4d064c71dff0": "Ordenar ativas por tempo",
+  "195328c194e426d1": "Nome da máquina",
+  "eb2225c467a0df36": "barra lateral calendário grade contribuições dias semanas filtro histórico",
+  "9b7e0799c49059d9": "barra lateral compacto concluído despertou trabalhando rótulo ponto",
+  "667271ed54c1fc86": "Layout",
+  "c42f83c7a57cbd4c": "Hoje",
+  "01bf8abbf9409627": "Opções de exibição",
+  "0ca3b9fdd2b079f2": "barra lateral thread título issue chave ticket prefixo remover linear jira",
+  "fd529918bd5dfe3a": "barra lateral cabeçalhos hoje ontem semana mês ano concluídas pastas",
+  "2c719ddc5fef550a": "Mostra um status como Concluído ou Despertou em texto em vez de um ponto colorido.",
+  "736b5d324bb50d80": "Texto de status",
+  "e3e5252e7cc797b6": "barra lateral compacto issue chave número ticket linear jira",
+  "57bd94f6f6554806": "Linhas compactas",
+  "6f7afa24cd7fc7c1": "Atividade das threads",
+  "e3dfebc5528f7afa": "Opções de exibição da barra lateral",
+  "c058ca3e099b0d80": "barra lateral ativas ordem mais recente recente arrastar manual",
+  "73f3511661c97bb6": "Mapa de atividade",
+  "aa4548f6b500cc9e": "Ticket curto",
+  "da2d76003ad10b3a": "Ocultar ticket no título",
+  "f78565db1bae9fbb": "Agrupar por data",
+  "bca5490aad8d0f6a": "Texto de status",
+  "a371e53b1ef3a7f0": "Quando o título de uma thread começa com a chave de uma issue vinculada, a chave fica fora do título na barra lateral.",
+  "d954b8e0dec8fb2c": "Ontem",
+  "6568de29b404428c": "Mostra acima das threads da barra lateral uma grade das últimas 13 semanas, uma célula por dia. Clique em um dia para listar só as threads dele.",
+  "5ceb61bc2f216833": "Mapa de atividade",
+  "8bfbd7a4d425cf35": "Lista as threads ativas da mais recente para a mais antiga, em vez da ordem em que você as arrastou. Desative para recuperar a sua ordem.",
+  "49bcc0eedde47865": "Ticket curto",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads"
+        ]
+      }
+    ]
+  ],
+  "03621ad9fec6bc92": "Hoje",
+  "1b17d1b2a492b51f": "Limpar",
+  "2605d384147be663": "Agrupar por data"
 }

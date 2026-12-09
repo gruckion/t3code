@@ -2,7 +2,13 @@ import { useGT, useMessages } from "gt-react-native";
 import { Pressable, ScrollView } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Chip } from "../../components/ui/Chip";
+import { Menu } from "../../components/ui/Menu";
+import {
+  findAppBarMenuItem,
+  menuActionsFromAppBarItems,
+} from "../../components/ui/menuActionItems";
 import { ListFilterMenu } from "../layout/workspace/ListFilterMenu";
+import type { ThreadListDisplayMenuItem } from "../threads/thread-list-display";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { ProjectThreadCounts } from "@t3tools/client-runtime/state/thread-list";
@@ -22,6 +28,8 @@ export function ThreadListFilters(props: {
   readonly onProjectChange: (projectKey: string | null) => void;
   readonly selectionActive?: boolean;
   readonly onToggleSelectionMode?: () => void;
+  /** The list's Display options, behind a ⋯ button. */
+  readonly displayMenuItem?: ThreadListDisplayMenuItem;
   /** List padding the scroller bleeds through so pills start where row content does. */
   readonly gutter: number;
 }) {
@@ -32,6 +40,7 @@ export function ThreadListFilters(props: {
     return label === null ? {} : { subtitle: label };
   };
   const { themeAppearance } = useAppearancePreferences();
+  const { displayMenuItem } = props;
   const selectedEnvironment = props.environments.find(
     (environment) => environment.environmentId === props.selectedEnvironmentId,
   );
@@ -125,6 +134,23 @@ export function ThreadListFilters(props: {
           colorScheme={themeAppearance}
           onPress={props.onToggleSelectionMode}
         />
+      ) : null}
+      {displayMenuItem ? (
+        <Menu
+          title={displayMenuItem.title}
+          actions={menuActionsFromAppBarItems(displayMenuItem.items)}
+          onPressAction={({ nativeEvent }) =>
+            findAppBarMenuItem(displayMenuItem.items, nativeEvent.event)?.onPress()
+          }
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={gt`Thread list display options`}
+            className="h-8 w-8 items-center justify-center"
+          >
+            <SymbolView name="ellipsis.circle" size={20} tintColorClassName="accent-icon-muted" />
+          </Pressable>
+        </Menu>
       ) : null}
     </ScrollView>
   );

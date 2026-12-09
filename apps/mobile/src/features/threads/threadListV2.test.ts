@@ -751,6 +751,80 @@ describe("buildThreadListV2ListItems", () => {
   });
 });
 
+describe("active sorted by time", () => {
+  it("lists Active newest first under date headers, ignoring the stored order and Pinned", () => {
+    const threads = [
+      makeThread({
+        id: ThreadId.make("pinned"),
+        title: "pinned",
+        pinnedAt: NOW,
+        updatedAt: "2026-06-01T12:00:00.000Z",
+      }),
+      makeThread({
+        id: ThreadId.make("older"),
+        title: "older",
+        activeOrderKey: "a0",
+        updatedAt: "2026-05-30T12:00:00.000Z",
+      }),
+      makeThread({
+        id: ThreadId.make("newer"),
+        title: "newer",
+        activeOrderKey: "a1",
+        updatedAt: "2026-06-01T23:00:00.000Z",
+      }),
+      makeThread({
+        id: ThreadId.make("settled"),
+        title: "settled",
+        settledOverride: "settled",
+        settledAt: "2026-06-01T22:00:00.000Z",
+      }),
+    ];
+    const build = (sortActiveByActivity: boolean) => {
+      const layout = buildThreadListV2Items({
+        threads,
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        sortActiveByActivity,
+      });
+      return buildThreadListV2ListItems({
+        items: layout.items,
+        pendingTasks: [],
+        settledCount: layout.settledCount,
+        settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
+        activeByTimeIndex: layout.activeByTimeIndex,
+        dateGrouping: { nowMs: Date.parse(NOW), weekStartsOn: 1, locale: "en" },
+      }).map((item) =>
+        item.type === "v2-thread"
+          ? item.item.thread.id
+          : item.type === "v2-date-header"
+            ? item.key
+            : item.type,
+      );
+    };
+
+    expect(build(false)).toEqual([
+      "pinned",
+      "older",
+      "newer",
+      "v2-settled-shelf",
+      expect.stringMatching(/^v2-date:/),
+      "settled",
+    ]);
+    const sorted = build(true);
+    expect(sorted.filter((key) => !key.startsWith("v2-"))).toEqual([
+      "pinned",
+      "newer",
+      "older",
+      "settled",
+    ]);
+    expect(sorted.indexOf("pinned")).toBe(0);
+    const headers = sorted.filter((key) => key.startsWith("v2-date:"));
+    expect(headers).toHaveLength(3);
+    expect(new Set(headers).size).toBe(3);
+  });
+});
+
 describe("pending mobile thread moves", () => {
   function fixture(section: "active" | "pinned" = "active") {
     const rows = ["a", "b", "c"].map((id, index) =>

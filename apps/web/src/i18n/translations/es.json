@@ -38362,5 +38362,70 @@
       "unsettled"
     ],
     " sin cerrar"
-  ]
+  ],
+  "bca5490aad8d0f6a": "Texto de estado",
+  "f98d069c2f236017": "barra lateral una línea denso pequeño hilo fila estado punto",
+  "e3e5252e7cc797b6": "barra lateral compacto issue clave número ticket linear jira",
+  "5ceb61bc2f216833": "Mapa de actividad",
+  "b8480c6dfd09d39c": "Ocultar el ticket en el título",
+  "49bcc0eedde47865": "Ticket corto",
+  "cfb14a099a6e6757": "Filas compactas",
+  "6568de29b404428c": "Muestra sobre los hilos de la barra lateral una cuadrícula de las últimas 13 semanas, con una celda por día. Haz clic en un día para ver solo sus hilos.",
+  "c058ca3e099b0d80": "barra lateral activos orden más reciente reciente arrastrar manual",
+  "8645583332ec940f": "Nombre del proyecto",
+  "fd529918bd5dfe3a": "barra lateral encabezados hoy ayer semana mes año resueltos carpetas",
+  "a371e53b1ef3a7f0": "Si el título de un hilo empieza por la clave de una issue vinculada, la clave no aparece en el título de la barra lateral.",
+  "03621ad9fec6bc92": "Hoy",
+  "1b17d1b2a492b51f": "Borrar",
+  "8eac0d613f6e0471": "Más opciones de diseño de filas…",
+  "6f7afa24cd7fc7c1": "Actividad de hilos",
+  "5299b2286ac207e3": "Muestra cada hilo de la barra lateral en una línea corta con un punto de estado, su título, la issue vinculada y la hora.",
+  "57bd94f6f6554806": "Filas compactas",
+  "ed977dccee4fdf71": "La semana pasada",
+  "5d90bee6bc773d1f": "Mostrar en las filas",
+  "2c719ddc5fef550a": "Muestra un estado como Listo o Despertado como texto en lugar de un punto de color.",
+  "e3dfebc5528f7afa": "Opciones de vista de la barra lateral",
+  "195328c194e426d1": "Nombre de la máquina",
+  "2605d384147be663": "Agrupar por fecha",
+  "aa4548f6b500cc9e": "Ticket corto",
+  "eb2225c467a0df36": "barra lateral calendario cuadrícula contribuciones días semanas filtro historial",
+  "01bf8abbf9409627": "Opciones de vista",
+  "736b5d324bb50d80": "Texto de estado",
+  "da2d76003ad10b3a": "Ocultar el ticket en el título",
+  "8c3de78d271b56a4": "Ordenar activos por tiempo",
+  "9b7e0799c49059d9": "barra lateral compacto listo despertado trabajando etiqueta punto",
+  "f78565db1bae9fbb": "Agrupar por fecha",
+  "0ca3b9fdd2b079f2": "barra lateral hilo título issue clave ticket prefijo quitar linear jira",
+  "056a4d064c71dff0": "Ordenar activos por tiempo",
+  "d954b8e0dec8fb2c": "Ayer",
+  "73f3511661c97bb6": "Mapa de actividad",
+  "c42f83c7a57cbd4c": "Hoy",
+  "22d0e8695940086f": "Muestra una issue vinculada por su número, como #5890 para SOL-5890.",
+  "667271ed54c1fc86": "Diseño",
+  "8bfbd7a4d425cf35": "Muestra los hilos activos del más reciente al más antiguo en lugar del orden en que los arrastraste. Desactívalo para recuperar tu orden.",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " hilo"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " hilos"
+        ]
+      }
+    ]
+  ],
+  "430d88d1d7558e45": "Añade encabezados como Hoy y Ayer en las listas de la barra lateral ordenadas por tiempo, como Resueltos y las carpetas de proyecto."
 }

@@ -45622,5 +45622,82 @@
       "unsettled"
     ],
     " nierozliczonych"
-  ]
+  ],
+  "22d0e8695940086f": "Pokazuje powiązane zgłoszenie po numerze, np. #5890 zamiast SOL-5890.",
+  "cfb14a099a6e6757": "Kompaktowe wiersze",
+  "57bd94f6f6554806": "Kompaktowe wiersze",
+  "f98d069c2f236017": "pasek boczny jeden wiersz gęsty mały wątek wiersz stan kropka",
+  "2605d384147be663": "Grupuj według daty",
+  "0ca3b9fdd2b079f2": "pasek boczny wątek tytuł zgłoszenie klucz prefiks usuń linear jira",
+  "aa4548f6b500cc9e": "Krótki numer zgłoszenia",
+  "430d88d1d7558e45": "Dodaje nagłówki, takie jak Dzisiaj i Wczoraj, do list w pasku bocznym sortowanych według czasu, np. Dokończone i foldery projektów.",
+  "8bfbd7a4d425cf35": "Pokazuje aktywne wątki od najnowszych zamiast w kolejności, w jakiej je przeciągnięto. Wyłącz, aby przywrócić swoją kolejność.",
+  "03621ad9fec6bc92": "Dzisiaj",
+  "6f7afa24cd7fc7c1": "Aktywność wątków",
+  "1b17d1b2a492b51f": "Wyczyść",
+  "8c3de78d271b56a4": "Sortuj aktywne według czasu",
+  "49bcc0eedde47865": "Krótki numer zgłoszenia",
+  "5ceb61bc2f216833": "Mapa aktywności",
+  "fd529918bd5dfe3a": "pasek boczny nagłówki dzisiaj wczoraj tydzień miesiąc rok dokończone foldery",
+  "c058ca3e099b0d80": "pasek boczny aktywne kolejność najnowsze ostatnie przeciąganie ręcznie",
+  "a371e53b1ef3a7f0": "Gdy tytuł wątku zaczyna się od klucza powiązanego zgłoszenia, klucz jest pomijany w tytule w pasku bocznym.",
+  "b8480c6dfd09d39c": "Ukryj zgłoszenie w tytule",
+  "9b7e0799c49059d9": "pasek boczny kompaktowy gotowe wybudzony pracuje etykieta kropka",
+  "c42f83c7a57cbd4c": "Dzisiaj",
+  "2c719ddc5fef550a": "Pokazuje stan, np. Gotowe lub Wybudzony, jako tekst zamiast kolorowej kropki.",
+  "736b5d324bb50d80": "Tekst stanu",
+  "8eac0d613f6e0471": "Więcej opcji układu wierszy…",
+  "73f3511661c97bb6": "Mapa aktywności",
+  "5299b2286ac207e3": "Pokazuje każdy wątek w pasku bocznym w jednym krótkim wierszu z kropką stanu, tytułem, powiązanym zgłoszeniem i czasem.",
+  "01bf8abbf9409627": "Opcje widoku",
+  "5d90bee6bc773d1f": "Pokaż w wierszach",
+  "e3dfebc5528f7afa": "Opcje widoku paska bocznego",
+  "8645583332ec940f": "Nazwa projektu",
+  "da2d76003ad10b3a": "Ukryj zgłoszenie w tytule",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " wątek"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " wątki"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " wątków"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " wątku"
+        ]
+      }
+    ]
+  ],
+  "056a4d064c71dff0": "Sortuj aktywne według czasu",
+  "195328c194e426d1": "Nazwa maszyny",
+  "d954b8e0dec8fb2c": "Wczoraj",
+  "6568de29b404428c": "Pokazuje nad wątkami w pasku bocznym siatkę ostatnich 13 tygodni, jedno pole na dzień. Kliknij dzień, aby wyświetlić tylko jego wątki.",
+  "eb2225c467a0df36": "pasek boczny kalendarz siatka dni tygodnie filtr historia",
+  "bca5490aad8d0f6a": "Tekst stanu",
+  "667271ed54c1fc86": "Układ",
+  "ed977dccee4fdf71": "Zeszły tydzień",
+  "e3e5252e7cc797b6": "pasek boczny kompaktowy zgłoszenie klucz numer ticket linear jira",
+  "f78565db1bae9fbb": "Grupuj według daty"
 }
