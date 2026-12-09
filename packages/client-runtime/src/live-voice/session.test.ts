@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   createLiveVoiceSession,
   LIVE_VOICE_END_OF_TURN_MS,
+  liveVoiceSpacedText,
   liveVoiceSpeakableEnd,
   type LiveVoiceClip,
   type LiveVoiceStreamHandlers,
@@ -205,5 +206,17 @@ describe("liveVoiceSpeakableEnd", () => {
     expect(liveVoiceSpeakableEnd("Run:\n```\na. b\n", 0, false)).toBe(0);
     expect(liveVoiceSpeakableEnd("Run:\n```\na. b\n```\nThen", 0, false)).toBe(18);
     expect(liveVoiceSpeakableEnd("Partial", 0, true)).toBe(7);
+  });
+});
+
+describe("liveVoiceSpacedText", () => {
+  it("puts back the space a streaming engine drops between sentences and parts", () => {
+    expect(liveVoiceSpacedText({ committed: "I added?and Then.It", tentative: "works" })).toEqual({
+      committed: "I added? and Then. It",
+      tentative: " works",
+    });
+    expect(liveVoiceSpacedText({ committed: "Use Next.js 3.5", tentative: "" }).committed).toBe(
+      "Use Next.js 3.5",
+    );
   });
 });

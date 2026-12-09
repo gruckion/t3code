@@ -96,6 +96,17 @@ const STREAM_RETRIES = 5;
 
 const EMPTY_TEXT: SpeechStreamText = { committed: "", tentative: "" };
 
+// Streaming engines can join segments with no space between them, as in "added?and".
+const spaceSentences = (text: string) => text.replace(/([?!])(?=\p{L})|(\.)(?=\p{Lu})/gu, "$1$2 ");
+
+/** Stream text with a space after each sentence and between its committed and tentative parts. */
+export function liveVoiceSpacedText(text: SpeechStreamText): SpeechStreamText {
+  const committed = spaceSentences(text.committed);
+  const tentative = spaceSentences(text.tentative);
+  const gap = committed && tentative && !/\s$/.test(committed) && !/^\s/.test(tentative);
+  return { committed, tentative: gap ? ` ${tentative}` : tentative };
+}
+
 /**
  * Where reply markdown can be cut for speech: after the last finished sentence or paragraph
  * outside a code fence, or its end once `final`. Returns `from` when nothing new is finished.
@@ -236,7 +247,7 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
       const opened = await dependencies.openStream({
         signal: controller.signal,
         onText: (text) => {
-          if (streamOwner === controller) publish({ transcript: text });
+          if (streamOwner === controller) publish({ transcript: liveVoiceSpacedText(text) });
         },
         onVoiceActivity: (state) => {
           if (streamOwner === controller) voiceActivity(state);
@@ -347,7 +358,7 @@ export function createLiveVoiceSession(dependencies: LiveVoiceDependencies) {
       .then((text) => {
         finishing = false;
         if (!lifetime) return;
-        const said = text.trim();
+        const said = spaceSentences(text).trim();
         bargedIn = false;
         if (said) {
           const message = interruptedNote ? liveVoiceInterruptedMessage(heard, said) : said;

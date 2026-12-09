@@ -273,18 +273,25 @@ export function useLiveVoiceInterruption(threadKey: string, messageId: string) {
   return useSyncExternalStore(subscribe, () => interrupted.get(`${threadKey}:${messageId}`));
 }
 
-// Composers that can start a live session, by thread, for the command palette.
+// Composers that can start a live session, by thread, for the header toggle and command palette.
 const starters = new Map<string, () => void>();
 
 export function registerLiveVoiceStarter(threadKey: string, start: () => void) {
   starters.set(threadKey, start);
+  notify();
   return () => {
-    if (starters.get(threadKey) === start) starters.delete(threadKey);
+    if (starters.get(threadKey) !== start) return;
+    starters.delete(threadKey);
+    notify();
   };
 }
 
 export function canToggleLiveVoice(threadKey: string) {
   return active?.threadKey === threadKey || starters.has(threadKey);
+}
+
+export function useCanToggleLiveVoice(threadKey: string) {
+  return useSyncExternalStore(subscribe, () => canToggleLiveVoice(threadKey));
 }
 
 /** Stops the thread's live session, or starts one from its composer. */

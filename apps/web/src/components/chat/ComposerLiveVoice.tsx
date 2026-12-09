@@ -1,8 +1,9 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { LiveVoiceSnapshot } from "@t3tools/client-runtime/live-voice";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ResolvedKeybindingsConfig, RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
+import type { RuntimeMode, ScopedThreadRef } from "@t3tools/contracts";
 import { resolveSpeechVocabulary } from "@t3tools/shared/speech";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { AudioLinesIcon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
 import { use, useEffect } from "react";
@@ -19,15 +20,19 @@ import {
   startLiveVoice,
   stopLiveVoice,
   liveVoiceThreadKey,
+  toggleLiveVoice,
+  useCanToggleLiveVoice,
   useLiveVoiceLevel,
   useLiveVoiceSnapshot,
 } from "../../speech/liveVoice";
 import { useVoiceTranscriptionDestination } from "../../speech/useEnvironmentSpeechInput";
 import { bindAudioGrant } from "../../speech/voiceConsent";
+import { primaryServerKeybindingsAtom } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
 import { Button } from "../ui/button";
+import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
@@ -45,7 +50,6 @@ export function useComposerLiveVoice(input: {
   readonly enabled: boolean;
   readonly runtimeMode: RuntimeMode;
   readonly projectName: string | null | undefined;
-  readonly keybindings: ResolvedKeybindingsConfig;
 }) {
   const gt = useGT();
   const threadKey = scopedThreadKey(input.threadRef);
@@ -159,41 +163,38 @@ export function useComposerLiveVoice(input: {
     return () => view.removeEventListener("keydown", onKeyDown);
   }, [hiddenThread, snapshot.state, view]);
 
-  return {
-    available,
-    active: snapshot.state !== "off",
-    snapshot,
-    toggle,
-    shortcutLabel: shortcutLabelForCommand(input.keybindings, "composer.liveVoice", {
-      context: { terminalFocus: false, terminalOpen: false },
-    }),
-  };
+  return { active: snapshot.state !== "off", snapshot };
 }
 
-export function LiveVoiceButton(props: {
-  shortcutLabel: string | null;
-  disabled: boolean;
-  onStart(): void;
-}) {
+/** Header toggle that starts live voice from the thread's composer, or ends it. */
+export function LiveVoiceHeaderToggle(props: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
-  const label = gt`Start live voice`;
+  const threadKey = scopedThreadKey(props.threadRef);
+  const active = useLiveVoiceSnapshot(threadKey).state !== "off";
+  const canToggle = useCanToggleLiveVoice(threadKey);
+  const shortcut = shortcutLabelForCommand(
+    useAtomValue(primaryServerKeybindingsAtom),
+    "composer.liveVoice",
+    { context: { terminalFocus: false, terminalOpen: false } },
+  );
+  if (!canToggle) return null;
+  const label = active ? gt`Stop live voice` : gt`Start live voice`;
   return (
     <SharedTooltipTrigger
-      label={props.shortcutLabel ? `${label} (${props.shortcutLabel})` : label}
-      render={
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={label}
-          disabled={props.disabled}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={props.onStart}
-          className="shrink-0"
-        />
-      }
+      render={<span className="flex shrink-0" />}
+      label={shortcut ? `${label} (${shortcut})` : label}
+      side="bottom"
     >
-      <AudioLinesIcon />
+      <Toggle
+        className="shrink-0 [-webkit-app-region:no-drag]"
+        pressed={active}
+        onPressedChange={() => toggleLiveVoice(threadKey)}
+        aria-label={label}
+        variant="ghost"
+        size="sm"
+      >
+        <AudioLinesIcon className="size-4" />
+      </Toggle>
     </SharedTooltipTrigger>
   );
 }
