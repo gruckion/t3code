@@ -38145,5 +38145,66 @@
       "unsettled"
     ],
     " non réglés"
-  ]
+  ],
+  "d954b8e0dec8fb2c": "Hier",
+  "b8480c6dfd09d39c": "Masquer le ticket dans le titre",
+  "da2d76003ad10b3a": "Masquer le ticket dans le titre",
+  "8eac0d613f6e0471": "Plus d’options de disposition des lignes…",
+  "8645583332ec940f": "Nom du projet",
+  "eb2225c467a0df36": "barre latérale calendrier grille contributions jours semaines filtre historique",
+  "49bcc0eedde47865": "Ticket court",
+  "22d0e8695940086f": "Affiche un ticket associé par son numéro, comme #5890 pour SOL-5890.",
+  "e3dfebc5528f7afa": "Options d’affichage de la barre latérale",
+  "5d90bee6bc773d1f": "Afficher dans les lignes",
+  "73f3511661c97bb6": "Carte d’activité",
+  "fd529918bd5dfe3a": "barre latérale en-têtes aujourd’hui hier semaine mois année clos dossiers",
+  "5ceb61bc2f216833": "Carte d’activité",
+  "e3e5252e7cc797b6": "barre latérale compact ticket clé numéro linear jira",
+  "cfb14a099a6e6757": "Lignes compactes",
+  "6f7afa24cd7fc7c1": "Activité des fils",
+  "1b17d1b2a492b51f": "Effacer",
+  "2605d384147be663": "Grouper par date",
+  "ed977dccee4fdf71": "La semaine dernière",
+  "667271ed54c1fc86": "Disposition",
+  "57bd94f6f6554806": "Lignes compactes",
+  "6568de29b404428c": "Affiche au-dessus des fils de la barre latérale une grille des 13 dernières semaines, une case par jour. Cliquez sur un jour pour n’afficher que ses fils.",
+  "f98d069c2f236017": "barre latérale une ligne dense petit fil ligne état point",
+  "bca5490aad8d0f6a": "Texte d’état",
+  "9b7e0799c49059d9": "barre latérale compact terminé réveillé en cours libellé point",
+  "aa4548f6b500cc9e": "Ticket court",
+  "736b5d324bb50d80": "Texte d’état",
+  "0ca3b9fdd2b079f2": "barre latérale fil titre ticket clé préfixe retirer linear jira",
+  "f78565db1bae9fbb": "Grouper par date",
+  "03621ad9fec6bc92": "Aujourd’hui",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " fil"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " fils"
+        ]
+      }
+    ]
+  ],
+  "553b71a8947b58d6": "Affiche chaque section de la barre latérale du plus récent au plus ancien, sous des en-têtes comme Aujourd’hui, Hier et plus tôt. Épinglés garde votre ordre. Désactivez-le pour retrouver votre ordre dans Actifs.",
+  "c42f83c7a57cbd4c": "Aujourd’hui",
+  "01bf8abbf9409627": "Options d’affichage",
+  "a371e53b1ef3a7f0": "Quand le titre d’un fil commence par la clé d’un ticket associé, la clé est omise du titre dans la barre latérale.",
+  "195328c194e426d1": "Nom de la machine",
+  "2c719ddc5fef550a": "Affiche un état comme Terminé ou Réveillé en texte plutôt qu’en point de couleur.",
+  "5299b2286ac207e3": "Affiche chaque fil de la barre latérale sur une ligne courte avec un point d’état, son titre, le ticket associé et l’heure."
 }
