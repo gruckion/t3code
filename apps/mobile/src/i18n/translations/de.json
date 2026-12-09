@@ -24106,5 +24106,28 @@
   ],
   "d26940b4c84bc412": "Direkte Kopplung fehlgeschlagen",
   "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
-  "20102b1884591f73": "Noch keine Agenten"
+  "20102b1884591f73": "Noch keine Agenten",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Thread in Review"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Threads in Review"
+        ]
+      }
+    ]
+  ],
+  "5adb9cf5be45891e": "Klappt die Threads in Review aus.",
+  "4e6f7b8a383477e2": "Klappt die Threads in Review ein.",
+  "f252a80e7d4c2df6": "In Review"
 }

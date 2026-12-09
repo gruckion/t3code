@@ -24214,5 +24214,28 @@
   ],
   "d26940b4c84bc412": "No se pudo emparejar directamente",
   "cf60d69dc03bf548": "Esta ruta se modificó o se eliminó durante el emparejamiento.",
-  "20102b1884591f73": "Aún no hay agentes"
+  "20102b1884591f73": "Aún no hay agentes",
+  "4e6f7b8a383477e2": "Contrae los hilos en revisión.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " hilo en revisión"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " hilos en revisión"
+        ]
+      }
+    ]
+  ],
+  "f252a80e7d4c2df6": "En revisión",
+  "5adb9cf5be45891e": "Expande los hilos en revisión."
 }

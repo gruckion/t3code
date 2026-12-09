@@ -38134,5 +38134,6 @@
   "be0ed48aab54a835": "Code blocks",
   "ad67c2355f8baec8": "Migration files",
   "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
-  "d216ac187b17ae3c": "Read a database migration filename as its revision suffix."
+  "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
+  "63bb7c8a36a4be22": "En revue"
 }

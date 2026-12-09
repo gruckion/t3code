@@ -34869,5 +34869,6 @@
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
   "bd1b7dcaebc94718": "Links",
-  "556f23b082be9a7d": "Narration base URL"
+  "556f23b082be9a7d": "Narration base URL",
+  "63bb7c8a36a4be22": "审查中"
 }

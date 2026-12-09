@@ -38295,5 +38295,6 @@
   "be0ed48aab54a835": "Code blocks",
   "bd1b7dcaebc94718": "Links",
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
-  "d216ac187b17ae3c": "Read a database migration filename as its revision suffix."
+  "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
+  "63bb7c8a36a4be22": "Em revisão"
 }
