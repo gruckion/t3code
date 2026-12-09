@@ -44,7 +44,7 @@ export const SidebarActivityHeatmap = memo(function SidebarActivityHeatmap(props
       <div
         role="group"
         aria-label={gt`Thread activity`}
-        className="grid grid-flow-col grid-rows-7 gap-0.75"
+        className="grid grid-flow-col grid-rows-7 gap-0.5"
       >
         {/* Days after today are left out; the grid flows by column, so their slots stay empty. */}
         {heatmap.columns.flatMap((week) =>
@@ -69,7 +69,7 @@ export const SidebarActivityHeatmap = memo(function SidebarActivityHeatmap(props
                     aria-pressed={selected}
                     onClick={() => props.onSelectDay(selected ? null : cell.dayStartMs)}
                     className={cn(
-                      "aspect-square w-full cursor-pointer rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                      "h-2 w-full cursor-pointer rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       LEVEL_CLASS_NAMES[activityHeatmapLevel(cell.count, heatmap.maxCount)],
                       selected && "ring-1 ring-inset ring-sidebar-foreground",
                     )}
