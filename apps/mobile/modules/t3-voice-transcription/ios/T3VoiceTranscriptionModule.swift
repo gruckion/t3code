@@ -11,7 +11,8 @@ public class T3VoiceTranscriptionModule: Module {
 
     Events("onLivePcm", "onLivePcmError")
 
-    AsyncFunction("startLivePcm") { () throws -> Void in
+    AsyncFunction("startLivePcm") { [weak self] () throws -> Void in
+      guard let self else { return }
       live?.stop()
       let stream = LivePcmStream(
         onChunk: { [weak self] pcm in
