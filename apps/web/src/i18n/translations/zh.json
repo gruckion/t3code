@@ -34870,5 +34870,15 @@
   "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
   "bd1b7dcaebc94718": "Links",
   "556f23b082be9a7d": "Narration base URL",
-  "63bb7c8a36a4be22": "审查中"
+  "63bb7c8a36a4be22": "审查中",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    "个进行中，",
+    [
+      "unsettled"
+    ],
+    "个未完成"
+  ]
 }

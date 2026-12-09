@@ -45907,5 +45907,15 @@
   "717adb76e87c2058": "Comparisons",
   "2796a1f0bd2aad7d": "Tables",
   "1182937a142eb2d4": "Narration API key",
-  "63bb7c8a36a4be22": "На ревью"
+  "63bb7c8a36a4be22": "На ревью",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " в работе, ",
+    [
+      "unsettled"
+    ],
+    " не завершено"
+  ]
 }

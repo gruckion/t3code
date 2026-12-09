@@ -34545,5 +34545,15 @@
   "55a51f193885c533": "Speech cleaner",
   "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
   "e109b5e284006128": "Hashes",
-  "63bb7c8a36a4be22": "レビュー中"
+  "63bb7c8a36a4be22": "レビュー中",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    "件作業中、",
+    [
+      "unsettled"
+    ],
+    "件未完了"
+  ]
 }

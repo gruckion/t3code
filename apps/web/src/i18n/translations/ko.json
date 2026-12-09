@@ -34636,5 +34636,15 @@
   "1691f316af02e210": "Read web addresses as their site name, without the path.",
   "d06628033e8cf69c": "The key for the narration model.",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
-  "63bb7c8a36a4be22": "리뷰 중"
+  "63bb7c8a36a4be22": "리뷰 중",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    "개 작업 중, ",
+    [
+      "unsettled"
+    ],
+    "개 미완료"
+  ]
 }

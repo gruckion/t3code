@@ -24237,5 +24237,15 @@
     ]
   ],
   "f252a80e7d4c2df6": "En revisión",
-  "5adb9cf5be45891e": "Expande los hilos en revisión."
+  "5adb9cf5be45891e": "Expande los hilos en revisión.",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en curso, ",
+    [
+      "unsettled"
+    ],
+    " sin cerrar"
+  ]
 }

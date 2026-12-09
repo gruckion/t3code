@@ -38260,5 +38260,15 @@
   "2796a1f0bd2aad7d": "Tables",
   "6d1ef2e90f7aa2c4": "Summarize code blocks with the narration model, instead of reading the code.",
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
-  "63bb7c8a36a4be22": "Under granskning"
+  "63bb7c8a36a4be22": "Under granskning",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }

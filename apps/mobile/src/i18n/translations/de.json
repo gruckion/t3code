@@ -24129,5 +24129,15 @@
   ],
   "5adb9cf5be45891e": "Klappt die Threads in Review aus.",
   "4e6f7b8a383477e2": "Klappt die Threads in Review ein.",
-  "f252a80e7d4c2df6": "In Review"
+  "f252a80e7d4c2df6": "In Review",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " in Arbeit, ",
+    [
+      "unsettled"
+    ],
+    " offen"
+  ]
 }
