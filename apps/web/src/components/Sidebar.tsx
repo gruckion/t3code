@@ -4034,6 +4034,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   scopedProjectKeys,
                   delegatedUnderParent,
                 })}
+                environmentIds={connectedEnvironmentIds}
+                scopedProjectKeys={scopedProjectKeys}
+                delegatedUnderParent={delegatedUnderParent}
                 nowMs={dayNowMs}
                 selectedDay={activityDay}
                 onSelectDay={setHeatmapDay}

@@ -1,4 +1,8 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import {
+  filterVisibleThreadListThreads,
+  withVisibleArchivedThreads,
+} from "@t3tools/client-runtime/state/thread-list";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import {
   activityHeatmapLevel,
@@ -14,40 +18,55 @@ import { Pressable, View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { cn } from "../../lib/cn";
+import { useArchivedThreadSnapshots } from "../archive/useArchivedThreadSnapshots";
 
 const LEVEL_OPACITY = [1, 0.3, 0.5, 0.75, 1] as const;
 
-/** Per-day thread counts over the last 13 weeks, from the threads the list already holds. */
+const NO_ENVIRONMENTS: ReadonlyArray<EnvironmentId> = [];
+
+/**
+ * Per-day thread counts over the last 13 weeks, from the threads the list holds plus archived
+ * ones in the same scope. The archive loads only while the heatmap is enabled.
+ */
 export function useThreadActivityHeatmap(input: {
   readonly enabled: boolean;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  /** Environments whose archive counts. */
+  readonly environmentIds: ReadonlyArray<EnvironmentId>;
   readonly environmentId: EnvironmentId | null;
   readonly projectRefs: ReadonlyArray<{
     readonly environmentId: EnvironmentId;
     readonly projectId: ProjectId;
   }> | null;
+  readonly delegatedUnderParent: ReadonlySet<string>;
   readonly now: string;
 }): ActivityHeatmap | null {
-  const { enabled, threads, environmentId, projectRefs } = input;
+  const { enabled, threads, environmentId, projectRefs, delegatedUnderParent } = input;
+  const archived = useArchivedThreadSnapshots(
+    enabled ? input.environmentIds : NO_ENVIRONMENTS,
+  ).snapshots;
   const todayMs = startOfLocalDay(Date.parse(input.now));
   return useMemo(() => {
     if (!enabled || Number.isNaN(todayMs)) return null;
-    const timestamps = threads.flatMap((thread) => {
-      if (thread.archivedAt !== null) return [];
-      if (environmentId !== null && thread.environmentId !== environmentId) return [];
-      if (
-        projectRefs !== null &&
-        !projectRefs.some(
-          (ref) => ref.environmentId === thread.environmentId && ref.projectId === thread.projectId,
-        )
-      ) {
-        return [];
-      }
+    const options = {
+      environmentId,
+      scopedProjectKeys:
+        projectRefs === null
+          ? null
+          : new Set(projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`)),
+      delegatedUnderParent,
+    };
+    const counted = withVisibleArchivedThreads(
+      filterVisibleThreadListThreads(threads, options),
+      archived,
+      options,
+    );
+    const timestamps = counted.flatMap((thread) => {
       const ms = Date.parse(resolveThreadActivityTimestamp(thread) ?? thread.createdAt);
       return Number.isNaN(ms) ? [] : [ms];
     });
     return buildActivityHeatmap(timestamps, todayMs, 1);
-  }, [enabled, threads, environmentId, projectRefs, todayMs]);
+  }, [enabled, threads, archived, environmentId, projectRefs, delegatedUnderParent, todayMs]);
 }
 
 function heatmapsEqual(left: ActivityHeatmap, right: ActivityHeatmap): boolean {

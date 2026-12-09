@@ -14,12 +14,12 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
-import { v2Now, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
+import { v2Now, v2Project, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { presentThreadShell } from "./models.ts";
 import { applyShellStreamEvent } from "./shellReducer.ts";
 import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadWorking } from "./threadInbox.ts";
-import { filterVisibleThreadListThreads } from "./threadList.ts";
+import { filterVisibleThreadListThreads, withVisibleArchivedThreads } from "./threadList.ts";
 import { resolveThreadListStatus } from "./threadStatus.ts";
 import { childThreadInputsTitle, createEnvironmentThreadShellAtoms } from "./threadShell.ts";
 
@@ -951,6 +951,45 @@ describe("filterVisibleThreadListThreads", () => {
     expect(filterVisibleThreadListThreads([left, archived]).map((entry) => entry.id)).toEqual([
       "thread-left",
     ]);
+  });
+});
+
+describe("withVisibleArchivedThreads", () => {
+  it("adds archived threads the list would show in its scope, each once", () => {
+    const listed = presentThreadShell(environmentId, v2ThreadShell);
+    const archived = (id: string, overrides: Partial<OrchestrationV2ThreadShell> = {}) => ({
+      ...v2ThreadShell,
+      id: ThreadId.make(id),
+      archivedAt: v2Now,
+      ...overrides,
+    });
+    const counted = withVisibleArchivedThreads(
+      [listed],
+      [
+        {
+          environmentId,
+          snapshot: {
+            schemaVersion: 1,
+            snapshotSequence: 1,
+            projects: [v2Project],
+            threads: [
+              v2ThreadShell,
+              archived("thread-archived"),
+              archived("thread-other-project", { projectId: otherProjectId }),
+              archived("thread-subagent", {
+                lineage: {
+                  rootThreadId: v2ThreadShell.id,
+                  parentThreadId: v2ThreadShell.id,
+                  relationshipToParent: "subagent",
+                },
+              }),
+            ],
+          },
+        },
+      ],
+      { scopedProjectKeys: new Set([`${environmentId}:${v2ThreadShell.projectId}`]) },
+    );
+    expect(counted.map((thread) => thread.id)).toEqual([v2ThreadShell.id, "thread-archived"]);
   });
 });
 

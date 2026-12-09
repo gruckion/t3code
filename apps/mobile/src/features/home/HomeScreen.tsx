@@ -578,8 +578,10 @@ export function HomeScreen(props: HomeScreenProps) {
   const activityHeatmap = useThreadActivityHeatmap({
     enabled: display.sidebarActivityHeatmap && !hasSearchQuery,
     threads: props.threads,
+    environmentIds: searchEnvironmentIds,
     environmentId: props.selectedEnvironmentId,
     projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
+    delegatedUnderParent,
     now,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole

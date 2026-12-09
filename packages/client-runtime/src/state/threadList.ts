@@ -2,8 +2,9 @@ import { ProjectId, type EnvironmentId, type ThreadId } from "@t3tools/contracts
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
+import type { ArchivedSnapshotEntry } from "./archivedThreads.ts";
 import { threadKey as threadEntityKey } from "./entities.ts";
-import type { EnvironmentThreadShell } from "./models.ts";
+import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import type { OlderSettledScope } from "./olderSettledThreads.ts";
 import {
   isThreadWorking,
@@ -48,6 +49,7 @@ export interface FilterVisibleThreadListOptions {
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
+  readonly includeArchived?: boolean | undefined;
 }
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
@@ -97,7 +99,7 @@ export function createMemoizedSettledThreadSorter<
 }
 
 /**
- * Visible threads for a thread list: unarchived, not shown under a listed parent
+ * Visible threads for a thread list: unarchived unless `includeArchived`, not shown under a listed parent
  * (subagents, side chats, or delegated tasks in `delegatedUnderParent`), within
  * the optional environment/project scope, and without departed handoff copies
  * whose continuation is also listed.
@@ -109,9 +111,10 @@ export function filterVisibleThreadListThreads<T extends VisibleThreadListThread
   const delegatedUnderParent = options.delegatedUnderParent ?? EMPTY_KEYS;
   const environmentId = options.environmentId ?? null;
   const scopedProjectKeys = options.scopedProjectKeys ?? null;
+  const includeArchived = options.includeArchived === true;
   const listed = threads.filter(
     (thread) =>
-      thread.archivedAt === null &&
+      (includeArchived || thread.archivedAt === null) &&
       !isShownUnderParent(
         { environmentId: thread.environmentId, threadId: thread.id },
         thread.lineage,
@@ -130,6 +133,31 @@ export function filterVisibleThreadListThreads<T extends VisibleThreadListThread
         threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ),
   );
+}
+
+/** The list's visible threads plus archived ones it would show in the same scope, each once. */
+export function withVisibleArchivedThreads(
+  visible: readonly EnvironmentThreadShell[],
+  archived: ReadonlyArray<ArchivedSnapshotEntry>,
+  options: Omit<FilterVisibleThreadListOptions, "includeArchived">,
+): readonly EnvironmentThreadShell[] {
+  if (archived.length === 0) return visible;
+  const listed = new Set(
+    visible.map((thread) =>
+      threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
+    ),
+  );
+  const archivedThreads = archived.flatMap(({ environmentId, snapshot }) =>
+    snapshot.threads.flatMap((thread) =>
+      listed.has(threadEntityKey({ environmentId, threadId: thread.id }))
+        ? []
+        : [presentThreadShell(environmentId, thread)],
+    ),
+  );
+  return [
+    ...visible,
+    ...filterVisibleThreadListThreads(archivedThreads, { ...options, includeArchived: true }),
+  ];
 }
 
 export function resolveThreadListSection(input: {

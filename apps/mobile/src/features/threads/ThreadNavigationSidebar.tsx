@@ -416,8 +416,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const activityHeatmap = useThreadActivityHeatmap({
     enabled: display.sidebarActivityHeatmap && !searching,
     threads: launchingThreads,
+    environmentIds: searchEnvironmentIds,
     environmentId: options.selectedEnvironmentId,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
+    delegatedUnderParent,
     now,
   });
   const listHeader = activityHeatmap ? (
