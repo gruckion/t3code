@@ -1955,10 +1955,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
-            {compactProjectName && !inFolder ? nodeFor(compactProjectName) : null}
+            {compactProjectName && !inFolder ? (
+              // The title keeps most of a compact line.
+              <span className="flex max-w-[30%] min-w-0">{nodeFor(compactProjectName)}</span>
+            ) : null}
             {draftIndicator}
             {title}
-            {compactMachine ? nodeFor(compactMachine) : null}
+            {compactMachine ? compactEnvironment : null}
             {outline ? (
               // The title keeps most of the line: a long machine or model name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
