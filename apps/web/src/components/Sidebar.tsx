@@ -60,6 +60,7 @@ import {
   resolveSettledThreadTimestamp,
   resolveThreadActivityTimestamp,
   sortSettledThreads,
+  threadActivityTimestampMs,
 } from "@t3tools/client-runtime/state/thread-sort";
 import {
   groupedRowTimeStyle,
@@ -483,6 +484,7 @@ interface SidebarThreadPartitionInput {
   readonly workingShelfEnabled: boolean;
   /** Boring mode: folders list active threads by the user's latest message. */
   readonly sortActiveBySend: boolean;
+  readonly sortActiveByActivity: boolean;
   // Snooze wakes, the queued-turn grace and the Working shelf's exit grace depend
   // on the clock, so the minute tick, the precise snooze-wake tick and the inbox
   // tracker's expiry version are inputs: a new key repartitions.
@@ -592,6 +594,9 @@ function useSidebarThreads(input: {
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
     useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+  // Folders already list active threads by time.
+  const sortActiveByActivity =
+    useClientSettings((s) => s.sidebarSortActiveByTime) && folderGroups === null;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -648,6 +653,7 @@ function useSidebarThreads(input: {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend: folderGroups !== null,
+    sortActiveByActivity,
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -744,6 +750,7 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     threads,
+    activeSortedByTime: sortActiveByActivity,
     searchableThreads: [
       ...pinnedThreads,
       ...activeThreads,
@@ -816,6 +823,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     optimisticDrop,
     workingShelfEnabled,
     sortActiveBySend,
+    sortActiveByActivity,
   } = input;
   const preciseNow = new Date().toISOString();
   const inboxObservation = inboxReturns.observe(workingShelfEnabled ? threads : null);
@@ -829,6 +837,7 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
     settlementEnvironmentIds: serverConfigs,
     workingShelfEnabled,
     sortActiveBySend,
+    sortActiveByActivity,
     isWorking: inboxObservation.isWorking,
     inboxReturnAt: inboxObservation.returnedAt,
     overrideThread:
@@ -1564,6 +1573,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedThreads,
     draggableThreadKeys,
     activeThreads,
+    activeSortedByTime,
     workingThreads,
     reviewThreads,
     snoozedThreads,
@@ -2431,9 +2441,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
   );
-  // Only time-sorted lists group by date: Settled, and boring-mode folders, which sort by send.
+  // Only time-sorted lists group by date: Settled, Active sorted by time, and boring-mode
+  // folders, which sort by send.
   const dateMarks: SidebarDateMarks = { headers: new Map(), times: new Map() };
   if (groupByDate) {
+    if (activeSortedByTime) {
+      addSidebarDateMarks(dateMarks, activeThreads, threadActivityTimestampMs, dayNowMs);
+    }
     if (settledShelfExpanded) {
       addSidebarDateMarks(dateMarks, renderedSettledThreads, settledTimestampMs, dayNowMs);
     }
@@ -2592,7 +2606,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // What dropping the dragged row on `overId` does. Null when the drop changes nothing.
   const planDrop = (activeKey: string, overId: string) => {
     const target = resolveSidebarDropTarget(sidebarListItems, activeKey, overId);
-    if (target === null) return null;
+    // Time decides the Active order, so a drop there could not keep its place.
+    if (target === null || (activeSortedByTime && target.section === "active")) return null;
     const outline = groupOutlines.get(activeKey);
     if (outline) {
       const pinned = target.section === "pinned";
@@ -4221,7 +4236,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           sortableDisabled={
                             renamingThreadKey === threadKey ||
                             !draggableThreadKeys.has(threadKey) ||
-                            optimisticDrop !== null
+                            optimisticDrop !== null ||
+                            (activeSortedByTime && section === "active")
                           }
                           thread={thread}
                           variant={rowVariant}
@@ -4381,7 +4397,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             onPin={pinThreadGroup}
                             contextDrag={isContextDrag}
                             draggable={
-                              (item.section === "pinned" || item.section === "active") &&
+                              (item.section === "pinned" ||
+                                (item.section === "active" && !activeSortedByTime)) &&
                               optimisticDrop === null
                             }
                             timestampFormat={timestampFormat}

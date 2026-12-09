@@ -38,6 +38,18 @@ export function SidebarViewSettings() {
         }
       />
       <SettingsRow
+        {...searchableSetting("sidebar-sort-active-by-time")}
+        devicePreference
+        description={gt`List Active threads newest first instead of in the order you dragged them. Turn it off to get your order back.`}
+        control={
+          <Switch
+            checked={settings.sidebarSortActiveByTime}
+            onCheckedChange={(checked) => updateSettings({ sidebarSortActiveByTime: checked })}
+            aria-label={gt`Sort active by time`}
+          />
+        }
+      />
+      <SettingsRow
         {...searchableSetting("sidebar-compact-rows")}
         devicePreference
         description={gt`Show each sidebar thread on one short line with a status dot, its title, linked issue, and time.`}

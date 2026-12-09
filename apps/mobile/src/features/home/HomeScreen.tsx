@@ -572,6 +572,7 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     compactRows: display.sidebarCompactRows,
     groupByDate: display.sidebarGroupByDate,
+    sortActiveByTime: display.sidebarSortActiveByTime,
     activityDayStartMs,
   });
   const activityHeatmap = useThreadActivityHeatmap({

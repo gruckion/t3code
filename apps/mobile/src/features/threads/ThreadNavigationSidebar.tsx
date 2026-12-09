@@ -410,6 +410,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
     compactRows: display.sidebarCompactRows,
     groupByDate: display.sidebarGroupByDate,
+    sortActiveByTime: display.sidebarSortActiveByTime,
     activityDayStartMs,
   });
   const activityHeatmap = useThreadActivityHeatmap({

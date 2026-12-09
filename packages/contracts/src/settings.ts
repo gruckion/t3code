@@ -597,6 +597,7 @@ export const ClientSettingsSchema = Schema.Struct({
   sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarActivityHeatmap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarGroupByDate: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  sidebarSortActiveByTime: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarCompactRows: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   // The next two only change compact rows.
   sidebarCompactStatusText: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -2570,6 +2571,7 @@ export const ClientSettingsPatch = Schema.Struct({
   sidebarWorkingShelfEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarActivityHeatmap: Schema.optionalKey(Schema.Boolean),
   sidebarGroupByDate: Schema.optionalKey(Schema.Boolean),
+  sidebarSortActiveByTime: Schema.optionalKey(Schema.Boolean),
   sidebarCompactRows: Schema.optionalKey(Schema.Boolean),
   sidebarCompactStatusText: Schema.optionalKey(Schema.Boolean),
   sidebarShortIssueKeys: Schema.optionalKey(Schema.Boolean),

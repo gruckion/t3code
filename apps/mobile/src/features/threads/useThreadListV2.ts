@@ -195,6 +195,7 @@ export function useThreadListV2(input: {
   readonly selectedThreadKey: string | null;
   readonly compactRows?: boolean;
   readonly groupByDate?: boolean;
+  readonly sortActiveByTime?: boolean;
   /** Lists only threads last active on this local day. */
   readonly activityDayStartMs?: number | null;
 }) {
@@ -215,7 +216,8 @@ export function useThreadListV2(input: {
           }),
     [input.threads, activityDayStartMs],
   );
-  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
+  const sortActiveByTime = input.sortActiveByTime === true;
+  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null || sortActiveByTime;
   const layoutTime = useMemo(
     () => threadListV2LayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -351,6 +353,7 @@ export function useThreadListV2(input: {
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
         isListedSettled: isListed,
+        sortActiveByActivity: sortActiveByTime,
         unloadedSettledCount: unloadedCount(
           threads.filter(
             (thread) =>
@@ -389,6 +392,7 @@ export function useThreadListV2(input: {
       isListed,
       unloadedCount,
       scopes,
+      sortActiveByTime,
     ],
   );
   useOlderSettledShelfGrowth(olderSettledShelf, layout.listedSettledThreads);
@@ -453,6 +457,7 @@ export function useThreadListV2(input: {
       dateGrouping: groupByDate
         ? { nowMs: Date.parse(minute), weekStartsOn: 1, locale: formattingLocale }
         : null,
+      activeByTimeIndex: layout.activeByTimeIndex,
       resolve: messages,
     });
   }, [

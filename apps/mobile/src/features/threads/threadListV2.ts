@@ -416,6 +416,8 @@ export interface ThreadListV2Layout {
   readonly snoozedShelfHeaderIndex: number | null;
   readonly settledCount: number;
   readonly settledShelfHeaderIndex: number | null;
+  /** Where Active's rows start when they are sorted by time; null when the user orders them. */
+  readonly activeByTimeIndex: number | null;
   /** Arm a timeout here to repartition at snooze expiry rather than the next minute tick. */
   readonly nextSnoozeWakeAt: string | null;
   /** Threads listed only because their messages match the search. */
@@ -641,15 +643,22 @@ function settledTimestampMs(thread: EnvironmentThreadShell): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
-/** The Settled shelf's rows under date headers; its rows are newest first by settled time. */
-function groupSettledListItems(
+function activityTimestampMs(thread: EnvironmentThreadShell): number | null {
+  const ms = Date.parse(resolveThreadActivityTimestamp(thread) ?? thread.createdAt);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** A time-sorted shelf's rows, newest first, under date headers. */
+function groupListItemsByDate(
   entries: ReadonlyArray<ThreadListV2ListItem>,
   grouping: NonNullable<ThreadListV2DateGrouping>,
   resolve: MessageResolver,
+  timestampMs: (thread: EnvironmentThreadShell) => number | null,
+  keyPrefix: string,
 ): ThreadListV2ListItem[] {
   const groups = groupThreadsByDate(
     entries,
-    (entry) => (entry.type === "v2-thread" ? settledTimestampMs(entry.item.thread) : null),
+    (entry) => (entry.type === "v2-thread" ? timestampMs(entry.item.thread) : null),
     grouping.nowMs,
     grouping.weekStartsOn,
   );
@@ -657,20 +666,27 @@ function groupSettledListItems(
   return groups.flatMap((group) => {
     const repeat = seen.get(group.key) ?? 0;
     seen.set(group.key, repeat + 1);
+    const key = `${keyPrefix}${group.key}`;
     const header: ThreadListV2DateHeaderListItem = {
       type: "v2-date-header",
-      key: repeat === 0 ? `v2-date:${group.key}` : `v2-date:${group.key}:${repeat}`,
+      key: repeat === 0 ? key : `${key}:${repeat}`,
       label: threadDateGroupLabel(group.bucket, grouping.locale, resolve),
       count: group.items.length,
     };
     return [
       header,
       ...group.items.map((entry) => {
-        if (entry.type !== "v2-thread" || entry.snoozeWakeLabelText !== undefined) return entry;
-        const timestampMs = settledTimestampMs(entry.item.thread);
-        return timestampMs === null
+        // A row showing its status instead of a time keeps the status.
+        if (
+          entry.type !== "v2-thread" ||
+          entry.snoozeWakeLabelText !== undefined ||
+          entry.timeLabel === ""
+        )
+          return entry;
+        const ms = timestampMs(entry.item.thread);
+        return ms === null
           ? entry
-          : { ...entry, timeLabel: groupedTimeLabel(timestampMs, group.bucket, grouping.locale) };
+          : { ...entry, timeLabel: groupedTimeLabel(ms, group.bucket, grouping.locale) };
       }),
     ];
   });
@@ -733,8 +749,9 @@ export function buildThreadListV2ListItems(input: {
   readonly shelfPreferencesLoading?: boolean;
   /** Compact rows show their status as a dot, so every row shows its time. */
   readonly compactRows?: boolean;
-  /** Set to put the Settled shelf's rows under date headers. */
+  /** Set to put the Settled shelf's rows, and Active's when sorted by time, under date headers. */
   readonly dateGrouping?: ThreadListV2DateGrouping;
+  readonly activeByTimeIndex?: number | null;
   readonly resolve?: MessageResolver;
 }): ThreadListV2ListItem[] {
   const resolve = input.resolve ?? m;
@@ -802,11 +819,23 @@ export function buildThreadListV2ListItems(input: {
   const workingEnd = reviewShelfHeaderIndex ?? reviewEnd;
   const activeEnd = workingShelfHeaderIndex ?? workingEnd;
   const shelfDisabled = input.shelfPreferencesLoading === true;
+  const activeByTimeIndex = input.activeByTimeIndex ?? null;
   const result: ThreadListV2ListItem[] = [
     ...pendingItems,
     ...(input.projectFolders != null
       ? spliceProjectFolderListItems(threadItems, activeEnd, input.projectFolders, shelfDisabled)
-      : threadItems.slice(0, activeEnd)),
+      : input.dateGrouping && activeByTimeIndex !== null
+        ? [
+            ...threadItems.slice(0, activeByTimeIndex),
+            ...groupListItemsByDate(
+              threadItems.slice(activeByTimeIndex, activeEnd),
+              input.dateGrouping,
+              resolve,
+              activityTimestampMs,
+              "v2-date:active:",
+            ),
+          ]
+        : threadItems.slice(0, activeEnd)),
   ];
   if (workingShelfHeaderIndex !== null && workingCount > 0) {
     result.push({
@@ -849,7 +878,13 @@ export function buildThreadListV2ListItems(input: {
     const settledItems = threadItems.slice(settledShelfHeaderIndex);
     result.push(
       ...(input.dateGrouping
-        ? groupSettledListItems(settledItems, input.dateGrouping, resolve)
+        ? groupListItemsByDate(
+            settledItems,
+            input.dateGrouping,
+            resolve,
+            settledTimestampMs,
+            "v2-date:",
+          )
         : settledItems),
     );
   }
@@ -897,6 +932,8 @@ export function buildThreadListV2Items(input: {
   readonly isListedSettled?: (thread: EnvironmentThreadShell) => boolean;
   /** Settled threads in scope that are not local (older settled threads not loaded). */
   readonly unloadedSettledCount?: number;
+  /** Lists Active newest first by activity instead of the user's order. */
+  readonly sortActiveByActivity?: boolean;
 }): ThreadListV2Layout {
   const now = input.now;
   const pending =
@@ -915,6 +952,8 @@ export function buildThreadListV2Items(input: {
     : null;
   const projectFolders = input.projectFolders ?? null;
   const workingShelfEnabled = input.workingShelfEnabled === true && projectFolders === null;
+  // Folders already list active threads by time.
+  const sortActiveByActivity = input.sortActiveByActivity === true && projectFolders === null;
   const partition = partitionThreadList({
     threads: input.threads,
     now,
@@ -926,6 +965,7 @@ export function buildThreadListV2Items(input: {
     queuedThreadKeys: input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined,
     workingShelfEnabled,
     sortActiveBySend: projectFolders !== null,
+    sortActiveByActivity,
     isWorking: input.isWorking,
     inboxReturnAt: input.inboxReturnAt,
     sortSettled: sortSettledThreadsReusingLast,
@@ -983,6 +1023,7 @@ export function buildThreadListV2Items(input: {
       snoozedShelfHeaderIndex: null,
       settledCount: 0,
       settledShelfHeaderIndex: null,
+      activeByTimeIndex: null,
       nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
       contentOnlyThreadKeys,
     };
@@ -996,7 +1037,7 @@ export function buildThreadListV2Items(input: {
   const orderedReview = workingShelfEnabled ? partition.activeThreads.filter(isThreadInReview) : [];
   const inReview = new Set(orderedReview);
   const orderedActive =
-    projectFolders !== null || workingShelfEnabled
+    projectFolders !== null || workingShelfEnabled || sortActiveByActivity
       ? inReview.size === 0
         ? partition.activeThreads
         : partition.activeThreads.filter((thread) => !inReview.has(thread))
@@ -1045,6 +1086,7 @@ export function buildThreadListV2Items(input: {
           selectedThreadKey,
         });
   const orderedActiveGroups = builtFolders ? null : threadGroupRows(orderedActive);
+  const activeByTimeIndex = sortActiveByActivity ? items.length : null;
   for (const thread of builtFolders ? builtFolders.visibleThreads : orderedActive) {
     items.push({
       thread,
@@ -1128,6 +1170,7 @@ export function buildThreadListV2Items(input: {
     snoozedShelfHeaderIndex,
     settledCount: shelves.settledCount,
     settledShelfHeaderIndex,
+    activeByTimeIndex,
     nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
     contentOnlyThreadKeys: new Set<string>(),
   };
