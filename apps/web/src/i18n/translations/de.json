@@ -38314,5 +38314,66 @@
       "unsettled"
     ],
     " offen"
-  ]
+  ],
+  "8eac0d613f6e0471": "Weitere Zeilenlayout-Optionen…",
+  "2605d384147be663": "Nach Datum gruppieren",
+  "aa4548f6b500cc9e": "Kurze Ticketnummer",
+  "cfb14a099a6e6757": "Kompakte Zeilen",
+  "03621ad9fec6bc92": "Heute",
+  "c42f83c7a57cbd4c": "Heute",
+  "01bf8abbf9409627": "Ansichtsoptionen",
+  "e3dfebc5528f7afa": "Ansichtsoptionen der Seitenleiste",
+  "da2d76003ad10b3a": "Ticket im Titel ausblenden",
+  "195328c194e426d1": "Rechnername",
+  "2c719ddc5fef550a": "Zeigt einen Status wie Fertig oder Geweckt als Text statt als farbigen Punkt.",
+  "eb2225c467a0df36": "Seitenleiste Kalender Raster Beiträge Tage Wochen Filter Verlauf",
+  "ed977dccee4fdf71": "Letzte Woche",
+  "8645583332ec940f": "Projektname",
+  "430d88d1d7558e45": "Fügt in zeitlich sortierte Listen der Seitenleiste, etwa Erledigt und Projektordner, Überschriften wie Heute und Gestern ein.",
+  "0ca3b9fdd2b079f2": "Seitenleiste Thread Titel Issue Schlüssel Ticket Präfix entfernen linear jira",
+  "736b5d324bb50d80": "Statustext",
+  "667271ed54c1fc86": "Layout",
+  "b8480c6dfd09d39c": "Ticket im Titel ausblenden",
+  "bca5490aad8d0f6a": "Statustext",
+  "a371e53b1ef3a7f0": "Beginnt ein Thread-Titel mit dem Schlüssel eines verknüpften Issues, wird der Schlüssel im Titel in der Seitenleiste weggelassen.",
+  "d954b8e0dec8fb2c": "Gestern",
+  "73f3511661c97bb6": "Aktivitäts-Heatmap",
+  "5d90bee6bc773d1f": "In Zeilen anzeigen",
+  "9b7e0799c49059d9": "Seitenleiste kompakt fertig geweckt arbeitet Beschriftung Punkt",
+  "6f7afa24cd7fc7c1": "Thread-Aktivität",
+  "49bcc0eedde47865": "Kurze Ticketnummer",
+  "5299b2286ac207e3": "Zeigt jeden Thread der Seitenleiste in einer kurzen Zeile mit Statuspunkt, Titel, verknüpftem Issue und Zeit.",
+  "f98d069c2f236017": "Seitenleiste eine Zeile dicht klein Thread Zeile Status Punkt",
+  "5ceb61bc2f216833": "Aktivitäts-Heatmap",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Thread"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Threads"
+        ]
+      }
+    ]
+  ],
+  "57bd94f6f6554806": "Kompakte Zeilen",
+  "e3e5252e7cc797b6": "Seitenleiste kompakt Issue Schlüssel Nummer Ticket linear jira",
+  "22d0e8695940086f": "Zeigt ein verknüpftes Issue mit seiner Nummer, etwa #5890 für SOL-5890.",
+  "f78565db1bae9fbb": "Nach Datum gruppieren",
+  "6568de29b404428c": "Zeigt über den Threads der Seitenleiste ein Raster der letzten 13 Wochen mit einem Feld pro Tag. Klicke auf einen Tag, um nur seine Threads aufzulisten.",
+  "1b17d1b2a492b51f": "Löschen",
+  "fd529918bd5dfe3a": "Seitenleiste Überschriften heute gestern Woche Monat Jahr erledigt Ordner"
 }

@@ -40,11 +40,13 @@ import {
   isThreadInReview,
   isThreadWorking,
   sortInboxThreadsByReturn,
+  threadSendTimestampMs,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import {
   countThreadsByProject,
   deriveThreadListShelves,
   NO_PROJECT_THREADS,
+  filterVisibleThreadListThreads,
   partitionThreadList,
   PROJECT_FOLDER_PREVIEW_COUNT,
   resolveOlderSettledScopes,
@@ -53,7 +55,18 @@ import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
-import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
+import {
+  activeSortKeys,
+  resolveSettledThreadTimestamp,
+  resolveThreadActivityTimestamp,
+  sortSettledThreads,
+} from "@t3tools/client-runtime/state/thread-sort";
+import {
+  groupedRowTimeStyle,
+  groupThreadsByDate,
+  startOfLocalDay,
+  type ThreadDateBucket,
+} from "@t3tools/client-runtime/thread-list-view";
 import { threadGroups } from "@t3tools/client-runtime/state/thread-groups";
 import {
   filterSearchableThreads,
@@ -332,10 +345,14 @@ import {
   sidebarFolderRowId,
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
+  SidebarDateHeader,
   SidebarDragBoundary,
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
+import { SidebarActivityHeatmap } from "./sidebar/SidebarActivityHeatmap";
+import { useLocalDayNow } from "../hooks/useLocalDayNow";
+import { listWeekStartsOn } from "../timestampFormat";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -476,6 +493,42 @@ function scrollSidebarToTop(content: HTMLElement | null) {
   content?.closest("[data-slot=scroll-area-viewport]")?.scrollTo({ top: 0 });
 }
 
+interface SidebarDateMarks {
+  readonly headers: Map<string, { readonly bucket: ThreadDateBucket; readonly count: number }>;
+  readonly times: Map<
+    string,
+    { readonly style: ReturnType<typeof groupedRowTimeStyle>; readonly ms: number }
+  >;
+}
+
+/** Date headers before each run of a time-sorted list, and the time each of its rows shows. */
+function addSidebarDateMarks(
+  marks: SidebarDateMarks,
+  threads: readonly EnvironmentThreadShell[],
+  timestampMs: (thread: EnvironmentThreadShell) => number | null,
+  nowMs: number,
+) {
+  for (const group of groupThreadsByDate(threads, timestampMs, nowMs, listWeekStartsOn)) {
+    const first = group.items[0];
+    if (first) {
+      marks.headers.set(threadShellKey(first), {
+        bucket: group.bucket,
+        count: group.items.length,
+      });
+    }
+    const style = groupedRowTimeStyle(group.bucket);
+    for (const thread of group.items) {
+      const ms = timestampMs(thread);
+      if (ms !== null) marks.times.set(threadShellKey(thread), { style, ms });
+    }
+  }
+}
+
+function settledTimestampMs(thread: EnvironmentThreadShell): number | null {
+  const timestamp = resolveSettledThreadTimestamp(thread);
+  return timestamp === null ? null : Date.parse(timestamp);
+}
+
 function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id">): string {
   return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 }
@@ -518,6 +571,8 @@ function useSidebarThreads(input: {
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
+  // A heatmap day filter lists every matching thread, so shelves and folders open in full.
+  readonly showAllShelves: boolean;
 }) {
   const {
     projectScopeKey,
@@ -531,6 +586,7 @@ function useSidebarThreads(input: {
     departingThreadKey,
     folderGroups,
     keepEmptyFolders: keepEmpty,
+    showAllShelves,
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
@@ -543,26 +599,30 @@ function useSidebarThreads(input: {
   const nowMinute = useNowMinute();
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
-  const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
+  const [storedSettledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
-  const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
+  const [storedSnoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
     SNOOZED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
-  const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
+  const [storedWorkingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
     WORKING_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
-  const [reviewShelfExpanded, setReviewShelfExpanded] = useLocalStorage(
+  const settledShelfExpanded = storedSettledShelfExpanded || showAllShelves;
+  const snoozedShelfExpanded = storedSnoozedShelfExpanded || showAllShelves;
+  const workingShelfExpanded = storedWorkingShelfExpanded || showAllShelves;
+  const [storedReviewShelfExpanded, setReviewShelfExpanded] = useLocalStorage(
     REVIEW_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
+  const reviewShelfExpanded = storedReviewShelfExpanded || showAllShelves;
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -605,7 +665,7 @@ function useSidebarThreads(input: {
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
-    expanded: settledShelfExpanded,
+    expanded: storedSettledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
   const shelves = deriveThreadListShelves({
@@ -617,7 +677,7 @@ function useSidebarThreads(input: {
     settledShelfExpanded,
     workingRouteThreadKey: routeRowThreadKey,
     parkedRouteThreadKey: shelfRouteThreadKey,
-    settledLimit: settledVisibleCount,
+    settledLimit: showAllShelves ? Number.POSITIVE_INFINITY : settledVisibleCount,
     isListedSettled: olderSettledShelf.isListed,
     unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
@@ -640,7 +700,8 @@ function useSidebarThreads(input: {
             projectExpandedById,
             sidebarFolderExpansionKeys(folder.group),
           );
-          const showAll = !collapsed && showAllFolderKeys.has(folder.group.projectKey);
+          const showAll =
+            !collapsed && (showAllShelves || showAllFolderKeys.has(folder.group.projectKey));
           // A closed folder previews nothing; either way the open thread stays listed.
           const previewCount = collapsed ? 0 : PROJECT_FOLDER_PREVIEW_COUNT;
           const tail = folder.threads.slice(previewCount);
@@ -1141,6 +1202,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
+  const compactRows = useClientSettings((settings) => settings.sidebarCompactRows);
+  const groupByDate = useClientSettings((settings) => settings.sidebarGroupByDate);
+  const heatmapEnabled = useClientSettings((settings) => settings.sidebarActivityHeatmap);
+  const dayNowMs = useLocalDayNow();
+  const [heatmapDay, setHeatmapDay] = useState<number | null>(null);
+  const activityDay = heatmapEnabled ? heatmapDay : null;
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -1538,7 +1605,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     serverConfigs,
     connectedEnvironmentIds,
     optimisticDrop,
-    threads: listedThreads,
+    threads:
+      activityDay === null
+        ? listedThreads
+        : listedThreads.filter((thread) => {
+            const timestamp = resolveThreadActivityTimestamp(thread);
+            return timestamp !== null && startOfLocalDay(Date.parse(timestamp)) === activityDay;
+          }),
+    showAllShelves: activityDay !== null,
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
@@ -2357,6 +2431,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
   );
+  // Only time-sorted lists group by date: Settled, and boring-mode folders, which sort by send.
+  const dateMarks: SidebarDateMarks = { headers: new Map(), times: new Map() };
+  if (groupByDate) {
+    if (settledShelfExpanded) {
+      addSidebarDateMarks(dateMarks, renderedSettledThreads, settledTimestampMs, dayNowMs);
+    }
+    for (const folder of projectFolders ?? []) {
+      addSidebarDateMarks(dateMarks, folder.threads, threadSendTimestampMs, dayNowMs);
+    }
+  }
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
@@ -3925,6 +4009,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {heatmapEnabled && !isSearchingThreads ? (
+              <SidebarActivityHeatmap
+                threads={filterVisibleThreadListThreads(listedThreads, {
+                  scopedProjectKeys,
+                  delegatedUnderParent,
+                })}
+                nowMs={dayNowMs}
+                selectedDay={activityDay}
+                onSelectDay={setHeatmapDay}
+              />
+            ) : null}
           </SidebarGroup>
         }
       >
@@ -4111,12 +4206,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const rowVariant = outline
                         ? "outline"
                         : folderRow
-                          ? folderRowsMultiline
+                          ? folderRowsMultiline && !compactRows
                             ? "folder-multiline"
                             : "folder"
-                          : isCard
+                          : isCard && !compactRows
                             ? "card"
                             : "slim";
+                      const groupedTime = dateMarks.times.get(threadKey);
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4129,6 +4225,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
+                          compact={compactRows}
+                          groupedTimeStyle={groupedTime?.style}
+                          groupedTimeMs={groupedTime?.ms}
                           showsModelName={outline?.differences.model}
                           lastInGroup={outline?.members.at(-1) === thread}
                           followsGroupDrag={outline !== undefined && outline === draggedOutline}
@@ -4246,10 +4345,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onDraftContextMenu={handleDraftContextMenu}
                       />,
                     ];
+                    const placedDateHeaders = new Set<string>();
+                    const pushDateHeader = (threadKey: string) => {
+                      const header = dateMarks.headers.get(threadKey);
+                      if (!header || placedDateHeaders.has(threadKey)) return;
+                      placedDateHeaders.add(threadKey);
+                      items.push(
+                        <SidebarDateHeader
+                          key={`date-header:${threadKey}`}
+                          bucket={header.bucket}
+                          count={header.count}
+                        />,
+                      );
+                    };
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
+                        const firstMember = outline.members[0];
+                        if (firstMember) pushDateHeader(threadShellKey(firstMember));
                         const pinTargets = groupPinTargets(outline);
                         items.push(
                           <SidebarThreadGroup
@@ -4334,8 +4448,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       if (item.kind === "thread") {
                         // Folders draw active rows in their own place below.
                         if (projectFolders !== null && item.section === "active") continue;
-                        if (!item.hidden)
+                        if (!item.hidden) {
+                          pushDateHeader(item.key);
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
+                        }
                         continue;
                       }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
@@ -4354,6 +4470,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             />,
                           );
                           for (const thread of folder.threads) {
+                            pushDateHeader(threadShellKey(thread));
                             items.push(renderThreadRow(thread, "active", folderRow));
                           }
                           if (showMore || folder.canShowLess) {

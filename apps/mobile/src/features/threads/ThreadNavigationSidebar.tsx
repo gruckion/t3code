@@ -41,6 +41,11 @@ import {
   useThreadListOnScreen,
 } from "../../state/threads";
 import { useThreadListV2ShelfPreferences } from "./use-thread-list-v2-shelf-preferences";
+import { useThreadListDisplay, useThreadListDisplayMenuItem } from "./thread-list-display";
+import {
+  ThreadListActivityHeatmap,
+  useThreadActivityHeatmap,
+} from "./thread-list-activity-heatmap";
 import { useThreadListNow } from "./use-thread-list-now";
 import { usePendingThreadOrder } from "../../state/thread-order";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
@@ -88,6 +93,7 @@ import {
   ThreadListV2PendingRow,
   ThreadListV2ReviewShelfHeader,
   ThreadListV2Row,
+  ThreadListV2DateHeader,
   ThreadListV2SettledShelfHeader,
   ThreadListV2ShowMoreRow,
   ThreadListV2SnoozedShelfHeader,
@@ -162,6 +168,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const gt = useGT();
   const searchHistory = useThreadSearchHistory(props.onSearchQueryChange);
   const rowLayout = useThreadRowLayout();
+  const display = useThreadListDisplay();
+  const displayMenuItem = useThreadListDisplayMenuItem();
+  const [activityDay, setActivityDay] = useState<number | null>(null);
+  const activityDayStartMs = display.sidebarActivityHeatmap ? activityDay : null;
   const messages = useMessages();
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { themeVariables: materialTheme } = useAppearancePreferences();
@@ -398,7 +408,25 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
+    compactRows: display.sidebarCompactRows,
+    groupByDate: display.sidebarGroupByDate,
+    activityDayStartMs,
   });
+  const activityHeatmap = useThreadActivityHeatmap({
+    enabled: display.sidebarActivityHeatmap && !searching,
+    threads: launchingThreads,
+    environmentId: options.selectedEnvironmentId,
+    projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
+    now,
+  });
+  const listHeader = activityHeatmap ? (
+    <ThreadListActivityHeatmap
+      heatmap={activityHeatmap}
+      selectedDayStartMs={activityDayStartMs}
+      onSelectDay={setActivityDay}
+      pane="sidebar"
+    />
+  ) : null;
   const visibleThreads = threadListV2Items.flatMap((item) =>
     item.type === "v2-thread" ? [item.item.thread] : [],
   );
@@ -529,6 +557,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     rowPermissionsByEnvironmentId,
     threadSearchMatchByKey,
     rowLayout,
+    display,
   };
   useThreadJumpShortcuts(threadListV2Items, handleSelectThread, props.onOpenPendingTask);
   const sidebarItemsAreEqual = (previous: SidebarListItem, item: SidebarListItem): boolean => {
@@ -591,6 +620,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         return (
           <ThreadListV2Row
             rowLayout={rowLayout}
+            display={display}
             selectionMode={selectionMode}
             multiSelected={selectedThreadKeys.has(threadKey)}
             onStartMultiSelect={startSelection}
@@ -719,6 +749,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             pane="sidebar"
           />
         );
+      case "v2-date-header":
+        return <ThreadListV2DateHeader label={item.label} count={item.count} pane="sidebar" />;
       case "v2-settled-shelf":
         return (
           <ThreadListV2SettledShelfHeader
@@ -753,21 +785,24 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       }}
       filter={{
         customized: options.selectedEnvironmentId !== null || selectedProjectKey !== null,
-        items: buildHomeListFilterMenuItems(
-          {
-            environments,
-            projects: projectFilterOptions.projects,
-            allProjectCounts: projectFilterOptions.allCounts,
-            selectedEnvironmentId: options.selectedEnvironmentId,
-            selectedProjectKey,
-            onEnvironmentChange: setSelectedEnvironmentId,
-            onProjectChange: setSelectedProjectKey,
-            ...(visibleThreads.length > 0 && !selectionMode
-              ? { onSelectThreads: () => startSelection() }
-              : {}),
-          },
-          messages,
-        ),
+        items: [
+          ...buildHomeListFilterMenuItems(
+            {
+              environments,
+              projects: projectFilterOptions.projects,
+              allProjectCounts: projectFilterOptions.allCounts,
+              selectedEnvironmentId: options.selectedEnvironmentId,
+              selectedProjectKey,
+              onEnvironmentChange: setSelectedEnvironmentId,
+              onProjectChange: setSelectedProjectKey,
+              ...(visibleThreads.length > 0 && !selectionMode
+                ? { onSelectThreads: () => startSelection() }
+                : {}),
+            },
+            messages,
+          ),
+          displayMenuItem,
+        ],
       }}
       sidebar={{
         width: props.width,
@@ -858,6 +893,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListHeaderComponent={listHeader}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>
@@ -888,7 +924,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           overflow: "hidden",
         }}
       >
-        {listItems.length === 0 ? (
+        {listItems.length === 0 && activityDayStartMs === null ? (
           <View className="flex-1 items-center justify-center">{listEmpty}</View>
         ) : (
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
@@ -921,6 +957,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListHeaderComponent={listHeader}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>

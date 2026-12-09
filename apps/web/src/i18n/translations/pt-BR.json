@@ -38306,5 +38306,66 @@
       "unsettled"
     ],
     " em aberto"
-  ]
+  ],
+  "03621ad9fec6bc92": "Hoje",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads"
+        ]
+      }
+    ]
+  ],
+  "2605d384147be663": "Agrupar por data",
+  "5299b2286ac207e3": "Mostra cada thread da barra lateral em uma linha curta com um ponto de status, o título, a issue vinculada e o horário.",
+  "6568de29b404428c": "Mostra acima das threads da barra lateral uma grade das últimas 13 semanas, uma célula por dia. Clique em um dia para listar só as threads dele.",
+  "eb2225c467a0df36": "barra lateral calendário grade contribuições dias semanas filtro histórico",
+  "195328c194e426d1": "Nome da máquina",
+  "01bf8abbf9409627": "Opções de exibição",
+  "d954b8e0dec8fb2c": "Ontem",
+  "6f7afa24cd7fc7c1": "Atividade das threads",
+  "2c719ddc5fef550a": "Mostra um status como Concluído ou Despertou em texto em vez de um ponto colorido.",
+  "9b7e0799c49059d9": "barra lateral compacto concluído despertou trabalhando rótulo ponto",
+  "cfb14a099a6e6757": "Linhas compactas",
+  "bca5490aad8d0f6a": "Texto de status",
+  "da2d76003ad10b3a": "Ocultar ticket no título",
+  "a371e53b1ef3a7f0": "Quando o título de uma thread começa com a chave de uma issue vinculada, a chave fica fora do título na barra lateral.",
+  "aa4548f6b500cc9e": "Ticket curto",
+  "736b5d324bb50d80": "Texto de status",
+  "0ca3b9fdd2b079f2": "barra lateral thread título issue chave ticket prefixo remover linear jira",
+  "b8480c6dfd09d39c": "Ocultar ticket no título",
+  "49bcc0eedde47865": "Ticket curto",
+  "fd529918bd5dfe3a": "barra lateral cabeçalhos hoje ontem semana mês ano concluídas pastas",
+  "57bd94f6f6554806": "Linhas compactas",
+  "22d0e8695940086f": "Mostra uma issue vinculada pelo número, como #5890 para SOL-5890.",
+  "f78565db1bae9fbb": "Agrupar por data",
+  "430d88d1d7558e45": "Coloca cabeçalhos como Hoje e Ontem nas listas da barra lateral ordenadas por tempo, como Concluídas e as pastas de projeto.",
+  "f98d069c2f236017": "barra lateral uma linha denso pequeno thread linha status ponto",
+  "667271ed54c1fc86": "Layout",
+  "e3e5252e7cc797b6": "barra lateral compacto issue chave número ticket linear jira",
+  "1b17d1b2a492b51f": "Limpar",
+  "73f3511661c97bb6": "Mapa de atividade",
+  "5d90bee6bc773d1f": "Mostrar nas linhas",
+  "8645583332ec940f": "Nome do projeto",
+  "8eac0d613f6e0471": "Mais opções de layout das linhas…",
+  "ed977dccee4fdf71": "Semana passada",
+  "e3dfebc5528f7afa": "Opções de exibição da barra lateral",
+  "5ceb61bc2f216833": "Mapa de atividade",
+  "c42f83c7a57cbd4c": "Hoje"
 }

@@ -29611,5 +29611,73 @@
       "unsettled"
     ],
     " nierozliczonych"
-  ]
+  ],
+  "57a555ea9bc0e028": "Dziś",
+  "57bd94f6f6554806": "Kompaktowe wiersze",
+  "f1eb843a33b539c9": "Wyczyść filtr dnia",
+  "333462e0353dd2eb": "Dziś",
+  "ceae41362a55fcb5": "Pokaż w wierszach",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątek"
+        ],
+        "few": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątki"
+        ],
+        "many": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątków"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątku"
+        ]
+      }
+    ]
+  ],
+  "5d861a7e9e57cdbd": "Wyświetlanie",
+  "5dffebcef78e85e0": "Zeszły tydzień",
+  "73f3511661c97bb6": "Mapa aktywności",
+  "f78565db1bae9fbb": "Grupuj według daty",
+  "4ff600596266cb84": "Opcje wyświetlania listy wątków",
+  "ca6c28c7b2cbbce5": "Wyczyść",
+  "717b86261d0e7b62": "zgłoszenie",
+  "49bcc0eedde47865": "Krótki numer zgłoszenia",
+  "027122edb0efe04d": "Wczoraj",
+  "d9b307729a2ddeaf": "Nazwa komputera",
+  "cc68969039502339": "mapa cieplna",
+  "04e12c095de320ac": "kompaktowy",
+  "da2d76003ad10b3a": "Ukryj zgłoszenie w tytule",
+  "96bd34d4cf7a401a": "grupuj według daty",
+  "736b5d324bb50d80": "Tekst stanu"
 }

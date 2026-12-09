@@ -38366,5 +38366,66 @@
       "unsettled"
     ],
     " unsettled"
-  ]
+  ],
+  "6f7afa24cd7fc7c1": "Thread activity",
+  "bca5490aad8d0f6a": "Status text",
+  "22d0e8695940086f": "Show a linked issue by its number, such as #5890 for SOL-5890.",
+  "da2d76003ad10b3a": "Hide ticket in title",
+  "73f3511661c97bb6": "Activity heatmap",
+  "fd529918bd5dfe3a": "sidebar headers today yesterday week month year settled folders",
+  "aa4548f6b500cc9e": "Short ticket",
+  "667271ed54c1fc86": "Layout",
+  "5299b2286ac207e3": "Show each sidebar thread on one short line with a status dot, its title, linked issue, and time.",
+  "e3dfebc5528f7afa": "Sidebar view options",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads"
+        ]
+      }
+    ]
+  ],
+  "b8480c6dfd09d39c": "Hide ticket in title",
+  "9b7e0799c49059d9": "sidebar compact done woke working label dot",
+  "1b17d1b2a492b51f": "Clear",
+  "8645583332ec940f": "Project name",
+  "8eac0d613f6e0471": "More row layout options…",
+  "a371e53b1ef3a7f0": "When a thread title starts with the key of an issue linked to it, leave the key out of the sidebar title.",
+  "cfb14a099a6e6757": "Compact rows",
+  "430d88d1d7558e45": "Put Today, Yesterday, and earlier headers in sidebar lists sorted by time, such as Settled and project folders.",
+  "49bcc0eedde47865": "Short ticket",
+  "03621ad9fec6bc92": "Today",
+  "2c719ddc5fef550a": "Show a status such as Done or Woke as text instead of a colored dot.",
+  "57bd94f6f6554806": "Compact rows",
+  "2605d384147be663": "Group by date",
+  "5ceb61bc2f216833": "Activity heatmap",
+  "f98d069c2f236017": "sidebar one line dense small thread row status dot",
+  "6568de29b404428c": "Show a grid of the last 13 weeks above the sidebar threads, one cell per day. Click a day to list only its threads.",
+  "f78565db1bae9fbb": "Group by date",
+  "195328c194e426d1": "Machine name",
+  "5d90bee6bc773d1f": "Show on rows",
+  "eb2225c467a0df36": "sidebar calendar grid contributions days weeks filter history",
+  "0ca3b9fdd2b079f2": "sidebar thread title issue key ticket prefix strip linear jira",
+  "01bf8abbf9409627": "View options",
+  "736b5d324bb50d80": "Status text",
+  "e3e5252e7cc797b6": "sidebar compact issue key number ticket linear jira",
+  "d954b8e0dec8fb2c": "Yesterday",
+  "c42f83c7a57cbd4c": "Today",
+  "ed977dccee4fdf71": "Last week"
 }

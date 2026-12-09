@@ -24247,5 +24247,53 @@
       "unsettled"
     ],
     " sin cerrar"
-  ]
+  ],
+  "cc68969039502339": "mapa de calor",
+  "5dffebcef78e85e0": "La semana pasada",
+  "717b86261d0e7b62": "ticket",
+  "f78565db1bae9fbb": "Agrupar por fecha",
+  "96bd34d4cf7a401a": "agrupar por fecha",
+  "04e12c095de320ac": "compacto",
+  "57bd94f6f6554806": "Filas compactas",
+  "4ff600596266cb84": "Opciones de visualización de la lista de hilos",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " hilo"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " hilos"
+        ]
+      }
+    ]
+  ],
+  "73f3511661c97bb6": "Mapa de actividad",
+  "d9b307729a2ddeaf": "Nombre del equipo",
+  "da2d76003ad10b3a": "Ocultar el ticket en el título",
+  "ceae41362a55fcb5": "Mostrar en las filas",
+  "5d861a7e9e57cdbd": "Visualización",
+  "ca6c28c7b2cbbce5": "Quitar",
+  "57a555ea9bc0e028": "Hoy",
+  "333462e0353dd2eb": "Hoy",
+  "736b5d324bb50d80": "Texto de estado",
+  "f1eb843a33b539c9": "Quitar el filtro de día",
+  "027122edb0efe04d": "Ayer",
+  "49bcc0eedde47865": "Ticket corto"
 }
