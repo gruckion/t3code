@@ -1,0 +1,84 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - group "State" [ref=e4]:
+      - button "Off" [ref=e5] [cursor=pointer]
+      - button "Listening" [ref=e6] [cursor=pointer]
+      - button "Working" [ref=e7] [cursor=pointer]
+      - button "Speaking" [active] [pressed] [ref=e8] [cursor=pointer]
+      - button "Interrupted" [ref=e9] [cursor=pointer]
+    - group "Theme" [ref=e10]:
+      - button "Auto" [pressed] [ref=e11] [cursor=pointer]
+      - button "Light" [ref=e12] [cursor=pointer]
+      - button "Dark" [ref=e13] [cursor=pointer]
+  - generic [ref=e14]:
+    - region "Web and desktop" [ref=e15]:
+      - generic [ref=e16]:
+        - generic [ref=e17]: t3code-daily
+        - generic [ref=e18]: /
+        - heading "Hub" [level=2] [ref=e21]
+      - generic [ref=e23]:
+        - generic [ref=e24]: Morning. Which threads need me?
+        - generic [ref=e26]: Listed T3 threads
+        - generic [ref=e35]:
+          - paragraph [ref=e37]:
+            - text: Two.
+            - strong [ref=e38]: "child: project picker counts"
+            - text: is waiting on your approval to run the migration, and
+            - strong [ref=e39]: "child: read-aloud money speech"
+            - text: finished and wants a review. The rest are running or idle.
+          - generic [ref=e40]:
+            - button "Copy" [ref=e41] [cursor=pointer]
+            - button "Fork" [ref=e44] [cursor=pointer]
+            - button "Reply" [ref=e47] [cursor=pointer]
+            - button "Read aloud" [ref=e50] [cursor=pointer]
+            - time [ref=e53]: 9:12 AM
+        - generic [ref=e135]:
+          - generic [ref=e136]: What's happening with the sidebar compact view thread?
+          - generic [ref=e138]:
+            - generic [ref=e139]: Listed T3 threads
+            - generic [ref=e152]:
+              - text: Read thread “
+              - 'link "child: sidebar compact view" [ref=e153] [cursor=pointer]':
+                - /url: "#"
+              - text: ”
+          - generic [ref=e156]:
+            - paragraph [ref=e158]:
+              - text: It finished its last turn twelve minutes ago.
+              - generic [ref=e159]: It added a compact density toggle to the sidebar and cut row height to 28 pixels.
+              - text: Typecheck and the sidebar browser tests pass. It is waiting on your review before it opens the PR.
+            - generic [ref=e160]:
+              - button "Copy" [ref=e161] [cursor=pointer]
+              - button "Read aloud" [pressed] [ref=e164] [cursor=pointer]
+      - toolbar "Live" [ref=e167]:
+        - generic [ref=e168]:
+          - button "End live" [ref=e169] [cursor=pointer]
+          - status [ref=e172]:
+            - generic [ref=e177]: Speaking
+          - button "Mute" [ref=e203] [cursor=pointer]
+    - region "Mobile" [ref=e78]:
+      - generic [ref=e79]:
+        - generic [ref=e80]: 9:41
+        - generic [ref=e85]:
+          - generic [ref=e86]: Threads
+          - generic [ref=e89]:
+            - generic [ref=e90]: Hub
+            - generic [ref=e91]: t3code-daily
+        - generic [ref=e92]:
+          - generic [ref=e93]: Morning. Which threads need me?
+          - generic [ref=e95]: Listed T3 threads
+          - generic [ref=e101]:
+            - paragraph [ref=e103]: "Two. child: project picker counts is waiting on your approval to run the migration, and child: read-aloud money speech finished and wants a review. The rest are running or idle."
+            - time [ref=e117]: 9:12 AM
+          - generic [ref=e206]:
+            - generic [ref=e207]: What's happening with the sidebar compact view thread?
+            - generic [ref=e209]:
+              - generic [ref=e210]: Listed T3 threads
+              - generic [ref=e215]: "Read thread “child: sidebar compact view”"
+            - paragraph [ref=e222]:
+              - text: It finished its last turn twelve minutes ago.
+              - generic [ref=e223]: It added a compact density toggle to the sidebar and cut row height to 28 pixels.
+              - text: Typecheck and the sidebar browser tests pass. It is waiting on your review before it opens the PR.
+        - generic [ref=e225]:
+          - button "End live" [ref=e226] [cursor=pointer]
+          - generic [ref=e229]: Speaking
+          - button "Mute" [ref=e260] [cursor=pointer]

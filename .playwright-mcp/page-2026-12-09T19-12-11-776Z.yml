@@ -1,0 +1,64 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - group "State" [ref=e4]:
+      - button "Off" [pressed] [ref=e5] [cursor=pointer]
+      - button "Listening" [ref=e6] [cursor=pointer]
+      - button "Working" [ref=e7] [cursor=pointer]
+      - button "Speaking" [ref=e8] [cursor=pointer]
+      - button "Interrupted" [ref=e9] [cursor=pointer]
+    - group "Theme" [ref=e10]:
+      - button "Auto" [pressed] [ref=e11] [cursor=pointer]
+      - button "Light" [ref=e12] [cursor=pointer]
+      - button "Dark" [ref=e13] [cursor=pointer]
+  - generic [ref=e14]:
+    - region "Web and desktop" [ref=e15]:
+      - generic [ref=e16]:
+        - generic [ref=e17]: t3code-daily
+        - generic [ref=e18]: /
+        - heading "Hub" [level=2] [ref=e21]
+      - generic [ref=e23]:
+        - generic [ref=e24]: Morning. Which threads need me?
+        - generic [ref=e26]: Listed T3 threads
+        - generic [ref=e35]:
+          - paragraph [ref=e37]:
+            - text: Two.
+            - strong [ref=e38]: "child: project picker counts"
+            - text: is waiting on your approval to run the migration, and
+            - strong [ref=e39]: "child: read-aloud money speech"
+            - text: finished and wants a review. The rest are running or idle.
+          - generic [ref=e40]:
+            - button "Copy" [ref=e41] [cursor=pointer]
+            - button "Fork" [ref=e44] [cursor=pointer]
+            - button "Reply" [ref=e47] [cursor=pointer]
+            - button "Read aloud" [ref=e50] [cursor=pointer]
+            - time [ref=e53]: 9:12 AM
+      - generic [ref=e55]:
+        - generic [ref=e56]: Ask anything. @ files, $ skills, / commands
+        - generic [ref=e57]:
+          - button "Attach" [ref=e58] [cursor=pointer]
+          - generic [ref=e61]:
+            - generic [ref=e62]:
+              - button "Claude Opus" [ref=e63] [cursor=pointer]
+              - button "High" [ref=e66] [cursor=pointer]
+            - button "Start voice input" [ref=e69] [cursor=pointer]
+            - button "Live" [ref=e72] [cursor=pointer]
+            - button "Send" [disabled] [ref=e75] [cursor=pointer]
+    - region "Mobile" [ref=e78]:
+      - generic [ref=e79]:
+        - generic [ref=e80]: 9:41
+        - generic [ref=e85]:
+          - generic [ref=e86]: Threads
+          - generic [ref=e89]:
+            - generic [ref=e90]: Hub
+            - generic [ref=e91]: t3code-daily
+        - generic [ref=e92]:
+          - generic [ref=e93]: Morning. Which threads need me?
+          - generic [ref=e95]: Listed T3 threads
+          - generic [ref=e101]:
+            - paragraph [ref=e103]: "Two. child: project picker counts is waiting on your approval to run the migration, and child: read-aloud money speech finished and wants a review. The rest are running or idle."
+            - time [ref=e117]: 9:12 AM
+        - generic [ref=e119]:
+          - generic [ref=e120]: Message
+          - generic [ref=e121]: Opus
+          - button "Start dictation" [ref=e124] [cursor=pointer]
+          - button "Live" [ref=e127] [cursor=pointer]
