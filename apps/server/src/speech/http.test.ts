@@ -323,6 +323,28 @@ effectIt.effect(
           return Effect.succeed(EMPTY_SPEECH_SYNTHESIS_CATALOG);
         },
       });
+      const linkSynthesis = vi.fn();
+      const local = Layer.mock(LocalSpeechSynthesis.LocalSpeechSynthesis)({
+        catalog: Effect.succeed({
+          ...EMPTY_SPEECH_SYNTHESIS_CATALOG,
+          models: [
+            {
+              id: "fixture-voice",
+              name: "Fixture voice",
+              voices: [],
+              install: {
+                state: "installed",
+                size: 1,
+                linkedFrom: "/home/someone/models/voice.gguf",
+              },
+            },
+          ],
+        }),
+        link: (source) => {
+          linkSynthesis(source);
+          return Effect.succeed(EMPTY_SPEECH_SYNTHESIS_CATALOG);
+        },
+      });
       const linkedModel: EnvironmentSpeechModel = {
         id: "fixture/model",
         name: "Fixture",
