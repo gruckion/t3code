@@ -194,6 +194,9 @@ function isAgentBusyPromptError(error: EffectAcpErrors.AcpError): boolean {
   );
 }
 
+// ACP agents send task lists and plans; progress bars come only from Claude plugins.
+type AcpPlanArtifact = Exclude<OrchestrationV2PlanArtifact, { readonly kind: "progress_bar" }>;
+
 type AcpAppContextEntry = NonNullable<
   ProviderAdapter.ProviderAdapterV2TurnInput["appContext"]
 >[number];
@@ -2124,7 +2127,7 @@ interface ActiveAcpTurn {
         readonly nativeItemId: string;
         readonly ordinal: number;
       };
-      latest: OrchestrationV2PlanArtifact | null;
+      latest: AcpPlanArtifact | null;
     }
   >;
   interrupted: boolean;
@@ -6933,7 +6936,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             runId: origin.runId,
             nodeId,
           } as const;
-          let plan: OrchestrationV2PlanArtifact;
+          let plan: AcpPlanArtifact;
           if (update.kind === "removed") {
             if (planState.latest === null) return;
             plan = { ...planState.latest, status: "superseded" };

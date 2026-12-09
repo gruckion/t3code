@@ -26,6 +26,11 @@ import {
   parseClaudeWorkflowRunHandles,
 } from "./claudeWorkflowProgress.ts";
 import {
+  applyClaudePlanProgressCall,
+  CLAUDE_PLAN_PROGRESS_TOOL,
+  type ClaudePlanProgressBar,
+} from "./claudePlanProgress.ts";
+import {
   claudeAutoMemoryRestores,
   isUnchangedSinceRemovedWrite,
 } from "./claudeAutoMemoryRollback.ts";
@@ -6988,6 +6993,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         // compacts; persisted in native metadata so a restarted server does not resend them.
         const deliveredAppContext = new Map<string, ReadonlyMap<string, string>>();
         const latestPlanByKind = yield* Ref.make(new Map<string, OrchestrationV2PlanArtifact>());
+        // plan-progress bars live per native session across turns, keyed by session and bar id.
+        const planProgressBars = new Map<
+          string,
+          {
+            readonly planId: OrchestrationV2PlanArtifact["id"];
+            readonly bar: ClaudePlanProgressBar;
+          }
+        >();
         // Claude 5 task tools edit one list per native session, across turns.
         const taskListsByNativeThread = yield* Ref.make(
           new Map<string, ClaudeTaskList | undefined>(),
@@ -9892,6 +9905,47 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const updated = new Map(current);
             updated.set(latestPlanKey, plan);
             return updated;
+          });
+        });
+
+        const emitClaudePlanProgress = Effect.fnUntraced(function* (input: {
+          readonly context: ActiveClaudeTurnContext;
+          readonly nativeThreadId: string;
+          readonly toolCall: ActiveClaudeToolCall;
+          readonly result: string;
+        }) {
+          const callInput = claudeNativeToolInputValue(input.toolCall.input);
+          const barKey = (barId: string) => `${input.nativeThreadId}\u0000${barId}`;
+          const bar = applyClaudePlanProgressCall(
+            (barId) => planProgressBars.get(barKey(barId))?.bar,
+            callInput,
+            input.result,
+          );
+          if (bar === undefined) return;
+          const known = planProgressBars.get(barKey(bar.barId));
+          const planId =
+            known?.planId ??
+            (yield* idAllocator.allocate.plan({
+              threadId: input.context.input.threadId,
+              runId: input.context.input.runId,
+              driver: CLAUDE_PROVIDER,
+            }));
+          planProgressBars.set(barKey(bar.barId), { planId, bar });
+          yield* emitProviderEvent({
+            type: "plan.updated",
+            driver: CLAUDE_PROVIDER,
+            plan: {
+              id: planId,
+              threadId: input.context.input.threadId,
+              runId: input.context.input.runId,
+              nodeId: idAllocator.derive.nodeFromProviderItem({
+                driver: CLAUDE_PROVIDER,
+                nativeItemId: input.toolCall.nativeItemId,
+              }),
+              kind: "progress_bar",
+              status: bar.state === "done" ? "completed" : "active",
+              ...bar,
+            },
           });
         });
 
@@ -13513,6 +13567,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 (toolCall.toolName.startsWith("mcp__") ? withoutForgedMcpApp(output) : output),
               completedAt: yield* DateTime.now,
             });
+            if (
+              toolCall.toolName === CLAUDE_PLAN_PROGRESS_TOOL &&
+              claudeToolNonExecutionKind(message, toolResult.tool_use_id) === undefined &&
+              !isClaudeToolResultError(toolResult)
+            ) {
+              yield* emitClaudePlanProgress({
+                context,
+                nativeThreadId: liveQuery.nativeThreadId,
+                toolCall,
+                result: claudeSubagentRawResultText(output),
+              }).pipe(Effect.orDie);
+            }
             // Subagents write to the session's shared task store, so their
             // task tools update the parent turn's list. Failed or never-run
             // calls changed nothing.

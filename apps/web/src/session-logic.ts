@@ -260,6 +260,27 @@ export function findLatestTaskList(projection: ThreadStructure | null): TaskList
   return latest === null || latest.steps.length === 0 ? null : latest;
 }
 
+export type ProgressBarPlan = Extract<
+  OrchestrationV2PlanArtifact,
+  { readonly kind: "progress_bar" }
+>;
+
+/** The progress bars the latest run moved, while one is still open; none once all are done. */
+export function findOpenProgressBars(
+  projection: ThreadStructure | null,
+): ReadonlyArray<ProgressBarPlan> {
+  if (projection === null) return [];
+  let latestRun: ThreadStructure["runs"][number] | undefined;
+  for (const run of projection.runs) {
+    if (latestRun === undefined || run.ordinal > latestRun.ordinal) latestRun = run;
+  }
+  const bars = projection.plans.filter(
+    (plan): plan is ProgressBarPlan =>
+      plan.kind === "progress_bar" && plan.status !== "superseded" && plan.runId === latestRun?.id,
+  );
+  return bars.some((bar) => bar.status === "active") ? bars : [];
+}
+
 const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"]["type"]>([
   "fork",
   "handoff",

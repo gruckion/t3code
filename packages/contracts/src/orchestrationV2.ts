@@ -1719,6 +1719,20 @@ export const OrchestrationV2PlanArtifact = Schema.Union([
     steps: Schema.Array(OrchestrationV2PlanStep),
     explanation: Schema.optional(Schema.String),
   }),
+  /** A live progress bar an agent tool keeps, one per bar id, drawn above the composer. */
+  Schema.Struct({
+    ...OrchestrationV2PlanArtifactBaseFields,
+    kind: Schema.Literal("progress_bar"),
+    barId: TrimmedNonEmptyString,
+    title: TrimmedNonEmptyString,
+    state: Schema.Literals(["running", "needs_input", "error", "done"]),
+    stages: Schema.Array(
+      Schema.Struct({
+        name: TrimmedNonEmptyString,
+        steps: Schema.Array(OrchestrationV2PlanStep),
+      }),
+    ),
+  }),
 ]);
 export type OrchestrationV2PlanArtifact = typeof OrchestrationV2PlanArtifact.Type;
 
