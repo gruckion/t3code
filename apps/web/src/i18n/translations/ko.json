@@ -34617,5 +34617,15 @@
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "2095de010ee668a9": "File paths",
-  "63bb7c8a36a4be22": "리뷰 중"
+  "63bb7c8a36a4be22": "리뷰 중",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    "개 작업 중, ",
+    [
+      "unsettled"
+    ],
+    "개 미완료"
+  ]
 }

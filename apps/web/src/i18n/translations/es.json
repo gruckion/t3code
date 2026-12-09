@@ -38333,5 +38333,15 @@
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "1691f316af02e210": "Read web addresses as their site name, without the path.",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
-  "63bb7c8a36a4be22": "En revisión"
+  "63bb7c8a36a4be22": "En revisión",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en curso, ",
+    [
+      "unsettled"
+    ],
+    " sin cerrar"
+  ]
 }

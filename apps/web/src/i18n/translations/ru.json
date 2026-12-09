@@ -45888,5 +45888,15 @@
   "5d0049730d9679bb": "Jev API key",
   "94b29e3b4cdb6de9": "Narration model",
   "bd1b7dcaebc94718": "Links",
-  "63bb7c8a36a4be22": "На ревью"
+  "63bb7c8a36a4be22": "На ревью",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " в работе, ",
+    [
+      "unsettled"
+    ],
+    " не завершено"
+  ]
 }

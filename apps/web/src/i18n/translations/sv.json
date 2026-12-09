@@ -38241,5 +38241,15 @@
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
   "5d0049730d9679bb": "Jev API key",
-  "63bb7c8a36a4be22": "Under granskning"
+  "63bb7c8a36a4be22": "Under granskning",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }
