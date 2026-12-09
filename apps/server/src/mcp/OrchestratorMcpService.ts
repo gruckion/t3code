@@ -71,6 +71,7 @@ import {
   SECRET_REQUEST_UNSAVED_NOTE,
 } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, withLegacyUltracodeEffort } from "@t3tools/shared/model";
+import { resolveThreadAwarenessPhaseV2 } from "@t3tools/shared/agentAwareness";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -1080,11 +1081,34 @@ const LIVE_LISTED_THREAD_STATUSES: ReadonlySet<OrchestratorMcpThreadListItem["st
   "waiting",
 ]);
 
+const LIST_SNIPPET_MAX_CHARS = 160;
+
+function plainSnippet(text: string): string {
+  const plain = text
+    .slice(0, LIST_SNIPPET_MAX_CHARS * 8)
+    .replace(/```[\s\S]*?(```|$)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_#>|]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const chars = [...plain];
+  return chars.length <= LIST_SNIPPET_MAX_CHARS
+    ? plain
+    : `${chars
+        .slice(0, LIST_SNIPPET_MAX_CHARS - 1)
+        .join("")
+        .trimEnd()}…`;
+}
+
 function listItemFromShell(
   scope: McpInvocationScope,
   shell: OrchestrationV2ThreadShell,
   nowMs: number,
+  records: Pick<OrchestrationV2ThreadProjection, "messages" | "runtimeRequests">,
 ): OrchestratorMcpThreadListItem {
+  const attention = resolveThreadAwarenessPhaseV2(shell, null);
+  const lastAssistantText = records.messages.at(-1)?.text;
+  const snippet = lastAssistantText === undefined ? "" : plainSnippet(lastAssistantText);
   return {
     threadId: shell.id,
     projectId: shell.projectId,
@@ -1108,6 +1132,11 @@ function listItemFromShell(
     parentThreadId: shell.lineage.parentThreadId,
     relationshipToParent: shell.lineage.relationshipToParent,
     ...(shell.delegatedFrom == null ? {} : { delegatedFrom: shell.delegatedFrom }),
+    ...(attention === null ? {} : { attention }),
+    ...(records.runtimeRequests.length === 0
+      ? {}
+      : { pendingRequestCount: records.runtimeRequests.length }),
+    ...(snippet === "" ? {} : { lastAssistantSnippet: snippet }),
     itemCount: shell.visibleItemCount,
     createdAt: DateTime.formatIso(shell.createdAt),
     updatedAt: DateTime.formatIso(shell.updatedAt),
@@ -3847,10 +3876,23 @@ const make = Effect.gen(function* () {
         page = filtered.slice(cursor, cursor + limit);
       }
       const nextCursor = cursor + limit < total ? cursor + limit : null;
+      // One indexed read per listed thread: the newest assistant message and pending requests.
+      const threads = yield* Effect.forEach(page, (shell) =>
+        threadManagement
+          .getThreadRecords(shell.id, ["messages", "runtimeRequests"], {
+            messageRoles: ["assistant"],
+            recentMessageLimit: 1,
+            runtimeRequestStatuses: ["pending"],
+          })
+          .pipe(
+            Effect.map((records) => listItemFromShell(scope, shell, nowMs, records)),
+            Effect.mapError(listFailure),
+          ),
+      );
       return {
         projectId,
         currentThreadId: parent?.thread.id ?? null,
-        threads: page.map((shell) => listItemFromShell(scope, shell, nowMs)),
+        threads,
         nextCursor,
         total,
       } satisfies OrchestratorMcpThreadListResult;
