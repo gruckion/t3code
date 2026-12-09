@@ -248,6 +248,10 @@
       "types": "./src/providerSubProviders.ts",
       "default": "./src/providerSubProviders.ts"
     },
+    "./live-voice": {
+      "types": "./src/live-voice/index.ts",
+      "default": "./src/live-voice/index.ts"
+    },
     "./voice-input": {
       "types": "./src/voice-input/index.ts",
       "default": "./src/voice-input/index.ts"
