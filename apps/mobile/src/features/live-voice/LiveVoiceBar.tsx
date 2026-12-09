@@ -16,13 +16,16 @@ export function LiveVoiceBar(props: {
   const gt = useGT();
   const { snapshot } = props;
   const transcript = `${snapshot.transcript.committed}${snapshot.transcript.tentative}`.trim();
-  const status = snapshot.muted
-    ? gt`Muted`
-    : snapshot.state === "working"
-      ? gt`Working…`
-      : snapshot.state === "speaking"
-        ? gt`Speaking…`
-        : gt`Listening…`;
+  const status =
+    snapshot.state === "preparing"
+      ? gt`Getting the live voice model ready…`
+      : snapshot.muted
+        ? gt`Muted`
+        : snapshot.state === "working"
+          ? gt`Working…`
+          : snapshot.state === "speaking"
+            ? gt`Speaking…`
+            : gt`Listening…`;
   return (
     <View className="h-11 min-w-0 flex-row items-center">
       <VoiceActionButton

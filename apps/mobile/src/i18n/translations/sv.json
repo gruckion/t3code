@@ -24260,5 +24260,6 @@
   "257f65098e6395eb": "Mikrofonen stoppades.",
   "60869027ab815a98": "Tillåt mikrofonåtkomst för att använda live-röst.",
   "40136df83a0f869d": "Live-röst behöver en miljös talmodell. Välj en under Inställningar → Röst.",
-  "7edc0db39bb8539c": "Starta live-röst"
+  "7edc0db39bb8539c": "Starta live-röst",
+  "afaf5d1cdbbb7e0e": "Förbereder modellen för live-röst…"
 }

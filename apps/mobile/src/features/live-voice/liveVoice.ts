@@ -4,6 +4,7 @@ import {
   createLiveVoiceSynthesizer,
   liveVoiceSpeechSettings,
   openLiveVoiceStream,
+  prepareLiveVoiceModel,
   type LiveVoiceSession,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
@@ -99,6 +100,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       },
     }),
     player: createLivePlayer(),
+    prepareModel: () => runSpeech(prepareLiveVoiceModel(input.prepared), undefined, input.canSend),
     openStream: openLiveVoiceStream({
       url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared), undefined, input.canSend),
       options: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
