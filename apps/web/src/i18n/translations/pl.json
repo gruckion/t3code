@@ -45699,5 +45699,11 @@
   "667271ed54c1fc86": "Układ",
   "ed977dccee4fdf71": "Zeszły tydzień",
   "e3e5252e7cc797b6": "pasek boczny kompaktowy zgłoszenie klucz numer ticket linear jira",
-  "f78565db1bae9fbb": "Grupuj według daty"
+  "f78565db1bae9fbb": "Grupuj według daty",
+  "a7e78345a62dd090": "File patterns",
+  "ac3e353b5810eb66": "Long hashes",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "ac40ecf63bda42be": "Arrows",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file."
 }

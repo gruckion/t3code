@@ -63,6 +63,9 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
+import { useReadFileAloudAction } from "../read-aloud/useReadFileAloudAction";
+import { fileReadAloudId } from "@t3tools/client-runtime/read-aloud";
+import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
@@ -131,10 +134,13 @@ function FileHeader(props: {
     readonly inline: boolean;
     readonly onPress: () => unknown;
   }>;
+  /** The Markdown file the preview shows, which the header can read aloud. */
+  readonly readAloud: { readonly id: string; readonly text: string } | null;
 }) {
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const gt = useGT();
   const { panes } = useWorkspacePaneState();
+  const readAloud = useReadFileAloudAction(props.readAloud);
   const modes = props.actions.filter(({ inline }) => inline);
   return (
     <AppBar
@@ -151,20 +157,21 @@ function FileHeader(props: {
             }
           : undefined
       }
-      actions={
-        props.fileInspectorSupported
+      actions={[
+        ...(readAloud ? [readAloud] : []),
+        ...(props.fileInspectorSupported
           ? [
               {
                 accessibilityLabel: panes.auxiliaryPaneVisible
                   ? gt`Hide file navigator`
                   : gt`Show file navigator`,
-                icon: "sidebar.right",
+                icon: "sidebar.right" as const,
                 selected: panes.auxiliaryPaneVisible,
                 onPress: toggleAuxiliaryPane,
               },
             ]
-          : undefined
-      }
+          : []),
+      ]}
       menus={[
         {
           title: gt`File actions`,
@@ -1160,6 +1167,18 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
         onBack={handleBack}
         onReturnToThread={handleReturnToThread}
         actions={fileMenuActions}
+        readAloud={
+          resolvedActiveMode === "preview" &&
+          isMarkdownPreviewFile(relativePath) &&
+          fileContents !== null &&
+          environmentId !== null &&
+          cwd !== null
+            ? {
+                id: fileReadAloudId(environmentId, cwd, relativePath),
+                text: maskMarkdownFrontmatter(fileContents),
+              }
+            : null
+        }
       />
       <ScreenContent>
         <FileContent

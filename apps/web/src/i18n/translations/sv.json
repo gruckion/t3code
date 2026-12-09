@@ -38335,5 +38335,17 @@
   "8bfbd7a4d425cf35": "Listar aktiva trådar med de nyaste först i stället för i den ordning du dragit dem. Stäng av för att få tillbaka din ordning.",
   "5299b2286ac207e3": "Visar varje tråd i sidofältet på en kort rad med en statusprick, titel, länkat ärende och tid.",
   "cfb14a099a6e6757": "Kompakta rader",
-  "2605d384147be663": "Gruppera efter datum"
+  "2605d384147be663": "Gruppera efter datum",
+  "ebab53aedbe5a3f0": "Month names",
+  "8a44863c273efcb1": "Numbers and units",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "1c8425c1dd726b0a": "File and site names",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "a7e78345a62dd090": "File patterns",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "ac40ecf63bda42be": "Arrows",
+  "ac3e353b5810eb66": "Long hashes"
 }

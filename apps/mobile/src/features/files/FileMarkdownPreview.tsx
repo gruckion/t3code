@@ -4,10 +4,12 @@ import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource"
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { View } from "react-native";
-import { LegendList } from "@legendapp/list/react-native";
+import { View, type ViewInstance } from "react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { fileReadAloudId } from "@t3tools/client-runtime/read-aloud";
 import {
   LARGE_MARKDOWN_CHUNK_MAX_CHARS,
   splitMarkdown,
@@ -36,7 +38,6 @@ import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/Fi
 import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
-  SelectableMarkdownText,
   type MarkdownImageRenderer,
   type NativeMarkdownTextStyle,
 } from "../../native/SelectableMarkdownText";
@@ -46,6 +47,15 @@ import {
   resolveWorkspaceFilePath,
 } from "./filePath";
 import { SourceFileSurface } from "./SourceFileSurface";
+import { useBarOverlap } from "../../components/ui/useBarInset";
+import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
+import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
+import { readAloudController } from "../read-aloud/playback";
+import {
+  markReadAloudUserScroll,
+  readAloudFeedScrolled,
+  registerReadAloudFeed,
+} from "../read-aloud/readAloudFollow";
 
 interface MarkdownPreviewStyles {
   readonly nativeTextStyle: NativeMarkdownTextStyle;
@@ -100,6 +110,40 @@ export function FileMarkdownPreview(props: {
 }) {
   const navigation = useNavigation();
   const gt = useGT();
+  const insets = useSafeAreaInsets();
+  const readAloudId = fileReadAloudId(props.environmentId, props.cwd, props.relativePath);
+  const listRef = useRef<LegendListRef>(null);
+  const viewportRef = useRef<ViewInstance>(null);
+  // The iOS header lays over the top of the preview, so the word read must stay below it.
+  const barOverlap = useBarOverlap();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this preview so read aloud can scroll the word it reads into view
+  useEffect(
+    () =>
+      registerReadAloudFeed({
+        measure: (callback) =>
+          viewportRef.current?.measureInWindow((_x, top, _width, height) =>
+            callback({ top: top + barOverlap, height: height - barOverlap }),
+          ),
+        offset: () => listRef.current?.getState().scroll ?? 0,
+        scrollBy: (delta) => {
+          const list = listRef.current;
+          // The content inset under the header puts the top of the file at offset -barOverlap.
+          if (list)
+            void list.scrollToOffset({
+              offset: Math.max(-barOverlap, list.getState().scroll + delta),
+              animated: true,
+            });
+        },
+      }),
+    [barOverlap],
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reading stops with the preview, which holds its only player and highlight.
+  useEffect(
+    () => () => {
+      if (readAloudController.getSnapshot().id === readAloudId) readAloudController.stop();
+    },
+    [readAloudId],
+  );
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
   const [expandedFile, setExpandedFile] = useState<FilePreviewSource | null>(null);
   const [expandedVideo, setExpandedVideo] = useState<VideoPreviewSource | null>(null);
@@ -241,7 +285,8 @@ export function FileMarkdownPreview(props: {
     <RefreshControl refreshing={isPullRefreshing} onRefresh={() => void handlePullToRefresh()} />
   ) : undefined;
   const renderMarkdown = (markdown: string) => (
-    <SelectableMarkdownText
+    <ReadAloudMarkdownText
+      readAloud={{ id: readAloudId, markdown: maskedMarkdown, readable: true }}
       markdown={markdown}
       fileEmbedLabel={(href) =>
         markdownFileEmbedLabel(
@@ -268,10 +313,10 @@ export function FileMarkdownPreview(props: {
       <VideoPreviewModal source={expandedVideo} onRequestClose={() => setExpandedVideo(null)} />
     </>
   );
-  const markdown = maskMarkdownFrontmatter(props.markdown);
+  const maskedMarkdown = maskMarkdownFrontmatter(props.markdown);
 
   // Only chunks near the viewport mount, so only they pay for the JS rewrites and native parse.
-  const { chunks, definitions } = splitMarkdown(markdown);
+  const { chunks, definitions } = splitMarkdown(maskedMarkdown);
   if (chunks.some((chunk) => chunk.text.length > LARGE_MARKDOWN_CHUNK_MAX_CHARS)) {
     return (
       <SourceFileSurface
@@ -282,8 +327,11 @@ export function FileMarkdownPreview(props: {
     );
   }
   return (
-    <View className="flex-1 bg-sheet">
+    <View ref={viewportRef} collapsable={false} className="flex-1 bg-sheet">
       <LegendList
+        ref={listRef}
+        onScroll={readAloudFeedScrolled}
+        onScrollBeginDrag={markReadAloudUserScroll}
         renderScrollComponent={NativeScrollView}
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={refreshControl}
@@ -303,6 +351,13 @@ export function FileMarkdownPreview(props: {
           </View>
         )}
       />
+      <View
+        pointerEvents="box-none"
+        className="absolute inset-x-0 bottom-0"
+        style={{ paddingBottom: insets.bottom }}
+      >
+        <ReadAloudBar fileId={readAloudId} />
+      </View>
       {modals}
     </View>
   );

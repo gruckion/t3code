@@ -119,7 +119,8 @@ it.effect("configured AI narrates only opted-in blocks and falls back on truncat
       });
     }
     truncated = true;
-    const spokenTable = "A table with 1 row comparing Site and Cost. Row 1. Site: A. Cost: -£12.";
+    const spokenTable =
+      "A table with 1 row comparing Site and Cost. Row 1. Site: A. Cost: minus 12 pounds.";
     const fallback = yield* run(input);
     expect(fallback.text).toBe(
       `Private surrounding text.\n\n${spokenTable}\n\nconst total = price * quantity;\n\nAfter.`,

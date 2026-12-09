@@ -49,7 +49,7 @@ it("reads file chips as they show, and bare addresses as a person would say them
       "Open `apps/server/src/SpeechAligner.ts:120`, [`a.ts:4`](/repo/a.ts#L4), `b.ts:10-20`, and [the reader](src/reader.ts).",
       true,
     ),
-  ).toBe("Open SpeechAligner.ts line 120, a.ts line 4, b.ts lines 10 to 20, and the reader.");
+  ).toBe("Open SpeechAligner dot ts line 120, a dot ts line 4, b dot ts lines 10 to 20, and the reader.");
   expect(
     readAloudText(
       [
@@ -130,8 +130,7 @@ it("maps each spoken word back to its markdown, leaving added punctuation unmapp
       "Use **readAloud** and `message.id`.\nNext  line",
     ],
     ["Tom & Jerry.", "Tom &amp; Jerry"],
-    ["a, b.", "| a | b |"],
-    ["c, d.", "| c | d |"],
+    ["a, b.\nc, d.", "| a | b |\n| - | - |\n| c | d |"],
     ["code();", "```ts\ncode();\n```"],
   ]);
   // Each block's markdown reads as the block on its own, so it can be rewritten for speech alone.
@@ -139,7 +138,6 @@ it("maps each spoken word back to its markdown, leaving added punctuation unmapp
     expect(readAloudSpeech(block.markdown, false).text).toBe(
       speech.text.slice(block.spokenStart, block.spokenEnd),
     );
-  expect(speech.blocks.map((block) => block.markdown).slice(3, 5)).toEqual(["a, b", "c, d"]);
 });
 
 it("locates a spoken word by markdown range and by its repeats in the block", () => {
@@ -175,16 +173,24 @@ it("locates a spoken word by markdown range and by its repeats in the block", ()
 it("cues a file's name and lines where its path holds them, and leaves out the words only said", () => {
   const markdown = "See [app.ts](src/app.ts#L12) and `lib/b.ts:10-20` to line 20 of app.ts";
   const speech = readAloudSpeech(markdown, false);
-  expect(speech.text).toBe("See app.ts line 12 and b.ts lines 10 to 20 to line 20 of app.ts.");
+  expect(speech.text).toBe(
+    "See app dot ts line 12 and b dot ts lines 10 to 20 to line 20 of app.ts.",
+  );
   const word = (text: string, last = false) => {
     const at = last ? speech.text.lastIndexOf(text) : speech.text.indexOf(text);
     return readAloudPosition(speech, at, at + text.length)?.word;
   };
-  expect(word("app.ts")).toEqual({
+  // A said "dot" is cued as the dot a renderer shows.
+  expect(word("app dot ts")).toEqual({
     start: markdown.indexOf("app.ts#"),
     end: markdown.indexOf("#"),
     cue: { text: "app.ts", occurrence: 0 },
   });
+  expect(word("dot")).toMatchObject({
+    start: markdown.indexOf(".ts#"),
+    end: markdown.indexOf(".ts#") + 1,
+  });
+  expect(word("ts")).toMatchObject({ start: markdown.indexOf("ts#"), end: markdown.indexOf("#") });
   expect(word("12")?.cue).toEqual({ text: "12", occurrence: 0 });
   expect(word("20")).toEqual({
     start: markdown.indexOf("20"),
@@ -273,7 +279,8 @@ it("finds the block and word being read in text a renderer shows", () => {
   expect(at("docs.")).toEqual({ block: "Use readAloud and see the docs.", word: "docs." });
   // The block is its whole line, marker included.
   expect(at("Second")).toEqual({ block: "• Second item", word: "Second" });
-  expect(at("Adds")).toEqual({ block: "a.ts\tAdds x", word: "Adds" });
+  // A table is one block, so the narration model can summarise it.
+  expect(at("Adds")).toEqual({ block: "File\tChange\na.ts\tAdds x", word: "Adds" });
   expect(at("cat.")).toEqual({ block: "The cat saw the cat.", word: "cat." });
 
   // A renderer that shows only part of the reply still finds the words it shows.
@@ -312,7 +319,7 @@ it("finds words a renderer shows some other way between the words around them", 
   expect(at("squared")).toEqual({ block: "Einstein wrote \uFFFC in 1905.", word: "\uFFFC" });
   // A block of nothing but a formula still has a place.
   expect(at("x")).toEqual({ block: "\uFFFC", word: "\uFFFC" });
-  expect(at("ThreadList.tsx")).toEqual({
+  expect(at("ThreadList dot tsx")).toEqual({
     block: "See the ThreadList file for the list.",
     word: "ThreadList",
   });
