@@ -164,6 +164,12 @@ const MONEY_SCALES = new Map([
   ["T", "trillion"],
   ["tn", "trillion"],
 ]);
+const MONEY_TIERS: ReadonlyArray<readonly [number, string]> = [
+  [1e12, "trillion"],
+  [1e9, "billion"],
+  [1e6, "million"],
+  [1e3, "thousand"],
+];
 // `$3.24`, `£1,200`, `€0.014`, `$1.13M` or `$2 million`, not inside a word or a longer number.
 const moneyPattern =
   /(?<![\p{L}\p{N}_$£€-])(-?)([$£€])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?:(K|k|M|m|B|bn|T|tn)|[  ](thousand|million|billion|trillion))?(?![\p{L}\p{N}_]|[.,]\d)/gu;
@@ -171,7 +177,10 @@ const moneyPattern =
 const count = (value: string, [one, many]: readonly [string, string]) =>
   `${value} ${value === "1" ? one : many}`;
 
-/** `$3.24` as 3 dollars and 24 cents; a fraction finer than cents as a decimal, such as 1 point 4 cents. */
+/**
+ * `$3.24` as 3 dollars and 24 cents; a fraction finer than cents as a decimal, such as 1 point 4 cents.
+ * From a thousand up, 3 significant figures and a scale word: `$230,731.53` is about 231 thousand dollars.
+ */
 const speakMoney = (
   symbol: string,
   whole: string,
@@ -185,6 +194,16 @@ const speakMoney = (
   // `$1.13M` is 1 point 1 3 million dollars, never 1 dollar and 13 cents.
   if (scale !== undefined)
     return `${point(fraction === undefined ? units : `${units}.${fraction}`)} ${scale} ${major[1]}`;
+  const amount = Number(fraction === undefined ? units : `${units}.${fraction}`);
+  if (amount >= 1000) {
+    const step = 10 ** (Math.floor(Math.log10(amount)) - 2);
+    const rounded = Math.round(amount / step) * step;
+    const tier = MONEY_TIERS.find(([size]) => rounded >= size);
+    if (tier !== undefined) {
+      const spoken = `${point(String(rounded / tier[0]))} ${tier[1]} ${major[1]}`;
+      return rounded === amount ? spoken : `about ${spoken}`;
+    }
+  }
   if (fraction === undefined) return count(units, major);
   if (fraction.length === 2) {
     const cents = String(Number(fraction));

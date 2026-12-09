@@ -123,8 +123,28 @@ it.effect("money is read as its currency without asking Jev", () =>
     const source =
       "Decision questions: $0.10 to $3.24. Spent $0.014 of $5, £1,200, €1.00 or £0.01, or lost -$2.50. Run `echo $5`.";
     expect((yield* clean(source, jev({}, seen))).text).toBe(
-      "Decision questions: 10 cents to 3 dollars and 24 cents. Spent 1 point 4 cents of 5 dollars, 1200 pounds, 1 euro or 1 penny, or lost minus 2 dollars and 50 cents. Run `echo $5`.",
+      "Decision questions: 10 cents to 3 dollars and 24 cents. Spent 1 point 4 cents of 5 dollars, 1 point 2 thousand pounds, 1 euro or 1 penny, or lost minus 2 dollars and 50 cents. Run `echo $5`.",
     );
+    expect(seen).toEqual([]);
+  }),
+);
+
+it.effect("money from a thousand up is rounded to 3 significant figures", () =>
+  Effect.gen(function* () {
+    const seen: Array<string> = [];
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["Revenue was $230,731.53 today.", "Revenue was about 231 thousand dollars today."],
+      ["It costs $5,000.", "It costs 5 thousand dollars."],
+      [
+        "Paid £999,999 and €1,234,567.",
+        "Paid about 1 million pounds and about 1 point 2 3 million euros.",
+      ],
+      ["Lost -€12,500.00.", "Lost minus 12 point 5 thousand euros."],
+      ["Small: $78.95 and $0.54.", "Small: 78 dollars and 95 cents and 54 cents."],
+      ["We sent 1,097 invoices.", "We sent 1 thousand 97 invoices."],
+    ];
+    for (const [source, expected] of cases)
+      expect((yield* clean(source, jev({}, seen))).text).toBe(expected);
     expect(seen).toEqual([]);
   }),
 );
