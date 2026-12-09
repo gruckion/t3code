@@ -1,40 +1,38 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useRef, type ReactNode } from "react";
 
-import type { TimelineEntry } from "../../session-logic";
 import {
   forgetLiveVoiceThread,
   syncLiveVoiceThread,
   useLiveVoiceInterruption,
   useLiveVoiceSnapshot,
 } from "../../speech/liveVoice";
-import { useAssistantMessageText } from "../../state/entities";
+import { useAssistantMessageText, useTimelineVisibleTurnItems } from "../../state/entities";
 
 /** Tells a live voice session about its thread's replies, including the one still streaming. */
 export function LiveVoiceThreadSync(props: {
   readonly threadKey: string;
   readonly threadRef: ScopedThreadRef | null;
-  readonly entries: ReadonlyArray<TimelineEntry>;
   readonly running: boolean;
 }) {
   const { threadKey } = props;
   const live = useLiveVoiceSnapshot(threadKey).state !== "off";
-  const replies = props.entries.flatMap((entry) =>
-    entry.kind === "message" && entry.message.role === "assistant" ? [entry] : [],
+  const replies = useTimelineVisibleTurnItems(props.threadRef).flatMap(({ item }) =>
+    item.type === "assistant_message" ? [item] : [],
   );
   const last = replies.at(-1);
-  // Timeline entries hold a streaming reply's text only once it settles.
-  const streamingItemId = live && last?.message.streaming ? last.projectedItem?.item.id : undefined;
+  // Timeline items hold a streaming reply's text only once it settles.
+  const streamingItemId = live && last?.streaming ? last.id : undefined;
   const streamedText = useAssistantMessageText(
     streamingItemId === undefined ? null : props.threadRef,
     streamingItemId,
   );
   const thread = {
     running: props.running,
-    replies: replies.map((entry) => ({
-      id: entry.message.id,
-      markdown: entry === last && streamedText !== null ? streamedText : entry.message.text,
-      streaming: entry.message.streaming,
+    replies: replies.map((item) => ({
+      id: item.messageId,
+      markdown: item === last && streamedText !== null ? streamedText : item.text,
+      streaming: item.streaming,
     })),
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- feeds the module-level live session, which speaks replies as they arrive

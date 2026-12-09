@@ -4270,7 +4270,6 @@ export default function ChatView(props: ChatViewProps) {
                               <LiveVoiceThreadSync
                                 threadKey={routeThreadKey}
                                 threadRef={routeThreadDetailRef}
-                                entries={timelineEntries}
                                 running={phase === "running" || phase === "connecting"}
                               />
                             ) : null}
