@@ -29,11 +29,14 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import { isEncodableFormat, MAX_SYNTHESIS_BYTES, streamingMp3Encoder } from "./synthesisAudio.ts";
+import * as ReadAloudCache from "./readAloudCache.ts";
+import * as ReadAloudSpeechText from "./readAloudSpeechText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";
 import { applySpeechAliases, speechRecognitionWords } from "./customWords.ts";
@@ -295,6 +298,36 @@ function openRouterBody(model: string, audio: ArrayBuffer, language: string) {
   });
 }
 
+/** A range of the request text that is synthesized apart from the rest. */
+export interface SynthesisSegment {
+  readonly start: number;
+  readonly end: number;
+  /** Markdown that reads as the segment; empty for text outside the request's blocks. */
+  readonly markdown: string;
+}
+
+/**
+ * Each block of the request is synthesized alone, so its pieces are the same wherever reading
+ * starts and a replay or jump finds them cached. Text outside the blocks is split as before.
+ */
+export function synthesisSegments(request: SpeechSynthesisRequest): Array<SynthesisSegment> {
+  const whole = [{ start: 0, end: request.text.length, markdown: "" }];
+  const segments: Array<SynthesisSegment> = [];
+  let cursor = 0;
+  const gap = (end: number) => {
+    if (request.text.slice(cursor, end).trim()) segments.push({ start: cursor, end, markdown: "" });
+  };
+  for (const block of request.blocks ?? []) {
+    if (block.start < cursor || block.end <= block.start || block.end > request.text.length)
+      return whole;
+    gap(block.start);
+    segments.push(block);
+    cursor = block.end;
+  }
+  gap(request.text.length);
+  return segments;
+}
+
 export class CloudSpeech extends Context.Service<
   CloudSpeech,
   {
@@ -328,6 +361,8 @@ export const layer = Layer.effect(
     const settings = yield* ServerSettings.ServerSettingsService;
     const resolver = yield* SecretResolver.SecretResolver;
     const http = yield* HttpClient.HttpClient;
+    const cache = yield* ReadAloudCache.ReadAloudCache;
+    const speechText = yield* ReadAloudSpeechText.ReadAloudSpeechText;
     const credentials = settings.getSettings.pipe(
       Effect.map((value) => value.cloudSpeechCredentials),
     );
@@ -627,6 +662,22 @@ export const layer = Layer.effect(
         const source = (yield* credentials)[provider];
         const backend: SynthesisBackend = synthesisBackends[provider];
         const synthesisRequest = yield* backend.request(input);
+        // The request holds everything that changes the audio: model, voice, speed, format, text.
+        const body = synthesisRequest.body;
+        const cacheKey =
+          body._tag === "Uint8Array"
+            ? yield* cache.key("audio", [
+                provider,
+                synthesisRequest.method,
+                synthesisRequest.url,
+                new TextDecoder().decode(body.body),
+              ])
+            : null;
+        const cached = cacheKey === null ? Option.none() : yield* cache.readAudio(cacheKey);
+        if (Option.isSome(cached))
+          return ReadAloudCache.replayAudio(cached.value, { start: 0, end: input.text.length });
+        const record = <E>(parts: Stream.Stream<SpeechSynthesisPart, E>) =>
+          cacheKey === null ? parts : ReadAloudCache.recordAudio(cache, cacheKey, parts);
         // Resolved per piece and after building, which may fetch a catalog, so the key sent is
         // never older than the vault's state at send time.
         const key = yield* resolveKey(
@@ -667,27 +718,29 @@ export const layer = Layer.effect(
             streamingMp3Encoder(format.rate, format.channels),
           );
           let seconds = 0;
-          return limited(response.stream).pipe(
-            Stream.flatMap((chunk) => {
-              const { pcm, mp3 } = encoder.push(chunk);
-              const parts: SpeechSynthesisPart[] = [];
-              if (pcm.length) {
-                parts.push({
-                  pcm,
-                  rate: format.rate,
-                  startSeconds: seconds,
-                  span: { start: 0, end: input.text.length },
-                });
-                seconds += pcm.length / format.rate;
-              }
-              if (mp3.length) parts.push(mp3);
-              return Stream.fromIterable(parts);
-            }),
-            Stream.concat(
-              Stream.suspend(() => {
-                const tail = encoder.flush();
-                return Stream.fromIterable<SpeechSynthesisPart>(tail.length ? [tail] : []);
+          return record(
+            limited(response.stream).pipe(
+              Stream.flatMap((chunk) => {
+                const { pcm, mp3 } = encoder.push(chunk);
+                const parts: SpeechSynthesisPart[] = [];
+                if (pcm.length) {
+                  parts.push({
+                    pcm,
+                    rate: format.rate,
+                    startSeconds: seconds,
+                    span: { start: 0, end: input.text.length },
+                  });
+                  seconds += pcm.length / format.rate;
+                }
+                if (mp3.length) parts.push(mp3);
+                return Stream.fromIterable(parts);
               }),
+              Stream.concat(
+                Stream.suspend(() => {
+                  const tail = encoder.flush();
+                  return Stream.fromIterable<SpeechSynthesisPart>(tail.length ? [tail] : []);
+                }),
+              ),
             ),
           );
         }
@@ -710,18 +763,20 @@ export const layer = Layer.effect(
               ),
             )
           : response.stream;
-        return parts.pipe(
-          Stream.mapError(unavailable),
-          Stream.mapEffect((part) =>
-            part instanceof Uint8Array && (size += part.byteLength) > MAX_SYNTHESIS_BYTES
-              ? Effect.fail(unavailable())
-              : Effect.succeed(part),
+        return record(
+          parts.pipe(
+            Stream.mapError(unavailable),
+            Stream.mapEffect((part) =>
+              part instanceof Uint8Array && (size += part.byteLength) > MAX_SYNTHESIS_BYTES
+                ? Effect.fail(unavailable())
+                : Effect.succeed(part),
+            ),
+            // The request timeout ends at the headers; a body that stalls must fail too.
+            Stream.timeoutOrElse({
+              duration: SYNTHESIS_STALL_TIMEOUT,
+              orElse: () => Stream.fail(unavailable()),
+            }),
           ),
-          // The request timeout ends at the headers; a body that stalls must fail too.
-          Stream.timeoutOrElse({
-            duration: SYNTHESIS_STALL_TIMEOUT,
-            orElse: () => Stream.fail(unavailable()),
-          }),
         );
       },
       (effect, provider) =>
@@ -733,24 +788,44 @@ export const layer = Layer.effect(
           }),
         ),
     );
-    // Pieces play back to back as one stream; each is requested once the last one ends. A piece's
-    // words move to its place in the request text and to where its audio starts.
+    // Pieces play back to back as one stream. A piece's words move to their place in the request
+    // text and to where its audio starts.
     const stream = (provider: CloudSpeechSynthesisProvider, request: SpeechSynthesisRequest) =>
       Stream.suspend(() => {
         let elapsed = 0;
-        return Stream.fromIterable(
-          splitReadAloudSpans(request.text, CLOUD_SYNTHESIS_TEXT_LIMIT),
-        ).pipe(
+        const segments = synthesisSegments(request);
+        return Stream.fromIterable(segments.entries()).pipe(
+          Stream.flatMap(([index, segment]) =>
+            Stream.unwrap(
+              Effect.gen(function* () {
+                const next = segments[index + 1];
+                if (next) yield* speechText.prepare(next.markdown);
+                const spoken = yield* speechText.speak(
+                  segment.markdown,
+                  request.text.slice(segment.start, segment.end),
+                );
+                return Stream.fromIterable(
+                  splitReadAloudSpans(spoken.text, CLOUD_SYNTHESIS_TEXT_LIMIT).map((span) => {
+                    const place = (start: number, end: number) => {
+                      const at = spoken.place(span.start + start, span.start + end);
+                      return at && { start: segment.start + at.start, end: segment.start + at.end };
+                    };
+                    return { text: span.text, place, whole: segment };
+                  }),
+                );
+              }),
+            ),
+          ),
           // Some providers return audio only once a whole piece is spoken, so the next piece is
           // requested while this one plays.
           Stream.mapEffect(
-            (span) =>
-              synthesizePiece(provider, { ...request, text: span.text }).pipe(
-                Effect.map((parts) => ({ span, parts })),
+            (piece) =>
+              synthesizePiece(provider, { ...request, text: piece.text }).pipe(
+                Effect.map((parts) => ({ place: piece.place, whole: piece.whole, parts })),
               ),
             { concurrency: 2 },
           ),
-          Stream.flatMap(({ span, parts }) =>
+          Stream.flatMap(({ place, whole, parts }) =>
             Stream.suspend(() => {
               const offset = elapsed;
               const duration = mp3Duration();
@@ -764,18 +839,26 @@ export const layer = Layer.effect(
                     return {
                       ...part,
                       startSeconds: part.startSeconds + offset,
-                      span: {
-                        start: part.span.start + span.start,
-                        end: part.span.end + span.start,
+                      // The text the audio speaks, in the request; a whole segment when its
+                      // spoken rewrite has no word placed there.
+                      span: place(part.span.start, part.span.end) ?? {
+                        start: whole.start,
+                        end: whole.end,
                       },
                     };
                   return {
-                    words: part.words.map((word) => ({
-                      start: word.start + span.start,
-                      end: word.end + span.start,
-                      startSeconds: word.startSeconds + offset,
-                      endSeconds: word.endSeconds + offset,
-                    })),
+                    words: part.words.flatMap((word) => {
+                      const at = place(word.start, word.end);
+                      return at
+                        ? [
+                            {
+                              ...at,
+                              startSeconds: word.startSeconds + offset,
+                              endSeconds: word.endSeconds + offset,
+                            },
+                          ]
+                        : [];
+                    }),
                   };
                 }),
                 Stream.onEnd(

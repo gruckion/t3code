@@ -444,7 +444,7 @@ it("seeks to a picked word in the audio when its time is known, else reads from 
   const speeds: number[] = [];
   let seekable = true;
   const prepared: Array<ReturnType<typeof deferred<void>>> = [];
-  const controller = createReadAloudController(async (text, _settings, _signal, from) => {
+  const controller = createReadAloudController(async (text, _settings, _signal, _blocks, from) => {
     texts.push(text);
     froms.push(from);
     const finished = deferred<void>();
@@ -554,6 +554,77 @@ it("follows the environment's word timings on the audio clock and estimates them
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("sends the blocks it reads, so a jump requests the same blocks a full read did", async () => {
+  const markdown = "First `a/b`.\n\nSecond one.\n\n| Name | Path |\n| - | - |\n| x | `c/d` |";
+  const calls: Array<{
+    readonly text: string;
+    readonly blocks: ReadonlyArray<{ start: number; end: number; markdown: string }>;
+  }> = [];
+  const controller = createReadAloudController(async (text, _settings, _signal, blocks) => {
+    calls.push({ text, blocks });
+    return { play: async () => {}, pause: () => {}, stop: () => {}, finished: Promise.resolve() };
+  });
+  const settings = { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "elevenlabs" as const };
+  await controller.start("1", markdown, settings);
+  await controller.start("1", markdown, settings, markdown.indexOf("Second"));
+  const pieces = (call: (typeof calls)[number] | undefined) =>
+    call?.blocks.map((block) => [call.text.slice(block.start, block.end), block.markdown]);
+  expect(pieces(calls[0])).toEqual([
+    ["First a/b.", "First `a/b`."],
+    ["Second one.", "Second one."],
+    ["Name, Path.", "Name, Path"],
+    ["x, c/d.", "x, `c/d`"],
+  ]);
+  expect(pieces(calls[1])).toEqual(pieces(calls[0])?.slice(1));
+});
+
+it("keeps the spoken word highlighted while paused and goes on from it after resume", async () => {
+  const markdown = "One two three four.";
+  const playing = deferred<void>();
+  const finished = deferred<void>();
+  const play = vi.fn(async () => {});
+  const pause = vi.fn();
+  let emit: ((word: SpokenWord | null) => void) | undefined;
+  const controller = createReadAloudController(async () => ({
+    play,
+    pause,
+    stop: () => finished.resolve(),
+    finished: finished.promise,
+    words: (listener) => {
+      emit = listener;
+      return () => {
+        emit = undefined;
+      };
+    },
+  }));
+  const unsubscribe = controller.subscribe(() => {
+    if (controller.getSnapshot().status === "playing") playing.resolve();
+  });
+  const run = controller.start("1", markdown, {
+    ...DEFAULT_READ_ALOUD_SETTINGS,
+    provider: "system",
+  });
+  await playing.promise;
+  unsubscribe();
+  expect(controller.getSnapshot()).toEqual({ id: "1", status: "playing" });
+  const two = markdown.indexOf("two");
+  emit?.({ start: two, end: two + 3 });
+  controller.pause();
+  expect(pause).toHaveBeenCalledTimes(1);
+  expect(controller.getSnapshot().status).toBe("paused");
+  expect(controller.getHighlight()?.word).toMatchObject({ start: two, end: two + 3 });
+  await controller.resume();
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(controller.getSnapshot()).toEqual({ id: "1", status: "playing" });
+  const three = markdown.indexOf("three");
+  emit?.({ start: three, end: three + 5 });
+  expect(controller.getHighlight()?.word).toMatchObject({ start: three, end: three + 5 });
+  controller.stop();
+  await run;
+  expect(controller.getSnapshot()).toEqual({ id: null, status: "idle" });
+  expect(controller.getHighlight()).toBeNull();
 });
 
 it("toggles a reply's reading: read, cancel while speech is made, stop, and resume", async () => {

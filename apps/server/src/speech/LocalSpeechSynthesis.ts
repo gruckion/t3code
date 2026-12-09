@@ -22,6 +22,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -32,7 +33,14 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import * as SpeechModelStore from "./SpeechModelStore.ts";
-import type { SpeechSynthesisPart } from "./CloudSpeech.ts";
+import {
+  synthesisSegments,
+  type SpeechSynthesisPart,
+  type SynthesisSegment,
+} from "./CloudSpeech.ts";
+import * as ReadAloudCache from "./readAloudCache.ts";
+import * as ReadAloudSpeechText from "./readAloudSpeechText.ts";
+import { mp3Duration } from "./synthesisTimings.ts";
 import {
   loadLocalAlignmentModel,
   loadLocalSynthesisModel,
@@ -1281,6 +1289,8 @@ const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const store = yield* SpeechModelStore.SpeechModelStore;
   const config = yield* ServerConfig.ServerConfig;
+  const cache = yield* ReadAloudCache.ReadAloudCache;
+  const speechText = yield* ReadAloudSpeechText.ReadAloudSpeechText;
   const scope = yield* Effect.scope;
   const platform = yield* HostProcess.Platform;
   const architecture = yield* HostProcess.Architecture;
@@ -1786,11 +1796,8 @@ const make = Effect.gen(function* () {
       );
   });
 
-  // Untraced: it runs inside the stream's own span.
-  const speak = Effect.fnUntraced(function* (
-    request: SpeechSynthesisRequest,
-    queue: Queue.Queue<SpeechSynthesisPart, SpeechSynthesisError | Cause.Done>,
-  ) {
+  // Checked once per request, before any block is read from the cache or synthesized.
+  const resolveSynthesis = Effect.fnUntraced(function* (request: SpeechSynthesisRequest) {
     if (!runtime || !libraryPath)
       return yield* new SpeechSynthesisError({ provider: "local", reason: "unavailable" });
     const definition = findDefinition(request.model);
@@ -1803,6 +1810,17 @@ const make = Effect.gen(function* () {
     const voicePath = voiceFile && (yield* store.installedPath(voiceFile));
     if (!paths || (voiceFile && !voicePath))
       return yield* new SpeechSynthesisError({ provider: "local", reason: "missing-model" });
+    return { definition, paths, voice, voicePath };
+  });
+  type Synthesis = Effect.Success<ReturnType<typeof resolveSynthesis>>;
+
+  // Untraced: it runs inside the stream's own span.
+  const speak = Effect.fnUntraced(function* (
+    request: SpeechSynthesisRequest,
+    { definition, paths, voice, voicePath }: Synthesis,
+    text: string,
+    queue: Queue.Queue<SpeechSynthesisPart, SpeechSynthesisError | Cause.Done>,
+  ) {
     // Held until the stream ends, after any cancelled synthesis has stopped.
     // Interruptible, so a request abandoned while waiting stops waiting.
     yield* Effect.acquireRelease(
@@ -1818,10 +1836,11 @@ const make = Effect.gen(function* () {
       definition.takesLanguage === false
         ? undefined
         : localSynthesisLanguage(request.language, model.languages);
-    const lines = speechSentenceSpans(request.text)
+    // PCM spans are offsets of `text`, the block's speech text.
+    const lines = speechSentenceSpans(text)
       .map((line) => ({ ...line, text: definition.speakable?.(line.text) ?? line.text }))
       .filter((line) => line.text.trim());
-    // One encoder spans the whole reply, so PCM time is MP3 time.
+    // One encoder spans the block, so PCM time is MP3 time within it.
     let spokenSeconds = 0;
     const spoken = model
       .stream(
@@ -1863,9 +1882,89 @@ const make = Effect.gen(function* () {
     );
   });
 
+  // One block's audio, from the cache when it was synthesized before. A hit never loads the model.
+  // The block reads its speech text, as cloud synthesis does, and the next block's starts.
+  const block = Effect.fnUntraced(function* (
+    request: SpeechSynthesisRequest,
+    synthesis: Synthesis,
+    segment: SynthesisSegment,
+    next: SynthesisSegment | undefined,
+  ) {
+    const { definition, voice } = synthesis;
+    if (next) yield* speechText.prepare(next.markdown);
+    const spoken = yield* speechText.speak(
+      segment.markdown,
+      request.text.slice(segment.start, segment.end),
+    );
+    const text = definition.speakable?.(spoken.text) ?? spoken.text;
+    if (!text.trim()) return Stream.empty;
+    // A PCM span of the speech text moves to the request text it reads.
+    const whole = { start: 0, end: spoken.text.length };
+    const place = (part: SpeechSynthesisPart): SpeechSynthesisPart => {
+      if (part instanceof Uint8Array || !("pcm" in part)) return part;
+      const at = spoken.place(part.span.start, part.span.end);
+      return {
+        ...part,
+        span: at
+          ? { start: segment.start + at.start, end: segment.start + at.end }
+          : { start: segment.start, end: segment.end },
+      };
+    };
+    // Everything that changes the audio. The language is the setting, which picks the same
+    // model language every time, so the key needs no loaded model.
+    const key = yield* cache.key("audio", [
+      "local",
+      AUDIO_CPP_VERSION,
+      definition.id,
+      definition.file.sha256,
+      voice.id,
+      voice.file ? voice.file.sha256 : "",
+      definition.appliesSpeed ? String(request.speed) : "",
+      request.language,
+      text,
+    ]);
+    const cached = yield* cache.readAudio(key);
+    if (Option.isSome(cached))
+      return ReadAloudCache.replayAudio(cached.value, whole).pipe(Stream.map(place));
+    return ReadAloudCache.recordAudio(
+      cache,
+      key,
+      Stream.callback<SpeechSynthesisPart, SpeechSynthesisError>((queue) =>
+        speak(request, synthesis, spoken.text, queue),
+      ),
+    ).pipe(Stream.map(place));
+  });
+
+  // Each block is synthesized alone, so a replay or a jump finds its audio cached. Blocks play
+  // back to back, and a block's PCM moves to where its audio starts.
   const stream = (request: SpeechSynthesisRequest) =>
-    Stream.callback<SpeechSynthesisPart, SpeechSynthesisError>((queue) =>
-      speak(request, queue),
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const synthesis = yield* resolveSynthesis(request);
+        let elapsed = 0;
+        const segments = synthesisSegments(request);
+        return Stream.fromIterable(segments.entries()).pipe(
+          Stream.flatMap(([index, segment]) =>
+            Stream.suspend(() => {
+              const offset = elapsed;
+              const duration = mp3Duration();
+              return Stream.unwrap(block(request, synthesis, segment, segments[index + 1])).pipe(
+                Stream.map((part): SpeechSynthesisPart => {
+                  if (part instanceof Uint8Array) duration.push(part);
+                  else if ("pcm" in part)
+                    return { ...part, startSeconds: part.startSeconds + offset };
+                  return part;
+                }),
+                Stream.onEnd(
+                  Effect.sync(() => {
+                    elapsed = offset + duration.seconds;
+                  }),
+                ),
+              );
+            }),
+          ),
+        );
+      }),
     ).pipe(
       Stream.tapError((error) =>
         error.reason === "unavailable"
