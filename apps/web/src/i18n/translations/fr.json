@@ -38218,5 +38218,17 @@
   "ac40ecf63bda42be": "Arrows",
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
   "a7e78345a62dd090": "File patterns",
-  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file."
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "642075e1392a39b9": "Arrêter la voix en direct",
+  "5479be0be707a237": "Démarrer la voix en direct",
+  "70c601990cc16cdc": "La voix en direct nécessite une transcription locale",
+  "7e6744d8b6db5d3b": "Choisissez le modèle vocal d'un environnement dans Réglages → Voix.",
+  "4ebb0015542b3d8d": "Voix en direct arrêtée",
+  "2f659dc7a0e46fc4": "Parle… parlez pour interrompre",
+  "ef84de1d6d09d9da": "Muet",
+  "fa081cfca6657e83": "Réactiver le micro",
+  "fdacfa462e6fa207": "Couper le micro",
+  "3002643bba9a3c1d": "Terminer la voix en direct (Échap)",
+  "4ccdfafcfe5a744f": "Terminer la voix en direct",
+  "2bed5ffe26275ba6": "Éditeur : démarrer ou arrêter la voix en direct"
 }

@@ -38387,5 +38387,17 @@
   "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
   "a7e78345a62dd090": "File patterns",
   "ac40ecf63bda42be": "Arrows",
-  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters."
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "642075e1392a39b9": "Live-Sprache beenden",
+  "5479be0be707a237": "Live-Sprache starten",
+  "70c601990cc16cdc": "Live-Sprache braucht lokale Transkription",
+  "7e6744d8b6db5d3b": "Wähle in Einstellungen → Sprache das Sprachmodell einer Umgebung.",
+  "4ebb0015542b3d8d": "Live-Sprache beendet",
+  "2f659dc7a0e46fc4": "Spricht… zum Unterbrechen sprechen",
+  "ef84de1d6d09d9da": "Stumm",
+  "fa081cfca6657e83": "Stummschaltung aufheben",
+  "fdacfa462e6fa207": "Stummschalten",
+  "3002643bba9a3c1d": "Live-Sprache beenden (Esc)",
+  "4ccdfafcfe5a744f": "Live-Sprache beenden",
+  "2bed5ffe26275ba6": "Composer: Live-Sprache starten oder beenden"
 }

@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { canToggleLiveVoice, liveVoiceThreadKey, toggleLiveVoice } from "../speech/liveVoice";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import { ThreadContextDragGhost } from "./chat/ThreadContextDragGhost";
@@ -64,6 +65,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
+  AudioLinesIcon,
   BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
@@ -1794,6 +1796,21 @@ function OpenCommandPaletteDialog(props: {
         if (refreshed._tag === "Failure") throw squashAtomCommandFailure(refreshed);
       },
     });
+  }
+
+  if (activeThread) {
+    const threadKey = scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id));
+    const live = liveVoiceThreadKey() === threadKey;
+    if (live || canToggleLiveVoice(threadKey))
+      actionItems.push({
+        kind: "action",
+        value: "action:live-voice",
+        searchTerms: ["live", "voice", "talk", "conversation", "hands-free", "speak"],
+        title: live ? gt`Stop live voice` : gt`Start live voice`,
+        icon: <AudioLinesIcon className={ITEM_ICON_CLASS} />,
+        shortcutCommand: "composer.liveVoice",
+        run: async () => toggleLiveVoice(threadKey),
+      });
   }
 
   actionItems.push(...currentThreadActionItems);

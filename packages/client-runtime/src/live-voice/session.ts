@@ -144,7 +144,7 @@ function lastSentence(text: string) {
 }
 
 /** The message sent for `text` after the user talked over a reply, so the agent knows what they heard. */
-export function liveVoiceInterruptedMessage(heard: string | null, text: string) {
+function liveVoiceInterruptedMessage(heard: string | null, text: string) {
   return heard
     ? `[You were interrupted after: "${heard}"]\n\n${text}`
     : `[You were interrupted before your reply was read aloud]\n\n${text}`;

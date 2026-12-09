@@ -172,6 +172,8 @@ import { useDictationShortcut } from "../../speech/useDictationShortcut";
 import { useDictationSubmissionShortcut } from "../../speech/useDictationSubmissionShortcut";
 import { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
 import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
+import { LiveVoiceBar, LiveVoiceButton, useComposerLiveVoice } from "./ComposerLiveVoice";
+import { stopLiveVoice } from "../../speech/liveVoice";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -2179,6 +2181,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
   });
   const { blocksSubmission: voiceInputActive, submitAfterDictation } = speechInput;
+  const liveVoice = useComposerLiveVoice({
+    threadRef: routeThreadRef,
+    enabled: routeKind === "server" && !dictationDisabled && !questionAttachmentTarget,
+    runtimeMode,
+    projectName,
+    keybindings,
+  });
   // A compact footer gives the dictation capsule the whole row beside the send button.
   const dictationTakesFooter = isComposerFooterCompact && speechInput.state.phase !== "idle";
   const submissionTarget = activePendingProgress ? "pending-user-input" : "provider-turn";
@@ -4473,10 +4482,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
               {composerAttachmentFileList}
 
+              {liveVoice.active ? (
+                <LiveVoiceBar snapshot={liveVoice.snapshot} onEnd={stopLiveVoice} />
+              ) : null}
               <div
                 className={cn(
                   "relative transition-opacity duration-150",
                   composerSendHeld && "opacity-65",
+                  liveVoice.active && "hidden",
                 )}
               >
                 {previewFile ? (
@@ -4687,7 +4700,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechInput.available ? (
+                    {liveVoice.available &&
+                    !liveVoice.active &&
+                    speechInput.state.phase === "idle" ? (
+                      <LiveVoiceButton
+                        shortcutLabel={liveVoice.shortcutLabel}
+                        disabled={dictationDisabled}
+                        onStart={liveVoice.toggle}
+                      />
+                    ) : null}
+                    {speechInput.available && !liveVoice.active ? (
                       <>
                         <ComposerSpeechRecordingPill
                           state={speechInput.state}

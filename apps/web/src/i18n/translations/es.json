@@ -38435,5 +38435,17 @@
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
   "a7e78345a62dd090": "File patterns",
   "ac40ecf63bda42be": "Arrows",
-  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD."
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "642075e1392a39b9": "Detener voz en vivo",
+  "5479be0be707a237": "Iniciar voz en vivo",
+  "70c601990cc16cdc": "La voz en vivo necesita transcripción local",
+  "7e6744d8b6db5d3b": "Elige el modelo de voz de un entorno en Ajustes → Voz.",
+  "4ebb0015542b3d8d": "Voz en vivo detenida",
+  "2f659dc7a0e46fc4": "Hablando… habla para interrumpir",
+  "ef84de1d6d09d9da": "Silenciado",
+  "fa081cfca6657e83": "Activar sonido",
+  "fdacfa462e6fa207": "Silenciar",
+  "3002643bba9a3c1d": "Terminar voz en vivo (Esc)",
+  "4ccdfafcfe5a744f": "Terminar voz en vivo",
+  "2bed5ffe26275ba6": "Compositor: iniciar o detener voz en vivo"
 }

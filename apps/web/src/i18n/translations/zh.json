@@ -34947,5 +34947,17 @@
   "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
   "ac3e353b5810eb66": "Long hashes",
   "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
-  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters."
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "642075e1392a39b9": "停止实时语音",
+  "5479be0be707a237": "开始实时语音",
+  "70c601990cc16cdc": "实时语音需要本地转写",
+  "7e6744d8b6db5d3b": "请在 设置 → 语音 中选择环境的语音模型。",
+  "4ebb0015542b3d8d": "实时语音已停止",
+  "2f659dc7a0e46fc4": "正在朗读… 说话即可打断",
+  "ef84de1d6d09d9da": "已静音",
+  "fa081cfca6657e83": "取消静音",
+  "fdacfa462e6fa207": "静音",
+  "3002643bba9a3c1d": "结束实时语音 (Esc)",
+  "4ccdfafcfe5a744f": "结束实时语音",
+  "2bed5ffe26275ba6": "编辑器：开始或停止实时语音"
 }

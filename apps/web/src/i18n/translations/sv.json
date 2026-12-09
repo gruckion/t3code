@@ -38343,5 +38343,17 @@
   "a7e78345a62dd090": "File patterns",
   "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
   "ac40ecf63bda42be": "Arrows",
-  "ac3e353b5810eb66": "Long hashes"
+  "ac3e353b5810eb66": "Long hashes",
+  "642075e1392a39b9": "Stoppa liveröst",
+  "5479be0be707a237": "Starta liveröst",
+  "70c601990cc16cdc": "Liveröst kräver lokal transkribering",
+  "7e6744d8b6db5d3b": "Välj en miljös talmodell i Inställningar → Röst.",
+  "4ebb0015542b3d8d": "Liveröst stoppad",
+  "2f659dc7a0e46fc4": "Talar… prata för att avbryta",
+  "ef84de1d6d09d9da": "Ljud av",
+  "fa081cfca6657e83": "Slå på ljud",
+  "fdacfa462e6fa207": "Stäng av ljud",
+  "3002643bba9a3c1d": "Avsluta liveröst (Esc)",
+  "4ccdfafcfe5a744f": "Avsluta liveröst",
+  "2bed5ffe26275ba6": "Redigerare: starta eller stoppa liveröst"
 }
