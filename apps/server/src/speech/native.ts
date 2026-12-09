@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off globalTimers:off - native inference and IPC cleanup need killable Promise boundaries outside the Effect runtime.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeSea from "node:sea";
-import type { SpeechStreamText } from "@t3tools/contracts";
+import type { SpeechStreamText, SpeechVoiceActivity } from "@t3tools/contracts";
 import { createSpeechAudio } from "./audio.ts";
 
 // Inline the small child entry so the packaged CLI does not need a separate worker artifact.
@@ -21,6 +21,32 @@ let scored;
 let revision;
 let texts;
 let heardAudio;
+// Live voice: speech starts after ~160 ms of voiced frames and ends after ~256 ms of quiet ones.
+let voiceActivity;
+let voiced;
+let voicedRun;
+let quietRun;
+let voiceEvents = [];
+const trackVoice = (probs) => {
+  if (!voiceActivity) return;
+  for (const probability of probs) {
+    if (!voiced) {
+      voicedRun = probability >= 0.5 ? voicedRun + 1 : 0;
+      if (voicedRun >= 5) {
+        voiced = true;
+        quietRun = 0;
+        voiceEvents.push("speech-start");
+      }
+    } else {
+      quietRun = probability < 0.35 ? quietRun + 1 : 0;
+      if (quietRun >= 8) {
+        voiced = false;
+        voicedRun = 0;
+        voiceEvents.push("speech-end");
+      }
+    }
+  }
+};
 const warnVad = () => console.warn("Silero silence filtering unavailable; preserving raw recording and using bounded ASR chunks.");
 const resetAsr = () => {
   if (stream) stream.reset();
@@ -44,7 +70,11 @@ const begin = async (message, live) => {
   texts = [];
   scored = revision = 0;
   heardAudio = false;
-  useVad = Boolean(message.vadPath) && (message.filterSilence ||
+  voiceActivity = message.voiceActivity === true;
+  voiced = false;
+  voicedRun = quietRun = 0;
+  voiceEvents = [];
+  useVad = Boolean(message.vadPath) && (message.filterSilence || voiceActivity ||
     (!nativeStreaming && !model.supports("long_form")));
   if (useVad) {
     try {
@@ -103,6 +133,7 @@ const feed = async (pcm, final = false) => {
       if (pcm) {
         const result = await vad.streamFeed(pcm);
         audio.score(result.firstFrame, result.probs);
+        trackVoice(result.probs);
         if (result.firstFrame + result.probs.length !== Math.floor(audio.samples() / 512))
           throw new Error("Incomplete Silero frames.");
       }
@@ -157,7 +188,9 @@ process.on("message", async (message) => {
       process.send({ type: "t3-speech-reply", ok: true });
     } else if (message.kind === "feed") {
       const preview = await feed(message.pcm);
-      process.send({ type: "t3-speech-reply", ok: true, revision: ++revision, preview });
+      const vadEvents = voiceEvents;
+      voiceEvents = [];
+      process.send({ type: "t3-speech-reply", ok: true, revision: ++revision, preview, vad: vadEvents });
     } else if (message.kind === "finish") {
       await feed(undefined, true);
       if (nativeStreaming && heardAudio) await stream.finalize();
@@ -199,6 +232,7 @@ type Reply = {
   readonly languages?: unknown;
   readonly revision?: number;
   readonly preview?: SpeechStreamText | null;
+  readonly vad?: unknown;
 };
 
 // transcribe-cpp has an import-only export. Load its disk entry with require so
@@ -421,14 +455,23 @@ async function loadNativeSpeechModelOnce(
     supportsLongForm: loaded.supportsLongForm === true,
     supportsTranslation: loaded.supportsTranslation === true,
     supportsVocabulary: loaded.supportsVocabulary === true,
-    begin: async (options: NativeSpeechOptions, filterSilence: boolean, vadPath?: string) => {
-      await send({ kind: "begin", options, filterSilence, vadPath });
+    begin: async (
+      options: NativeSpeechOptions,
+      filterSilence: boolean,
+      vadPath?: string,
+      voiceActivity = false,
+    ) => {
+      await send({ kind: "begin", options, filterSilence, vadPath, voiceActivity });
     },
     feed: async (pcm: Float32Array) => {
       const reply = await send({ kind: "feed", pcm });
       if (typeof reply.revision !== "number" || reply.preview === undefined)
         throw new Error("Invalid speech stream response.");
-      return { revision: reply.revision, text: reply.preview };
+      const vad: SpeechVoiceActivity[] = [];
+      if (Array.isArray(reply.vad))
+        for (const state of reply.vad)
+          if (state === "speech-start" || state === "speech-end") vad.push(state);
+      return { revision: reply.revision, text: reply.preview, ...(vad.length ? { vad } : {}) };
     },
     finish: async () => {
       const reply = await send({ kind: "finish" });
