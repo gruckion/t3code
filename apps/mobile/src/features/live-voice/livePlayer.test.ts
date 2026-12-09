@@ -38,22 +38,22 @@ vi.mock("expo-audio", () => ({
 it("speaks sentences in order and stops the rest at once on barge-in", () => {
   const live = createLivePlayer();
   const spoken: string[] = [];
-  live.onSpokenText((text) => spoken.push(text));
+  live.onSpokenText(({ text, phase }) => spoken.push(`${phase} ${text}`));
 
-  live.enqueue("https://speech/1", "First.");
-  live.enqueue("https://speech/2", "Second.");
-  live.enqueue("https://speech/3", "Third.");
+  live.enqueue({ url: "https://speech/1", text: "First.", rate: 1 });
+  live.enqueue({ url: "https://speech/2", text: "Second.", rate: 1 });
+  live.enqueue({ url: "https://speech/3", text: "Third.", rate: 1 });
   const [first, second, third] = players;
   expect(first!.play).toHaveBeenCalledOnce();
   expect(second!.play).not.toHaveBeenCalled();
 
   first!.finish();
-  expect(spoken).toEqual(["First."]);
+  expect(spoken).toEqual(["start First.", "end First.", "start Second."]);
   expect(second!.play).toHaveBeenCalledOnce();
 
   live.stop();
   expect(second!.pause).toHaveBeenCalled();
   expect(third!.play).not.toHaveBeenCalled();
   second!.finish();
-  expect(spoken).toEqual(["First."]);
+  expect(spoken).toEqual(["start First.", "end First.", "start Second."]);
 });

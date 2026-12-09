@@ -1,15 +1,17 @@
+import type { LiveVoiceClip, LiveVoicePlayer } from "@t3tools/client-runtime/live-voice";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { disposeAudioPlayer, pauseAudioPlayer } from "../../lib/audioSession";
 
 type QueuedSpeech = { readonly player: AudioPlayer; readonly text: string };
+type SpokenTextListener = Parameters<LiveVoicePlayer["onSpokenText"]>[0];
 
 /**
  * Plays synthesized sentences back to back. Each player opens its stream when queued, so the next
  * sentence buffers while the current one plays. The Live audio source owns the session.
  */
-export function createLivePlayer() {
+export function createLivePlayer(): LiveVoicePlayer {
   const queue: QueuedSpeech[] = [];
-  const listeners = new Set<(text: string) => void>();
+  const listeners = new Set<SpokenTextListener>();
   let current: QueuedSpeech | null = null;
 
   const release = (item: QueuedSpeech) => {
@@ -20,34 +22,39 @@ export function createLivePlayer() {
     disposeAudioPlayer(item.player);
   };
 
+  const emit = (text: string, phase: "start" | "end") => {
+    for (const listener of listeners) listener({ text, phase });
+  };
+
   const advance = () => {
-    if (current) release(current);
+    if (current) {
+      release(current);
+      emit(current.text, "end");
+    }
     current = queue.shift() ?? null;
-    current?.player.play();
+    if (!current) return;
+    emit(current.text, "start");
+    current.player.play();
   };
 
   return {
-    enqueue(url: string, text: string): void {
+    enqueue({ url, text, rate }: LiveVoiceClip): void {
       const player = createAudioPlayer(url, { updateInterval: 250 });
+      if (rate !== 1) player.setPlaybackRate(rate);
       const item: QueuedSpeech = { player, text };
       player.addListener("playbackStatusUpdate", (status) => {
-        if (current !== item) return;
-        if (status.didJustFinish) {
-          for (const listener of listeners) listener(item.text);
-          advance();
-        } else if (status.error) advance();
+        if (current === item && (status.didJustFinish || status.error)) advance();
       });
       queue.push(item);
       if (!current) advance();
     },
-    stop(): void {
+    stop() {
       const items = current ? [current, ...queue] : [...queue];
       current = null;
       queue.length = 0;
       for (const item of items) release(item);
     },
-    /** Called with each sentence once it has been spoken in full. */
-    onSpokenText(listener: (text: string) => void): () => void {
+    onSpokenText(listener) {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
