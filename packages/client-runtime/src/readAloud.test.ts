@@ -4,6 +4,8 @@ import {
   createReadAloudController,
   createReadAloudWarmup,
   createTimedWords,
+  fileReadAloudId,
+  isFileReadAloudId,
   readAloudButtonAction,
   type SpeechPlayback,
   type SpokenWord,
@@ -667,4 +669,9 @@ it("toggles a reply's reading: read, cancel while speech is made, stop, and resu
   expect(controller.getSnapshot().status).toBe("playing");
   await controller.toggle("1", "reply", settings);
   expect(controller.getSnapshot().status).toBe("idle");
+});
+
+it("keeps file ids apart from reply ids", () => {
+  expect(isFileReadAloudId(fileReadAloudId("env", "/repo", "a.md"))).toBe(true);
+  expect(isFileReadAloudId("env:thread:message")).toBe(false);
 });

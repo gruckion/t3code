@@ -1461,11 +1461,17 @@ export const ReadAloudCleanerRule = Schema.Literals([
   "urls",
   "migration-files",
   "hashes",
+  "globs",
   "file-paths",
   "separators",
+  "long-hashes",
   "markdown-tables",
   "blockquotes",
+  "arrows",
   "comparisons",
+  "numbers",
+  "month-names",
+  "dots",
 ]);
 export type ReadAloudCleanerRule = typeof ReadAloudCleanerRule.Type;
 

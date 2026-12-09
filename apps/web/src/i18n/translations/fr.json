@@ -38206,5 +38206,17 @@
   "6568de29b404428c": "Affiche au-dessus des fils de la barre latérale une grille des 13 dernières semaines, une case par jour. Cliquez sur un jour pour n’afficher que ses fils.",
   "5299b2286ac207e3": "Affiche chaque fil de la barre latérale sur une ligne courte avec un point d’état, son titre, le ticket associé et l’heure.",
   "01bf8abbf9409627": "Options d’affichage",
-  "5ceb61bc2f216833": "Carte d’activité"
+  "5ceb61bc2f216833": "Carte d’activité",
+  "ebab53aedbe5a3f0": "Month names",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "8a44863c273efcb1": "Numbers and units",
+  "1c8425c1dd726b0a": "File and site names",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "ac3e353b5810eb66": "Long hashes",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "a7e78345a62dd090": "File patterns",
+  "ac40ecf63bda42be": "Arrows"
 }

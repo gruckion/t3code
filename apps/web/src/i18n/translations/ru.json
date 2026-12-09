@@ -45990,5 +45990,17 @@
   "f78565db1bae9fbb": "Группировать по дате",
   "2c719ddc5fef550a": "Показывает статус, например «Готово» или «Проснулся», текстом вместо цветной точки.",
   "8eac0d613f6e0471": "Другие параметры макета строк…",
-  "eb2225c467a0df36": "боковая панель календарь сетка дни недели фильтр история"
+  "eb2225c467a0df36": "боковая панель календарь сетка дни недели фильтр история",
+  "ebab53aedbe5a3f0": "Month names",
+  "8a44863c273efcb1": "Numbers and units",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "1c8425c1dd726b0a": "File and site names",
+  "a7e78345a62dd090": "File patterns",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "ac40ecf63bda42be": "Arrows",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "ac3e353b5810eb66": "Long hashes",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters."
 }

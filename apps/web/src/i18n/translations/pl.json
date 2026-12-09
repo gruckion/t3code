@@ -45695,5 +45695,11 @@
   "fd529918bd5dfe3a": "pasek boczny nagłówki dzisiaj wczoraj tydzień miesiąc rok dokończone foldery",
   "f98d069c2f236017": "pasek boczny jeden wiersz gęsty mały wątek wiersz stan kropka",
   "49bcc0eedde47865": "Krótki numer zgłoszenia",
-  "8645583332ec940f": "Nazwa projektu"
+  "8645583332ec940f": "Nazwa projektu",
+  "ac3e353b5810eb66": "Long hashes",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "ac40ecf63bda42be": "Arrows",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "a7e78345a62dd090": "File patterns"
 }
