@@ -24268,5 +24268,17 @@
         ]
       }
     ]
-  ]
+  ],
+  "ef84de1d6d09d9da": "Muted",
+  "30b1cadb81e203a5": "Speaking…",
+  "00305f5d8de99b40": "Listening…",
+  "d28eacd5eb3629e3": "End Live voice",
+  "077f9ec884e17e9e": "Unmute microphone",
+  "7777229329a92acb": "Mute microphone",
+  "7656de20fdc1dabd": "Live voice is not available here.",
+  "49159ab710d120ab": "Another app or recording took the microphone.",
+  "257f65098e6395eb": "The microphone stopped.",
+  "60869027ab815a98": "Allow microphone access to use Live voice.",
+  "40136df83a0f869d": "Live voice needs an environment's speech model. Choose one in Settings → Voice.",
+  "7edc0db39bb8539c": "Start Live voice"
 }

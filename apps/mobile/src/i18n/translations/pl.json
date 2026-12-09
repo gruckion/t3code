@@ -29679,5 +29679,17 @@
       }
     ]
   ],
-  "57bd94f6f6554806": "Kompaktowe wiersze"
+  "57bd94f6f6554806": "Kompaktowe wiersze",
+  "ef84de1d6d09d9da": "Wyciszono",
+  "30b1cadb81e203a5": "Mówi…",
+  "00305f5d8de99b40": "Słucha…",
+  "d28eacd5eb3629e3": "Zakończ głos na żywo",
+  "077f9ec884e17e9e": "Wyłącz wyciszenie mikrofonu",
+  "7777229329a92acb": "Wycisz mikrofon",
+  "7656de20fdc1dabd": "Głos na żywo nie jest tu dostępny.",
+  "49159ab710d120ab": "Inna aplikacja lub nagrywanie zajęło mikrofon.",
+  "257f65098e6395eb": "Mikrofon się zatrzymał.",
+  "60869027ab815a98": "Zezwól na dostęp do mikrofonu, aby używać głosu na żywo.",
+  "40136df83a0f869d": "Głos na żywo wymaga modelu mowy środowiska. Wybierz go w Ustawienia → Głos.",
+  "7edc0db39bb8539c": "Rozpocznij głos na żywo"
 }

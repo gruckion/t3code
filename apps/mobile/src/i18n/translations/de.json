@@ -24187,5 +24187,17 @@
     ]
   ],
   "5dffebcef78e85e0": "Letzte Woche",
-  "4ff600596266cb84": "Anzeigeoptionen der Thread-Liste"
+  "4ff600596266cb84": "Anzeigeoptionen der Thread-Liste",
+  "ef84de1d6d09d9da": "Stummgeschaltet",
+  "30b1cadb81e203a5": "Spricht…",
+  "00305f5d8de99b40": "Hört zu…",
+  "d28eacd5eb3629e3": "Live-Sprache beenden",
+  "077f9ec884e17e9e": "Mikrofon einschalten",
+  "7777229329a92acb": "Mikrofon stummschalten",
+  "7656de20fdc1dabd": "Live-Sprache ist hier nicht verfügbar.",
+  "49159ab710d120ab": "Eine andere App oder Aufnahme hat das Mikrofon übernommen.",
+  "257f65098e6395eb": "Das Mikrofon wurde beendet.",
+  "60869027ab815a98": "Erlaube den Mikrofonzugriff, um Live-Sprache zu verwenden.",
+  "40136df83a0f869d": "Live-Sprache braucht das Sprachmodell einer Umgebung. Wähle eines unter Einstellungen → Sprache.",
+  "7edc0db39bb8539c": "Live-Sprache starten"
 }

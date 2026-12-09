@@ -24248,5 +24248,17 @@
   "da2d76003ad10b3a": "Dölj ärende i titeln",
   "ca6c28c7b2cbbce5": "Rensa",
   "5dffebcef78e85e0": "Förra veckan",
-  "333462e0353dd2eb": "Idag"
+  "333462e0353dd2eb": "Idag",
+  "ef84de1d6d09d9da": "Ljud av",
+  "30b1cadb81e203a5": "Talar…",
+  "00305f5d8de99b40": "Lyssnar…",
+  "d28eacd5eb3629e3": "Avsluta live-röst",
+  "077f9ec884e17e9e": "Slå på mikrofonen",
+  "7777229329a92acb": "Stäng av mikrofonen",
+  "7656de20fdc1dabd": "Live-röst är inte tillgänglig här.",
+  "49159ab710d120ab": "En annan app eller inspelning tog mikrofonen.",
+  "257f65098e6395eb": "Mikrofonen stoppades.",
+  "60869027ab815a98": "Tillåt mikrofonåtkomst för att använda live-röst.",
+  "40136df83a0f869d": "Live-röst behöver en miljös talmodell. Välj en under Inställningar → Röst.",
+  "7edc0db39bb8539c": "Starta live-röst"
 }

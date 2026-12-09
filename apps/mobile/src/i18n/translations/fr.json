@@ -24157,5 +24157,17 @@
   "d9b307729a2ddeaf": "Nom de la machine",
   "717b86261d0e7b62": "ticket",
   "04e12c095de320ac": "compact",
-  "57bd94f6f6554806": "Lignes compactes"
+  "57bd94f6f6554806": "Lignes compactes",
+  "ef84de1d6d09d9da": "Muet",
+  "30b1cadb81e203a5": "Parle…",
+  "00305f5d8de99b40": "Écoute…",
+  "d28eacd5eb3629e3": "Terminer la voix en direct",
+  "077f9ec884e17e9e": "Réactiver le micro",
+  "7777229329a92acb": "Couper le micro",
+  "7656de20fdc1dabd": "La voix en direct n’est pas disponible ici.",
+  "49159ab710d120ab": "Une autre app ou un enregistrement a pris le micro.",
+  "257f65098e6395eb": "Le micro s’est arrêté.",
+  "60869027ab815a98": "Autorise l’accès au micro pour utiliser la voix en direct.",
+  "40136df83a0f869d": "La voix en direct a besoin du modèle vocal d’un environnement. Choisis-en un dans Réglages → Voix.",
+  "7edc0db39bb8539c": "Démarrer la voix en direct"
 }

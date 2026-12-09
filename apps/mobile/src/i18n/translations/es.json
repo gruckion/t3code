@@ -24295,5 +24295,17 @@
   "f1eb843a33b539c9": "Quitar el filtro de día",
   "4ff600596266cb84": "Opciones de visualización de la lista de hilos",
   "57bd94f6f6554806": "Filas compactas",
-  "5d861a7e9e57cdbd": "Visualización"
+  "5d861a7e9e57cdbd": "Visualización",
+  "ef84de1d6d09d9da": "Silenciado",
+  "30b1cadb81e203a5": "Hablando…",
+  "00305f5d8de99b40": "Escuchando…",
+  "d28eacd5eb3629e3": "Finalizar voz en vivo",
+  "077f9ec884e17e9e": "Activar micrófono",
+  "7777229329a92acb": "Silenciar micrófono",
+  "7656de20fdc1dabd": "La voz en vivo no está disponible aquí.",
+  "49159ab710d120ab": "Otra app o grabación tomó el micrófono.",
+  "257f65098e6395eb": "El micrófono se detuvo.",
+  "60869027ab815a98": "Permite el acceso al micrófono para usar la voz en vivo.",
+  "40136df83a0f869d": "La voz en vivo necesita el modelo de voz de un entorno. Elige uno en Ajustes → Voz.",
+  "7edc0db39bb8539c": "Iniciar voz en vivo"
 }
