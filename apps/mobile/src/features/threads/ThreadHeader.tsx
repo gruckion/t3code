@@ -11,6 +11,7 @@ import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import type { AppBarAction, AppBarMenu } from "../../components/ui/AppBar.types";
 import {
   useAdaptiveWorkspaceLayout,
@@ -41,6 +42,7 @@ export function ThreadHeader(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { colors } = useControlTheme();
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
@@ -58,6 +60,8 @@ export function ThreadHeader(props: {
       accessibilityLabel: props.liveVoice.active ? gt`End Live voice` : gt`Start Live voice`,
       icon: "waveform",
       selected: props.liveVoice.active,
+      // iOS header buttons have no selected look, so the tint shows Live is on.
+      ...(props.liveVoice.active ? { tintColor: colors["--color-primary"] } : {}),
       separateBackground: false,
       onPress: props.liveVoice.onToggle,
     });
