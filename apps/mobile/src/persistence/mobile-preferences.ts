@@ -176,6 +176,12 @@ export interface Preferences {
   readonly threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
+  readonly sidebarActivityHeatmap?: boolean;
+  readonly sidebarGroupByDate?: boolean;
+  readonly sidebarCompactRows?: boolean;
+  readonly sidebarCompactStatusText?: boolean;
+  readonly sidebarShortIssueKeys?: boolean;
+  readonly sidebarHideIssueKeyInTitle?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
   readonly workflowQuestionKind?: string;
   readonly useLastProjectForNewThreads?: boolean;
@@ -282,6 +288,12 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadRowLayout?: Readonly<Record<string, ReadonlyArray<string>>>;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
+    sidebarActivityHeatmap?: boolean;
+    sidebarGroupByDate?: boolean;
+    sidebarCompactRows?: boolean;
+    sidebarCompactStatusText?: boolean;
+    sidebarShortIssueKeys?: boolean;
+    sidebarHideIssueKeyInTitle?: boolean;
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
     lastThreadProject?: typeof ThreadProject.Type;
@@ -461,6 +473,18 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.boringSidebarEnabled === "boolean") {
     preferences.boringSidebarEnabled = parsed.boringSidebarEnabled;
   }
+  if (typeof parsed.sidebarActivityHeatmap === "boolean")
+    preferences.sidebarActivityHeatmap = parsed.sidebarActivityHeatmap;
+  if (typeof parsed.sidebarGroupByDate === "boolean")
+    preferences.sidebarGroupByDate = parsed.sidebarGroupByDate;
+  if (typeof parsed.sidebarCompactRows === "boolean")
+    preferences.sidebarCompactRows = parsed.sidebarCompactRows;
+  if (typeof parsed.sidebarCompactStatusText === "boolean")
+    preferences.sidebarCompactStatusText = parsed.sidebarCompactStatusText;
+  if (typeof parsed.sidebarShortIssueKeys === "boolean")
+    preferences.sidebarShortIssueKeys = parsed.sidebarShortIssueKeys;
+  if (typeof parsed.sidebarHideIssueKeyInTitle === "boolean")
+    preferences.sidebarHideIssueKeyInTitle = parsed.sidebarHideIssueKeyInTitle;
   if (typeof parsed.workflowQuestionKind === "string") {
     preferences.workflowQuestionKind = parsed.workflowQuestionKind;
   }

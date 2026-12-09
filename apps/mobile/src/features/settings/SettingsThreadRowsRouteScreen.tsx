@@ -50,6 +50,8 @@ import {
 import { resolveThreadProviderInstance } from "../threads/thread-provider-instance";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+import { useThreadListDisplayMenuItem } from "../threads/thread-list-display";
 import { ThreadRowLayoutLanes } from "./ThreadRowLayoutLanes";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
@@ -277,6 +279,7 @@ export function SettingsThreadRowsRouteScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         scrollEnabled={!dragging}
       >
+        <ThreadListDisplaySettings />
         <View className="gap-2">
           <View className="flex-row items-center justify-between gap-2 px-2">
             <Text textRole="footnote" className="font-t3-medium text-foreground-muted">
@@ -578,5 +581,27 @@ function ItemFormSheet(props: {
         ) : null}
       </ScrollView>
     </Sheet>
+  );
+}
+
+/** The thread list header's Display menu, as switches. */
+function ThreadListDisplaySettings() {
+  const menu = useThreadListDisplayMenuItem();
+  return (
+    <SettingsSection title={menu.title}>
+      {menu.items
+        .flatMap((item) => ("items" in item ? item.items : [item]))
+        .map((item) =>
+          "items" in item ? null : (
+            <SettingsSwitchRow
+              key={item.id}
+              label={item.title}
+              value={item.selected === true}
+              disabled={item.disabled}
+              onValueChange={item.onPress}
+            />
+          ),
+        )}
+    </SettingsSection>
   );
 }

@@ -57,6 +57,12 @@ import {
   resolveThreadActivityTimestamp,
   sortPinnedThreadsByOrderKey,
 } from "@t3tools/client-runtime/state/thread-sort";
+import {
+  groupedRowTimeStyle,
+  groupThreadsByDate,
+  type ThreadDateBucket,
+  type WeekdayIndex,
+} from "@t3tools/client-runtime/thread-list-view";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import type { MenuAction } from "@react-native-menu/menu";
@@ -472,8 +478,16 @@ export interface ThreadListV2SettledShelfListItem {
   readonly disabled: boolean;
 }
 
+export interface ThreadListV2DateHeaderListItem {
+  readonly type: "v2-date-header";
+  readonly key: string;
+  readonly label: string;
+  readonly count: number;
+}
+
 export type ThreadListV2ListItem =
   | ThreadListV2ThreadListItem
+  | ThreadListV2DateHeaderListItem
   | ThreadListV2PendingListItem
   | ThreadListV2ProjectFolderListItem
   | ThreadListV2ProjectFolderMoreListItem
@@ -493,7 +507,8 @@ export function isThreadListV2ListItem(value: {
     value.type === "v2-working-shelf" ||
     value.type === "v2-review-shelf" ||
     value.type === "v2-snoozed-shelf" ||
-    value.type === "v2-settled-shelf"
+    value.type === "v2-settled-shelf" ||
+    value.type === "v2-date-header"
   );
 }
 
@@ -561,17 +576,122 @@ export function threadListV2ListItemsAreEqual(
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
       );
+    case "v2-date-header":
+      return (
+        previous.type === "v2-date-header" &&
+        previous.label === item.label &&
+        previous.count === item.count
+      );
   }
 }
+
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+export function threadDateGroupLabel(
+  bucket: ThreadDateBucket,
+  locale: string,
+  resolve: MessageResolver = m,
+): string {
+  switch (bucket.kind) {
+    case "today":
+      return resolve(msg({ context: "thread list date group" })`Today`);
+    case "yesterday":
+      return resolve(msg({ context: "thread list date group" })`Yesterday`);
+    case "lastWeek":
+      return resolve(msg({ context: "thread list date group" })`Last week`);
+    case "weekday":
+      // 7 January 2024 is a Sunday, the day `getDay()` numbers 0.
+      return dateFormatter(locale, { weekday: "long" }).format(
+        new Date(2024, 0, 7 + bucket.weekday),
+      );
+    case "month":
+      return dateFormatter(locale, { month: "long" }).format(new Date(2024, bucket.month, 1));
+    case "year":
+      return String(bucket.year);
+  }
+}
+
+function groupedTimeLabel(timestampMs: number, bucket: ThreadDateBucket, locale: string): string {
+  switch (groupedRowTimeStyle(bucket)) {
+    case "clock":
+      return dateFormatter(locale, { hour: "numeric", minute: "2-digit" }).format(timestampMs);
+    case "weekday":
+      return dateFormatter(locale, { weekday: "short" }).format(timestampMs);
+    case "date":
+      return dateFormatter(locale, { day: "numeric", month: "short" }).format(timestampMs);
+  }
+}
+
+function settledTimestampMs(thread: EnvironmentThreadShell): number | null {
+  const ms = Date.parse(
+    resolveSettledThreadTimestamp(thread) ??
+      resolveThreadActivityTimestamp(thread) ??
+      thread.createdAt,
+  );
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** The Settled shelf's rows under date headers; its rows are newest first by settled time. */
+function groupSettledListItems(
+  entries: ReadonlyArray<ThreadListV2ListItem>,
+  grouping: NonNullable<ThreadListV2DateGrouping>,
+  resolve: MessageResolver,
+): ThreadListV2ListItem[] {
+  const groups = groupThreadsByDate(
+    entries,
+    (entry) => (entry.type === "v2-thread" ? settledTimestampMs(entry.item.thread) : null),
+    grouping.nowMs,
+    grouping.weekStartsOn,
+  );
+  const seen = new Map<string, number>();
+  return groups.flatMap((group) => {
+    const repeat = seen.get(group.key) ?? 0;
+    seen.set(group.key, repeat + 1);
+    const header: ThreadListV2DateHeaderListItem = {
+      type: "v2-date-header",
+      key: repeat === 0 ? `v2-date:${group.key}` : `v2-date:${group.key}:${repeat}`,
+      label: threadDateGroupLabel(group.bucket, grouping.locale, resolve),
+      count: group.items.length,
+    };
+    return [
+      header,
+      ...group.items.map((entry) => {
+        if (entry.type !== "v2-thread" || entry.snoozeWakeLabelText !== undefined) return entry;
+        const timestampMs = settledTimestampMs(entry.item.thread);
+        return timestampMs === null
+          ? entry
+          : { ...entry, timeLabel: groupedTimeLabel(timestampMs, group.bucket, grouping.locale) };
+      }),
+    ];
+  });
+}
+
+export type ThreadListV2DateGrouping = {
+  readonly nowMs: number;
+  readonly weekStartsOn: WeekdayIndex;
+  readonly locale: string;
+} | null;
 
 function resolveThreadListV2ItemTimeLabel(
   item: ThreadListV2Item,
   showSnoozeWakeLabel: boolean,
+  alwaysShowTime: boolean,
   resolve: MessageResolver,
 ): string {
   const { thread, variant, snoozed } = item;
   if (showSnoozeWakeLabel) return "";
   if (
+    !alwaysShowTime &&
     variant !== "slim" &&
     (resolveThreadListV2RowStatus(thread) !== "ready" ||
       item.wokeAt !== null ||
@@ -611,6 +731,10 @@ export function buildThreadListV2ListItems(input: {
   readonly queuedThreadKeys?: ReadonlySet<string>;
   readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
   readonly shelfPreferencesLoading?: boolean;
+  /** Compact rows show their status as a dot, so every row shows its time. */
+  readonly compactRows?: boolean;
+  /** Set to put the Settled shelf's rows under date headers. */
+  readonly dateGrouping?: ThreadListV2DateGrouping;
   readonly resolve?: MessageResolver;
 }): ThreadListV2ListItem[] {
   const resolve = input.resolve ?? m;
@@ -643,7 +767,12 @@ export function buildThreadListV2ListItems(input: {
       key: `v2-thread:${item.thread.environmentId}:${item.thread.id}`,
       item,
       snoozeWakeLabelText,
-      timeLabel: resolveThreadListV2ItemTimeLabel(item, snoozeWakeLabelText !== undefined, resolve),
+      timeLabel: resolveThreadListV2ItemTimeLabel(
+        item,
+        snoozeWakeLabelText !== undefined,
+        input.compactRows === true,
+        resolve,
+      ),
       snoozePresetMinute,
       showTrailingDivider: false,
       hasQueuedMessages:
@@ -717,7 +846,12 @@ export function buildThreadListV2ListItems(input: {
       expanded: input.settledShelfExpanded !== false,
       disabled: shelfDisabled,
     });
-    result.push(...threadItems.slice(settledShelfHeaderIndex));
+    const settledItems = threadItems.slice(settledShelfHeaderIndex);
+    result.push(
+      ...(input.dateGrouping
+        ? groupSettledListItems(settledItems, input.dateGrouping, resolve)
+        : settledItems),
+    );
   }
   return result.map((entry, index) => {
     if (entry.type !== "v2-thread" && entry.type !== "v2-pending") return entry;
@@ -859,9 +993,7 @@ export function buildThreadListV2Items(input: {
     applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending),
   );
   // Active is already in inbox return order on the inbox shelves, so In review keeps it.
-  const orderedReview = workingShelfEnabled
-    ? partition.activeThreads.filter(isThreadInReview)
-    : [];
+  const orderedReview = workingShelfEnabled ? partition.activeThreads.filter(isThreadInReview) : [];
   const inReview = new Set(orderedReview);
   const orderedActive =
     projectFolders !== null || workingShelfEnabled
