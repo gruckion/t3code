@@ -34701,5 +34701,17 @@
   "d954b8e0dec8fb2c": "어제",
   "73f3511661c97bb6": "활동 히트맵",
   "9b7e0799c49059d9": "사이드바 간결 완료 깨어남 작업 중 레이블 점",
-  "6f7afa24cd7fc7c1": "스레드 활동"
+  "6f7afa24cd7fc7c1": "스레드 활동",
+  "ebab53aedbe5a3f0": "Month names",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "8a44863c273efcb1": "Numbers and units",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "1c8425c1dd726b0a": "File and site names",
+  "ac3e353b5810eb66": "Long hashes",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "a7e78345a62dd090": "File patterns",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "ac40ecf63bda42be": "Arrows"
 }

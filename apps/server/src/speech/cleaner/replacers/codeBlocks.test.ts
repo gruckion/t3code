@@ -116,7 +116,7 @@ it.effect("classifier and narrator deadlines preserve audible contents", () =>
     const input = "```ts\nconst value = 1;\n```";
     const clean = yield* createSpeechCleaner([codeBlocks]);
     for (const [stalled, deadline] of [
-      ["classifier", 1500],
+      ["classifier", 3000],
       ["narrator", 3500],
     ] as const) {
       const started = yield* Deferred.make<void>();

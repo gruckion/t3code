@@ -34610,5 +34610,17 @@
   "01bf8abbf9409627": "表示オプション",
   "195328c194e426d1": "マシン名",
   "736b5d324bb50d80": "状態のテキスト",
-  "e3e5252e7cc797b6": "サイドバー コンパクト Issue キー 番号 チケット linear jira"
+  "e3e5252e7cc797b6": "サイドバー コンパクト Issue キー 番号 チケット linear jira",
+  "ebab53aedbe5a3f0": "Month names",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "8a44863c273efcb1": "Numbers and units",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "1c8425c1dd726b0a": "File and site names",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "a7e78345a62dd090": "File patterns",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "ac40ecf63bda42be": "Arrows",
+  "ac3e353b5810eb66": "Long hashes",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD."
 }

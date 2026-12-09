@@ -45695,5 +45695,11 @@
   "01bf8abbf9409627": "Opcje widoku",
   "736b5d324bb50d80": "Tekst stanu",
   "da2d76003ad10b3a": "Ukryj zgłoszenie w tytule",
-  "5ceb61bc2f216833": "Mapa aktywności"
+  "5ceb61bc2f216833": "Mapa aktywności",
+  "ac3e353b5810eb66": "Long hashes",
+  "ac40ecf63bda42be": "Arrows",
+  "a7e78345a62dd090": "File patterns",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters."
 }
