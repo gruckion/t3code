@@ -38135,5 +38135,15 @@
   "1182937a142eb2d4": "Narration API key",
   "be0ed48aab54a835": "Code blocks",
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
-  "63bb7c8a36a4be22": "En revue"
+  "63bb7c8a36a4be22": "En revue",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en cours, ",
+    [
+      "unsettled"
+    ],
+    " non réglés"
+  ]
 }

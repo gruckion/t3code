@@ -34870,5 +34870,15 @@
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
-  "63bb7c8a36a4be22": "审查中"
+  "63bb7c8a36a4be22": "审查中",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    "个进行中，",
+    [
+      "unsettled"
+    ],
+    "个未完成"
+  ]
 }

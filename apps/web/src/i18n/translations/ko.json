@@ -34636,5 +34636,15 @@
   ],
   "1182937a142eb2d4": "Narration API key",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
-  "63bb7c8a36a4be22": "리뷰 중"
+  "63bb7c8a36a4be22": "리뷰 중",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    "개 작업 중, ",
+    [
+      "unsettled"
+    ],
+    "개 미완료"
+  ]
 }

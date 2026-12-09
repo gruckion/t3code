@@ -42,11 +42,14 @@ import {
   sortInboxThreadsByReturn,
 } from "@t3tools/client-runtime/state/thread-inbox";
 import {
+  countThreadsByProject,
   deriveThreadListShelves,
+  NO_PROJECT_THREADS,
   partitionThreadList,
   PROJECT_FOLDER_PREVIEW_COUNT,
   resolveOlderSettledScopes,
   searchThreadList,
+  sumProjectThreadCounts,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
 } from "@t3tools/client-runtime/state/thread-list";
@@ -201,7 +204,7 @@ import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
 import { ProjectEnvironmentBadge } from "./ProjectEnvironmentBadge";
-import { ProjectRowActions } from "./ProjectComboboxRow";
+import { ProjectRowActions, ProjectThreadCountsBadge } from "./ProjectComboboxRow";
 import {
   buildDraftActionMenuItems,
   buildGroupMenuItems,
@@ -1167,6 +1170,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     reduceSidebarProjectScopeMenuState,
     { open: false, query: "" },
   );
+  // Snooze expiry is read as of opening the picker.
+  const [projectCountsOpenedAt, setProjectCountsOpenedAt] = useState<string | null>(null);
   const projectScopeFilter = useComboboxFilter();
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const allProjectConfigsReady = useAtomValue(environmentProjects.projectConfigsReadyAtom);
@@ -1356,6 +1361,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ? null
       : (projectScopeItems.find((item) => item.value === (projectScopeKeys[0] ?? "all")) ??
         projectScopeItems.find((item) => item.value === "all")!);
+  // Counted only while the picker is open; the closed sidebar never pays for it.
+  const projectThreadCounts =
+    projectScopeMenuState.open && projectCountsOpenedAt !== null
+      ? countThreadsByProject({
+          threads: listedThreads,
+          now: projectCountsOpenedAt,
+          delegatedUnderParent,
+        })
+      : null;
   const filteredProjectScopeItems = filterSidebarProjectScopeItems({
     items: projectScopeItems,
     query: projectScopeMenuState.query,
@@ -3636,7 +3650,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   open={projectScopeMenuState.open}
                   onOpenChange={(open, eventDetails) => {
                     if (eventDetails.isCanceled) return;
-                    if (open) suppressNextScopeChangeRef.current = false;
+                    if (open) {
+                      suppressNextScopeChangeRef.current = false;
+                      setProjectCountsOpenedAt(new Date().toISOString());
+                    }
                     dispatchProjectScopeMenu({ type: "open-changed", open });
                   }}
                   onItemHighlighted={(item) => {
@@ -3789,6 +3806,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         const isSelected = project
                           ? projectScopeKeys.includes(item.value)
                           : projectScopeKeys.length === 0;
+                        const threadCounts =
+                          projectThreadCounts === null
+                            ? NO_PROJECT_THREADS
+                            : sumProjectThreadCounts(
+                                projectThreadCounts,
+                                project
+                                  ? project.memberProjectRefs.map(
+                                      (ref) => `${ref.environmentId}:${ref.projectId}`,
+                                    )
+                                  : null,
+                              );
                         return (
                           <ComboboxItem
                             key={item.value}
@@ -3825,6 +3853,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             ) : null}
                             {project ? (
                               <ProjectRowActions
+                                counts={
+                                  threadCounts.working + threadCounts.unsettled > 0 ? (
+                                    <ProjectThreadCountsBadge counts={threadCounts} />
+                                  ) : null
+                                }
                                 pin={
                                   canPinProject(project) ? (
                                     <ProjectPinButton
@@ -3855,8 +3888,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 }
                               />
                             ) : (
-                              // Keeps "All projects" as tall as the project rows.
-                              <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                              <span className="ml-auto flex shrink-0 items-center">
+                                <ProjectThreadCountsBadge counts={threadCounts} />
+                                {/* Keeps "All projects" as tall as the project rows. */}
+                                <span className="size-7 sm:size-6" />
+                              </span>
                             )}
                           </ComboboxItem>
                         );
