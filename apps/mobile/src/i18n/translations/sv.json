@@ -24167,5 +24167,28 @@
   ],
   "d26940b4c84bc412": "Det gick inte att parkoppla direkt",
   "cf60d69dc03bf548": "Den här rutten ändrades eller togs bort under parkopplingen.",
-  "20102b1884591f73": "Inga agenter än"
+  "20102b1884591f73": "Inga agenter än",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " tråd under granskning"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " trådar under granskning"
+        ]
+      }
+    ]
+  ],
+  "4e6f7b8a383477e2": "Fäller ihop trådarna under granskning.",
+  "f252a80e7d4c2df6": "Under granskning",
+  "5adb9cf5be45891e": "Fäller ut trådarna under granskning."
 }

@@ -29566,5 +29566,40 @@
   ],
   "d26940b4c84bc412": "Nie udało się sparować bezpośrednio",
   "cf60d69dc03bf548": "Podczas parowania ta trasa została zmieniona lub usunięta.",
-  "20102b1884591f73": "Brak agentów"
+  "20102b1884591f73": "Brak agentów",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [
+          [
+            "count"
+          ],
+          " wątki w recenzji"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " wątków w recenzji"
+        ],
+        "one": [
+          [
+            "count"
+          ],
+          " wątek w recenzji"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " wątków w recenzji"
+        ]
+      }
+    ]
+  ],
+  "4e6f7b8a383477e2": "Zwija wątki w recenzji.",
+  "5adb9cf5be45891e": "Rozwija wątki w recenzji.",
+  "f252a80e7d4c2df6": "W recenzji"
 }
