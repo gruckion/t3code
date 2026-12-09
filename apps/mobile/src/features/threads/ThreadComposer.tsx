@@ -124,13 +124,16 @@ import {
   ComposerDictationStatus,
   ComposerDictationToolbar,
   useDictationAccessibilityFocus,
-  VoiceActionButton,
 } from "../voice-input/ComposerDictationControl";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { LiveVoiceBar } from "../live-voice/LiveVoiceBar";
 import { LiveVoiceThreadSync } from "../live-voice/LiveVoiceThreadSync";
-import { liveVoiceLevels, setLiveVoiceMuted } from "../live-voice/liveVoice";
-import { useComposerLiveVoice } from "../live-voice/useComposerLiveVoice";
+import {
+  liveVoiceLevels,
+  setLiveVoiceMuted,
+  stopLiveVoice,
+  useLiveVoiceSnapshot,
+} from "../live-voice/liveVoice";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
@@ -201,7 +204,6 @@ export interface ThreadComposerProps {
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
   /** Sends what the user said in Live voice, queued behind a running turn. */
-  readonly onSendLiveVoice?: (text: string) => Promise<void>;
   readonly canSwitchProvider: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
@@ -487,15 +489,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.elapsedSeconds,
     messages,
   );
-  const onSendLiveVoice = props.onSendLiveVoice;
-  const liveVoice = useComposerLiveVoice({
+  const liveVoiceThreadRef = {
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
-    enabled: !props.isDraft && props.canOperateThread && onSendLiveVoice !== undefined,
-    running: props.activeThreadBusy,
-    send: (text) => (onSendLiveVoice ? onSendLiveVoice(text) : Promise.resolve()),
-  });
-  const isLiveVoicePresented = liveVoice.active;
+  };
+  const liveVoiceKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+  const liveVoiceSnapshot = useLiveVoiceSnapshot(liveVoiceKey);
+  const isLiveVoicePresented = liveVoiceSnapshot.state !== "off";
   const isVoiceInputPresented = voicePresentation.statusKind === "active";
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
@@ -1097,15 +1097,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   onStart={voiceInput.start}
                   onCancel={voiceInput.cancel}
                 />
-                {liveVoice.available ? (
-                  <VoiceActionButton
-                    size={usesLargeControls ? "large" : "regular"}
-                    accessibilityLabel={gt`Start Live voice`}
-                    disabled={isSubmissionLocked || voiceInput.state.phase !== "idle"}
-                    icon="waveform"
-                    onPress={liveVoice.start}
-                  />
-                ) : null}
                 {showStopAction ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
@@ -1151,9 +1142,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               {isLiveVoicePresented ? (
                 <LiveVoiceBar
                   audioLevels={liveVoiceLevels}
-                  snapshot={liveVoice.snapshot}
-                  onToggleMute={() => setLiveVoiceMuted(!liveVoice.snapshot.muted)}
-                  onEnd={liveVoice.stop}
+                  snapshot={liveVoiceSnapshot}
+                  onToggleMute={() => setLiveVoiceMuted(!liveVoiceSnapshot.muted)}
+                  onEnd={stopLiveVoice}
                 />
               ) : (
                 <ComposerToolbarRow
@@ -1217,8 +1208,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             </ComposerDictationToolbar>
             {isLiveVoicePresented ? (
               <LiveVoiceThreadSync
-                threadKey={liveVoice.threadKey}
-                threadRef={liveVoice.threadRef}
+                threadKey={liveVoiceKey}
+                threadRef={liveVoiceThreadRef}
                 running={props.activeThreadBusy}
               />
             ) : null}

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
 import { useEffect } from "react";
@@ -29,61 +29,59 @@ const liveVoiceRouteAtom = Atom.make((get) => {
   return prepared ? { grant, environmentId, prepared } : null;
 });
 
-export function useComposerLiveVoice(input: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  /** False for drafts and threads this connection cannot operate. */
+/** The thread header's Live voice toggle. The composer shows the running session's bar. */
+export function useThreadLiveVoice(input: {
+  readonly thread: ScopedThreadRef | null;
+  /** False for threads this connection cannot operate. */
   readonly enabled: boolean;
   readonly running: boolean;
   readonly send: (text: string) => Promise<void>;
 }) {
-  const threadRef = { environmentId: input.environmentId, threadId: input.threadId };
-  const threadKey = scopedThreadKey(threadRef);
+  const threadKey = input.thread ? scopedThreadKey(input.thread) : null;
   const route = useAtomValue(liveVoiceRouteAtom);
   const readAloudSettings = useReadAloudSettings();
   const snapshot = useLiveVoiceSnapshot(threadKey);
-  const available = input.enabled && route !== null;
+  const active = snapshot.state !== "off";
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone when the composer moves to another thread or unmounts
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone when the screen moves to another thread or unmounts
   useEffect(
     () => () => {
-      if (liveVoiceThreadKey() === threadKey) stopLiveVoice();
+      if (threadKey && liveVoiceThreadKey() === threadKey) stopLiveVoice();
     },
     [threadKey],
   );
 
-  const start = () => {
+  const start = (thread: ScopedThreadRef, key: string) => {
     if (!route) {
       setThreadComposerError(
-        threadKey,
+        key,
         m(msg("Live voice needs an environment's speech model. Choose one in Settings → Voice.")),
       );
       return;
     }
     const { grant, environmentId, prepared } = route;
     void startLiveVoice({
-      threadKey,
+      threadKey: key,
       prepared,
       environmentId,
       canSend: () => appAtomRegistry.get(voiceGrantAtom) === grant,
       readAloudSettings: () => readAloudSettings,
       // Replies already in the thread are not read; only those that arrive during the session.
       thread: liveVoiceThread(
-        appAtomRegistry.get(environmentThreadDetails.threadAtom(threadRef)),
+        appAtomRegistry.get(environmentThreadDetails.threadAtom(thread)),
         input.running,
       ),
       send: input.send,
-      onError: (message) => setThreadComposerError(threadKey, message),
+      onError: (message) => setThreadComposerError(key, message),
     });
   };
 
   return {
-    available,
-    threadKey,
-    threadRef,
-    active: snapshot.state !== "off",
-    snapshot,
-    start,
-    stop: stopLiveVoice,
+    available: input.enabled && route !== null && input.thread !== null,
+    active,
+    toggle: () => {
+      if (active) return stopLiveVoice();
+      if (input.thread && threadKey) start(input.thread, threadKey);
+    },
   };
 }

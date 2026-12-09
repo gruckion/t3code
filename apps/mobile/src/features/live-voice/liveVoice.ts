@@ -173,7 +173,7 @@ const subscribe = (listener: () => void) => {
 };
 
 /** The live session of `threadKey`, or the off snapshot while it has none. */
-export function useLiveVoiceSnapshot(threadKey: string): LiveVoiceSnapshot {
+export function useLiveVoiceSnapshot(threadKey: string | null): LiveVoiceSnapshot {
   return useSyncExternalStore(subscribe, () =>
     active?.threadKey === threadKey ? active.session.getSnapshot() : OFF,
   );

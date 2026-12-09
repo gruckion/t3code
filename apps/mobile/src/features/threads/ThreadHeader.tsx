@@ -37,6 +37,7 @@ export function ThreadHeader(props: {
   readonly onOpenFilesInspector: () => void;
   readonly hasSubagents?: boolean;
   readonly onOpenAgentsInspector?: () => void;
+  readonly liveVoice?: { readonly active: boolean; readonly onToggle: () => void };
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -52,6 +53,15 @@ export function ThreadHeader(props: {
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const agentsVisible = props.inspectorMode === "agents" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
+  if (props.liveVoice) {
+    actions.push({
+      accessibilityLabel: props.liveVoice.active ? gt`End Live voice` : gt`Start Live voice`,
+      icon: "waveform",
+      selected: props.liveVoice.active,
+      separateBackground: false,
+      onPress: props.liveVoice.onToggle,
+    });
+  }
   if (props.hasSubagents && props.onOpenAgentsInspector) {
     actions.push({
       accessibilityLabel: gt`Agents`,
