@@ -118,7 +118,7 @@ const connection = (environmentId: EnvironmentId) =>
   Option.getOrNull(
     appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
   );
-const environmentReadAloud = createEnvironmentReadAloud({ connection, run: runSpeech });
+export const environmentReadAloud = createEnvironmentReadAloud({ connection, run: runSpeech });
 
 export const warmReadAloud = environmentReadAloud.warm;
 

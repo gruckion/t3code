@@ -24447,5 +24447,18 @@
   "f1eb843a33b539c9": "Clear day filter",
   "da2d76003ad10b3a": "Hide ticket in title",
   "717b86261d0e7b62": "ticket",
-  "57a555ea9bc0e028": "Today"
+  "57a555ea9bc0e028": "Today",
+  "7777229329a92acb": "Mute microphone",
+  "00305f5d8de99b40": "Listening…",
+  "49159ab710d120ab": "Another app or recording took the microphone.",
+  "7656de20fdc1dabd": "Live voice is not available here.",
+  "afaf5d1cdbbb7e0e": "Getting the live voice model ready…",
+  "60869027ab815a98": "Allow microphone access to use Live voice.",
+  "257f65098e6395eb": "The microphone stopped.",
+  "ef84de1d6d09d9da": "Muted",
+  "30b1cadb81e203a5": "Speaking…",
+  "7edc0db39bb8539c": "Start Live voice",
+  "d28eacd5eb3629e3": "End Live voice",
+  "40136df83a0f869d": "Live voice needs an environment's speech model. Choose one in Settings → Voice.",
+  "077f9ec884e17e9e": "Unmute microphone"
 }

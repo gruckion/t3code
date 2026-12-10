@@ -24474,5 +24474,18 @@
     ]
   ],
   "736b5d324bb50d80": "Texto de estado",
-  "ceae41362a55fcb5": "Mostrar en las filas"
+  "ceae41362a55fcb5": "Mostrar en las filas",
+  "40136df83a0f869d": "La voz en vivo necesita el modelo de voz de un entorno. Elige uno en Ajustes → Voz.",
+  "077f9ec884e17e9e": "Activar micrófono",
+  "7656de20fdc1dabd": "La voz en vivo no está disponible aquí.",
+  "49159ab710d120ab": "Otra app o grabación tomó el micrófono.",
+  "d28eacd5eb3629e3": "Finalizar voz en vivo",
+  "7edc0db39bb8539c": "Iniciar voz en vivo",
+  "00305f5d8de99b40": "Escuchando…",
+  "ef84de1d6d09d9da": "Silenciado",
+  "257f65098e6395eb": "El micrófono se detuvo.",
+  "afaf5d1cdbbb7e0e": "Preparando el modelo de voz en vivo…",
+  "7777229329a92acb": "Silenciar micrófono",
+  "30b1cadb81e203a5": "Hablando…",
+  "60869027ab815a98": "Permite el acceso al micrófono para usar la voz en vivo."
 }

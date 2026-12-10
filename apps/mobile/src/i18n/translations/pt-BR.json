@@ -24453,5 +24453,18 @@
   "d9b307729a2ddeaf": "Nome da máquina",
   "ca6c28c7b2cbbce5": "Limpar",
   "5d861a7e9e57cdbd": "Exibição",
-  "ceae41362a55fcb5": "Mostrar nas linhas"
+  "ceae41362a55fcb5": "Mostrar nas linhas",
+  "7656de20fdc1dabd": "A voz ao vivo não está disponível aqui.",
+  "60869027ab815a98": "Permita o acesso ao microfone para usar a voz ao vivo.",
+  "30b1cadb81e203a5": "Falando…",
+  "7edc0db39bb8539c": "Iniciar voz ao vivo",
+  "257f65098e6395eb": "O microfone parou.",
+  "49159ab710d120ab": "Outro app ou gravação assumiu o microfone.",
+  "d28eacd5eb3629e3": "Encerrar voz ao vivo",
+  "40136df83a0f869d": "A voz ao vivo precisa do modelo de fala de um ambiente. Escolha um em Ajustes → Voz.",
+  "077f9ec884e17e9e": "Ativar microfone",
+  "7777229329a92acb": "Silenciar microfone",
+  "ef84de1d6d09d9da": "Silenciado",
+  "00305f5d8de99b40": "Ouvindo…",
+  "afaf5d1cdbbb7e0e": "Preparando o modelo de voz ao vivo…"
 }

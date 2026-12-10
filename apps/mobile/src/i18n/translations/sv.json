@@ -24427,5 +24427,18 @@
         ]
       }
     ]
-  ]
+  ],
+  "077f9ec884e17e9e": "Slå på mikrofonen",
+  "7777229329a92acb": "Stäng av mikrofonen",
+  "49159ab710d120ab": "En annan app eller inspelning tog mikrofonen.",
+  "afaf5d1cdbbb7e0e": "Förbereder modellen för live-röst…",
+  "7656de20fdc1dabd": "Live-röst är inte tillgänglig här.",
+  "257f65098e6395eb": "Mikrofonen stoppades.",
+  "ef84de1d6d09d9da": "Ljud av",
+  "00305f5d8de99b40": "Lyssnar…",
+  "60869027ab815a98": "Tillåt mikrofonåtkomst för att använda live-röst.",
+  "7edc0db39bb8539c": "Starta live-röst",
+  "d28eacd5eb3629e3": "Avsluta live-röst",
+  "30b1cadb81e203a5": "Talar…",
+  "40136df83a0f869d": "Live-röst behöver en miljös talmodell. Välj en under Inställningar → Röst."
 }
