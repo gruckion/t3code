@@ -1,4 +1,5 @@
 import {
+  ClaudeModsCommandError,
   AgentToolsListError,
   GitCommandError,
   OrchestrationDispatchCommandError,
@@ -38,6 +39,13 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
+import {
+  addClaudeModMarketplace,
+  configureClaudeMod,
+  installClaudeMod,
+  listClaudeMods,
+  setClaudeModEnabled,
+} from "./claudeMods/ClaudeModsSettings.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
@@ -2145,6 +2153,11 @@ export const layerWsRpc = (
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const claudeModsSettings = serverSettings.getSettings.pipe(
+        Effect.mapError(
+          () => new ClaudeModsCommandError({ reason: "The server settings could not be read." }),
+        ),
+      );
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
@@ -3617,6 +3630,24 @@ export const layerWsRpc = (
             Effect.andThen(peerLinkRequests.answer(input)),
           ),
         [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
+        [WS_METHODS.claudeModsList]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => listClaudeMods(settings, input.instanceId)),
+          ),
+        [WS_METHODS.claudeModsSetEnabled]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => setClaudeModEnabled(settings, input)),
+          ),
+        [WS_METHODS.claudeModsConfigure]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => configureClaudeMod(settings, input)),
+          ),
+        [WS_METHODS.claudeModsInstall]: (input) =>
+          claudeModsSettings.pipe(Effect.flatMap((settings) => installClaudeMod(settings, input))),
+        [WS_METHODS.claudeModsAddMarketplace]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => addClaudeModMarketplace(settings, input)),
+          ),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined
