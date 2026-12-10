@@ -2072,6 +2072,30 @@ function ModUserMessage({ row }: { row: MessageRow }) {
 function ModAssistantMessage({ row }: { row: MessageRow }) {
   const rowMenu = useModRowMenu();
   if (row.message.streaming) return <AssistantTimelineRow row={row} />;
+  const item = row.projectedItem?.item;
+  const commandRun = item?.type === "assistant_message" ? item.commandRun : undefined;
+  // A slash command's output: a mod may only rewrite its props (Desktop's `CommandOutput`).
+  if (commandRun !== undefined && row.message.text !== "") {
+    return (
+      <div
+        style={{ display: "contents" }}
+        {...rowMenu({ component: "CommandOutput", requestId: commandRun.uuid }, row.message.text)}
+      >
+        <ModSite
+          component="CommandOutput"
+          instanceId={commandRun.uuid}
+          props={{
+            command: commandRun.command,
+            args: commandRun.args,
+            text: row.message.text,
+            isErrored: commandRun.isErrored,
+          }}
+          placement="onlyRewrites"
+          renderStock={(props) => <AssistantTimelineRow row={withModText(row, props)} />}
+        />
+      </div>
+    );
+  }
   return (
     <div
       style={{ display: "contents" }}

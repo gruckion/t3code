@@ -88,7 +88,8 @@ const bandCloseWidth = (root: ShadowRoot) => {
   );
 };
 
-const SESSION_MODE_CSS = [
+/** One line of a mod's tree: Desktop gives it to the SessionMode chip and to agent rows. */
+export const SESSION_MODE_CSS = [
   ":host{display:block;min-width:0;max-width:100%;overflow:hidden;",
   "white-space:nowrap;text-overflow:ellipsis;color:inherit;",
   "line-height:inherit;",
@@ -224,6 +225,29 @@ const sessionModeShape = (tree: ModUiNode): ModUiNode => ({
   children: spaced([...buttonsOf(tree).map((button) => [button]), textOf(tree)]),
 });
 
+/**
+ * Desktop's agent row drawing (c95e4d2cf `Ka`): the engine slot becomes the row's words, a
+ * Button drops out and a Link draws as plain text, all on the row's one line.
+ */
+const agentRowWords = (node: ModUiNode, words: string): ModUiNode => {
+  if (typeof node === "string") return node;
+  if (node.type === "engine") return words;
+  if (node.type === "Button") return "";
+  if (
+    (node.type !== "Box" && node.type !== "Text" && node.type !== "Link" && node.type !== "fragment") ||
+    node.children === undefined ||
+    node.children.length === 0
+  )
+    return node;
+  const children = node.children.map((child) => agentRowWords(child, words));
+  return node.type === "Link" ? { type: "Text", children } : { ...node, children };
+};
+export const agentRowShape =
+  (words: string) =>
+  (tree: ModUiNode): ModUiNode => ({ type: "Text", children: [agentRowWords(tree, words)] });
+/** Whether the mod's row says anything beyond the engine's words (Desktop's `isDrawn`). */
+export const agentRowIsDrawn = (tree: ModUiNode): boolean =>
+  wordsOf(agentRowWords(tree, "")).trim() !== "";
 const hasWords = (node: ModUiNode): boolean =>
   typeof node === "string"
     ? node.trim() !== ""

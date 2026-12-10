@@ -2,7 +2,7 @@ import type { ModUiNode } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { hasEngine } from "./ModSurface";
-import { MOD_SURFACES } from "./surfaces";
+import { agentRowIsDrawn, agentRowShape, MOD_SURFACES } from "./surfaces";
 
 describe("BesidePrompt surface", () => {
   it("lays the answer's Box cells along the gutter foot and draws floats in their cell", () => {
@@ -65,5 +65,40 @@ describe("hasEngine", () => {
     expect(hasEngine({ type: "Box", children: [{ type: "Text", children: ["no slot"] }] })).toBe(
       false,
     );
+  });
+});
+
+describe("AgentRow surface", () => {
+  it("draws the engine slot as the row's words, drops buttons and flattens links", () => {
+    const answer: ModUiNode = {
+      type: "Box",
+      children: [
+        { type: "Text", children: ["[mark] "] },
+        { type: "engine", ref: 1 },
+        { type: "Button", props: { key: "stop", label: "Stop" } },
+        { type: "Link", props: { href: "https://example.com" }, children: [" docs"] },
+      ],
+    };
+    expect(agentRowShape("Fix the tests")(answer)).toEqual({
+      type: "Text",
+      children: [
+        {
+          type: "Box",
+          children: [
+            { type: "Text", children: ["[mark] "] },
+            "Fix the tests",
+            "",
+            { type: "Text", children: [" docs"] },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("counts a row as drawn only when the mod adds words of its own", () => {
+    expect(agentRowIsDrawn({ type: "engine", ref: 1 })).toBe(false);
+    expect(
+      agentRowIsDrawn({ type: "Box", children: [{ type: "Text", children: ["[mark]"] }] }),
+    ).toBe(true);
   });
 });

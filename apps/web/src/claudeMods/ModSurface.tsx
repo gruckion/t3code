@@ -68,10 +68,11 @@ export const hasEngine = (tree: ModUiNode): boolean =>
 
 /**
  * Where the stock UI goes beside a mod's tree (Desktop's `withEngineMessageRow` options): in the
- * tree's engine slots; alone when the tree has no ink (`inkOnly`); or after the tree, which must
- * hold an engine slot or is refused (`keepsPlace`).
+ * tree's engine slots; alone when the tree has no ink (`inkOnly`); after the tree, which must
+ * hold an engine slot or is refused (`keepsPlace`); or alone always, taking only the mod's props
+ * (`onlyRewrites`).
  */
-export type ModStockPlacement = "slot" | "inkOnly" | "keepsPlace";
+export type ModStockPlacement = "slot" | "inkOnly" | "keepsPlace" | "onlyRewrites";
 
 /** Desktop's frame around a drawn transcript row (`Xy` in c2719cf1b). */
 const ROW_FRAME: CSSProperties = {
@@ -192,6 +193,8 @@ export interface ModSurfaceProps {
   readonly placement?: ModStockPlacement;
   /** Tells the thread whether a mod hooks this component. */
   readonly onHooked?: (hooked: boolean) => void;
+  /** Every answer as it lands, for a site that reads the mod's props (AgentRow's label). */
+  readonly onAnswer?: (answer: ModUiRenderAnswer) => void;
   /** A mod is known to hook this component: hold the stock row back until it answers. */
   readonly waitsForAnswer?: boolean;
   /** The mod's last `$.ui.focus` and `$.ui.scroll` for this site. */
@@ -262,6 +265,7 @@ export function ModSurface(props: ModSurfaceProps) {
       if (signal.aborted || result._tag !== "Success") return;
       setAnswer({ requestKey: key, value: result.value });
       props.onHooked?.(result.value.hooked);
+      props.onAnswer?.(result.value);
     }),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A render request to the CLI over RPC; a newer key aborts the one in flight.
@@ -320,6 +324,7 @@ export function ModSurface(props: ModSurfaceProps) {
     stock !== undefined &&
     (shown === null ||
       !shown.hooked ||
+      placement === "onlyRewrites" ||
       isRefused ||
       isLoneEngine(shown.tree) ||
       (placement === "inkOnly" && hasEngine(shown.tree) && !isDrawable(shown.tree)));
