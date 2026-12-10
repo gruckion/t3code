@@ -34626,5 +34626,12 @@
   "ac3e353b5810eb66": "Long hashes",
   "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
   "a7e78345a62dd090": "File patterns",
-  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD."
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "fd8c7c8efccc6d9f": "Nothing to show yet",
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ]
 }
