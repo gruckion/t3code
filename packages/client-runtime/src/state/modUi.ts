@@ -17,6 +17,7 @@ import {
 
 const MAX_HELD_TOASTS = 8;
 const MAX_HELD_ASKS = 16;
+const MAX_HELD_NOTICES = 16;
 
 /**
  * A Claude thread's mod UI as a client sees it: pushes folded into state, so a component reads
@@ -50,6 +51,11 @@ export interface ModUiThreadView {
     readonly offset: number;
     readonly followEnd: boolean;
   } | null;
+  /** `ui_notify` and `ui_notify_cancel` pushes, oldest first, for the page to act on once. */
+  readonly notices: ReadonlyArray<{
+    readonly seq: number;
+    readonly push: Extract<ModUiPush, { type: "notify" | "notify_cancel" }>;
+  }>;
   readonly seq: number;
 }
 
@@ -63,6 +69,7 @@ export const EMPTY_MOD_UI_VIEW: ModUiThreadView = {
   asks: [],
   focus: null,
   scroll: null,
+  notices: [],
   seq: 0,
 };
 
@@ -115,6 +122,9 @@ export function applyModUiPush(view: ModUiThreadView, push: ModUiPush): ModUiThr
           },
         ].slice(-MAX_HELD_TOASTS),
       };
+    case "notify":
+    case "notify_cancel":
+      return { ...view, seq, notices: [...view.notices, { seq, push }].slice(-MAX_HELD_NOTICES) };
     case "ask":
       return {
         ...view,

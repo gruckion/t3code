@@ -2,6 +2,7 @@ import type { ModUiThreadView } from "@t3tools/client-runtime/state/mod-ui";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useState, useSyncExternalStore } from "react";
 
+import { ModNotices } from "./ModNotices";
 import { modUiEnvironment } from "~/state/modUi";
 import { useEnvironmentQuery } from "~/state/query";
 
@@ -67,9 +68,7 @@ const noSubscribe = () => () => undefined;
 export function useHookedFor(thread: ModUiThread | null, component: string): boolean | undefined {
   return useSyncExternalStore(
     thread === null ? noSubscribe : thread.hooked.subscribe,
-    thread === null
-      ? noHook
-      : () => thread.hooked.hookedFor(component, thread.hookedSeq),
+    thread === null ? noHook : () => thread.hooked.hookedFor(component, thread.hookedSeq),
   );
 }
 
@@ -107,7 +106,12 @@ function ServingThread(props: {
     view === null || !view.serving
       ? null
       : { environmentId, threadId, cwd: props.cwd, view, hooked, hookedSeq };
-  return <ModUiThreadContext value={thread}>{props.children}</ModUiThreadContext>;
+  return (
+    <ModUiThreadContext value={thread}>
+      {thread === null ? null : <ModNotices view={thread.view} />}
+      {props.children}
+    </ModUiThreadContext>
+  );
 }
 
 /** The last invalidation that named `instanceId` (any, for null), or named no instance at all. */

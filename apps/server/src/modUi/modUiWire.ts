@@ -120,6 +120,22 @@ const WirePush = Schema.Union([
     plugin: Schema.String,
     key: Schema.String,
   }),
+  Schema.Struct({
+    subtype: Schema.Literal("ui_notify"),
+    plugin: Schema.String,
+    source: Schema.NonEmptyString,
+    key: Schema.optionalKey(Schema.NonEmptyString),
+    title: Schema.optionalKey(Schema.String),
+    text: Schema.String,
+    delay_ms: Schema.optionalKey(Schema.Finite),
+    at: Schema.optionalKey(Schema.Finite),
+    until_back: Schema.optionalKey(Schema.Boolean),
+  }),
+  Schema.Struct({
+    subtype: Schema.Literal("ui_notify_cancel"),
+    source: Schema.NonEmptyString,
+    key: Schema.optionalKey(Schema.NonEmptyString),
+  }),
 ]);
 const decodeWirePushOption = Schema.decodeUnknownOption(WirePush);
 
@@ -170,6 +186,27 @@ export function decodeWirePush(message: unknown): Option.Option<ModUiPush> {
           plugin: push.plugin,
           key: push.key,
         };
+      case "ui_notify": {
+        // Desktop's `Jee`: a heading that only repeats the plugin's name is dropped.
+        const heading = push.title === undefined ? "" : plainModText(push.title).slice(0, 120);
+        return {
+          type: "notify",
+          plugin: push.plugin,
+          source: push.source,
+          ...(push.key === undefined ? {} : { key: push.key }),
+          ...(heading === "" || heading.toLowerCase() === push.plugin.toLowerCase()
+            ? {}
+            : { heading }),
+          text: plainModText(push.text).slice(0, 400),
+          ...(push.delay_ms === undefined ? {} : { delayMs: push.delay_ms }),
+          ...(push.at === undefined ? {} : { at: push.at }),
+          untilBack: push.until_back === true,
+        };
+      }
+      case "ui_notify_cancel":
+        return push.key === undefined
+          ? { type: "notify_cancel", source: push.source }
+          : { type: "notify_cancel", source: push.source, key: push.key };
     }
   });
 }

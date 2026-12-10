@@ -7,6 +7,7 @@ import { modUiEnvironment } from "~/state/modUi";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 
+import { pressedRecently } from "./activation";
 import { ModSurface } from "./ModSurface";
 import { MOD_SURFACES } from "./surfaces";
 
@@ -26,6 +27,8 @@ function answerAsk(threadRef: ScopedThreadRef, ask: ModUiAsk): Promise<ModUiAskA
   const prompt = draft === null ? "" : draft.prompt;
   switch (ask.kind) {
     case "ui_copy":
+      // Desktop copies only right after the person pressed one of the mod's controls.
+      if (!pressedRecently()) return Promise.resolve({ kind: "ui_copy", copied: false });
       return navigator.clipboard.writeText(ask.text).then(
         () => ({ kind: "ui_copy", copied: true }),
         () => ({ kind: "ui_copy", copied: false }),

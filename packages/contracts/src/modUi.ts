@@ -619,6 +619,25 @@ export const ModUiPush = Schema.Union([
     plugin: Schema.String,
     key: Schema.String,
   }),
+  /** An OS notification (`$.ui.notify`). */
+  Schema.Struct({
+    type: Schema.Literal("notify"),
+    plugin: Schema.String,
+    source: Schema.String,
+    key: optionalString,
+    heading: optionalString,
+    text: Schema.String,
+    /** Wait this long, or until the epoch-ms `at`; neither raises it now. */
+    delayMs: Schema.optionalKey(Schema.Finite),
+    at: Schema.optionalKey(Schema.Finite),
+    untilBack: Schema.Boolean,
+  }),
+  /** Cancels one waiting notification (`key`) or all of `source`'s. */
+  Schema.Struct({
+    type: Schema.Literal("notify_cancel"),
+    source: Schema.String,
+    key: optionalString,
+  }),
   Schema.Struct({ type: Schema.Literal("ask"), askId: Schema.String, ask: ModUiAsk }),
 ]);
 export type ModUiPush = typeof ModUiPush.Type;

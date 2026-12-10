@@ -25,6 +25,34 @@ describe("mod UI wire", () => {
     expect(decodeWirePush({ subtype: "ui_unknown" })).toEqual(Option.none());
   });
 
+  it("drops a notification heading that only repeats the plugin's name", () => {
+    expect(
+      decodeWirePush({
+        subtype: "ui_notify",
+        plugin: "deploy",
+        source: "watch",
+        key: "build",
+        title: "Deploy",
+        text: "Build done",
+        delay_ms: 5000,
+        until_back: true,
+      }),
+    ).toEqual(
+      Option.some({
+        type: "notify",
+        plugin: "deploy",
+        source: "watch",
+        key: "build",
+        text: "Build done",
+        delayMs: 5000,
+        untilBack: true,
+      }),
+    );
+    expect(decodeWirePush({ subtype: "ui_notify_cancel", source: "watch" })).toEqual(
+      Option.some({ type: "notify_cancel", source: "watch" }),
+    );
+  });
+
   it("decodes a render answer and refuses a tree past the limits", () => {
     expect(decodeRenderAnswer({ tree: { type: "Text", children: ["hi"] } })).toEqual(
       Option.some({
