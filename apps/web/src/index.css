@@ -2858,3 +2858,57 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+
+/* Claude Code mod sites: Desktop's exact values, off the token scale on purpose so the mods
+   look the same as in Claude Desktop. */
+
+/* The composer band: shared-44 `FR()` with the engine's `Ag` site classes. A 40 px line inside
+   a rounded tint, at most 11 lines tall, set in the body size. */
+@utility mod-band {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  max-height: calc(11lh + 40px);
+  margin-bottom: 0.5rem;
+  padding: calc((40px - 1lh) / 2) 8px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  user-select: text;
+  border-radius: 10px;
+  background: rgba(11, 11, 11, 0.05);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  &:is(.dark *) {
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+/* The footer strip's status lines: Desktop's footnote size in text-secondary. */
+@utility mod-status-lines {
+  font-size: 0.8125rem;
+  line-height: 1.0625rem;
+  color: rgba(0, 0, 0, 0.6);
+  &:is(.dark *) {
+    color: rgba(255, 255, 255, 0.57);
+  }
+}
+
+/* The SessionMode chip: the engine's `P_` site classes. */
+@utility mod-session-chip {
+  display: inline-flex;
+  flex-shrink: 1;
+  align-items: center;
+  min-width: 3ch;
+  max-width: 24ch;
+  max-height: 1lh;
+  overflow: hidden;
+  white-space: nowrap;
+  contain: paint;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: rgba(0, 0, 0, 0.6);
+  &:is(.dark *) {
+    color: rgba(255, 255, 255, 0.57);
+  }
+}

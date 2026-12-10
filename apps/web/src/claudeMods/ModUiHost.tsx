@@ -9,9 +9,9 @@ import { useAtomCommand } from "~/state/use-atom-command";
 
 import { ModSurface } from "./ModSurface";
 import { MOD_SURFACES } from "./surfaces";
+import { useInstanceInvalidation } from "./useInstanceInvalidation";
 
 const DEFAULT_TOAST_MS = 4_000;
-const LOG_LINE_MS = 10_000;
 
 /** Desktop shows a mod toast for its asked time, capped at a minute, and never under 6 s. */
 const toastTimeout = (timeoutMs: number | undefined) =>
@@ -55,8 +55,8 @@ export interface ModUiHostProps {
 }
 
 /**
- * A Claude thread's mod UI beside the composer: the AbovePrompt band, the mods' status lines,
- * their toasts, and the answers to what they ask of the page.
+ * A Claude thread's mod UI above the composer: the AbovePrompt band, the mods' toasts, and the
+ * answers to what they ask of the page. `ModComposerFooter` draws the rest in the footer.
  */
 export function ModUiHost({ threadRef, isWorking, cwd }: ModUiHostProps) {
   const { environmentId, threadId } = threadRef;
@@ -69,17 +69,7 @@ export function ModUiHost({ threadRef, isWorking, cwd }: ModUiHostProps) {
   const answeredAsks = useRef(new Set<string>());
   const [isBandDrawn, setBandDrawn] = useState(false);
 
-  // The band re-asks only for invalidations that name it, or name no instance.
-  const [bandInvalidation, setBandInvalidation] = useState({ seen: 0, relevant: 0 });
-  const invalidation = view === null ? null : view.invalidation;
-  if (invalidation !== null && invalidation.seq !== bandInvalidation.seen) {
-    const isOurs =
-      invalidation.instances === undefined || invalidation.instances.includes("above-prompt");
-    setBandInvalidation({
-      seen: invalidation.seq,
-      relevant: isOurs ? invalidation.seq : bandInvalidation.relevant,
-    });
-  }
+  const bandInvalidation = useInstanceInvalidation(view, "above-prompt");
 
   const showToasts = useEffectEvent((upTo: number) => {
     if (view === null) return;
@@ -111,49 +101,21 @@ export function ModUiHost({ threadRef, isWorking, cwd }: ModUiHostProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Answers the CLI's asks (clipboard, prompt, selection) from this page once each.
   useEffect(() => answerAsks(lastAskId), [lastAskId]);
 
-  const log = view === null ? null : view.log;
-  const logSeq = log === null ? 0 : log.seq;
-  const [expiredLogSeq, setExpiredLogSeq] = useState(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A mod's log line shows for 10 s; this timer hides it.
-  useEffect(() => {
-    if (logSeq === 0) return undefined;
-    const timer = window.setTimeout(() => setExpiredLogSeq(logSeq), LOG_LINE_MS);
-    return () => window.clearTimeout(timer);
-  }, [logSeq]);
-
   if (view === null || !view.serving) return null;
   const band = MOD_SURFACES.AbovePrompt;
-  const footer = [
-    ...view.statuses.map((line) => `${line.plugin}: ${line.text}`),
-    ...(log === null || log.seq === expiredLogSeq ? [] : [`${log.plugin}: ${log.text}`]),
-  ];
   return (
-    <div data-mod-ui-host="" className="relative">
-      <ModSurface
-        environmentId={environmentId}
-        threadId={threadId}
-        component="AbovePrompt"
-        instanceId="above-prompt"
-        propsOf={(metrics) => band.propsOf(metrics, { isWorking })}
-        surfaceCss={band.surfaceCss}
-        invalidation={bandInvalidation.relevant}
-        cwd={cwd}
-        onDrawnChange={setBandDrawn}
-        className={
-          isBandDrawn
-            ? "block max-h-[calc(11lh+40px)] select-text overflow-y-auto overflow-x-hidden px-2 [scrollbar-width:none]"
-            : "hidden"
-        }
-      />
-      {footer.length === 0 ? null : (
-        <div className="flex justify-end gap-3 px-2 pb-1 text-muted-foreground text-xs">
-          {footer.map((text) => (
-            <span key={text} className="max-w-[32ch] truncate">
-              {text}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
+    <ModSurface
+      environmentId={environmentId}
+      threadId={threadId}
+      component="AbovePrompt"
+      instanceId="above-prompt"
+      propsOf={(metrics) => band.propsOf(metrics, { isWorking })}
+      surfaceCss={band.surfaceCss}
+      reservedInline={band.reservedInline}
+      invalidation={bandInvalidation}
+      cwd={cwd}
+      onDrawnChange={setBandDrawn}
+      className={isBandDrawn ? "mod-band" : "hidden"}
+    />
   );
 }
