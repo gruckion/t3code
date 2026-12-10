@@ -197,7 +197,6 @@ import {
   deriveActiveWorkStartedAt,
   deriveCanInterruptRunningThread,
   findLatestTaskList,
-  findOpenProgressBars,
   isLatestRunSettled,
   type TimelineEntry,
 } from "../session-logic";
@@ -403,7 +402,6 @@ import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
-import { PlanProgressBand } from "./chat/PlanProgressBand";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
 import { resolveThreadSyncPhase } from "../threadSync";
@@ -4235,7 +4233,6 @@ export default function ChatView(props: ChatViewProps) {
                         : undefined
                     }
                   >
-                    <PlanProgressBand bars={findOpenProgressBars(serverProjection)} />
                     <ChildThreadApprovals threadRef={activeThreadRef} />
                     <div className="relative">
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>

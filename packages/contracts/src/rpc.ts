@@ -61,7 +61,6 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
-import { ClaudeModList } from "./claudeMods.ts";
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
@@ -628,7 +627,6 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
-  claudeModsList: "claudeMods.list",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1006,13 +1004,6 @@ const WsToolsListRpc = Rpc.make(WS_METHODS.toolsList, {
 const WsToolsAgentMcpServersRpc = Rpc.make(WS_METHODS.toolsAgentMcpServers, {
   payload: Schema.Struct({}),
   success: AgentMcpServers,
-  error: EnvironmentAuthorizationError,
-});
-
-/** The Claude Code mods the environment's Claude instances load, compiled for a client to run. */
-const WsClaudeModsListRpc = Rpc.make(WS_METHODS.claudeModsList, {
-  payload: Schema.Struct({}),
-  success: ClaudeModList,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2725,7 +2716,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
-  WsClaudeModsListRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

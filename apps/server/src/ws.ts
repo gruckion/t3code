@@ -38,7 +38,6 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
-import { listClaudeMods } from "./claudeMods.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
@@ -3610,12 +3609,6 @@ export const layerWsRpc = (
             Effect.andThen(peerLinkRequests.answer(input)),
           ),
         [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
-        // Settings that fail to read name no plugin folders, so no mods.
-        [WS_METHODS.claudeModsList]: () =>
-          serverSettings.getSettings.pipe(
-            Effect.flatMap(listClaudeMods),
-            Effect.orElseSucceed(() => ({ mods: [] })),
-          ),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined
