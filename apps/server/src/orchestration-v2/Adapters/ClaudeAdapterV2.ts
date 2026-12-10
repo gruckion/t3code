@@ -151,6 +151,14 @@ import {
   resolveIdleCompaction,
   isDelegatedAppThread,
 } from "@t3tools/contracts";
+import {
+  MOD_UI_ASK_KINDS,
+  MOD_UI_CAPABILITY,
+  MOD_UI_SURFACE,
+  type ModUiAsk,
+  type ModUiAskAnswer,
+  type ModUiPush,
+} from "@t3tools/contracts";
 
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure note filter.
@@ -182,6 +190,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
+import { decodeWireAsk, decodeWirePaneRoster, decodeWirePush } from "../../modUi/modUiWire.ts";
 import {
   claudeProgramReader,
   claudeProgramWasReplaced,
@@ -916,6 +925,76 @@ export interface ClaudeAgentSdkQuerySession {
   >;
   readonly interrupt: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   readonly close: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
+  /** Sends one Claude Code mod UI control request (`ui_*`) and resolves to its raw answer. */
+  readonly uiRequest: (request: {
+    readonly subtype: `ui_${string}`;
+    readonly [field: string]: unknown;
+  }) => Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
+  /** Answers the CLI's mod UI asks (`ui_copy`, `ui_prompt_*`, `ui_read_selection`). */
+  readonly setUiHost: (handlers: ClaudeUiHostHandlers) => Effect.Effect<void>;
+}
+
+/** The SDK's runtime-only `Query.setUiHost` handler set; absent handlers fall back in the CLI. */
+export interface ClaudeUiHostHandlers {
+  readonly copy: ClaudeUiHostHandler;
+  readonly promptRead: ClaudeUiHostHandler;
+  readonly promptFill: ClaudeUiHostHandler;
+  readonly promptSuggest: ClaudeUiHostHandler;
+  readonly readSelection: ClaudeUiHostHandler;
+}
+type ClaudeUiHostHandler = (
+  request: unknown,
+  options: { readonly signal: AbortSignal },
+) => Promise<Record<string, unknown>>;
+
+// Desktop waits 4 s for its window to answer; the CLI falls back after 5 s.
+const CLAUDE_MOD_UI_ASK_TIMEOUT = Duration.seconds(4);
+const CLAUDE_MOD_UI_CLIENT_ID = "t3code";
+
+// Requests that name the asking surface; the rest take no address.
+function claudeModUiAddress(subtype: string): Record<string, string> {
+  switch (subtype) {
+    case "ui_render":
+    case "ui_press":
+    case "ui_input":
+    case "ui_select":
+      return { surface: MOD_UI_SURFACE, client_id: CLAUDE_MOD_UI_CLIENT_ID };
+    case "ui_pane_show":
+    case "ui_pane_focus":
+    case "ui_scroll":
+    case "ui_focus":
+    case "ui_detach":
+      return { client_id: CLAUDE_MOD_UI_CLIENT_ID };
+    default:
+      return {};
+  }
+}
+
+/** The CLI's reply for an ask; an unanswered or mismatched one gets the refusal. */
+function claudeModUiAskReply(
+  kind: ModUiAsk["kind"],
+  answer: ModUiAskAnswer | undefined,
+): Record<string, unknown> {
+  const given = answer?.kind === kind ? answer : undefined;
+  switch (kind) {
+    case "ui_copy":
+      return { copied: given?.kind === "ui_copy" && given.copied };
+    case "ui_prompt_read":
+      return given?.kind === "ui_prompt_read"
+        ? { text: given.text, cursor: given.cursor }
+        : { text: "", cursor: 0 };
+    case "ui_prompt_fill":
+      return { filled: given?.kind === "ui_prompt_fill" && given.filled };
+    case "ui_prompt_suggest":
+      return { shown: given?.kind === "ui_prompt_suggest" && given.shown };
+    case "ui_read_selection":
+      return given?.kind === "ui_read_selection" && given.text !== undefined
+        ? {
+            text: given.text,
+            ...(given.instanceId === undefined ? {} : { instance_id: given.instanceId }),
+          }
+        : {};
+  }
 }
 
 type ClaudeQueryStreamExit = Exit.Exit<void, ClaudeAgentSdkQueryRunnerError>;
@@ -1127,7 +1206,8 @@ async function sendClaudeControlRequest(
       | "list_permission_rules"
       | "rename_session"
       | "mcp_authenticate"
-      | "mcp_oauth_callback_url";
+      | "mcp_oauth_callback_url"
+      | `ui_${string}`;
     readonly [key: string]: unknown;
   },
 ): Promise<unknown> {
@@ -2365,6 +2445,17 @@ export const layerQueryRunner: Layer.Layer<
             }),
           ),
         ),
+        uiRequest: (request) =>
+          Effect.tryPromise({
+            try: () => sendClaudeControlRequest(queryRuntime, request),
+            catch: (cause) => queryRunnerError(cause, request.subtype),
+          }),
+        // `setUiHost` exists at run time in SDK 0.3.321 but not in its typings.
+        setUiHost: (handlers) =>
+          Effect.sync(() => {
+            const install: unknown = Reflect.get(queryRuntime, "setUiHost");
+            if (typeof install === "function") Reflect.apply(install, queryRuntime, [handlers]);
+          }),
         // A job started since the last poll is recorded before the CLI is told to exit.
         close: Effect.suspend(() =>
           processExited || descendants === undefined ? Effect.void : descendants.refresh,
@@ -6074,6 +6165,9 @@ interface ClaudeLiveQueryContext {
   checkMcpSignIns: boolean;
   // From system/init; feature-detects control requests such as MCP Apps.
   capabilities: ReadonlySet<string>;
+  // The app thread this CLI draws Claude Code mod UI for, once it attached as a desktop surface.
+  readonly modUiThreadId: ThreadId;
+  modUiServing: boolean;
   claudeCodeVersion: string | undefined;
   permissionMode: PermissionMode;
   stopping: boolean;
@@ -6328,20 +6422,6 @@ function claudeTaskField(value: unknown, key: string): unknown {
 function claudeTaskString(value: unknown, key: string): string | undefined {
   const field = claudeTaskField(value, key);
   return typeof field === "string" && field.trim().length > 0 ? field.trim() : undefined;
-}
-
-// A Claude Code mod can hold a tool call until the user acts in its terminal
-// pane. T3 cannot provide the requested pane interaction.
-// Passive panes never request focus and keep working.
-function claudeFocusRequestedPanePlugin(message: SDKMessage): string | null {
-  if (message.type !== "system" || claudeTaskField(message, "subtype") !== "ui_panes") return null;
-  const paneId = claudeTaskString(message, "focus_requested_id");
-  if (paneId === undefined) return null;
-  const panes = claudeTaskField(message, "panes");
-  const pane = Array.isArray(panes)
-    ? panes.find((entry) => claudeTaskField(entry, "id") === paneId)
-    : undefined;
-  return claudeTaskString(pane, "plugin") ?? paneId;
 }
 
 function claudeTaskStatus(value: unknown): OrchestrationV2PlanStep["status"] | undefined {
@@ -10071,6 +10151,69 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           return liveQuery;
         });
 
+        // Asks the CLI sent this host, by id, until the thread's client answers or 4 s pass.
+        const pendingModUiAsks = new Map<string, Deferred.Deferred<ModUiAskAnswer>>();
+        const emitModUiPush = (context: ClaudeLiveQueryContext, push: ModUiPush) =>
+          emitProviderEvent({
+            type: "mod_ui.pushed",
+            driver: CLAUDE_PROVIDER,
+            threadId: context.modUiThreadId,
+            push,
+          });
+        const askModUiHost = Effect.fn("ClaudeAdapterV2.askModUiHost")(function* (
+          context: ClaudeLiveQueryContext,
+          kind: ModUiAsk["kind"],
+          request: unknown,
+        ) {
+          const ask = decodeWireAsk(kind, request);
+          if (Option.isNone(ask) || !context.modUiServing || context.stopping) {
+            return claudeModUiAskReply(kind, undefined);
+          }
+          const askId = NodeCrypto.randomUUID();
+          const answered = yield* Deferred.make<ModUiAskAnswer>();
+          pendingModUiAsks.set(askId, answered);
+          yield* emitModUiPush(context, { type: "ask", askId, ask: ask.value });
+          const answer = yield* Deferred.await(answered).pipe(
+            Effect.timeoutOption(CLAUDE_MOD_UI_ASK_TIMEOUT),
+            Effect.ensuring(Effect.sync(() => pendingModUiAsks.delete(askId))),
+          );
+          return claudeModUiAskReply(kind, Option.getOrUndefined(answer));
+        });
+        const claudeUiHostHandlers = (context: ClaudeLiveQueryContext): ClaudeUiHostHandlers => {
+          const handler =
+            (kind: ModUiAsk["kind"]) =>
+            (request: unknown, { signal }: { readonly signal: AbortSignal }) =>
+              runPromise(askModUiHost(context, kind, request), { signal });
+          return {
+            copy: handler("ui_copy"),
+            promptRead: handler("ui_prompt_read"),
+            promptFill: handler("ui_prompt_fill"),
+            promptSuggest: handler("ui_prompt_suggest"),
+            readSelection: handler("ui_read_selection"),
+          };
+        };
+        // A CLI that serves `ui_surface_v1` joins as a desktop surface; the web then draws its mods.
+        const attachModUi = Effect.fn("ClaudeAdapterV2.attachModUi")(function* (
+          context: ClaudeLiveQueryContext,
+        ) {
+          yield* context.query.uiRequest({
+            subtype: "ui_attach",
+            surface: MOD_UI_SURFACE,
+            client_id: CLAUDE_MOD_UI_CLIENT_ID,
+            answers: [...MOD_UI_ASK_KINDS],
+            draws: ["Input", "Select", "Progress", "Shader"],
+          });
+          context.modUiServing = true;
+          yield* emitModUiPush(context, { type: "serving", serving: true });
+          // A pane opened before the stream armed pushes nothing, so read the roster once.
+          const roster = decodeWirePaneRoster(
+            yield* context.query.uiRequest({ subtype: "ui_panes" }),
+          );
+          if (Option.isSome(roster)) {
+            yield* emitModUiPush(context, { type: "panes", roster: roster.value });
+          }
+        });
+
         /** Claude reports a server that needs a sign-in only in its status, which settles after start. */
         const announceMcpSignIns = Effect.fn("ClaudeAdapterV2.announceMcpSignIns")(function* (
           liveQuery: ClaudeLiveQueryContext,
@@ -12461,26 +12604,22 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
             }
           }
-          const focusedPlugin = claudeFocusRequestedPanePlugin(message);
-          if (focusedPlugin !== null && context === (yield* Ref.get(activeTurn))) {
-            yield* Effect.logWarning("orchestration-v2.claude-mod-pane-focus-unsupported", {
-              providerTurnId: context.providerTurnId,
-              plugin: focusedPlugin,
-            });
-            liveQuery.stopping = true;
-            yield* finalizeActiveTurn({
-              context,
-              status: "failed",
-              completedAt: yield* DateTime.now,
-              failure: makeProviderFailure({
-                class: "provider_error",
-                code: "claude_mod_ui_unsupported",
-                message: `The Claude Code mod "${focusedPlugin}" is waiting for input in its terminal pane, which T3 Code cannot show. Disable the mod for sessions run from T3 Code, or run the task in the Claude Code terminal.`,
-              }),
-            });
-            // Closing ends the CLI process and abandons the held tool call
-            // without answering it. Not interrupt: the held CLI may never ack it.
-            yield* liveQuery.query.close.pipe(Effect.ignore);
+          // Claude Code mod UI pushes are live-only; they never reach the transcript.
+          if (
+            message.type === "system" &&
+            String(claudeTaskField(message, "subtype")).startsWith("ui_")
+          ) {
+            if (liveQuery.modUiServing) {
+              const push = decodeWirePush(message);
+              if (Option.isSome(push)) {
+                yield* emitProviderEvent({
+                  type: "mod_ui.pushed",
+                  driver: CLAUDE_PROVIDER,
+                  threadId: liveQuery.modUiThreadId,
+                  push: push.value,
+                });
+              }
+            }
             return;
           }
           const stopHookFeedback = claudeStopHookFeedback(message);
@@ -15269,6 +15408,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             receivedInit: false,
             checkMcpSignIns: false,
             capabilities: new Set(),
+            modUiThreadId: turnInput.threadId,
+            modUiServing: false,
             claudeCodeVersion: undefined,
             permissionMode: queryOptions.permissionMode,
             stopping: false,
@@ -15303,6 +15444,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (shouldResume) {
             yield* markOpenedNativeThread(nativeThreadId);
           }
+          yield* querySession.setUiHost(claudeUiHostHandlers(context));
           yield* querySession.messages.pipe(
             Stream.runForEach((message) =>
               sdkMessageLock.withPermits(1)(
@@ -15335,6 +15477,17 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                       message.permissionMode ?? context.openedPermissionMode;
                     context.receivedInit = true;
                     context.capabilities = new Set(message.capabilities ?? []);
+                    if (context.capabilities.has(MOD_UI_CAPABILITY)) {
+                      yield* attachModUi(context).pipe(
+                        Effect.catchCause((cause) =>
+                          Effect.logWarning("orchestration-v2.claude-mod-ui-attach-failed", {
+                            threadId: context.modUiThreadId,
+                            cause: Cause.pretty(cause),
+                          }),
+                        ),
+                        Effect.forkIn(sessionScope),
+                      );
+                    }
                     context.claudeCodeVersion = message.claude_code_version;
                     if (
                       shouldResume &&
@@ -15432,6 +15585,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 const ownsLiveQuery = yield* Ref.modify(queryContext, (current) =>
                   current?.query === querySession ? [true, null] : [false, current],
                 );
+                if (context.modUiServing) {
+                  context.modUiServing = false;
+                  yield* emitModUiPush(context, { type: "serving", serving: false });
+                }
                 if (ownsLiveQuery) {
                   yield* finalizeActiveTurnAfterQueryExit(
                     context,
@@ -16614,6 +16771,36 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               message: { ...turnInput.message, text: "/compact" },
             }),
           steerTurn,
+          modUi: {
+            request: Effect.fn("ClaudeAdapterV2.modUiRequest")(function* ({
+              providerThread,
+              request,
+            }) {
+              const liveQuery = yield* liveQueryForThread(providerThread);
+              if (!liveQuery.modUiServing) {
+                return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                  driver: CLAUDE_PROVIDER,
+                  detail: "This Claude Code session does not serve mod UI.",
+                });
+              }
+              return yield* liveQuery.query
+                .uiRequest({ ...claudeModUiAddress(request.subtype), ...request })
+                .pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new ProviderAdapter.ProviderAdapterProtocolError({
+                        driver: CLAUDE_PROVIDER,
+                        detail: `Claude Code refused ${request.subtype}.`,
+                        cause,
+                      }),
+                  ),
+                );
+            }),
+            answer: ({ askId, answer }) => {
+              const pending = pendingModUiAsks.get(askId);
+              return pending === undefined ? Effect.void : Deferred.succeed(pending, answer);
+            },
+          },
           mcpApps: {
             listTools: Effect.fn("ClaudeAdapterV2.listMcpTools")(function* ({
               providerThread,

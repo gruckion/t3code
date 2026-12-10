@@ -700,6 +700,10 @@
       "types": "./src/state/mcpApps.ts",
       "default": "./src/state/mcpApps.ts"
     },
+    "./state/mod-ui": {
+      "types": "./src/state/modUi.ts",
+      "default": "./src/state/modUi.ts"
+    },
     "./source-control-clients": {
       "types": "./src/sourceControlClients.ts",
       "default": "./src/sourceControlClients.ts"

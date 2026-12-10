@@ -4,7 +4,10 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
   isOrchestrationV2WorkActive,
+  EMPTY_MOD_UI_PANE_ROSTER,
   ModelSelection,
+  type ModUiPaneRoster,
+  type ModUiPush,
   type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
   OrchestrationV2ProviderSession,
@@ -36,6 +39,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -341,6 +345,37 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
+  /** A Claude thread's mod UI: a snapshot, then every push and host ask. Live only. */
+  readonly subscribeModUi: (threadId: ThreadId) => Stream.Stream<ModUiPush>;
+}
+
+interface ModUiThreadState {
+  readonly serving: boolean;
+  readonly panes: ModUiPaneRoster;
+  readonly statuses: ReadonlyMap<string, string>;
+}
+
+const EMPTY_MOD_UI_STATE: ModUiThreadState = {
+  serving: false,
+  panes: EMPTY_MOD_UI_PANE_ROSTER,
+  statuses: new Map(),
+};
+
+function nextModUiState(state: ModUiThreadState, push: ModUiPush): ModUiThreadState {
+  switch (push.type) {
+    case "serving":
+      return push.serving ? { ...state, serving: true } : EMPTY_MOD_UI_STATE;
+    case "panes":
+      return { ...state, panes: push.roster };
+    case "status": {
+      const statuses = new Map(state.statuses);
+      if (push.text === null) statuses.delete(push.plugin);
+      else statuses.set(push.plugin, push.text);
+      return { ...state, statuses };
+    }
+    default:
+      return state;
+  }
 }
 
 export class ProviderSessionManagerV2 extends Context.Service<
@@ -537,6 +572,11 @@ export const layerWithOptions = (
       const promptSuggestionStore = yield* SubscriptionRef.make<
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
+      const modUiStates = yield* Ref.make<ReadonlyMap<ThreadId, ModUiThreadState>>(new Map());
+      const modUiPushes = yield* PubSub.unbounded<{
+        readonly threadId: ThreadId;
+        readonly push: ModUiPush;
+      }>();
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -3399,6 +3439,16 @@ export const layerWithOptions = (
             if (nativeEvent.type === "command_output.delta") {
               return commandOutput.append(nativeEvent);
             }
+            if (nativeEvent.type === "mod_ui.pushed") {
+              const { threadId, push } = nativeEvent;
+              return Ref.update(modUiStates, (current) => {
+                const next = nextModUiState(current.get(threadId) ?? EMPTY_MOD_UI_STATE, push);
+                const states = new Map(current);
+                if (next === EMPTY_MOD_UI_STATE) states.delete(threadId);
+                else states.set(threadId, next);
+                return states;
+              }).pipe(Effect.andThen(PubSub.publish(modUiPushes, { threadId, push })));
+            }
             // A query process can exit under a live session, after the run's last event.
             if (nativeEvent.type === "background_work.lost") {
               return writeReleasedWorkNote({
@@ -4208,6 +4258,26 @@ export const layerWithOptions = (
             loadedProviderThreadKeyByThread.delete(input.threadId);
             return new Map(current).set(key, { ...entry, loadedProviderThreadKeyByThread });
           }),
+        subscribeModUi: (threadId) =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const subscription = yield* PubSub.subscribe(modUiPushes);
+              const state = (yield* Ref.get(modUiStates)).get(threadId) ?? EMPTY_MOD_UI_STATE;
+              const snapshot: ModUiPush = {
+                type: "snapshot",
+                serving: state.serving,
+                panes: state.panes,
+                statuses: [...state.statuses].map(([plugin, text]) => ({ plugin, text })),
+              };
+              return Stream.concat(
+                Stream.make(snapshot),
+                Stream.fromSubscription(subscription).pipe(
+                  Stream.filter((entry) => entry.threadId === threadId),
+                  Stream.map((entry) => entry.push),
+                ),
+              );
+            }),
+          ),
         // Stored suggestions can outlive a deleted thread, so check the thread before serving one.
         subscribePromptSuggestion: (threadId) =>
           SubscriptionRef.changes(promptSuggestionStore).pipe(

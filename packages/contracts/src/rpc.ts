@@ -23,6 +23,20 @@ import {
   McpAppUpdateModelContextInput,
 } from "./mcpApps.ts";
 import {
+  ModUiActInput,
+  ModUiActionAnswer,
+  ModUiAnswerInput,
+  ModUiClientModule,
+  ModUiClientModuleInput,
+  ModUiPaneRoster,
+  ModUiPanesInput,
+  ModUiPush,
+  ModUiRenderAnswer,
+  ModUiRenderInput,
+  ModUiRequestError,
+  ModUiSubscribeInput,
+} from "./modUi.ts";
+import {
   PeerLink,
   PeerLinkClientPairingInput,
   PeerLinkLinkPairingInput,
@@ -549,6 +563,12 @@ export const WS_METHODS = {
   mcpAppsCallTool: "mcpApps.callTool",
   mcpAppsToolInfo: "mcpApps.toolInfo",
   mcpAppsReadResource: "mcpApps.readResource",
+  modUiSubscribe: "modUi.subscribe",
+  modUiRender: "modUi.render",
+  modUiAct: "modUi.act",
+  modUiClientModule: "modUi.clientModule",
+  modUiPanes: "modUi.panes",
+  modUiAnswer: "modUi.answer",
   mcpAppsUpdateModelContext: "mcpApps.updateModelContext",
 
   providerUploadFeedback: "provider.uploadFeedback",
@@ -1936,6 +1956,40 @@ const WsAttachmentsDeleteRpc = Rpc.make(WS_METHODS.attachmentsDelete, {
   error: EnvironmentAuthorizationError,
 });
 
+const ModUiRpcError = Schema.Union([ModUiRequestError, EnvironmentAuthorizationError]);
+/** A Claude thread's live mod UI: a snapshot, then pushes and asks. Never persisted. */
+const WsModUiSubscribeRpc = Rpc.make(WS_METHODS.modUiSubscribe, {
+  payload: ModUiSubscribeInput,
+  success: ModUiPush,
+  error: ModUiRpcError,
+  stream: true,
+});
+const WsModUiRenderRpc = Rpc.make(WS_METHODS.modUiRender, {
+  payload: ModUiRenderInput,
+  success: ModUiRenderAnswer,
+  error: ModUiRpcError,
+});
+const WsModUiActRpc = Rpc.make(WS_METHODS.modUiAct, {
+  payload: ModUiActInput,
+  success: ModUiActionAnswer,
+  error: ModUiRpcError,
+});
+const WsModUiClientModuleRpc = Rpc.make(WS_METHODS.modUiClientModule, {
+  payload: ModUiClientModuleInput,
+  success: ModUiClientModule,
+  error: ModUiRpcError,
+});
+const WsModUiPanesRpc = Rpc.make(WS_METHODS.modUiPanes, {
+  payload: ModUiPanesInput,
+  success: ModUiPaneRoster,
+  error: ModUiRpcError,
+});
+const WsModUiAnswerRpc = Rpc.make(WS_METHODS.modUiAnswer, {
+  payload: ModUiAnswerInput,
+  success: Schema.Void,
+  error: ModUiRpcError,
+});
+
 const WsMcpAppsCallToolRpc = Rpc.make(WS_METHODS.mcpAppsCallTool, {
   payload: McpAppCallToolInput,
   success: McpAppCallToolResult,
@@ -2882,6 +2936,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsAttachmentsCreateUploadUrlRpc,
   WsAttachmentsDeleteRpc,
   WsMcpAppsCallToolRpc,
+  WsModUiSubscribeRpc,
+  WsModUiRenderRpc,
+  WsModUiActRpc,
+  WsModUiClientModuleRpc,
+  WsModUiPanesRpc,
+  WsModUiAnswerRpc,
   WsMcpAppsToolInfoRpc,
   WsMcpAppsReadResourceRpc,
   WsMcpAppsUpdateModelContextRpc,

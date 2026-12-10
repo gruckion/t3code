@@ -219,6 +219,13 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.mcpAppsToolInfo]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpAppsReadResource]: AuthOrchestrationReadScope,
   [WS_METHODS.mcpAppsUpdateModelContext]: AuthOrchestrationOperateScope,
+  // Drawing runs the mod's render hooks only; presses, inputs and answers act for the user.
+  [WS_METHODS.modUiSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.modUiRender]: AuthOrchestrationReadScope,
+  [WS_METHODS.modUiPanes]: AuthOrchestrationReadScope,
+  [WS_METHODS.modUiClientModule]: AuthOrchestrationReadScope,
+  [WS_METHODS.modUiAct]: AuthOrchestrationOperateScope,
+  [WS_METHODS.modUiAnswer]: AuthOrchestrationOperateScope,
   [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeVcsBranch]: AuthOrchestrationReadScope,
   [WS_METHODS.vcsRefreshBranch]: AuthOrchestrationReadScope,
