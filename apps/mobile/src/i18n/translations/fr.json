@@ -24252,5 +24252,31 @@
       "v": "v"
     },
     " % utilisé à ce stade"
-  ]
+  ],
+  "5adb9cf5be45891e": "Développe les fils en revue.",
+  "974b11c1e26e20b5": "Déplacer vers En revue",
+  "9c1c3b2fbd2fabfd": "Retirer de En revue",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " fil en revue"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " fils en revue"
+        ]
+      }
+    ]
+  ],
+  "4e6f7b8a383477e2": "Réduit les fils en revue.",
+  "f252a80e7d4c2df6": "En revue",
+  "1a0a88adffb2d796": "Impossible de mettre à jour la revue"
 }

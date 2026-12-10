@@ -67,6 +67,7 @@ vi.mock("../state/entities", () => ({
     lineage: { relationshipToParent: null },
     runtime: null,
     latestRun: state.latestRun,
+    pullRequests: [],
   }),
   useProjects: () => [{ id: "project", environmentId: "secondary" }],
 }));

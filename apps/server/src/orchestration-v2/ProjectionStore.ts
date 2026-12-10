@@ -1253,6 +1253,7 @@ export function applyToProjection(
       };
     // Reordering and PR refreshes preserve the orchestrator's activity timestamp.
     case "thread.active-reordered":
+    case "thread.review-set":
     case "thread.tags-updated":
     case "thread.tool-overrides-updated":
     case "thread.pull-request-synced":
@@ -2248,6 +2249,9 @@ export function threadShellFromProjection(
     unsettledAt: projection.thread.unsettledAt ?? null,
     snoozedUntil: projection.thread.snoozedUntil ?? null,
     snoozedAt: projection.thread.snoozedAt ?? null,
+    ...(projection.thread.reviewMarkedAt == null
+      ? {}
+      : { reviewMarkedAt: projection.thread.reviewMarkedAt }),
     pinnedAt: projection.thread.pinnedAt ?? null,
 
     autoSettleDisabledAt: projection.thread.autoSettleDisabledAt ?? null,
@@ -2566,6 +2570,9 @@ function shellFromState(input: {
     unsettledAt: input.state.thread.unsettledAt ?? null,
     snoozedUntil: input.state.thread.snoozedUntil ?? null,
     snoozedAt: input.state.thread.snoozedAt ?? null,
+    ...(input.state.thread.reviewMarkedAt == null
+      ? {}
+      : { reviewMarkedAt: input.state.thread.reviewMarkedAt }),
     pinnedAt: input.state.thread.pinnedAt ?? null,
 
     autoSettleDisabledAt: input.state.thread.autoSettleDisabledAt ?? null,
@@ -2854,6 +2861,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "thread.unpinned":
             case "thread.pin-reordered":
             case "thread.active-reordered":
+            case "thread.review-set":
             case "thread.tags-updated":
             case "thread.tool-overrides-updated":
             case "thread.visited":
@@ -3749,6 +3757,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             event.type !== "thread.unpinned" &&
             event.type !== "thread.pin-reordered" &&
             event.type !== "thread.active-reordered" &&
+            event.type !== "thread.review-set" &&
             event.type !== "thread.tags-updated" &&
             event.type !== "thread.tool-overrides-updated" &&
             event.type !== "thread.visited" &&

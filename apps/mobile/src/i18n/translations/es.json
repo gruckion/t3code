@@ -24390,5 +24390,31 @@
       "v": "v"
     },
     "% a estas alturas"
-  ]
+  ],
+  "1a0a88adffb2d796": "No se pudo actualizar la revisión",
+  "9c1c3b2fbd2fabfd": "Quitar de En revisión",
+  "974b11c1e26e20b5": "Mover a En revisión",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " hilo en revisión"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " hilos en revisión"
+        ]
+      }
+    ]
+  ],
+  "5adb9cf5be45891e": "Expande los hilos en revisión.",
+  "f252a80e7d4c2df6": "En revisión",
+  "4e6f7b8a383477e2": "Contrae los hilos en revisión."
 }

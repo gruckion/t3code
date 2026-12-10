@@ -1,4 +1,9 @@
 // @effect-diagnostics globalTimers:off - Shelf placement timers run in web and native clients, outside an Effect runtime.
+import {
+  threadPullRequestUpdatedAtMs,
+  visibleThreadPullRequests,
+} from "@t3tools/shared/threadPullRequests";
+
 import { threadRuntimeIsActive, type EnvironmentThreadShell } from "./models.ts";
 import {
   activeOrderKeyAt,
@@ -180,6 +185,61 @@ type TrackedInboxThread = WorkingThreadInput &
 
 type ThreadKeyInput = Pick<EnvironmentThreadShell, "environmentId" | "id">;
 
+type ActionableThreadInput = WorkingThreadInput &
+  Partial<Pick<EnvironmentThreadShell, "pendingGuestMessageCount">>;
+
+function threadNeedsAction(thread: ActionableThreadInput): boolean {
+  return (
+    thread.hasPendingApprovals ||
+    thread.hasPendingUserInput ||
+    thread.pendingSubagentRequest != null ||
+    (thread.pendingGuestMessageCount ?? 0) > 0 ||
+    (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||
+    thread.runtime?.lastError != null ||
+    thread.latestRun?.status === "failed"
+  );
+}
+
+type InReviewThreadInput = ActionableThreadInput &
+  Pick<EnvironmentThreadShell, "pullRequests" | "lastVisitedAt" | "reviewMarkedAt">;
+
+/**
+ * A thread whose open pull requests are quiet since the user last opened it or put it in review:
+ * checks passed, not yet approved, no requested changes, no conflict, and nothing new on the PR.
+ * Only a reviewer can move it next.
+ */
+export function isThreadInReview(thread: InReviewThreadInput): boolean {
+  if (threadNeedsAction(thread)) return false;
+  const visitedAt = toSortableTimestamp(thread.lastVisitedAt);
+  const markedAt = toSortableTimestamp(thread.reviewMarkedAt);
+  if (visitedAt === null && markedAt === null) return false;
+  const seenAt = Math.max(visitedAt ?? 0, markedAt ?? 0);
+  const completedAt = toSortableTimestamp(thread.latestRun?.completedAt);
+  // A mark made during a run covers that run, so an agent can put its own thread in review.
+  const requestedAt = toSortableTimestamp(thread.latestRun?.requestedAt);
+  const coveredByMark = markedAt !== null && (requestedAt === null || requestedAt <= markedAt);
+  if (completedAt !== null && completedAt > (visitedAt ?? 0) && !coveredByMark) return false;
+  const open = visibleThreadPullRequests(thread.pullRequests).filter(
+    (link) => link.snapshot?.state === "open",
+  );
+  return (
+    open.length > 0 &&
+    open.every(
+      (link) =>
+        link.snapshot != null &&
+        !link.snapshot.isDraft &&
+        link.snapshot.checksState !== "failing" &&
+        // A push just before the mark leaves checks running; a failure still brings the thread back.
+        (link.snapshot.checksState !== "pending" || markedAt !== null) &&
+        link.snapshot.reviewDecision !== "changes-requested" &&
+        // One approval is enough to merge, so an approved PR waits on the user, not on more reviewers.
+        link.snapshot.reviewDecision !== "approved" &&
+        link.snapshot.mergeability !== "conflicting" &&
+        threadPullRequestUpdatedAtMs(link) <= seenAt,
+    )
+  );
+}
+
 /**
  * How long a thread that stopped working keeps reading as working. An orchestrator
  * run can end moments before its continuation starts, so clients wait this long
@@ -285,14 +345,7 @@ export function createInboxReturnTracker() {
                 thread.activeOrderKey,
               ])
             : null;
-        const actionable =
-          thread.hasPendingApprovals ||
-          thread.hasPendingUserInput ||
-          thread.pendingSubagentRequest != null ||
-          (thread.pendingGuestMessageCount ?? 0) > 0 ||
-          (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||
-          thread.runtime?.lastError != null ||
-          thread.latestRun?.status === "failed";
+        const actionable = threadNeedsAction(thread);
         const moved = previous !== undefined && previous.placement !== placement;
         const excluded =
           thread.archivedAt != null ||

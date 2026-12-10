@@ -24369,5 +24369,31 @@
       "v": "v"
     },
     "% usado até agora"
-  ]
+  ],
+  "974b11c1e26e20b5": "Mover para Em revisão",
+  "9c1c3b2fbd2fabfd": "Remover de Em revisão",
+  "5adb9cf5be45891e": "Expande as threads em revisão.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread em revisão"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads em revisão"
+        ]
+      }
+    ]
+  ],
+  "f252a80e7d4c2df6": "Em revisão",
+  "4e6f7b8a383477e2": "Recolhe as threads em revisão.",
+  "1a0a88adffb2d796": "Não foi possível atualizar a revisão"
 }

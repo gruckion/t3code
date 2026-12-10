@@ -38469,5 +38469,9 @@
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "bd1b7dcaebc94718": "Links",
   "2796a1f0bd2aad7d": "Tables",
-  "f8765cdd9f8029e7": "Read the slashes in file paths as spaces."
+  "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
+  "974b11c1e26e20b5": "Move to In review",
+  "63bb7c8a36a4be22": "In review",
+  "9c1c3b2fbd2fabfd": "Remove from review",
+  "2d2aec3f669466d0": "Failed to update review"
 }

@@ -34748,5 +34748,9 @@
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
   "55a51f193885c533": "Speech cleaner",
   "717adb76e87c2058": "Comparisons",
-  "e109b5e284006128": "Hashes"
+  "e109b5e284006128": "Hashes",
+  "2d2aec3f669466d0": "리뷰 상태를 업데이트하지 못했습니다",
+  "9c1c3b2fbd2fabfd": "리뷰 중에서 제거",
+  "974b11c1e26e20b5": "리뷰 중으로 이동",
+  "63bb7c8a36a4be22": "리뷰 중"
 }

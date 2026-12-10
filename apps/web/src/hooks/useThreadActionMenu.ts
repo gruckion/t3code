@@ -30,6 +30,7 @@ import {
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
+  threadReviewMenuState,
   type ThreadActionMenuId,
 } from "../components/threadActionMenu.logic";
 import { titleRegenerationToast } from "../components/threadTitleRegenerationToast";
@@ -101,6 +102,7 @@ export function useThreadActionMenu(input: {
     pinThread,
     confirmAndUnpinThread,
     setThreadAutoSettle,
+    setThreadReview,
     archiveThread,
     deleteThread,
     markThreadUnread,
@@ -159,6 +161,7 @@ export function useThreadActionMenu(input: {
       autoSettleEnabled: thread.autoSettleDisabledAt == null,
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
       canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
+      review: threadReviewMenuState(thread),
       isRegeneratingTitle,
       isRunning: !threadRuntimeCanArchive(thread.runtime),
       hasCompletedRun: canMarkLatestRunUnread(thread.latestRun),
@@ -280,6 +283,12 @@ export function useThreadActionMenu(input: {
           );
           return;
         }
+        case "review":
+        case "unreview":
+          await reportFailure(m(msg("Failed to update review")), () =>
+            setThreadReview(threadRef, action === "review"),
+          );
+          return;
         case "auto-settle:enabled":
         case "auto-settle:disabled":
           await reportFailure(m(msg("Failed to update auto-settle")), () =>

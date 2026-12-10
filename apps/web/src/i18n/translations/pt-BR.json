@@ -38408,5 +38408,9 @@
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
   "94b29e3b4cdb6de9": "Narration model",
-  "128cfea81112556b": "Read commit hashes and checksums as their last four characters."
+  "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
+  "63bb7c8a36a4be22": "Em revisão",
+  "974b11c1e26e20b5": "Mover para Em revisão",
+  "9c1c3b2fbd2fabfd": "Remover de Em revisão",
+  "2d2aec3f669466d0": "Falha ao atualizar a revisão"
 }

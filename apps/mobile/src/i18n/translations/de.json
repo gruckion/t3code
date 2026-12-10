@@ -24282,5 +24282,31 @@
       "v": "v"
     },
     " % sollten jetzt verbraucht sein"
+  ],
+  "f252a80e7d4c2df6": "In Review",
+  "4e6f7b8a383477e2": "Klappt die Threads in Review ein.",
+  "9c1c3b2fbd2fabfd": "Aus „In Review“ entfernen",
+  "1a0a88adffb2d796": "Review-Status konnte nicht aktualisiert werden",
+  "974b11c1e26e20b5": "In „In Review“ verschieben",
+  "5adb9cf5be45891e": "Klappt die Threads in Review aus.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Thread in Review"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Threads in Review"
+        ]
+      }
+    ]
   ]
 }

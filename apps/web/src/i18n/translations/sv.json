@@ -38372,5 +38372,9 @@
   "bd1b7dcaebc94718": "Links",
   "94eb1e2ca5841177": "Names and identifiers",
   "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
-  "d216ac187b17ae3c": "Read a database migration filename as its revision suffix."
+  "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
+  "2d2aec3f669466d0": "Det gick inte att uppdatera granskningen",
+  "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
+  "974b11c1e26e20b5": "Flytta till Under granskning",
+  "63bb7c8a36a4be22": "Under granskning"
 }

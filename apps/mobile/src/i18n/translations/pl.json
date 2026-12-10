@@ -29775,5 +29775,43 @@
       "v": "v"
     },
     "% wykorzystano do tej pory"
-  ]
+  ],
+  "5adb9cf5be45891e": "Rozwija wątki w recenzji.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [
+          [
+            "count"
+          ],
+          " wątki w recenzji"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " wątków w recenzji"
+        ],
+        "one": [
+          [
+            "count"
+          ],
+          " wątek w recenzji"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " wątków w recenzji"
+        ]
+      }
+    ]
+  ],
+  "9c1c3b2fbd2fabfd": "Usuń z W recenzji",
+  "4e6f7b8a383477e2": "Zwija wątki w recenzji.",
+  "974b11c1e26e20b5": "Przenieś do W recenzji",
+  "1a0a88adffb2d796": "Nie można zaktualizować recenzji",
+  "f252a80e7d4c2df6": "W recenzji"
 }

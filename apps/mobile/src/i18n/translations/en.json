@@ -24363,5 +24363,31 @@
       "v": "v"
     },
     "% used by now"
-  ]
+  ],
+  "4e6f7b8a383477e2": "Collapses the threads in review.",
+  "974b11c1e26e20b5": "Move to In review",
+  "1a0a88adffb2d796": "Could not update review",
+  "5adb9cf5be45891e": "Expands the threads in review.",
+  "9c1c3b2fbd2fabfd": "Remove from review",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread in review"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads in review"
+        ]
+      }
+    ]
+  ],
+  "f252a80e7d4c2df6": "In review"
 }

@@ -38247,5 +38247,9 @@
   "2796a1f0bd2aad7d": "Tables",
   "94eb1e2ca5841177": "Names and identifiers",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
-  "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces."
+  "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
+  "974b11c1e26e20b5": "Déplacer vers En revue",
+  "9c1c3b2fbd2fabfd": "Retirer de En revue",
+  "2d2aec3f669466d0": "Impossible de mettre à jour la revue",
+  "63bb7c8a36a4be22": "En revue"
 }

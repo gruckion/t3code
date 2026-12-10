@@ -617,6 +617,44 @@ const completeAndSnoozeThread = Effect.fn("test.completeAndSnoozeThread")(functi
   return { threadId, completedAt, snoozedUntil };
 });
 
+it.effect("review needs an open pull request, wakes the thread, and mark unread clears it", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const { threadId } = yield* completeAndSnoozeThread("review-mark", 60);
+    const review = (name: string, inReview: boolean) =>
+      orchestrator.dispatch({
+        type: "thread.review.set",
+        commandId: CommandId.make(name),
+        threadId,
+        inReview,
+      });
+
+    assert.equal((yield* Effect.exit(review("review-without-pr", true)))._tag, "Failure");
+    yield* orchestrator.dispatch({
+      type: "thread.pull-request.link",
+      commandId: CommandId.make("link-review-pr"),
+      threadId,
+      host: "github.com",
+      repository: "acme/app",
+      number: 7,
+      url: "https://github.com/acme/app/pull/7",
+      source: "manual",
+    });
+    yield* review("review", true);
+    const shell = yield* projections.getThreadShell(threadId);
+    assert.ok(shell?.reviewMarkedAt);
+    assert.isNull(shell.snoozedUntil);
+
+    yield* orchestrator.dispatch({
+      type: "thread.mark-unread",
+      commandId: CommandId.make("mark-unread-reviewed"),
+      threadId,
+    });
+    assert.isNull((yield* projections.getThread(threadId)).reviewMarkedAt);
+  }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("mark unread leaves a future snooze untouched", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;

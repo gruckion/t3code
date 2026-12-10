@@ -38416,5 +38416,9 @@
   "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
   "be0ed48aab54a835": "Code blocks",
   "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
-  "f8765cdd9f8029e7": "Read the slashes in file paths as spaces."
+  "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
+  "974b11c1e26e20b5": "In „In Prüfung“ verschieben",
+  "63bb7c8a36a4be22": "In Prüfung",
+  "2d2aec3f669466d0": "Prüfstatus konnte nicht aktualisiert werden",
+  "9c1c3b2fbd2fabfd": "Aus „In Prüfung“ entfernen"
 }

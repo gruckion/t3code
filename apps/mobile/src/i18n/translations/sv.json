@@ -24343,5 +24343,31 @@
       "v": "v"
     },
     " % använt vid det här laget"
-  ]
+  ],
+  "5adb9cf5be45891e": "Fäller ut trådarna under granskning.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " tråd under granskning"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " trådar under granskning"
+        ]
+      }
+    ]
+  ],
+  "1a0a88adffb2d796": "Kunde inte uppdatera granskningen",
+  "f252a80e7d4c2df6": "Under granskning",
+  "4e6f7b8a383477e2": "Fäller ihop trådarna under granskning.",
+  "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
+  "974b11c1e26e20b5": "Flytta till Under granskning"
 }

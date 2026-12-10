@@ -38465,5 +38465,9 @@
   "d06628033e8cf69c": "The key for the narration model.",
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
-  "2095de010ee668a9": "File paths"
+  "2095de010ee668a9": "File paths",
+  "9c1c3b2fbd2fabfd": "Quitar de En revisión",
+  "63bb7c8a36a4be22": "En revisión",
+  "974b11c1e26e20b5": "Mover a En revisión",
+  "2d2aec3f669466d0": "No se pudo actualizar la revisión"
 }
