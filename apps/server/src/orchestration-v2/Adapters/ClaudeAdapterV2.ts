@@ -937,6 +937,8 @@ export interface ClaudeAgentSdkQuerySession {
   }) => Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
   /** Answers the CLI's mod UI asks (`ui_copy`, `ui_prompt_*`, `ui_read_selection`). */
   readonly setUiHost: (handlers: ClaudeUiHostHandlers) => Effect.Effect<void>;
+  /** The session's slash commands now, mods' included (the SDK keeps the last `commands_changed`). */
+  readonly supportedCommands: Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
 }
 
 /** The SDK's runtime-only `Query.setUiHost` handler set; absent handlers fall back in the CLI. */
@@ -2455,6 +2457,10 @@ export const layerQueryRunner: Layer.Layer<
             try: () => sendClaudeControlRequest(queryRuntime, request),
             catch: (cause) => queryRunnerError(cause, request.subtype),
           }),
+        supportedCommands: Effect.tryPromise({
+          try: () => queryRuntime.supportedCommands(),
+          catch: (cause) => queryRunnerError(cause, "supportedCommands"),
+        }),
         // `setUiHost` exists at run time in SDK 0.3.321 but not in its typings.
         setUiHost: (handlers) =>
           Effect.sync(() => {
@@ -10217,6 +10223,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if (Option.isSome(roster)) {
             yield* emitModUiPush(context, { type: "panes", roster: roster.value });
           }
+          // Commands a mod registered at session start came before the page could hear them.
+          const commands = decodeWireCommands({
+            subtype: "commands_changed",
+            commands: yield* context.query.supportedCommands.pipe(Effect.orElseSucceed(() => [])),
+          });
+          if (Option.isSome(commands)) yield* emitModUiPush(context, commands.value);
         });
 
         /** Claude reports a server that needs a sign-in only in its status, which settles after start. */

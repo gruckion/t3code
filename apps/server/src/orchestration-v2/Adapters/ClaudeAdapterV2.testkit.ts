@@ -859,6 +859,7 @@ function makeReplayQueryRunner(
         listPermissionRules: Effect.die("unexpected permission rules read in replay"),
         uiRequest: () => Effect.die("unexpected mod UI request"),
         setUiHost: () => Effect.void,
+        supportedCommands: Effect.succeed([]),
         interrupt: replayEffect(() => {
           assertNextOutboundFrame({ type: "query.interrupt" });
         }),

@@ -353,12 +353,15 @@ interface ModUiThreadState {
   readonly serving: boolean;
   readonly panes: ModUiPaneRoster;
   readonly statuses: ReadonlyMap<string, string>;
+  /** The session's last slash command list, replayed to a client that subscribes later. */
+  readonly commands: Extract<ModUiPush, { type: "commands" }> | null;
 }
 
 const EMPTY_MOD_UI_STATE: ModUiThreadState = {
   serving: false,
   panes: EMPTY_MOD_UI_PANE_ROSTER,
   statuses: new Map(),
+  commands: null,
 };
 
 function nextModUiState(state: ModUiThreadState, push: ModUiPush): ModUiThreadState {
@@ -373,6 +376,8 @@ function nextModUiState(state: ModUiThreadState, push: ModUiPush): ModUiThreadSt
       else statuses.set(push.plugin, push.text);
       return { ...state, statuses };
     }
+    case "commands":
+      return { ...state, commands: push };
     default:
       return state;
   }
@@ -4270,7 +4275,9 @@ export const layerWithOptions = (
                 statuses: [...state.statuses].map(([plugin, text]) => ({ plugin, text })),
               };
               return Stream.concat(
-                Stream.make(snapshot),
+                state.commands === null
+                  ? Stream.make(snapshot)
+                  : Stream.make(snapshot, state.commands),
                 Stream.fromSubscription(subscription).pipe(
                   Stream.filter((entry) => entry.threadId === threadId),
                   Stream.map((entry) => entry.push),

@@ -538,10 +538,11 @@ export function ModSurface(props: ModSurfaceProps) {
       )}
     </div>
   );
-  if (stock === undefined || !keepsStock) return host;
+  // The host keeps one place in the tree, so showing or dropping the stock row never remounts
+  // it and loses its shadow root.
   return (
     <>
-      {isWithheld && !isLate ? (
+      {stock === undefined || !keepsStock ? null : isWithheld && !isLate ? (
         <div data-engine-withheld="" style={{ display: "contents", visibility: "hidden" }}>
           {stock(requestProps)}
         </div>

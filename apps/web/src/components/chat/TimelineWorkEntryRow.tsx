@@ -357,12 +357,19 @@ function claudeToolUse(item: TurnItem) {
   return {
     tool_use_id: id,
     tool: call.tool,
-    input: call.input,
+    input: withoutUndefined(call.input),
     isRunning: item.status === "running" || item.status === "pending" || item.status === "waiting",
     isErrored: item.status === "failed",
     isInterrupted: item.status === "interrupted" || item.status === "cancelled",
-    output: call.output,
+    // JSON has no undefined; a call with no output yet sends none, as the CLI's own props do.
+    ...(call.output === undefined ? {} : { output: call.output }),
   };
+}
+
+/** The input object without its unset fields, which JSON cannot carry. */
+function withoutUndefined(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
 }
 
 function claudeToolCall(item: TurnItem): { tool: string; input: unknown; output: unknown } | null {
