@@ -1136,16 +1136,15 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               changed = true;
               return [{ ...surface, title: pane.title, plugin: pane.plugin }];
             });
-            const added = [...byId.values()].map(
-              (pane): RightPanelSurface => ({
-                id: modPaneSurfaceId(pane.id),
-                kind: "mod-pane",
-                paneId: pane.id,
-                title: pane.title,
-                plugin: pane.plugin,
-              }),
-            );
-            const surfaces = added.length === 0 && !changed ? current.surfaces : [...kept, ...added];
+            const added = [...byId.values()].map((pane): RightPanelSurface => ({
+              id: modPaneSurfaceId(pane.id),
+              kind: "mod-pane",
+              paneId: pane.id,
+              title: pane.title,
+              plugin: pane.plugin,
+            }));
+            const surfaces =
+              added.length === 0 && !changed ? current.surfaces : [...kept, ...added];
             const revealId = reveal === null ? null : modPaneSurfaceId(reveal);
             const revealed =
               revealId !== null && surfaces.some((surface) => surface.id === revealId)
@@ -1826,9 +1825,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           Object.entries(state.byThreadKey).flatMap(([threadKey, threadState]) =>
             isPullRequestsPanelKey(threadKey)
               ? []
-              : [
-                  [threadKey, withoutLiveSurfaces(threadState)],
-                ],
+              : [[threadKey, withoutLiveSurfaces(threadState)]],
           ),
         ),
         threadPanelVisibilityByThreadKey: Object.fromEntries(
