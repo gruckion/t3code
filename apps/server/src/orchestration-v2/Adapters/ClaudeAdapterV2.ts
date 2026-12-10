@@ -12446,22 +12446,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               });
             }
           }
-          // Claude Code mod UI pushes are live-only and arrive between turns too (a toast, a status
-          // line); they never reach the transcript.
+          // Claude Code mod UI pushes are live-only and arrive between turns too; they never reach
+          // the transcript. A `session.start` hook's status comes before `init`, so before the
+          // surface attaches; only a CLI that serves mod UI sends them, so keep them all.
           if (
             message.type === "system" &&
             String(claudeTaskField(message, "subtype")).startsWith("ui_")
           ) {
-            if (liveQuery.modUiServing) {
-              const push = decodeWirePush(message);
-              if (Option.isSome(push)) {
-                yield* emitProviderEvent({
-                  type: "mod_ui.pushed",
-                  driver: CLAUDE_PROVIDER,
-                  threadId: liveQuery.modUiThreadId,
-                  push: push.value,
-                });
-              }
+            const push = decodeWirePush(message);
+            if (Option.isSome(push)) {
+              yield* emitProviderEvent({
+                type: "mod_ui.pushed",
+                driver: CLAUDE_PROVIDER,
+                threadId: liveQuery.modUiThreadId,
+                push: push.value,
+              });
             }
             return;
           }

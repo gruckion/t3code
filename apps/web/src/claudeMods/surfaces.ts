@@ -234,7 +234,10 @@ const agentRowWords = (node: ModUiNode, words: string): ModUiNode => {
   if (node.type === "engine") return words;
   if (node.type === "Button") return "";
   if (
-    (node.type !== "Box" && node.type !== "Text" && node.type !== "Link" && node.type !== "fragment") ||
+    (node.type !== "Box" &&
+      node.type !== "Text" &&
+      node.type !== "Link" &&
+      node.type !== "fragment") ||
     node.children === undefined ||
     node.children.length === 0
   )
