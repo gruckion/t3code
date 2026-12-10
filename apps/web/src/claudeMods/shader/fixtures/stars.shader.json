@@ -1,0 +1,106 @@
+{
+  "ir": {
+    "fps": 30,
+    "pool": [65535, 2, 1, 4, 3, 0, 0.5, 0.25, 3.1415927, 7, 0.4, 0.6, 0.01, 0.03],
+    "values": [],
+    "passes": [
+      { "kind": "buffer", "scale": 0.5 },
+      {
+        "kind": "shapes",
+        "into": 0,
+        "count": 1,
+        "instances": 200,
+        "cover": 1,
+        "draw": "points",
+        "blend": "add",
+        "clear": true,
+        "place": [
+          [
+            ["input", "instance"],
+            ["toInt", 1],
+            ["int", 747796405],
+            ["mul", 2, 1],
+            ["int", -1403630843],
+            ["add", 2, 1],
+            ["int", 16],
+            ["ushr", 2, 1],
+            ["xor", 1, 3],
+            ["int", 277803737],
+            ["mul", 2, 1],
+            ["int", 65535],
+            ["and", 2, 1],
+            ["unsigned", 1],
+            ["div", 1, 0],
+            ["ushr", 5, 9],
+            ["unsigned", 1],
+            ["div", 1, 0],
+            ["mul", 4, -1],
+            ["sub", 1, -2],
+            ["mul", 3, -1],
+            ["sub", 1, -2],
+            ["vector", 2, 3, 1],
+            ["mul", -3, 9],
+            ["add", -1, 1],
+            ["rem", 25, -4],
+            ["row", 3, 1],
+            ["vector", 4, 1, -2],
+            ["int", 3],
+            ["xor", 19, 1],
+            ["signed", 1],
+            ["mul", 1, -5],
+            ["vector", 4, 1],
+            ["le", -5, -5]
+          ],
+          [1, 12, 10, 7, 2]
+        ],
+        "color": [
+          [
+            ["input", "coord"],
+            ["input", "a"],
+            ["sub", 2, -6],
+            ["swizzle", 1, 0],
+            ["mul", 1, 1],
+            ["swizzle", 3, 1],
+            ["mul", 1, 1],
+            ["add", 3, 1],
+            ["lt", -7, 1],
+            ["mul", 2, -3],
+            ["select", 2, -2, 1],
+            ["sub", -2, 1],
+            ["input", "time"],
+            ["mul", 1, -1],
+            ["swizzle", 13, 0],
+            ["mul", 1, -8],
+            ["mul", 1, -9],
+            ["add", 4, 1],
+            ["sin", 1],
+            ["mul", -10, 1],
+            ["add", -11, 1],
+            ["swizzle", 20, 0, 1, 2],
+            ["mul", 1, 11],
+            ["mul", 1, 3],
+            ["mul", 13, 4],
+            ["vector", 4, 2, 1]
+          ],
+          [1]
+        ]
+      },
+      {
+        "kind": "picture",
+        "color": [
+          [
+            ["input", "uv"],
+            ["sample", 0, 1, -5],
+            ["swizzle", 1, 0, 1, 2],
+            ["vector", 3, -12, -12, -13],
+            ["add", 2, 1],
+            ["vector", 4, 1, -2]
+          ],
+          [1]
+        ]
+      },
+      { "kind": "table", "lanes": 3, "isInt": false, "data": [1, 0.9, 0.7, 0.7, 0.8, 1, 1, 1, 1] }
+    ]
+  },
+  "values": []
+}
