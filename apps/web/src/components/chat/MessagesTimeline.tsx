@@ -1982,7 +1982,8 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                 ? "pb-2"
                 : "pb-4",
         (row.kind === "message" && row.message.role === "assistant") ||
-          row.kind === "assistant-meta"
+          row.kind === "assistant-meta" ||
+          row.kind === "sent-message"
           ? "group/assistant"
           : null,
       )}
