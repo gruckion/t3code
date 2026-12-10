@@ -20,7 +20,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import desktopShadowCss from "../engine/desktopShadow.css?inline";
 import desktopTokensCss from "../engine/desktopTokens.css?inline";
 import { drawTree, type ElementAddress } from "../engine/render";
-import { type ClientAttachment, holdClientFrame } from "./frame";
+import { notePress } from "../activation";
+import { type ClientAttachment, type ClientListens, holdClientFrame } from "./frame";
 
 const CLIENT_TYPES = new Set(["Box", "Text", "Button", "Input", "Select", "Svg"]);
 const CLIENT_ROOT_CSS =
@@ -28,6 +29,52 @@ const CLIENT_ROOT_CSS =
 const MAX_TREE_CHARS = 262_144;
 const MAX_POST_CHARS = 100_000;
 const MAX_TIMERS = 32;
+const POINTER_MOVE_MS = 16;
+
+const POINTER_BUTTONS = ["left", "middle", "right"] as const;
+/** The buttons still held during a move, as the `buttons` bitmask names them. */
+const HELD_BUTTONS: Readonly<Record<number, (typeof POINTER_BUTTONS)[number]>> = {
+  1: "left",
+  4: "middle",
+  2: "right",
+};
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  PageUp: "pageup",
+  PageDown: "pagedown",
+  Home: "home",
+  End: "end",
+  Enter: "return",
+  Tab: "tab",
+  Backspace: "backspace",
+  Delete: "delete",
+  " ": "space",
+};
+/** A key as a module hears it: a named key or one character, Alt reading as meta. */
+function clientKey(event: KeyboardEvent): Record<string, unknown> | null {
+  const named = KEY_NAMES[event.key];
+  const key =
+    named ?? (event.key === "Escape" || [...event.key].length !== 1 ? undefined : event.key);
+  if (key === undefined) return null;
+  return {
+    key,
+    ...(event.ctrlKey ? { ctrl: true } : {}),
+    ...(event.shiftKey ? { shift: true } : {}),
+    ...(event.metaKey || event.altKey ? { meta: true } : {}),
+  };
+}
+/** A press on one of the module's own controls stays with that control. */
+const isOnControl = (event: Event, host: HTMLElement) => {
+  const target = event.composedPath()[0];
+  return (
+    target instanceof Element &&
+    target !== host &&
+    target.closest("button,input,select,textarea,form,a") !== null
+  );
+};
 
 /** Module output is untrusted text; malformed JSON reads as nothing. */
 function parseJson(text: string): { readonly value: unknown } | null {
@@ -96,8 +143,13 @@ export function ModClientFrame(props: ModClientFrameProps) {
     void send({ subtype: "ui_client_fault", ...address, phase, reason: reason.slice(0, 200) });
   });
   const press = useEffectEvent(
-    (element: string, held: number, event: { readonly type: "press" } | Record<string, unknown>) =>
-      send({
+    (
+      element: string,
+      held: number,
+      event: { readonly type: "press" } | Record<string, unknown>,
+    ) => {
+      notePress();
+      return send({
         subtype: "ui_client_press",
         ...address,
         element,
@@ -117,7 +169,8 @@ export function ModClientFrame(props: ModClientFrameProps) {
         if (read(result.value, "handled") === true && reached !== undefined) {
           attachmentRef.current?.send({ type: "held", held, event: reached });
         }
-      }),
+      });
+    },
   );
   const message = useEffectEvent((data: unknown) =>
     send({ subtype: "ui_message", ...address, data }).then((result) => {
@@ -158,6 +211,16 @@ export function ModClientFrame(props: ModClientFrameProps) {
     };
     let isAwaiting = false;
     let isClosed = false;
+    let listens: ClientListens = {
+      pointer: false,
+      key: false,
+      focus: false,
+      motion: false,
+      beneath: false,
+    };
+    const cursor = { x: 0, y: 0 };
+    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let isWindowFocused = document.hasFocus();
     let size = cells();
     const timers = new Map<number, number>();
     let scheduled: number | undefined;
@@ -181,8 +244,10 @@ export function ModClientFrame(props: ModClientFrameProps) {
         attachmentRef.current = frame.attach(
           {
             isAwaitingRender: () => isAwaiting,
-            onRendered: (text) => {
+            onRendered: (text, heard) => {
               isAwaiting = false;
+              listens = heard;
+              host.setAttribute("tabindex", heard.key ? "0" : "-1");
               const parsed = text.length > MAX_TREE_CHARS ? null : parseJson(text);
               const tree =
                 parsed === null ? null : normalizeModUiTree(asEngineTree(parsed.value, plugin));
@@ -250,14 +315,137 @@ export function ModClientFrame(props: ModClientFrameProps) {
             props: currentProps(),
             columns: size.columns,
             rows: size.rows,
-            isWindowFocused: document.hasFocus(),
-            isMotionReduced: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+            isWindowFocused,
+            isMotionReduced: motionQuery.matches,
           },
         );
         askRender();
       },
       (error: unknown) => fault("load", error instanceof Error ? error.message : String(error)),
     );
+    // Pointer and keys reach a module that listens for them (Desktop's `ze`, `Ke`).
+    const sendPointer = (
+      type: "down" | "up" | "move" | "enter" | "leave",
+      event: PointerEvent,
+      button: string | undefined,
+    ) => {
+      const attachment = attachmentRef.current;
+      if (attachment === null || !listens.pointer) return;
+      if (type !== "move") flushMove();
+      const cell = probe.getBoundingClientRect();
+      const box = host.getBoundingClientRect();
+      const fine =
+        type === "enter" || type === "leave" || cell.width <= 0 || cell.height <= 0
+          ? null
+          : {
+              x: (event.clientX - box.left) / cell.width,
+              y: (event.clientY - box.top) / cell.height,
+            };
+      if (fine !== null) {
+        cursor.x = Math.floor(fine.x);
+        cursor.y = Math.floor(fine.y);
+      }
+      attachment.send({
+        type: "pointer",
+        event: {
+          type,
+          x: cursor.x,
+          y: cursor.y,
+          ...(fine === null ? {} : { fine }),
+          ...(button === undefined ? {} : { button }),
+          ...(event.shiftKey ? { shift: true } : {}),
+          ...(event.altKey ? { alt: true } : {}),
+          ...(event.ctrlKey ? { ctrl: true } : {}),
+        },
+      });
+    };
+    let pendingMove: PointerEvent | undefined;
+    let moveTimer: number | undefined;
+    const offerMove = (event: PointerEvent) => {
+      if (moveTimer !== undefined) {
+        pendingMove = event;
+        return;
+      }
+      pendingMove = undefined;
+      moveTimer = window.setTimeout(() => {
+        moveTimer = undefined;
+        if (pendingMove !== undefined) offerMove(pendingMove);
+      }, POINTER_MOVE_MS);
+      sendPointer("move", event, HELD_BUTTONS[event.buttons]);
+    };
+    function flushMove() {
+      const event = pendingMove;
+      pendingMove = undefined;
+      if (event !== undefined) sendPointer("move", event, HELD_BUTTONS[event.buttons]);
+    }
+    const hasCapture = (pointerId: number) => {
+      try {
+        return host.hasPointerCapture(pointerId);
+      } catch {
+        return false;
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (isOnControl(event, host)) return;
+      if (listens.key) host.focus({ preventScroll: true });
+      if (!listens.pointer) return;
+      event.preventDefault();
+      try {
+        host.setPointerCapture(event.pointerId);
+      } catch {
+        // A pointer that already left cannot be captured; the press still counts.
+      }
+      sendPointer("down", event, POINTER_BUTTONS[event.button]);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (listens.pointer && (!isOnControl(event, host) || hasCapture(event.pointerId))) {
+        offerMove(event);
+      }
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (hasCapture(event.pointerId)) host.releasePointerCapture(event.pointerId);
+      else if (isOnControl(event, host)) return;
+      sendPointer("up", event, POINTER_BUTTONS[event.button]);
+    };
+    const onPointerEnter = (event: PointerEvent) => sendPointer("enter", event, undefined);
+    const onPointerLeave = (event: PointerEvent) => sendPointer("leave", event, undefined);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target !== host) return;
+      if (event.key === "Escape") {
+        host.blur();
+        return;
+      }
+      if (event.key === "Tab") return;
+      const key = clientKey(event);
+      const attachment = attachmentRef.current;
+      if (attachment === null || !listens.key || key === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      attachment.send({ type: "key", event: key });
+    };
+    const onWindowFocus = () => {
+      const next = document.hasFocus();
+      if (next === isWindowFocused) return;
+      isWindowFocused = next;
+      if (listens.focus) {
+        attachmentRef.current?.send({ type: "setWindowFocused", isFocused: next });
+        askRender();
+      }
+    };
+    const onMotion = () => {
+      if (!listens.motion) return;
+      attachmentRef.current?.send({ type: "setMotionReduced", isReduced: motionQuery.matches });
+      askRender();
+    };
+    host.addEventListener("pointerdown", onPointerDown);
+    host.addEventListener("pointermove", onPointerMove);
+    host.addEventListener("pointerup", onPointerUp);
+    host.addEventListener("pointerenter", onPointerEnter);
+    host.addEventListener("pointerleave", onPointerLeave);
+    host.addEventListener("keydown", onKeyDown);
+    window.addEventListener("focus", onWindowFocus);
+    window.addEventListener("blur", onWindowFocus);
+    motionQuery.addEventListener("change", onMotion);
     const stopObserving = observeResize(host, () => {
       const next = cells();
       if (next.columns === size.columns && next.rows === size.rows) return;
@@ -268,6 +456,16 @@ export function ModClientFrame(props: ModClientFrameProps) {
     return () => {
       isClosed = true;
       stopObserving();
+      window.clearTimeout(moveTimer);
+      host.removeEventListener("pointerdown", onPointerDown);
+      host.removeEventListener("pointermove", onPointerMove);
+      host.removeEventListener("pointerup", onPointerUp);
+      host.removeEventListener("pointerenter", onPointerEnter);
+      host.removeEventListener("pointerleave", onPointerLeave);
+      host.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("focus", onWindowFocus);
+      window.removeEventListener("blur", onWindowFocus);
+      motionQuery.removeEventListener("change", onMotion);
       for (const timer of timers.values()) window.clearInterval(timer);
       if (scheduled !== undefined) cancelAnimationFrame(scheduled);
       attachmentRef.current?.detach();
