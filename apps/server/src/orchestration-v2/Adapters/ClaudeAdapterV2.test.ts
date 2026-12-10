@@ -2035,6 +2035,8 @@ describe("ClaudeAdapterV2 resume compaction", () => {
                 multiSelect: true,
               },
             ],
+            // Claude Code's own asks carry metadata it reads back from the answer.
+            metadata: { source: "mod_hot_reload" },
           },
           {
             signal: new AbortController().signal,
@@ -2066,6 +2068,7 @@ describe("ClaudeAdapterV2 resume compaction", () => {
               multiSelect: true,
             },
           ],
+          metadata: { source: "mod_hot_reload" },
           answers: { [longQuestion]: "Production, Staging" },
         },
         toolUseID: "tool-question-full-access",

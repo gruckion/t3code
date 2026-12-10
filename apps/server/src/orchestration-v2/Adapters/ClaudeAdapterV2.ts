@@ -14436,8 +14436,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 } satisfies PermissionResult)
               : ({
                   behavior: "allow",
+                  // Keep `metadata`: Claude Code's own asks (source "mod_hot_reload") read it back.
                   updatedInput: {
-                    questions: toolInput.questions,
+                    ...toolInput,
                     answers: claudeSdkUserInputAnswers(resolvedAnswers),
                   },
                   toolUseID: callbackOptions.toolUseID,
