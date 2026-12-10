@@ -1863,6 +1863,17 @@ describe("ClaudeAdapterV2 resumeThread", () => {
   );
 });
 
+function claudeSdkFrame(frame: unknown): SDKMessage {
+  if (
+    typeof frame !== "object" ||
+    frame === null ||
+    typeof Reflect.get(frame, "type") !== "string"
+  ) {
+    throw new Error("Frame is not a Claude Agent SDK message.");
+  }
+  return frame as SDKMessage;
+}
+
 describe("ClaudeAdapterV2 mod UI wake", () => {
   it.effect("starts the CLI with no turn so it draws mods, and its first turn reuses it", () =>
     Effect.gen(function* () {
@@ -1874,6 +1885,7 @@ describe("ClaudeAdapterV2 mod UI wake", () => {
       let opens = 0;
       const offered: Array<SDKUserMessage> = [];
       const uiRequests: Array<string> = [];
+      const sdkMessages = yield* Queue.unbounded<SDKMessage>();
       const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
         instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
         settings: DEFAULT_CLAUDE_SETTINGS,
@@ -1889,7 +1901,7 @@ describe("ClaudeAdapterV2 mod UI wake", () => {
             Effect.sync(() => {
               opens += 1;
               return {
-                messages: Stream.never,
+                messages: Stream.fromQueue(sdkMessages),
                 offer: (message: SDKUserMessage) =>
                   Effect.sync(() => {
                     offered.push(message);
@@ -1956,6 +1968,25 @@ describe("ClaudeAdapterV2 mod UI wake", () => {
       assert.deepEqual(offered, []);
       assert.deepEqual(uiRequests, ["ui_attach", "ui_panes"]);
       assert.isTrue(Option.isSome(yield* Fiber.join(serving)));
+      // A mod's toast between turns (its ui.fault hook) still reaches the page.
+      const toast = yield* runtime.events.pipe(
+        Stream.filter((event) => event.type === "mod_ui.pushed" && event.push.type === "toast"),
+        Stream.runHead,
+        Effect.forkScoped,
+      );
+      yield* Queue.offer(
+        sdkMessages,
+        claudeSdkFrame({
+          type: "system",
+          subtype: "ui_toast",
+          plugin: "p",
+          text: "fault",
+          timeout_ms: 4000,
+          uuid: "00000000-0000-4000-8000-000000000901",
+          session_id: "native-thread-claude-mod-ui-wake",
+        }),
+      );
+      assert.isTrue(Option.isSome(yield* Fiber.join(toast)));
       // A second page, or a page that comes back, finds the process running.
       yield* modUi.wake({
         appThread: makeClaudeTestAppThread({ threadId, providerThread, now }),
@@ -3419,17 +3450,6 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   const WAKE_SUMMARY = 'Background command "Background sleep test" completed (exit code 0)';
   const WAKE_ASSISTANT_TEXT = "WAKE_DONE";
   const WAKE_RESULT_TEXT = "WAKE_DONE";
-
-  function claudeSdkFrame(frame: unknown): SDKMessage {
-    if (
-      typeof frame !== "object" ||
-      frame === null ||
-      typeof Reflect.get(frame, "type") !== "string"
-    ) {
-      throw new Error("Frame is not a Claude Agent SDK message.");
-    }
-    return frame as SDKMessage;
-  }
 
   const wakeTaskStarted = claudeSdkFrame({
     type: "system",

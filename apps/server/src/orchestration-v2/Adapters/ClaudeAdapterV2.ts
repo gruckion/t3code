@@ -12545,6 +12545,37 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             return;
           }
+          // A mod registered or dropped a slash command; the composer lists the new set.
+          if (liveQuery.modUiServing) {
+            const commands = decodeWireCommands(message);
+            if (Option.isSome(commands)) {
+              yield* emitProviderEvent({
+                type: "mod_ui.pushed",
+                driver: CLAUDE_PROVIDER,
+                threadId: liveQuery.modUiThreadId,
+                push: commands.value,
+              });
+            }
+          }
+          // Claude Code mod UI pushes are live-only; they never reach the transcript,
+          // and they come between turns too (a fault toast, a reload log line).
+          if (
+            message.type === "system" &&
+            String(claudeTaskField(message, "subtype")).startsWith("ui_")
+          ) {
+            if (liveQuery.modUiServing) {
+              const push = decodeWirePush(message);
+              if (Option.isSome(push)) {
+                yield* emitProviderEvent({
+                  type: "mod_ui.pushed",
+                  driver: CLAUDE_PROVIDER,
+                  threadId: liveQuery.modUiThreadId,
+                  push: push.value,
+                });
+              }
+            }
+            return;
+          }
           const context =
             (yield* Ref.get(activeTurn)) ??
             (yield* settledTurnForSubagentFrame(liveQuery.nativeThreadId, message));
@@ -12658,36 +12689,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               yield* clearUnansweredRequestWatch(context);
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
             }
-          }
-          // A mod registered or dropped a slash command; the composer lists the new set.
-          if (liveQuery.modUiServing) {
-            const commands = decodeWireCommands(message);
-            if (Option.isSome(commands)) {
-              yield* emitProviderEvent({
-                type: "mod_ui.pushed",
-                driver: CLAUDE_PROVIDER,
-                threadId: liveQuery.modUiThreadId,
-                push: commands.value,
-              });
-            }
-          }
-          // Claude Code mod UI pushes are live-only; they never reach the transcript.
-          if (
-            message.type === "system" &&
-            String(claudeTaskField(message, "subtype")).startsWith("ui_")
-          ) {
-            if (liveQuery.modUiServing) {
-              const push = decodeWirePush(message);
-              if (Option.isSome(push)) {
-                yield* emitProviderEvent({
-                  type: "mod_ui.pushed",
-                  driver: CLAUDE_PROVIDER,
-                  threadId: liveQuery.modUiThreadId,
-                  push: push.value,
-                });
-              }
-            }
-            return;
           }
           const stopHookFeedback = claudeStopHookFeedback(message);
           if (
