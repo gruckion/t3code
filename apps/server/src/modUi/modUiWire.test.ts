@@ -5,9 +5,19 @@ import { decodeRenderAnswer, decodeWireAsk, decodeWirePush, wireAction } from ".
 
 describe("mod UI wire", () => {
   it("decodes CLI pushes into T3's camelCase pushes", () => {
-    expect(decodeWirePush({ subtype: "ui_invalidate", instances: ["above-prompt"] })).toEqual(
-      Option.some({ type: "invalidate", instances: ["above-prompt"] }),
-    );
+    const desktopBand = {
+      surface: "desktop",
+      component: "AbovePrompt",
+      instance_id: "above-prompt",
+    };
+    const mobileBand = { surface: "mobile", component: "AbovePrompt", instance_id: "phone-band" };
+    expect(
+      decodeWirePush({ subtype: "ui_invalidate", instances: [desktopBand, mobileBand] }),
+    ).toEqual(Option.some({ type: "invalidate", instances: ["above-prompt"] }));
+    // An entry Desktop cannot read makes the whole push name no instance.
+    expect(
+      decodeWirePush({ subtype: "ui_invalidate", instances: [desktopBand, "above-prompt"] }),
+    ).toEqual(Option.some({ type: "invalidate" }));
     expect(
       decodeWirePush({ subtype: "ui_toast", plugin: "p", text: "a\u0007b", timeout_ms: 9000 }),
     ).toEqual(Option.some({ type: "toast", plugin: "p", text: "a b", timeoutMs: 9000 }));

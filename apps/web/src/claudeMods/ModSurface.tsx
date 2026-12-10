@@ -1,4 +1,10 @@
-import type { EnvironmentId, ModUiAction, ModUiRenderAnswer, ThreadId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ModUiAction,
+  ModUiNode,
+  ModUiRenderAnswer,
+  ThreadId,
+} from "@t3tools/contracts";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
@@ -11,7 +17,7 @@ import desktopTokensCss from "./engine/desktopTokens.css?inline";
 import { drawTree, type EngineDrawing, type EngineHandlers } from "./engine/render";
 import { ModShader } from "./shader/ModShader";
 import { observeResize } from "~/lib/observeResize";
-import type { SurfaceMetrics } from "./surfaces";
+import { isDrawable, type SurfaceMetrics } from "./surfaces";
 
 let engineSheets: ReadonlyArray<CSSStyleSheet> | null = null;
 function sheetsOnce(): ReadonlyArray<CSSStyleSheet> {
@@ -75,6 +81,8 @@ export interface ModSurfaceProps {
   readonly instanceId: string;
   readonly propsOf: (metrics: SurfaceMetrics) => Record<string, unknown>;
   readonly surfaceCss: string;
+  readonly shapeTree?: (tree: ModUiNode) => ModUiNode;
+  readonly reservedInline?: (root: ShadowRoot) => number;
   /** Bumps when the mod said this instance is stale. */
   readonly invalidation: number;
   readonly cwd: string | undefined;
@@ -151,6 +159,30 @@ export function ModSurface(props: ModSurfaceProps) {
     return shadowRef.current;
   };
 
+  const measure = useEffectEvent((host: HTMLDivElement) => {
+    const { root, probe } = shadowOf(host);
+    const cell = probe.getBoundingClientRect();
+    if (cell.width <= 0 || cell.height <= 0) return;
+    // As Desktop measures a site: columns inside the padding and any reserved end, rows up to
+    // the site's max height (its full height when it has none).
+    const box = getComputedStyle(host);
+    const padX = Number.parseFloat(box.paddingLeft) + Number.parseFloat(box.paddingRight);
+    const padY = Number.parseFloat(box.paddingTop) + Number.parseFloat(box.paddingBottom);
+    const maxHeight = Number.parseFloat(box.maxHeight);
+    const reserved = props.reservedInline === undefined ? 0 : props.reservedInline(root);
+    const next = {
+      bodyColumns: Math.max(1, Math.floor((host.clientWidth - padX - reserved) / cell.width)),
+      bodyRows: Math.max(
+        1,
+        Math.floor(
+          (Number.isFinite(maxHeight) ? maxHeight - padY : host.clientHeight - padY) / cell.height,
+        ),
+      ),
+      offset: Math.max(0, Math.round(host.scrollTop / cell.height)),
+    };
+    setMetrics((current) => (sameMetrics(current, next) ? current : next));
+  });
+
   const drawAnswer = useEffectEvent((value: ModUiRenderAnswer | null) => {
     const host = hostRef.current;
     if (host === null) return;
@@ -166,8 +198,13 @@ export function ModSurface(props: ModSurfaceProps) {
       select: (address) => send({ subtype: "ui_select", ...address, component, instanceId }, true),
     };
     const held = holdFields(root);
-    const drawn =
-      value === null || !value.hooked ? null : drawTree(value.tree, handlers, { isWide: true });
+    const tree =
+      value === null || !value.hooked
+        ? null
+        : props.shapeTree === undefined
+          ? value.tree
+          : props.shapeTree(value.tree);
+    const drawn = tree === null ? null : drawTree(tree, handlers, { isWide: true });
     const style = document.createElement("style");
     style.textContent = props.surfaceCss + (drawn === null ? "" : drawn.hoverRules.join(""));
     const backdrop = document.createElement("slot");
@@ -189,25 +226,15 @@ export function ModSurface(props: ModSurfaceProps) {
       autofocus.focus({ preventScroll: true });
     }
     setDrawing(drawn);
-    // A lone engine slot asks for the stock UI, which this band does not have.
-    props.onDrawnChange?.(drawn !== null && drawn.root !== null && drawn.root.localName !== "slot");
+    // The close button's width is known only once drawn.
+    if (props.reservedInline !== undefined) measure(host);
+    // A tree with nothing to see (an engine slot asks for stock UI T3 does not have) hides the site.
+    props.onDrawnChange?.(tree !== null && isDrawable(tree));
   });
   const shown = answer === null ? null : answer.value;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Draws the mod's tree into this surface's shadow root, which React does not own; the leaves it names come back as state for React to fill.
   useLayoutEffect(() => drawAnswer(shown), [shown]);
 
-  const measure = useEffectEvent((host: HTMLDivElement) => {
-    const cell = shadowOf(host).probe.getBoundingClientRect();
-    if (cell.width <= 0 || cell.height <= 0) return;
-    const box = getComputedStyle(host);
-    const padX = Number.parseFloat(box.paddingLeft) + Number.parseFloat(box.paddingRight);
-    const next = {
-      bodyColumns: Math.max(1, Math.floor((host.clientWidth - padX) / cell.width)),
-      bodyRows: Math.max(1, Math.floor(host.clientHeight / cell.height)),
-      offset: Math.max(0, Math.round(host.scrollTop / cell.height)),
-    };
-    setMetrics((current) => (sameMetrics(current, next) ? current : next));
-  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reports the surface's size and scroll in cells to the mod; both come from the DOM.
   useLayoutEffect(() => {
     const host = hostRef.current;

@@ -247,6 +247,7 @@ import {
 } from "./ComposerAttachmentStrip";
 import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import { ModComposerFooter } from "~/claudeMods/ModComposerFooter";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
@@ -4654,6 +4655,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       dictationTakesFooter && "hidden",
                     )}
                   >
+                    {routeKind === "server" ? (
+                      <ModComposerFooter
+                        threadRef={routeThreadRef}
+                        cwd={gitCwd === null ? undefined : gitCwd}
+                      />
+                    ) : null}
                     {composerControls}
                   </div>
                   <ComposerFooterPrimaryActions

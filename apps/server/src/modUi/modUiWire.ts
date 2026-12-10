@@ -2,6 +2,7 @@ import {
   type ModUiAction,
   type ModUiAsk,
   ModUiClientModule,
+  MOD_UI_SURFACE,
   type ModUiPaneRoster,
   type ModUiPush,
   type ModUiRenderAnswer,
@@ -92,7 +93,7 @@ function plainModText(text: string): string {
 const WirePush = Schema.Union([
   Schema.Struct({
     subtype: Schema.Literal("ui_invalidate"),
-    instances: Schema.optionalKey(Schema.Array(Schema.String)),
+    instances: Schema.optionalKey(Schema.Array(Schema.Unknown)),
   }),
   Schema.Struct({
     subtype: Schema.Literal("ui_toast"),
@@ -123,6 +124,28 @@ const WirePush = Schema.Union([
 ]);
 const decodeWirePushOption = Schema.decodeUnknownOption(WirePush);
 
+const WireInstance = Schema.Struct({
+  surface: Schema.String,
+  component: Schema.String,
+  instance_id: Schema.String,
+});
+const decodeWireInstance = Schema.decodeUnknownOption(WireInstance);
+/**
+ * The instance ids an invalidation names on the desktop surface, as Claude Desktop reads them
+ * (cbf8a083c `R`): every entry `{surface, component, instance_id}`, at most 256, else it names
+ * none and every instance re-asks.
+ */
+function invalidatedInstances(
+  instances: ReadonlyArray<unknown> | undefined,
+): ReadonlyArray<string> | undefined {
+  if (instances === undefined || instances.length === 0 || instances.length > 256) return undefined;
+  const named = instances.flatMap((entry) => Option.toArray(decodeWireInstance(entry)));
+  if (named.length !== instances.length) return undefined;
+  return named
+    .filter((entry) => entry.surface === MOD_UI_SURFACE)
+    .map((entry) => entry.instance_id);
+}
+
 /** A `system` message whose subtype starts with `ui_`, as T3 forwards it; none for others. */
 export function decodeWirePush(message: unknown): Option.Option<ModUiPush> {
   const subtype =
@@ -132,10 +155,10 @@ export function decodeWirePush(message: unknown): Option.Option<ModUiPush> {
   }
   return Option.map(decodeWirePushOption(message), (push): ModUiPush => {
     switch (push.subtype) {
-      case "ui_invalidate":
-        return push.instances === undefined
-          ? { type: "invalidate" }
-          : { type: "invalidate", instances: push.instances };
+      case "ui_invalidate": {
+        const instances = invalidatedInstances(push.instances);
+        return instances === undefined ? { type: "invalidate" } : { type: "invalidate", instances };
+      }
       case "ui_toast":
         return {
           type: "toast",
