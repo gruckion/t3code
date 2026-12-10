@@ -1,0 +1,16 @@
+import { buffer, picture, shader, vec4, vec3, exp, dt, pointers, length, scene, Buffer, first } from 'claude-code/shader'
+const trail: Buffer = buffer({ float: 16 }, p => {
+  let c = trail.sample(p.uv) * exp(-dt * 1.5)
+  if (first) c = vec4(0)
+  for (const q of pointers) {
+    const d = length(p.point - q.at)
+    c = c + vec4(0.9, 0.4, 0.2, 1) * exp(-d * d * 0.002) * q.down * 0.2
+  }
+  return vec4(c)
+})
+const pic = picture(p => {
+  const s = scene.sample(p.uv)
+  const t = trail.sample(p.uv)
+  return vec4(s.rgb * 0.6 + t.rgb, 1)
+})
+export default shader({ fps: 60, passes: [trail, pic] })
