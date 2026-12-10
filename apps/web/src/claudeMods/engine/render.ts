@@ -60,6 +60,8 @@ export interface EngineDrawing {
   readonly hoverRules: ReadonlyArray<string>;
   readonly leaves: ReadonlyArray<EngineLeaf>;
   readonly shader: ModUiShaderProps | null;
+  /** The first Svg: the still picture a Shader plays over. */
+  readonly svg: ModUiSvgNode["props"] | null;
 }
 
 interface Marks {
@@ -67,6 +69,7 @@ interface Marks {
   readonly leaves: Array<EngineLeaf>;
   readonly next: { leaf: number; hover: number; box: number };
   shader: ModUiShaderProps | null;
+  svg: ModUiSvgNode["props"] | null;
 }
 
 interface Context {
@@ -764,6 +767,7 @@ function drawNode(node: ModUiNode, context: Context, inText: boolean): Node | nu
     case "Markdown":
       return drawLeaf(node, context);
     case "Svg":
+      context.marks.svg ??= node.props;
       return drawSvg(node);
     case "Client":
       return drawClient(node, context);
@@ -801,6 +805,7 @@ export function drawTree(
     leaves: [],
     next: { leaf: 0, hover: 0, box: 0 },
     shader: null,
+    svg: null,
   };
   const drawn = drawNode(
     tree,
@@ -825,5 +830,11 @@ export function drawTree(
     wrapper.appendChild(drawn);
     root = wrapper;
   }
-  return { root, hoverRules: marks.hoverRules, leaves: marks.leaves, shader: marks.shader };
+  return {
+    root,
+    hoverRules: marks.hoverRules,
+    leaves: marks.leaves,
+    shader: marks.shader,
+    svg: marks.svg,
+  };
 }

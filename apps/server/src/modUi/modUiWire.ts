@@ -51,9 +51,9 @@ export function decodeWirePaneRoster(value: unknown): Option.Option<ModUiPaneRos
       ...(pane.placement === undefined ? {} : { placement: pane.placement }),
       ...(pane.background_color === undefined ? {} : { backgroundColor: pane.background_color }),
     })),
-    shownId: roster.shown_id ?? null,
-    focusedId: roster.focused_id ?? null,
-    focusRequestedId: roster.focus_requested_id ?? null,
+    shownId: roster.shown_id === undefined ? null : roster.shown_id,
+    focusedId: roster.focused_id === undefined ? null : roster.focused_id,
+    focusRequestedId: roster.focus_requested_id === undefined ? null : roster.focus_requested_id,
   }));
 }
 

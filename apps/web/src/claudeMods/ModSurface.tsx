@@ -9,7 +9,7 @@ import { ModClientFrame } from "./client/ModClientFrame";
 import desktopShadowCss from "./engine/desktopShadow.css?inline";
 import desktopTokensCss from "./engine/desktopTokens.css?inline";
 import { drawTree, type EngineDrawing, type EngineHandlers } from "./engine/render";
-import { renderShader } from "./shader";
+import { ModShader } from "./shader/ModShader";
 import { observeResize } from "~/lib/observeResize";
 import type { SurfaceMetrics } from "./surfaces";
 
@@ -22,6 +22,13 @@ function sheetsOnce(): ReadonlyArray<CSSStyleSheet> {
     return sheet;
   });
   return engineSheets;
+}
+
+/** The wire sends a Shader's `values` as a number array; anything else plays the defaults. */
+function shaderValues(values: unknown): { readonly values?: ReadonlyArray<number> } {
+  return Array.isArray(values) && values.every((value) => typeof value === "number")
+    ? { values }
+    : {};
 }
 
 const sameMetrics = (a: SurfaceMetrics, b: SurfaceMetrics) =>
@@ -163,7 +170,8 @@ export function ModSurface(props: ModSurfaceProps) {
       value === null || !value.hooked ? null : drawTree(value.tree, handlers, { isWide: true });
     const style = document.createElement("style");
     style.textContent = props.surfaceCss + (drawn === null ? "" : drawn.hoverRules.join(""));
-    const backdrop = document.createElement("div");
+    const backdrop = document.createElement("slot");
+    backdrop.setAttribute("name", "engine-shader");
     backdrop.setAttribute("style", "position:absolute;inset:0;z-index:-1;pointer-events:none");
     root.replaceChildren(
       style,
@@ -180,11 +188,9 @@ export function ModSurface(props: ModSurfaceProps) {
     ) {
       autofocus.focus({ preventScroll: true });
     }
-    const stopShader =
-      drawn === null || drawn.shader === null ? undefined : renderShader(drawn.shader, backdrop);
     setDrawing(drawn);
-    props.onDrawnChange?.(drawn !== null && drawn.root !== null);
-    return stopShader;
+    // A lone engine slot asks for the stock UI, which this band does not have.
+    props.onDrawnChange?.(drawn !== null && drawn.root !== null && drawn.root.localName !== "slot");
   });
   const shown = answer === null ? null : answer.value;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Draws the mod's tree into this surface's shadow root, which React does not own; the leaves it names come back as state for React to fill.
@@ -218,6 +224,15 @@ export function ModSurface(props: ModSurfaceProps) {
 
   return (
     <div ref={hostRef} data-engine-site="" data-plugin-drawn="" className={props.className}>
+      {drawing === null || drawing.shader === null || drawing.svg === null ? null : (
+        <div slot="engine-shader" style={{ position: "absolute", inset: 0 }}>
+          <ModShader
+            ir={drawing.shader.ir}
+            svg={drawing.svg}
+            {...shaderValues(drawing.shader.values)}
+          />
+        </div>
+      )}
       {drawing?.leaves.map((leaf) =>
         leaf.node.type === "Client" ? (
           <div key={leaf.slot} slot={leaf.slot} style={{ display: "contents" }}>

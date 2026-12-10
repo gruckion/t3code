@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 
-import type { SvgProps } from "../claudeCodeElements";
+import type { ModUiSvgNode } from "@t3tools/contracts";
+
+type SvgProps = ModUiSvgNode["props"];
 import {
   createBackdropEngine,
   type EngineMessage,
