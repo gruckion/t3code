@@ -38386,5 +38386,66 @@
       "unsettled"
     ],
     " ej avslutade"
-  ]
+  ],
+  "f78565db1bae9fbb": "Gruppera efter datum",
+  "e3e5252e7cc797b6": "sidofält kompakt ärende nyckel nummer ticket linear jira",
+  "5299b2286ac207e3": "Visar varje tråd i sidofältet på en kort rad med en statusprick, titel, länkat ärende och tid.",
+  "8645583332ec940f": "Projektnamn",
+  "5ceb61bc2f216833": "Aktivitetskarta",
+  "b8480c6dfd09d39c": "Dölj ärende i titeln",
+  "553b71a8947b58d6": "Listar varje avsnitt i sidofältet med de nyaste först under rubriker som I dag, I går och tidigare. Fästa behåller din ordning. Stäng av för att få tillbaka din ordning i Aktiva.",
+  "ed977dccee4fdf71": "Förra veckan",
+  "1b17d1b2a492b51f": "Rensa",
+  "0ca3b9fdd2b079f2": "sidofält tråd titel ärende nyckel prefix ta bort linear jira",
+  "195328c194e426d1": "Datornamn",
+  "fd529918bd5dfe3a": "sidofält rubriker i dag i går vecka månad år klara mappar",
+  "eb2225c467a0df36": "sidofält kalender rutnät dagar veckor filter historik",
+  "d954b8e0dec8fb2c": "I går",
+  "01bf8abbf9409627": "Visningsalternativ",
+  "f98d069c2f236017": "sidofält en rad tät liten tråd rad status prick",
+  "6568de29b404428c": "Visar ett rutnät över de senaste 13 veckorna ovanför trådarna i sidofältet, en ruta per dag. Klicka på en dag för att bara lista dess trådar.",
+  "57bd94f6f6554806": "Kompakta rader",
+  "736b5d324bb50d80": "Statustext",
+  "6f7afa24cd7fc7c1": "Trådaktivitet",
+  "22d0e8695940086f": "Visar ett länkat ärende med dess nummer, till exempel #5890 för SOL-5890.",
+  "49bcc0eedde47865": "Kort ärendenummer",
+  "9b7e0799c49059d9": "sidofält kompakt klar väckt arbetar etikett prick",
+  "bca5490aad8d0f6a": "Statustext",
+  "da2d76003ad10b3a": "Dölj ärende i titeln",
+  "aa4548f6b500cc9e": "Kort ärendenummer",
+  "2605d384147be663": "Gruppera efter datum",
+  "8eac0d613f6e0471": "Fler alternativ för radlayout…",
+  "5d90bee6bc773d1f": "Visa på rader",
+  "2c719ddc5fef550a": "Visar en status som Klar eller Väckt som text i stället för en färgad prick.",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " tråd"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " trådar"
+        ]
+      }
+    ]
+  ],
+  "c42f83c7a57cbd4c": "I dag",
+  "73f3511661c97bb6": "Aktivitetskarta",
+  "e3dfebc5528f7afa": "Visningsalternativ för sidofältet",
+  "03621ad9fec6bc92": "I dag",
+  "cfb14a099a6e6757": "Kompakta rader",
+  "667271ed54c1fc86": "Layout",
+  "a371e53b1ef3a7f0": "När en trådtitel börjar med nyckeln för ett länkat ärende utelämnas nyckeln i titeln i sidofältet."
 }

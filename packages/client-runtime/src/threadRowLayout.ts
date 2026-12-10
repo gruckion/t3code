@@ -281,6 +281,30 @@ export function insertSidebarRowSpacer(
   return { layout: next, key };
 }
 
+export function isSidebarRowItemVisible(layout: SidebarRowLayout, id: SidebarRowItemId): boolean {
+  return !layout.hidden.some((token) => token.id === id);
+}
+
+/** Shows an item where the default layout puts it, or hides it. */
+export function setSidebarRowItemVisible(
+  layout: SidebarRowLayout,
+  id: SidebarRowItemId,
+  visible: boolean,
+  defaults: DefaultStoredLayout = DEFAULT_STORED_LAYOUT,
+): SidebarRowLayout {
+  if (isSidebarRowItemVisible(layout, id) === visible) return layout;
+  if (!visible) return moveSidebarRowToken(layout, id, "hidden", Number.POSITIVE_INFINITY);
+  const home = findSidebarRowToken(resolveSidebarRowLayout({}, defaults), id);
+  if (home !== null && home.line !== "hidden") {
+    return moveSidebarRowToken(layout, id, home.line, home.index);
+  }
+  // An item the defaults hide shows after the project icon, where row details start.
+  const icon = findSidebarRowToken(layout, "projectIcon");
+  return icon === null || icon.line === "hidden"
+    ? moveSidebarRowToken(layout, id, "top", 0)
+    : moveSidebarRowToken(layout, id, icon.line, icon.index + 1);
+}
+
 /** Hides an item without saving, as mobile does for terminals, which its list does not track. */
 export function withoutSidebarRowItem(
   layout: SidebarRowLayout,

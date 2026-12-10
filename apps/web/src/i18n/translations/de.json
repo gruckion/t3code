@@ -38430,5 +38430,66 @@
       "unsettled"
     ],
     " offen"
-  ]
+  ],
+  "22d0e8695940086f": "Zeigt ein verknüpftes Issue mit seiner Nummer, etwa #5890 für SOL-5890.",
+  "6568de29b404428c": "Zeigt über den Threads der Seitenleiste ein Raster der letzten 13 Wochen mit einem Feld pro Tag. Klicke auf einen Tag, um nur seine Threads aufzulisten.",
+  "8eac0d613f6e0471": "Weitere Zeilenlayout-Optionen…",
+  "5299b2286ac207e3": "Zeigt jeden Thread der Seitenleiste in einer kurzen Zeile mit Statuspunkt, Titel, verknüpftem Issue und Zeit.",
+  "bca5490aad8d0f6a": "Statustext",
+  "2605d384147be663": "Nach Datum gruppieren",
+  "5ceb61bc2f216833": "Aktivitäts-Heatmap",
+  "b8480c6dfd09d39c": "Ticket im Titel ausblenden",
+  "cfb14a099a6e6757": "Kompakte Zeilen",
+  "9b7e0799c49059d9": "Seitenleiste kompakt fertig geweckt arbeitet Beschriftung Punkt",
+  "c42f83c7a57cbd4c": "Heute",
+  "e3e5252e7cc797b6": "Seitenleiste kompakt Issue Schlüssel Nummer Ticket linear jira",
+  "da2d76003ad10b3a": "Ticket im Titel ausblenden",
+  "03621ad9fec6bc92": "Heute",
+  "195328c194e426d1": "Rechnername",
+  "1b17d1b2a492b51f": "Löschen",
+  "667271ed54c1fc86": "Layout",
+  "d954b8e0dec8fb2c": "Gestern",
+  "57bd94f6f6554806": "Kompakte Zeilen",
+  "2c719ddc5fef550a": "Zeigt einen Status wie Fertig oder Geweckt als Text statt als farbigen Punkt.",
+  "553b71a8947b58d6": "Listet jeden Abschnitt der Seitenleiste mit den neuesten zuerst unter Überschriften wie Heute, Gestern und früher. Angeheftet behält deine Reihenfolge. Schalte es aus, um deine Reihenfolge in Aktiv zurückzubekommen.",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Thread"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Threads"
+        ]
+      }
+    ]
+  ],
+  "01bf8abbf9409627": "Ansichtsoptionen",
+  "ed977dccee4fdf71": "Letzte Woche",
+  "f78565db1bae9fbb": "Nach Datum gruppieren",
+  "49bcc0eedde47865": "Kurze Ticketnummer",
+  "fd529918bd5dfe3a": "Seitenleiste Überschriften heute gestern Woche Monat Jahr erledigt Ordner",
+  "6f7afa24cd7fc7c1": "Thread-Aktivität",
+  "e3dfebc5528f7afa": "Ansichtsoptionen der Seitenleiste",
+  "8645583332ec940f": "Projektname",
+  "736b5d324bb50d80": "Statustext",
+  "f98d069c2f236017": "Seitenleiste eine Zeile dicht klein Thread Zeile Status Punkt",
+  "0ca3b9fdd2b079f2": "Seitenleiste Thread Titel Issue Schlüssel Ticket Präfix entfernen linear jira",
+  "73f3511661c97bb6": "Aktivitäts-Heatmap",
+  "a371e53b1ef3a7f0": "Beginnt ein Thread-Titel mit dem Schlüssel eines verknüpften Issues, wird der Schlüssel im Titel in der Seitenleiste weggelassen.",
+  "5d90bee6bc773d1f": "In Zeilen anzeigen",
+  "eb2225c467a0df36": "Seitenleiste Kalender Raster Beiträge Tage Wochen Filter Verlauf",
+  "aa4548f6b500cc9e": "Kurze Ticketnummer"
 }

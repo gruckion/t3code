@@ -48,6 +48,10 @@
       "types": "./src/threadRowLayout.ts",
       "default": "./src/threadRowLayout.ts"
     },
+    "./thread-list-view": {
+      "types": "./src/threadListView.ts",
+      "default": "./src/threadListView.ts"
+    },
     "./thread-row-preview-threads": {
       "types": "./src/threadRowPreviewThreads.ts",
       "default": "./src/threadRowPreviewThreads.ts"

@@ -24288,5 +24288,53 @@
       "unsettled"
     ],
     " non réglés"
-  ]
+  ],
+  "333462e0353dd2eb": "Aujourd’hui",
+  "717b86261d0e7b62": "ticket",
+  "cc68969039502339": "carte de chaleur",
+  "027122edb0efe04d": "Hier",
+  "57a555ea9bc0e028": "Aujourd’hui",
+  "d9b307729a2ddeaf": "Nom de la machine",
+  "ceae41362a55fcb5": "Afficher dans les lignes",
+  "49bcc0eedde47865": "Ticket court",
+  "736b5d324bb50d80": "Texte d’état",
+  "57bd94f6f6554806": "Lignes compactes",
+  "5dffebcef78e85e0": "La semaine dernière",
+  "5d861a7e9e57cdbd": "Affichage",
+  "96bd34d4cf7a401a": "regrouper par date",
+  "ca6c28c7b2cbbce5": "Effacer",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " fil"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " fils"
+        ]
+      }
+    ]
+  ],
+  "f78565db1bae9fbb": "Regrouper par date",
+  "da2d76003ad10b3a": "Masquer le ticket dans le titre",
+  "4ff600596266cb84": "Options d’affichage de la liste des fils",
+  "73f3511661c97bb6": "Carte d’activité",
+  "f1eb843a33b539c9": "Effacer le filtre de jour",
+  "04e12c095de320ac": "compact"
 }

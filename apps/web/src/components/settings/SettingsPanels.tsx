@@ -586,6 +586,14 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(!isDefaultSidebarRowLayout(resolveSidebarRowLayout(settings.sidebarRowLayout))
       ? [gt`Sidebar thread rows`]
       : []),
+    ...(settings.sidebarActivityHeatmap !== DEFAULT_UNIFIED_SETTINGS.sidebarActivityHeatmap ||
+    settings.sidebarGroupByDate !== DEFAULT_UNIFIED_SETTINGS.sidebarGroupByDate ||
+    settings.sidebarCompactRows !== DEFAULT_UNIFIED_SETTINGS.sidebarCompactRows ||
+    settings.sidebarCompactStatusText !== DEFAULT_UNIFIED_SETTINGS.sidebarCompactStatusText ||
+    settings.sidebarShortIssueKeys !== DEFAULT_UNIFIED_SETTINGS.sidebarShortIssueKeys ||
+    settings.sidebarHideIssueKeyInTitle !== DEFAULT_UNIFIED_SETTINGS.sidebarHideIssueKeyInTitle
+      ? [gt`Sidebar view options`]
+      : []),
     ...(!isDefaultThreadDetailsVisibility(resolveThreadDetailsVisibility(settings)) ||
     !isDefaultThreadDetailsOrder(resolveThreadDetailsOrder(settings))
       ? [gt`Thread details`]
@@ -782,6 +790,12 @@ export function useSettingsRestore(onRestored?: () => void) {
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
+      sidebarActivityHeatmap: DEFAULT_UNIFIED_SETTINGS.sidebarActivityHeatmap,
+      sidebarGroupByDate: DEFAULT_UNIFIED_SETTINGS.sidebarGroupByDate,
+      sidebarCompactRows: DEFAULT_UNIFIED_SETTINGS.sidebarCompactRows,
+      sidebarCompactStatusText: DEFAULT_UNIFIED_SETTINGS.sidebarCompactStatusText,
+      sidebarShortIssueKeys: DEFAULT_UNIFIED_SETTINGS.sidebarShortIssueKeys,
+      sidebarHideIssueKeyInTitle: DEFAULT_UNIFIED_SETTINGS.sidebarHideIssueKeyInTitle,
       ...RESET_THREAD_DETAILS_ITEMS,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
       fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,

@@ -24379,5 +24379,53 @@
       "unsettled"
     ],
     " ej avslutade"
+  ],
+  "da2d76003ad10b3a": "Dölj ärende i titeln",
+  "f1eb843a33b539c9": "Rensa dagfilter",
+  "04e12c095de320ac": "kompakt",
+  "027122edb0efe04d": "Igår",
+  "f78565db1bae9fbb": "Gruppera efter datum",
+  "5d861a7e9e57cdbd": "Visning",
+  "57a555ea9bc0e028": "Idag",
+  "ca6c28c7b2cbbce5": "Rensa",
+  "736b5d324bb50d80": "Statustext",
+  "cc68969039502339": "värmekarta",
+  "73f3511661c97bb6": "Aktivitetskarta",
+  "5dffebcef78e85e0": "Förra veckan",
+  "333462e0353dd2eb": "Idag",
+  "4ff600596266cb84": "Visningsalternativ för trådlistan",
+  "ceae41362a55fcb5": "Visa på rader",
+  "d9b307729a2ddeaf": "Datornamn",
+  "57bd94f6f6554806": "Kompakta rader",
+  "96bd34d4cf7a401a": "gruppera efter datum",
+  "49bcc0eedde47865": "Kort ärendenummer",
+  "717b86261d0e7b62": "ärende",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " tråd"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " trådar"
+        ]
+      }
+    ]
   ]
 }

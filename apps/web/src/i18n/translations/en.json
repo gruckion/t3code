@@ -38483,5 +38483,66 @@
       "unsettled"
     ],
     " unsettled"
+  ],
+  "01bf8abbf9409627": "View options",
+  "73f3511661c97bb6": "Activity heatmap",
+  "f98d069c2f236017": "sidebar one line dense small thread row status dot",
+  "195328c194e426d1": "Machine name",
+  "e3dfebc5528f7afa": "Sidebar view options",
+  "da2d76003ad10b3a": "Hide ticket in title",
+  "6568de29b404428c": "Show a grid of the last 13 weeks above the sidebar threads, one cell per day. Click a day to list only its threads.",
+  "eb2225c467a0df36": "sidebar calendar grid contributions days weeks filter history",
+  "49bcc0eedde47865": "Short ticket",
+  "553b71a8947b58d6": "List each sidebar section newest first under Today, Yesterday, and earlier headers. Pinned keeps your order. Turn it off to get your Active order back.",
+  "0ca3b9fdd2b079f2": "sidebar thread title issue key ticket prefix strip linear jira",
+  "f78565db1bae9fbb": "Group by date",
+  "736b5d324bb50d80": "Status text",
+  "aa4548f6b500cc9e": "Short ticket",
+  "667271ed54c1fc86": "Layout",
+  "c42f83c7a57cbd4c": "Today",
+  "b8480c6dfd09d39c": "Hide ticket in title",
+  "e3e5252e7cc797b6": "sidebar compact issue key number ticket linear jira",
+  "03621ad9fec6bc92": "Today",
+  "8eac0d613f6e0471": "More row layout options…",
+  "5ceb61bc2f216833": "Activity heatmap",
+  "ed977dccee4fdf71": "Last week",
+  "1b17d1b2a492b51f": "Clear",
+  "2605d384147be663": "Group by date",
+  "9b7e0799c49059d9": "sidebar compact done woke working label dot",
+  "5299b2286ac207e3": "Show each sidebar thread on one short line with a status dot, its title, linked issue, and time.",
+  "bca5490aad8d0f6a": "Status text",
+  "fd529918bd5dfe3a": "sidebar headers today yesterday week month year settled folders",
+  "57bd94f6f6554806": "Compact rows",
+  "d954b8e0dec8fb2c": "Yesterday",
+  "2c719ddc5fef550a": "Show a status such as Done or Woke as text instead of a colored dot.",
+  "22d0e8695940086f": "Show a linked issue by its number, such as #5890 for SOL-5890.",
+  "6f7afa24cd7fc7c1": "Thread activity",
+  "a371e53b1ef3a7f0": "When a thread title starts with the key of an issue linked to it, leave the key out of the sidebar title.",
+  "5d90bee6bc773d1f": "Show on rows",
+  "8645583332ec940f": "Project name",
+  "cfb14a099a6e6757": "Compact rows",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " thread"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " threads"
+        ]
+      }
+    ]
   ]
 }

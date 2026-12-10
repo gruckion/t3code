@@ -45742,5 +45742,78 @@
       "unsettled"
     ],
     " nierozliczonych"
+  ],
+  "2c719ddc5fef550a": "Pokazuje stan, np. Gotowe lub Wybudzony, jako tekst zamiast kolorowej kropki.",
+  "5299b2286ac207e3": "Pokazuje każdy wątek w pasku bocznym w jednym krótkim wierszu z kropką stanu, tytułem, powiązanym zgłoszeniem i czasem.",
+  "e3dfebc5528f7afa": "Opcje widoku paska bocznego",
+  "f78565db1bae9fbb": "Grupuj według daty",
+  "c42f83c7a57cbd4c": "Dzisiaj",
+  "5d90bee6bc773d1f": "Pokaż w wierszach",
+  "6f7afa24cd7fc7c1": "Aktywność wątków",
+  "195328c194e426d1": "Nazwa maszyny",
+  "e3e5252e7cc797b6": "pasek boczny kompaktowy zgłoszenie klucz numer ticket linear jira",
+  "bca5490aad8d0f6a": "Tekst stanu",
+  "d954b8e0dec8fb2c": "Wczoraj",
+  "b8480c6dfd09d39c": "Ukryj zgłoszenie w tytule",
+  "6568de29b404428c": "Pokazuje nad wątkami w pasku bocznym siatkę ostatnich 13 tygodni, jedno pole na dzień. Kliknij dzień, aby wyświetlić tylko jego wątki.",
+  "9b7e0799c49059d9": "pasek boczny kompaktowy gotowe wybudzony pracuje etykieta kropka",
+  "22d0e8695940086f": "Pokazuje powiązane zgłoszenie po numerze, np. #5890 zamiast SOL-5890.",
+  "03621ad9fec6bc92": "Dzisiaj",
+  "fd529918bd5dfe3a": "pasek boczny nagłówki dzisiaj wczoraj tydzień miesiąc rok dokończone foldery",
+  "49bcc0eedde47865": "Krótki numer zgłoszenia",
+  "5ceb61bc2f216833": "Mapa aktywności",
+  "73f3511661c97bb6": "Mapa aktywności",
+  "0ca3b9fdd2b079f2": "pasek boczny wątek tytuł zgłoszenie klucz prefiks usuń linear jira",
+  "1b17d1b2a492b51f": "Wyczyść",
+  "736b5d324bb50d80": "Tekst stanu",
+  "553b71a8947b58d6": "Wyświetla każdą sekcję paska bocznego od najnowszych, pod nagłówkami takimi jak Dzisiaj, Wczoraj i wcześniej. Przypięte zachowują Twoją kolejność. Wyłącz, aby przywrócić swoją kolejność w Aktywne.",
+  "8645583332ec940f": "Nazwa projektu",
+  "a371e53b1ef3a7f0": "Gdy tytuł wątku zaczyna się od klucza powiązanego zgłoszenia, klucz jest pomijany w tytule w pasku bocznym.",
+  "01bf8abbf9409627": "Opcje widoku",
+  "da2d76003ad10b3a": "Ukryj zgłoszenie w tytule",
+  "aa4548f6b500cc9e": "Krótki numer zgłoszenia",
+  "57bd94f6f6554806": "Kompaktowe wiersze",
+  "eb2225c467a0df36": "pasek boczny kalendarz siatka dni tygodnie filtr historia",
+  "2605d384147be663": "Grupuj według daty",
+  "8eac0d613f6e0471": "Więcej opcji układu wierszy…",
+  "667271ed54c1fc86": "Układ",
+  "f98d069c2f236017": "pasek boczny jeden wiersz gęsty mały wątek wiersz stan kropka",
+  "ed977dccee4fdf71": "Zeszły tydzień",
+  "cfb14a099a6e6757": "Kompaktowe wiersze",
+  "5e356fb74d331422": [
+    [
+      "day"
+    ],
+    ": ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " wątek"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " wątki"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " wątków"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " wątku"
+        ]
+      }
+    ]
   ]
 }

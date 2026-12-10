@@ -24405,5 +24405,53 @@
       "unsettled"
     ],
     " em aberto"
-  ]
+  ],
+  "cc68969039502339": "mapa de calor",
+  "da2d76003ad10b3a": "Ocultar ticket no título",
+  "57bd94f6f6554806": "Linhas compactas",
+  "04e12c095de320ac": "compacto",
+  "027122edb0efe04d": "Ontem",
+  "f1eb843a33b539c9": "Limpar filtro de dia",
+  "736b5d324bb50d80": "Texto de status",
+  "717b86261d0e7b62": "ticket",
+  "96bd34d4cf7a401a": "agrupar por data",
+  "57a555ea9bc0e028": "Hoje",
+  "333462e0353dd2eb": "Hoje",
+  "49bcc0eedde47865": "Ticket curto",
+  "73f3511661c97bb6": "Mapa de atividade",
+  "4ff600596266cb84": "Opções de exibição da lista de threads",
+  "5dffebcef78e85e0": "Semana passada",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " thread"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " threads"
+        ]
+      }
+    ]
+  ],
+  "f78565db1bae9fbb": "Agrupar por data",
+  "d9b307729a2ddeaf": "Nome da máquina",
+  "ca6c28c7b2cbbce5": "Limpar",
+  "5d861a7e9e57cdbd": "Exibição",
+  "ceae41362a55fcb5": "Mostrar nas linhas"
 }

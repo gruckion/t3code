@@ -57,6 +57,10 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsThreadRows: [
     msg({ context: "settings search keyword" })`thread list`,
+    msg({ context: "settings search keyword" })`compact`,
+    msg({ context: "settings search keyword" })`heatmap`,
+    msg({ context: "settings search keyword" })`group by date`,
+    msg({ context: "settings search keyword" })`ticket`,
     msg({ context: "settings search keyword" })`customize`,
     msg({ context: "settings search keyword" })`layout`,
     msg({ context: "settings search keyword" })`sidebar`,

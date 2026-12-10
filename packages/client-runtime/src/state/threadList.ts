@@ -2,8 +2,9 @@ import { ProjectId, type EnvironmentId, type ThreadId } from "@t3tools/contracts
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
+import type { ArchivedSnapshotEntry } from "./archivedThreads.ts";
 import { threadKey as threadEntityKey } from "./entities.ts";
-import type { EnvironmentThreadShell } from "./models.ts";
+import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import type { OlderSettledScope } from "./olderSettledThreads.ts";
 import {
   isThreadWorking,
@@ -23,6 +24,7 @@ import {
   sortActiveThreadsByOrderKey,
   sortPinnedThreadsByOrderKey,
   sortSettledThreads,
+  sortThreadsByActivity,
   type SettledThreadTimestampInput,
 } from "./threadSort.ts";
 
@@ -47,6 +49,7 @@ export interface FilterVisibleThreadListOptions {
   readonly environmentId?: EnvironmentId | null | undefined;
   readonly scopedProjectKeys?: ReadonlySet<string> | null | undefined;
   readonly delegatedUnderParent?: ReadonlySet<string> | undefined;
+  readonly includeArchived?: boolean | undefined;
 }
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set();
@@ -96,7 +99,7 @@ export function createMemoizedSettledThreadSorter<
 }
 
 /**
- * Visible threads for a thread list: unarchived, not shown under a listed parent
+ * Visible threads for a thread list: unarchived unless `includeArchived`, not shown under a listed parent
  * (subagents, side chats, or delegated tasks in `delegatedUnderParent`), within
  * the optional environment/project scope, and without departed handoff copies
  * whose continuation is also listed.
@@ -108,9 +111,10 @@ export function filterVisibleThreadListThreads<T extends VisibleThreadListThread
   const delegatedUnderParent = options.delegatedUnderParent ?? EMPTY_KEYS;
   const environmentId = options.environmentId ?? null;
   const scopedProjectKeys = options.scopedProjectKeys ?? null;
+  const includeArchived = options.includeArchived === true;
   const listed = threads.filter(
     (thread) =>
-      thread.archivedAt === null &&
+      (includeArchived || thread.archivedAt === null) &&
       !isShownUnderParent(
         { environmentId: thread.environmentId, threadId: thread.id },
         thread.lineage,
@@ -129,6 +133,31 @@ export function filterVisibleThreadListThreads<T extends VisibleThreadListThread
         threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
       ),
   );
+}
+
+/** The list's visible threads plus archived ones it would show in the same scope, each once. */
+export function withVisibleArchivedThreads(
+  visible: readonly EnvironmentThreadShell[],
+  archived: ReadonlyArray<ArchivedSnapshotEntry>,
+  options: Omit<FilterVisibleThreadListOptions, "includeArchived">,
+): readonly EnvironmentThreadShell[] {
+  if (archived.length === 0) return visible;
+  const listed = new Set(
+    visible.map((thread) =>
+      threadEntityKey({ environmentId: thread.environmentId, threadId: thread.id }),
+    ),
+  );
+  const archivedThreads = archived.flatMap(({ environmentId, snapshot }) =>
+    snapshot.threads.flatMap((thread) =>
+      listed.has(threadEntityKey({ environmentId, threadId: thread.id }))
+        ? []
+        : [presentThreadShell(environmentId, thread)],
+    ),
+  );
+  return [
+    ...visible,
+    ...filterVisibleThreadListThreads(archivedThreads, { ...options, includeArchived: true }),
+  ];
 }
 
 export function resolveThreadListSection(input: {
@@ -192,6 +221,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly workingShelfEnabled?: boolean | undefined;
   /** Boring mode: sort active threads by user's latest message instead of order key. */
   readonly sortActiveBySend?: boolean | undefined;
+  /** Group by date: active (unless sorted by send), working and snoozed threads go newest first by activity. */
+  readonly sortByActivity?: boolean | undefined;
   readonly isWorking?: ((thread: T) => boolean) | undefined;
   readonly inboxReturnAt?: ((thread: T) => number | undefined) | undefined;
   readonly sortSettled?: ((threads: readonly T[]) => readonly T[]) | undefined;
@@ -275,16 +306,23 @@ export function partitionThreadList<T extends PartitionableThread>(
   const activeThreads = adjacentGroupMembers(
     input.sortActiveBySend
       ? sortWorkingThreadsBySend(active)
-      : workingShelfEnabled
-        ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
-        : sortActiveThreadsByOrderKey(active, undefined, visibleThreads),
+      : input.sortByActivity
+        ? sortThreadsByActivity(active)
+        : workingShelfEnabled
+          ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
+          : sortActiveThreadsByOrderKey(active, undefined, visibleThreads),
   );
-  const workingThreads = adjacentGroupMembers(sortWorkingThreadsBySend(working));
-  const snoozedThreads = adjacentGroupMembers(sortSnoozedThreads(snoozed));
+  const workingThreads = adjacentGroupMembers(
+    input.sortByActivity ? sortThreadsByActivity(working) : sortWorkingThreadsBySend(working),
+  );
+  const snoozedByWake = sortSnoozedThreads(snoozed);
+  const snoozedThreads = adjacentGroupMembers(
+    input.sortByActivity ? sortThreadsByActivity(snoozed) : snoozedByWake,
+  );
   // Settled stays in settled order: the shelf pages by thread, then gathers each page's groups.
   const settledThreads = (input.sortSettled ?? sortSettledThreads)(settled);
   const nextSnoozeWakeAt =
-    snoozedThreads.find((thread) => thread.snoozedUntil != null)?.snoozedUntil ?? null;
+    snoozedByWake.find((thread) => thread.snoozedUntil != null)?.snoozedUntil ?? null;
 
   return {
     visibleThreads,
