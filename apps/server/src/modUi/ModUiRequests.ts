@@ -11,6 +11,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,7 +19,9 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
+import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
+import { RuntimePolicyV2 } from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import {
   decodeClientModule,
@@ -27,7 +30,7 @@ import {
   wireAction,
 } from "./modUiWire.ts";
 
-/** Routes a thread's mod UI requests to its live Claude session; never starts one. */
+/** Routes a thread's mod UI requests to its live Claude session; a page that opens the thread starts it. */
 export class ModUiRequests extends Context.Service<
   ModUiRequests,
   {
@@ -56,6 +59,7 @@ export class ModUiRequests extends Context.Service<
 const make = Effect.gen(function* () {
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
   const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+  const runtimePolicy = yield* RuntimePolicyV2;
 
   const fail = (threadId: ThreadId, reason: ModUiRequestError["reason"], detail?: string) =>
     new ModUiRequestError({ threadId, reason, ...(detail === undefined ? {} : { detail }) });
@@ -102,11 +106,69 @@ const make = Effect.gen(function* () {
       );
   });
 
+  // Desktop runs the CLI of every open session, so a page that opens a Claude thread whose CLI
+  // stopped (a server restart, an idle release) starts it again to draw the thread's mods.
+  const wake = Effect.fn("ModUiRequests.wake")(function* (threadId: ThreadId) {
+    const {
+      thread,
+      providerThreads,
+      providerSessions: sessions,
+    } = yield* threadManagement.getThreadRecords(threadId, ["providerThreads", "providerSessions"]);
+    const providerThread = providerThreads.findLast(
+      (candidate) => candidate.providerSessionId !== null,
+    );
+    if (
+      thread.deletedAt !== null ||
+      providerThread?.providerSessionId == null ||
+      providerThread.driver !== CLAUDE_PROVIDER ||
+      providerThread.status === "error" ||
+      // A thread with no conversation yet has nothing to resume; its first turn starts the CLI.
+      providerThread.nativeThreadRef?.nativeId == null
+    )
+      return;
+    const modelSelection = thread.modelSelection;
+    const resolvedRuntimePolicy = yield* runtimePolicy.resolve({ thread, modelSelection });
+    const existingSession = sessions.find(
+      (session) => session.id === providerThread.providerSessionId,
+    );
+    const runtime = yield* providerSessions.open({
+      threadId,
+      providerSessionId: providerThread.providerSessionId,
+      modelSelection,
+      runtimePolicy: resolvedRuntimePolicy,
+      expectedDriver: providerThread.nativeThreadRef.driver,
+      ...(existingSession === undefined ? {} : { resumeFromSession: existingSession }),
+      initialNativeThreadId: providerThread.nativeThreadRef.nativeId,
+      ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
+        ? {}
+        : {
+            initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
+          }),
+    });
+    if (runtime.modUi === undefined) return;
+    yield* runtime.modUi.wake({
+      appThread: thread,
+      providerThread,
+      modelSelection,
+      runtimePolicy: resolvedRuntimePolicy,
+    });
+  });
+
   const decoded = <A>(threadId: ThreadId, answer: Option.Option<A>) =>
     Effect.fromOption(answer).pipe(Effect.mapError(() => fail(threadId, "bad-answer")));
 
   return ModUiRequests.of({
-    subscribe: (threadId) => providerSessions.subscribeModUi(threadId),
+    subscribe: (threadId) =>
+      Stream.unwrap(
+        wake(threadId).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("mod-ui.wake-failed", { threadId, cause: Cause.pretty(cause) }),
+          ),
+          // Detached: leaving the page must not stop a CLI half way through its start.
+          Effect.forkDetach,
+          Effect.as(providerSessions.subscribeModUi(threadId)),
+        ),
+      ),
     render: Effect.fn("ModUiRequests.render")(function* ({ threadId, request }) {
       const answer = yield* send(threadId, {
         subtype: "ui_render",

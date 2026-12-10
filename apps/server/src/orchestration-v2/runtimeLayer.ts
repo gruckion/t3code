@@ -424,7 +424,13 @@ const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
 );
 
 const layerModUiRequestsProvided = ModUiRequests.layer.pipe(
-  Layer.provide(Layer.mergeAll(layerThreadManagementProvided, layerProviderSessionManagerProvided)),
+  Layer.provide(
+    Layer.mergeAll(
+      layerThreadManagementProvided,
+      layerProviderSessionManagerProvided,
+      layerRuntimePolicyProvided,
+    ),
+  ),
 );
 
 const layerMcpSignInProvided = McpSignIn.layer.pipe(
