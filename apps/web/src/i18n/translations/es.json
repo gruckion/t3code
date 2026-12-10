@@ -38469,5 +38469,15 @@
   "9c1c3b2fbd2fabfd": "Quitar de En revisión",
   "63bb7c8a36a4be22": "En revisión",
   "974b11c1e26e20b5": "Mover a En revisión",
-  "2d2aec3f669466d0": "No se pudo actualizar la revisión"
+  "2d2aec3f669466d0": "No se pudo actualizar la revisión",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en curso, ",
+    [
+      "unsettled"
+    ],
+    " sin cerrar"
+  ]
 }

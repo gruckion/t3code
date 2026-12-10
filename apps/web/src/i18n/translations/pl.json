@@ -45732,5 +45732,15 @@
   "2d2aec3f669466d0": "Nie udało się zaktualizować recenzji",
   "9c1c3b2fbd2fabfd": "Usuń z W recenzji",
   "974b11c1e26e20b5": "Przenieś do W recenzji",
-  "63bb7c8a36a4be22": "W recenzji"
+  "63bb7c8a36a4be22": "W recenzji",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " w toku, ",
+    [
+      "unsettled"
+    ],
+    " nierozliczonych"
+  ]
 }

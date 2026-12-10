@@ -24395,5 +24395,15 @@
   ],
   "f252a80e7d4c2df6": "Em revisão",
   "4e6f7b8a383477e2": "Recolhe as threads em revisão.",
-  "1a0a88adffb2d796": "Não foi possível atualizar a revisão"
+  "1a0a88adffb2d796": "Não foi possível atualizar a revisão",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " em andamento, ",
+    [
+      "unsettled"
+    ],
+    " em aberto"
+  ]
 }

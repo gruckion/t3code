@@ -3585,6 +3585,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   onToggleProjectScopeKey={toggleProjectScopeKey}
                   onOpenProjectSettings={openProjectSettings}
                   onOpenAddProject={openAddProjectCommandPalette}
+                  threads={listedThreads}
+                  delegatedUnderParent={delegatedUnderParent}
                 />
               }
               onNewThread={handleNewThreadClick}

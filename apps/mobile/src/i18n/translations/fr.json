@@ -24278,5 +24278,15 @@
   ],
   "4e6f7b8a383477e2": "Réduit les fils en revue.",
   "f252a80e7d4c2df6": "En revue",
-  "1a0a88adffb2d796": "Impossible de mettre à jour la revue"
+  "1a0a88adffb2d796": "Impossible de mettre à jour la revue",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en cours, ",
+    [
+      "unsettled"
+    ],
+    " non réglés"
+  ]
 }

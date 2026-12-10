@@ -38376,5 +38376,15 @@
   "2d2aec3f669466d0": "Det gick inte att uppdatera granskningen",
   "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
   "974b11c1e26e20b5": "Flytta till Under granskning",
-  "63bb7c8a36a4be22": "Under granskning"
+  "63bb7c8a36a4be22": "Under granskning",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }

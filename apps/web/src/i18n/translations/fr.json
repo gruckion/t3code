@@ -38251,5 +38251,15 @@
   "974b11c1e26e20b5": "Déplacer vers En revue",
   "9c1c3b2fbd2fabfd": "Retirer de En revue",
   "2d2aec3f669466d0": "Impossible de mettre à jour la revue",
-  "63bb7c8a36a4be22": "En revue"
+  "63bb7c8a36a4be22": "En revue",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en cours, ",
+    [
+      "unsettled"
+    ],
+    " non réglés"
+  ]
 }
