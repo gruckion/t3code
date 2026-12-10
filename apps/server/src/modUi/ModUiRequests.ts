@@ -103,15 +103,12 @@ const make = Effect.gen(function* () {
   });
 
   const decoded = <A>(threadId: ThreadId, answer: Option.Option<A>) =>
-    Option.match(answer, {
-      onNone: () => Effect.fail(fail(threadId, "bad-answer")),
-      onSome: Effect.succeed,
-    });
+    Effect.fromOption(answer).pipe(Effect.mapError(() => fail(threadId, "bad-answer")));
 
   return ModUiRequests.of({
     subscribe: (threadId) => providerSessions.subscribeModUi(threadId),
-    render: ({ threadId, request }) =>
-      send(threadId, {
+    render: Effect.fn("ModUiRequests.render")(function* ({ threadId, request }) {
+      const answer = yield* send(threadId, {
         subtype: "ui_render",
         component: request.component,
         instance_id: request.instanceId,
@@ -127,23 +124,26 @@ const make = Effect.gen(function* () {
                   : { isFullscreen: request.viewport.isFullscreen }),
               },
             }),
-      }).pipe(Effect.flatMap((answer) => decoded(threadId, decodeRenderAnswer(answer)))),
-    act: ({ threadId, action }) =>
-      send(threadId, wireAction(action)).pipe(
-        Effect.map((answer): ModUiActionAnswer =>
-          Predicate.isObject(answer) ? { ...answer } : {},
-        ),
-      ),
-    clientModule: ({ threadId, plugin }) =>
-      send(threadId, { subtype: "ui_client_module", plugin }).pipe(
-        Effect.flatMap((answer) => decoded(threadId, decodeClientModule(answer))),
-      ),
-    panes: (threadId) =>
-      send(threadId, { subtype: "ui_panes" }).pipe(
-        Effect.flatMap((answer) => decoded(threadId, decodeWirePaneRoster(answer))),
-      ),
-    answer: ({ threadId, askId, answer }) =>
-      resolve(threadId).pipe(Effect.flatMap(({ modUi }) => modUi.answer({ askId, answer }))),
+      });
+      return yield* decoded(threadId, decodeRenderAnswer(answer));
+    }),
+    act: Effect.fn("ModUiRequests.act")(function* ({ threadId, action }) {
+      const answer = yield* send(threadId, wireAction(action));
+      const reply: ModUiActionAnswer = Predicate.isObject(answer) ? { ...answer } : {};
+      return reply;
+    }),
+    clientModule: Effect.fn("ModUiRequests.clientModule")(function* ({ threadId, plugin }) {
+      const answer = yield* send(threadId, { subtype: "ui_client_module", plugin });
+      return yield* decoded(threadId, decodeClientModule(answer));
+    }),
+    panes: Effect.fn("ModUiRequests.panes")(function* (threadId) {
+      const answer = yield* send(threadId, { subtype: "ui_panes" });
+      return yield* decoded(threadId, decodeWirePaneRoster(answer));
+    }),
+    answer: Effect.fn("ModUiRequests.answer")(function* ({ threadId, askId, answer }) {
+      const { modUi } = yield* resolve(threadId);
+      yield* modUi.answer({ askId, answer });
+    }),
   });
 });
 

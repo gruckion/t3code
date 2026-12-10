@@ -123,7 +123,8 @@ export const ModUiClientNode = Schema.Struct({
     height: Schema.optionalKey(ClientSize),
     flexGrow: Schema.optionalKey(Schema.Finite),
   }),
-  client: ModUiOwner,
+  /** The wire's `client: {plugin}`, renamed so web code never reads a `.client` field. */
+  owner: ModUiOwner,
 });
 export type ModUiClientNode = typeof ModUiClientNode.Type;
 export const ModUiProgressNode = Schema.Struct({
@@ -243,6 +244,7 @@ const decodeLink = Schema.decodeUnknownOption(
 );
 const decodeButton = Schema.decodeUnknownOption(ModUiButtonNode);
 const decodeShaderProps = Schema.decodeUnknownOption(ModUiShaderProps);
+const decodeClient = Schema.decodeUnknownOption(ModUiClientNode);
 type NodeDecoder = (value: unknown) => Option.Option<ModUiNode>;
 /** Childless nodes: Svg and Client with children become fragments. */
 const leafDecoders: Readonly<Record<string, NodeDecoder>> = {
@@ -254,7 +256,7 @@ const leafDecoders: Readonly<Record<string, NodeDecoder>> = {
   Progress: Schema.decodeUnknownOption(ModUiProgressNode),
   Image: Schema.decodeUnknownOption(ModUiImageNode),
   Svg: Schema.decodeUnknownOption(ModUiSvgNode),
-  Client: Schema.decodeUnknownOption(ModUiClientNode),
+  Client: (value) => decodeClient(isRecord(value) ? { ...value, owner: value.client } : value),
 };
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
