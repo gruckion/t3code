@@ -117,14 +117,14 @@ function elementOf(root: ShadowRoot, plugin: string, key: string): HTMLElement |
   }
   return null;
 }
-const TYPING_TARGETS =
-  'input,textarea,select,[contenteditable],[role="combobox"]';
+const TYPING_TARGETS = 'input,textarea,select,[contenteditable],[role="combobox"]';
 /**
  * A key that presses a button by its `hotkey` (Desktop's `kf`): a letter or digit with no
  * modifier, while focus is on the surface and not in a field, when one plugin owns the key.
  */
 function hotkeyButton(root: ShadowRoot, event: KeyboardEvent): HTMLButtonElement | null {
-  const key = event.key.length === 1 && /^[0-9a-z]$/i.test(event.key) ? event.key.toLowerCase() : "";
+  const key =
+    event.key.length === 1 && /^[0-9a-z]$/i.test(event.key) ? event.key.toLowerCase() : "";
   const isModified =
     event.ctrlKey ||
     event.metaKey ||
@@ -142,7 +142,9 @@ function hotkeyButton(root: ShadowRoot, event: KeyboardEvent): HTMLButtonElement
 }
 
 /** The mod element the person's focus is on, as `ui_focus` names it. */
-function focusedElement(root: ShadowRoot): { readonly plugin: string; readonly key: string } | null {
+function focusedElement(
+  root: ShadowRoot,
+): { readonly plugin: string; readonly key: string } | null {
   const active = root.activeElement;
   if (!(active instanceof HTMLElement)) return null;
   const owner = active.closest("[data-press-plugin], [data-held-owner]");
@@ -169,7 +171,7 @@ export interface ModSurfaceProps {
    * until a mod draws, with the mod's props when it only rewrites them, and in the tree's engine
    * slots when the mod wraps it.
    */
-  readonly stock?: (props: Readonly<Record<string, unknown>>) => ReactNode;
+  readonly renderStock?: (props: Readonly<Record<string, unknown>>) => ReactNode;
   /** Tells the thread whether a mod hooks this component. */
   readonly onHooked?: (hooked: boolean) => void;
   /** A mod is known to hook this component: hold the stock row back until it answers. */
@@ -194,7 +196,14 @@ export interface ModSurfaceProps {
  * Desktop's engine, and sends presses, input and choices back.
  */
 export function ModSurface(props: ModSurfaceProps) {
-  const { environmentId, threadId, component, instanceId, invalidation, stock } = props;
+  const {
+    environmentId,
+    threadId,
+    component,
+    instanceId,
+    invalidation,
+    renderStock: stock,
+  } = props;
   const render = useAtomCommand(modUiEnvironment.render, { reportFailure: false });
   const act = useAtomCommand(modUiEnvironment.act, { reportFailure: false });
   const hostRef = useRef<HTMLDivElement>(null);
@@ -419,7 +428,8 @@ export function ModSurface(props: ModSurfaceProps) {
     const onFocusOut = () => queueMicrotask(onFocusChange);
     const onKeyDown = (event: KeyboardEvent) => {
       const root = shadowRef.current?.root;
-      const button = root === undefined || event.defaultPrevented ? null : hotkeyButton(root, event);
+      const button =
+        root === undefined || event.defaultPrevented ? null : hotkeyButton(root, event);
       if (button === null) return;
       event.preventDefault();
       event.stopPropagation();
@@ -443,16 +453,16 @@ export function ModSurface(props: ModSurfaceProps) {
 
   // The mod moved focus or scrolled this site.
   const focusSeq = props.focusRequest?.seq ?? 0;
-  const applyFocus = useEffectEvent(() => {
+  const applyFocus = useEffectEvent((_seq: number) => {
     const request = props.focusRequest;
     const root = shadowRef.current?.root;
     if (request === undefined || root === undefined) return;
     elementOf(root, request.plugin, request.key)?.focus({ preventScroll: false });
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Moves DOM focus inside the shadow root when the mod asks.
-  useEffect(() => applyFocus(), [focusSeq]);
+  useEffect(() => applyFocus(focusSeq), [focusSeq]);
   const scrollSeq = props.scrollRequest?.seq ?? 0;
-  const applyScroll = useEffectEvent(() => {
+  const applyScroll = useEffectEvent((_seq: number) => {
     const request = props.scrollRequest;
     const host = hostRef.current;
     if (request === undefined || host === null) return;
@@ -462,7 +472,7 @@ export function ModSurface(props: ModSurfaceProps) {
       : request.offset * Math.max(1, cell.height);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Scrolls the host when the mod asks.
-  useEffect(() => applyScroll(), [scrollSeq]);
+  useEffect(() => applyScroll(scrollSeq), [scrollSeq]);
 
   // A row a mod hooks stays hidden until it answers, then shows `…` after 5 s.
   const isWithheld = stock !== undefined && props.waitsForAnswer === true && shown === null;

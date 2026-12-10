@@ -1,4 +1,5 @@
 import { readAloudController } from "../../speech/readAloud";
+import { ModSite } from "../../claudeMods/ModSite";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
@@ -2020,9 +2021,9 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "turn-fold" ? <TurnFoldTimelineRow key={row.id} row={row} /> : null}
       {row.kind === "attempt-fold" ? <AttemptFoldTimelineRow row={row} /> : null}
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
-      {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
+      {row.kind === "message" && row.message.role === "user" ? <ModUserMessage row={row} /> : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} />
+        <ModAssistantMessage row={row} />
       ) : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
@@ -2036,6 +2037,42 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
     </div>
   );
 });
+
+type MessageRow = Extract<TimelineRow, { kind: "message" }>;
+
+/** The row with the text a mod rewrote, when it sent a string. */
+function withModText(row: MessageRow, props: Readonly<Record<string, unknown>>): MessageRow {
+  const text = props["text"];
+  return typeof text === "string" && text !== row.message.text
+    ? { ...row, message: { ...row.message, text } }
+    : row;
+}
+
+/** Desktop asks UserMessage only for the person's own typed text. */
+function ModUserMessage({ row }: { row: MessageRow }) {
+  if (row.message.text.trim().length === 0) return <UserMessageRow row={row} />;
+  return (
+    <ModSite
+      component="UserMessage"
+      instanceId={row.message.id}
+      props={{ text: row.message.text, origin: { kind: "sdk" }, isExpanded: true }}
+      renderStock={(props) => <UserMessageRow row={withModText(row, props)} />}
+    />
+  );
+}
+
+/** Desktop asks AssistantMessage once the reply's text is final. */
+function ModAssistantMessage({ row }: { row: MessageRow }) {
+  if (row.message.streaming) return <AssistantTimelineRow row={row} />;
+  return (
+    <ModSite
+      component="AssistantMessage"
+      instanceId={row.message.id}
+      props={{ text: row.message.text, isFirstOfReply: row.firstOfReply === true }}
+      renderStock={(props) => <AssistantTimelineRow row={withModText(row, props)} />}
+    />
+  );
+}
 
 function WorktreeSetupTimelineRow({
   row,

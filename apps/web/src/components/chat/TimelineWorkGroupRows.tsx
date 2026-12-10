@@ -1,4 +1,5 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
+import { ModSite } from "../../claudeMods/ModSite";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
 import { type ToolActivityIcon } from "@t3tools/contracts";
@@ -343,6 +344,18 @@ function ExpandedWorkGroupEntries({
 
 const workEntryKey = (entry: TimelineWorkEntry) => entry.id;
 
+const SPINNER_PROPS = { word: "Working", suffix: "\u2026", mode: "responding" };
+
+/** Desktop's spinner words when a mod rewrote them (`Oy`); null keeps T3's own label. */
+function spinnerWords(props: Readonly<Record<string, unknown>>): string | null {
+  const message = props["message"];
+  const word = props["word"];
+  const text = typeof message === "string" ? message : typeof word === "string" ? word : null;
+  if (text === null || (text === SPINNER_PROPS.word && typeof message !== "string")) return null;
+  const suffix = typeof props["suffix"] === "string" ? props["suffix"] : "\u2026";
+  return suffix === "\u2026" && /(\u2026|\.\.\.)$/.test(text) ? text : text + suffix;
+}
+
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
     use(TimelineRowActivityCtx);
@@ -359,16 +372,35 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
   ) : (
     <T>Working...</T>
   );
+  const spinnerLabel = (
+    <span
+      ref={shimmer ? observeVisibleAnimation : undefined}
+      className="relative shrink-0 overflow-hidden whitespace-nowrap"
+    >
+      {label}
+      {shimmer ? <ActivityShimmerOverlay>{label}</ActivityShimmerOverlay> : null}
+    </span>
+  );
   return (
     <div className="border-b border-border/60 pb-2 pt-1">
       <div className="flex h-6 min-w-0 items-baseline gap-2 px-1 text-sm leading-relaxed text-muted-foreground tabular-nums">
-        <span
-          ref={shimmer ? observeVisibleAnimation : undefined}
-          className="relative shrink-0 overflow-hidden whitespace-nowrap"
-        >
-          {label}
-          {shimmer ? <ActivityShimmerOverlay>{label}</ActivityShimmerOverlay> : null}
-        </span>
+        {shimmer ? (
+          spinnerLabel
+        ) : (
+          <ModSite
+            component="Spinner"
+            instanceId="main"
+            props={SPINNER_PROPS}
+            renderStock={(props) => {
+              const words = spinnerWords(props);
+              return words === null ? (
+                spinnerLabel
+              ) : (
+                <span className="shrink-0 whitespace-nowrap">{words}</span>
+              );
+            }}
+          />
+        )}
         {backgroundWorktreeSetup ? (
           <BackgroundWorktreeSetupChip snapshot={backgroundWorktreeSetup} />
         ) : null}

@@ -1,4 +1,5 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
+import { ModSite } from "../../claudeMods/ModSite";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
   getQuestionAnswerPreview,
@@ -345,12 +346,65 @@ type WorkEntryRowProps = {
   groupAnchorKey?: string;
 };
 
+type TurnItem = NonNullable<TimelineWorkEntry["projectedItem"]>["item"];
+
+/** Desktop's ToolUse props for a Claude tool call, named as the CLI names the tool. */
+function claudeToolUse(item: TurnItem) {
+  const id = item.nativeItemRef?.nativeId;
+  if (id === undefined || id === null) return null;
+  const call = claudeToolCall(item);
+  if (call === null) return null;
+  return {
+    tool_use_id: id,
+    tool: call.tool,
+    input: call.input,
+    isRunning: item.status === "running" || item.status === "pending" || item.status === "waiting",
+    isErrored: item.status === "failed",
+    isInterrupted: item.status === "interrupted" || item.status === "cancelled",
+    output: call.output,
+  };
+}
+
+function claudeToolCall(item: TurnItem): { tool: string; input: unknown; output: unknown } | null {
+  switch (item.type) {
+    case "command_execution":
+      return { tool: "Bash", input: { command: item.input }, output: item.output };
+    case "file_change":
+      return item.oldStr === undefined
+        ? { tool: "Write", input: { file_path: item.fileName, content: item.newStr }, output: null }
+        : {
+            tool: "Edit",
+            input: { file_path: item.fileName, old_string: item.oldStr, new_string: item.newStr },
+            output: null,
+          };
+    case "file_search":
+      return { tool: "Grep", input: { pattern: item.pattern }, output: null };
+    case "web_search":
+      return { tool: "WebSearch", input: { query: item.patterns?.[0] }, output: null };
+    case "dynamic_tool":
+      return item.toolName === null
+        ? null
+        : { tool: item.toolName, input: item.input, output: item.output };
+    default:
+      return null;
+  }
+}
+
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const item = props.workEntry.projectedItem?.item;
   const childThreadId =
     item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
   if (item?.type !== "notification" || childThreadId === undefined) {
-    return <WorkEntryLogRow {...props} />;
+    const toolUse = item === undefined ? null : claudeToolUse(item);
+    if (toolUse === null) return <WorkEntryLogRow {...props} />;
+    return (
+      <ModSite
+        component="ToolUse"
+        instanceId={toolUse.tool_use_id}
+        props={toolUse}
+        renderStock={() => <WorkEntryLogRow {...props} />}
+      />
+    );
   }
   const ctx = use(TimelineRowCtx);
   return (

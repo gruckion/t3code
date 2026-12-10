@@ -26,7 +26,7 @@ export interface ModSiteProps<P extends Readonly<Record<string, unknown>>> {
    * The app's own UI from `props`: as sent, or as a mod rewrote them. It must read every prop
    * a mod may rewrite (usually `text`).
    */
-  readonly stock: (props: Readonly<Record<string, unknown>>) => ReactNode;
+  readonly renderStock: (props: Readonly<Record<string, unknown>>) => ReactNode;
 }
 
 /**
@@ -41,7 +41,7 @@ export function ModSite<P extends Readonly<Record<string, unknown>>>(props: ModS
     thread === null ? null : thread.view,
     props.instanceId,
   );
-  if (thread === null || hooked === false) return props.stock(props.props);
+  if (thread === null || hooked === false) return props.renderStock(props.props);
   const seq = thread.hookedSeq;
   const sent = props.props;
   return (
@@ -54,7 +54,7 @@ export function ModSite<P extends Readonly<Record<string, unknown>>>(props: ModS
       surfaceCss=""
       invalidation={invalidation}
       cwd={thread.cwd}
-      stock={props.stock}
+      renderStock={props.renderStock}
       waitsForAnswer={hooked === true}
       onHooked={(isHooked) => thread.hooked.note(props.component, isHooked, seq)}
     />

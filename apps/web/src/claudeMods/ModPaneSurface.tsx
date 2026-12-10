@@ -57,7 +57,7 @@ export function ModPaneRosterSync(props: { readonly threadRef: ScopedThreadRef }
   const tabbed = useRef<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState(0);
 
-  const sync = useEffectEvent(() => {
+  const sync = useEffectEvent((_rosterKey: string, _refused: number) => {
     const panes = roster === null ? [] : roster.panes;
     const requested = roster === null ? null : roster.focusRequestedId;
     const opened = panes.find((pane) => !seenPanes.current.has(pane.id));
@@ -92,7 +92,7 @@ export function ModPaneRosterSync(props: { readonly threadRef: ScopedThreadRef }
   });
   const rosterKey = JSON.stringify(roster);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Mirrors the CLI's live pane roster into the right panel's tabs.
-  useEffect(() => sync(), [rosterKey, refused]);
+  useEffect(() => sync(rosterKey, refused), [rosterKey, refused]);
 
   const onPanelChange = useEffectEvent((state: ThreadRightPanelState) => {
     if (thread === null || roster === null) return;
@@ -160,7 +160,9 @@ export function ModPanePanel(props: { readonly surface: ModPaneSurface }) {
     <div
       data-mod-pane={surface.id}
       className="relative h-full w-full"
-      style={pane.backgroundColor === "transparent" ? undefined : { background: "var(--background)" }}
+      style={
+        pane.backgroundColor === "transparent" ? undefined : { background: "var(--background)" }
+      }
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
