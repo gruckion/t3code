@@ -38443,5 +38443,12 @@
   "ac3e353b5810eb66": "Long hashes",
   "a7e78345a62dd090": "File patterns",
   "ac40ecf63bda42be": "Arrows",
-  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters."
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "fd8c7c8efccc6d9f": "Nothing to show yet",
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ]
 }

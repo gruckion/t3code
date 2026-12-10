@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { ThreadId } from "./baseSchemas.ts";
+import { ServerProviderSlashCommand } from "./server.ts";
 
 /**
  * Claude Code mod UI: the CLI serves `ui.render` trees and pushes over the stream-json control
@@ -449,6 +450,24 @@ export const ModUiAction = Schema.Union([
   Schema.Struct({ subtype: Schema.Literal("ui_pane_show"), id: Schema.String }),
   Schema.Struct({ subtype: Schema.Literal("ui_pane_focus"), id: Schema.NullOr(Schema.String) }),
   Schema.Struct({ subtype: Schema.Literal("ui_close"), id: Schema.String }),
+  /** The person scrolled a Pane or the band; the CLI answers `{moved, offset?}`. */
+  Schema.Struct({
+    subtype: Schema.Literal("ui_scroll"),
+    ...SiteAddress,
+    offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    /** Rows moved since the last report. */
+    by: Schema.Int,
+    bodyRows: Schema.Int,
+    contentRows: Schema.Int,
+  }),
+  /** Focus moved into, around or out of a Pane or the band. */
+  Schema.Struct({
+    subtype: Schema.Literal("ui_focus"),
+    ...SiteAddress,
+    isHeld: Schema.Boolean,
+    element: Schema.optionalKey(Schema.Struct({ plugin: PluginName, key: Schema.String })),
+    by: Schema.optionalKey(Schema.Literals(["person", "auto"])),
+  }),
   Schema.Struct({
     subtype: Schema.Literal("ui_message"),
     ...ClientAddress,
@@ -600,6 +619,30 @@ export const ModUiPush = Schema.Union([
     instanceId: Schema.String,
     plugin: Schema.String,
     key: Schema.String,
+  }),
+  /** An OS notification (`$.ui.notify`). */
+  Schema.Struct({
+    type: Schema.Literal("notify"),
+    plugin: Schema.String,
+    source: Schema.String,
+    key: optionalString,
+    heading: optionalString,
+    text: Schema.String,
+    /** Wait this long, or until the epoch-ms `at`; neither raises it now. */
+    delayMs: Schema.optionalKey(Schema.Finite),
+    at: Schema.optionalKey(Schema.Finite),
+    untilBack: Schema.Boolean,
+  }),
+  /** Cancels one waiting notification (`key`) or all of `source`'s. */
+  Schema.Struct({
+    type: Schema.Literal("notify_cancel"),
+    source: Schema.String,
+    key: optionalString,
+  }),
+  /** The session's slash commands, mods' included, after a mod registered or dropped one. */
+  Schema.Struct({
+    type: Schema.Literal("commands"),
+    commands: Schema.Array(ServerProviderSlashCommand),
   }),
   Schema.Struct({ type: Schema.Literal("ask"), askId: Schema.String, ask: ModUiAsk }),
 ]);

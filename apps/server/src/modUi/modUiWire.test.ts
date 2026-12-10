@@ -1,7 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 
-import { decodeRenderAnswer, decodeWireAsk, decodeWirePush, wireAction } from "./modUiWire.ts";
+import {
+  decodeRenderAnswer,
+  decodeWireAsk,
+  decodeWireCommands,
+  decodeWirePush,
+  wireAction,
+} from "./modUiWire.ts";
 
 describe("mod UI wire", () => {
   it("decodes CLI pushes into T3's camelCase pushes", () => {
@@ -33,6 +39,53 @@ describe("mod UI wire", () => {
       }),
     );
     expect(decodeWirePush({ subtype: "ui_unknown" })).toEqual(Option.none());
+  });
+
+  it("reads a commands_changed list as the session's slash commands", () => {
+    expect(
+      decodeWireCommands({
+        subtype: "commands_changed",
+        commands: [
+          { name: "deploy", description: "Ship it", argumentHint: "<env>" },
+          { name: "deploy" },
+          { name: " ", description: "" },
+        ],
+      }),
+    ).toEqual(
+      Option.some({
+        type: "commands",
+        commands: [{ name: "deploy", description: "Ship it", input: { hint: "<env>" } }],
+      }),
+    );
+    expect(decodeWireCommands({ subtype: "ui_toast" })).toEqual(Option.none());
+  });
+
+  it("drops a notification heading that only repeats the plugin's name", () => {
+    expect(
+      decodeWirePush({
+        subtype: "ui_notify",
+        plugin: "deploy",
+        source: "watch",
+        key: "build",
+        title: "Deploy",
+        text: "Build done",
+        delay_ms: 5000,
+        until_back: true,
+      }),
+    ).toEqual(
+      Option.some({
+        type: "notify",
+        plugin: "deploy",
+        source: "watch",
+        key: "build",
+        text: "Build done",
+        delayMs: 5000,
+        untilBack: true,
+      }),
+    );
+    expect(decodeWirePush({ subtype: "ui_notify_cancel", source: "watch" })).toEqual(
+      Option.some({ type: "notify_cancel", source: "watch" }),
+    );
   });
 
   it("decodes a render answer and refuses a tree past the limits", () => {

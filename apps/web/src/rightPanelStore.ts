@@ -35,6 +35,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "mod-pane",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -117,6 +118,11 @@ export type RightPanelSurface =
   | ThreadSurface
   /** A linked environment's thread, read through `viaEnvironmentId`; it has no thread here. */
   | LinkedThreadSurface
+  /**
+   * A Claude Code mod's pane (`$.ui.open`), one tab per pane as Claude Desktop shows them. Live
+   * only: the CLI's pane roster adds, renames and removes these.
+   */
+  | ModPaneSurface
   /** A run opened on the Workflows page, titled as the run is for its tab. */
   | {
       id: `workflow-run:${string}`;
@@ -127,6 +133,16 @@ export type RightPanelSurface =
     };
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
+
+export type ModPaneSurface = {
+  id: `mod-pane:${string}`;
+  kind: "mod-pane";
+  paneId: string;
+  title: string;
+  plugin: string;
+};
+
+export const modPaneSurfaceId = (paneId: string): ModPaneSurface["id"] => `mod-pane:${paneId}`;
 
 const threadSurface = (threadId: ThreadId): ThreadSurface => ({
   id: `thread:${threadId}`,
@@ -208,11 +224,27 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "mod-pane"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
   openThread: (ref: ScopedThreadRef, threadId: ThreadId) => void;
+  /**
+   * Matches the thread's mod pane tabs to the CLI's roster; `reveal` opens the panel on that
+   * pane, as Desktop shows a pane a mod opened or asked to focus.
+   */
+  syncModPanes: (
+    ref: ScopedThreadRef,
+    panes: ReadonlyArray<{ readonly id: string; readonly title: string; readonly plugin: string }>,
+    reveal: string | null,
+  ) => void;
   openLinkedThread: (ref: ScopedThreadRef, target: LinkedThreadTarget) => void;
   /** Records the title the linked environment gave, so the tab and a reopened one show it. */
   setLinkedThreadTitle: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
@@ -306,7 +338,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "mod-pane"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -345,6 +384,7 @@ const singletonSurface = (
     | "thread"
     | "linked-thread"
     | "workflow-run"
+    | "mod-pane"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -503,6 +543,17 @@ const withoutReveal = (surface: RightPanelSurface): RightPanelSurface => {
   if (surface.kind !== "pull-request" || surface.revealUrl === undefined) return surface;
   const { revealUrl: _pending, ...rest } = surface;
   return rest;
+};
+
+/** Mod panes live as long as their CLI; a reload must not bring back their tabs. */
+const withoutLiveSurfaces = (threadState: ThreadRightPanelState): ThreadRightPanelState => {
+  const surfaces = threadState.surfaces
+    .filter((surface) => surface.kind !== "mod-pane")
+    .map(withoutReveal);
+  const activeSurfaceId = surfaces.some((surface) => surface.id === threadState.activeSurfaceId)
+    ? threadState.activeSurfaceId
+    : (surfaces[0]?.id ?? null);
+  return { ...threadState, surfaces, activeSurfaceId };
 };
 
 const upsertSurface = (
@@ -1068,6 +1119,58 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         });
         return opened;
       },
+      syncModPanes: (ref, panes, reveal) =>
+        set((state) =>
+          automaticUpdate(state, scopedThreadKey(ref), (current) => {
+            const byId = new Map(panes.map((pane) => [modPaneSurfaceId(pane.id), pane]));
+            let changed = false;
+            const kept = current.surfaces.flatMap((surface): RightPanelSurface[] => {
+              if (surface.kind !== "mod-pane") return [surface];
+              const pane = byId.get(surface.id);
+              byId.delete(surface.id);
+              if (pane === undefined) {
+                changed = true;
+                return [];
+              }
+              if (pane.title === surface.title && pane.plugin === surface.plugin) return [surface];
+              changed = true;
+              return [{ ...surface, title: pane.title, plugin: pane.plugin }];
+            });
+            const added = [...byId.values()].map((pane): RightPanelSurface => ({
+              id: modPaneSurfaceId(pane.id),
+              kind: "mod-pane",
+              paneId: pane.id,
+              title: pane.title,
+              plugin: pane.plugin,
+            }));
+            const surfaces =
+              added.length === 0 && !changed ? current.surfaces : [...kept, ...added];
+            const revealId = reveal === null ? null : modPaneSurfaceId(reveal);
+            const revealed =
+              revealId !== null && surfaces.some((surface) => surface.id === revealId)
+                ? revealId
+                : null;
+            const activeSurfaceId =
+              revealed ??
+              (current.activeSurfaceId !== null &&
+              surfaces.some((surface) => surface.id === current.activeSurfaceId)
+                ? current.activeSurfaceId
+                : (surfaces.at(-1)?.id ?? null));
+            if (
+              surfaces === current.surfaces &&
+              activeSurfaceId === current.activeSurfaceId &&
+              (revealed === null || current.isOpen)
+            ) {
+              return current;
+            }
+            return {
+              ...current,
+              surfaces,
+              activeSurfaceId,
+              isOpen: revealed !== null || (current.isOpen && surfaces.length > 0),
+            };
+          }),
+        ),
       open: (ref, kind) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => {
@@ -1722,12 +1825,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           Object.entries(state.byThreadKey).flatMap(([threadKey, threadState]) =>
             isPullRequestsPanelKey(threadKey)
               ? []
-              : [
-                  [
-                    threadKey,
-                    { ...threadState, surfaces: threadState.surfaces.map(withoutReveal) },
-                  ],
-                ],
+              : [[threadKey, withoutLiveSurfaces(threadState)]],
           ),
         ),
         threadPanelVisibilityByThreadKey: Object.fromEntries(

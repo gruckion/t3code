@@ -3,6 +3,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import { ModUiHost } from "~/claudeMods/ModUiHost";
+import { ModPaneRosterSync } from "~/claudeMods/ModPaneSurface";
+import { ModUiThreadProvider } from "~/claudeMods/ModUiThread";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -4760,7 +4762,15 @@ export default function ChatView(props: ChatViewProps) {
       checkpoints={serverProjection?.checkpoints}
       checkpointScopes={serverProjection?.checkpointScopes}
     >
-      {content}
+      <ModUiThreadProvider
+        threadRef={isServerThread ? activeThreadRef : null}
+        cwd={gitCwd === null ? undefined : gitCwd}
+      >
+        {activeThreadRef !== null && isServerThread && !embedded ? (
+          <ModPaneRosterSync threadRef={activeThreadRef} />
+        ) : null}
+        {content}
+      </ModUiThreadProvider>
     </FileMetadataThreadProvider>
   );
 }

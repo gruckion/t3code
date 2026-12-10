@@ -4,6 +4,7 @@ import {
   type ModUiPaneRoster,
   type ModUiPush,
   type ModUiStatusLine,
+  type ServerProviderSlashCommand,
   WS_METHODS,
 } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
@@ -17,6 +18,7 @@ import {
 
 const MAX_HELD_TOASTS = 8;
 const MAX_HELD_ASKS = 16;
+const MAX_HELD_NOTICES = 16;
 
 /**
  * A Claude thread's mod UI as a client sees it: pushes folded into state, so a component reads
@@ -42,6 +44,21 @@ export interface ModUiThreadView {
     readonly plugin: string;
     readonly key: string;
   } | null;
+  /** The mod's last `$.ui.scroll` of a Pane or the band. */
+  readonly scroll: {
+    readonly seq: number;
+    readonly component: string;
+    readonly instanceId: string;
+    readonly offset: number;
+    readonly followEnd: boolean;
+  } | null;
+  /** `ui_notify` and `ui_notify_cancel` pushes, oldest first, for the page to act on once. */
+  readonly notices: ReadonlyArray<{
+    readonly seq: number;
+    readonly push: Extract<ModUiPush, { type: "notify" | "notify_cancel" }>;
+  }>;
+  /** The session's slash commands from its last `commands_changed`; null until one arrives. */
+  readonly commands: ReadonlyArray<ServerProviderSlashCommand> | null;
   readonly seq: number;
 }
 
@@ -54,6 +71,9 @@ export const EMPTY_MOD_UI_VIEW: ModUiThreadView = {
   toasts: [],
   asks: [],
   focus: null,
+  scroll: null,
+  notices: [],
+  commands: null,
   seq: 0,
 };
 
@@ -106,6 +126,11 @@ export function applyModUiPush(view: ModUiThreadView, push: ModUiPush): ModUiThr
           },
         ].slice(-MAX_HELD_TOASTS),
       };
+    case "notify":
+    case "notify_cancel":
+      return { ...view, seq, notices: [...view.notices, { seq, push }].slice(-MAX_HELD_NOTICES) };
+    case "commands":
+      return { ...view, seq, commands: push.commands };
     case "ask":
       return {
         ...view,
@@ -125,7 +150,17 @@ export function applyModUiPush(view: ModUiThreadView, push: ModUiPush): ModUiThr
         },
       };
     case "scroll":
-      return view;
+      return {
+        ...view,
+        seq,
+        scroll: {
+          seq,
+          component: push.component,
+          instanceId: push.instanceId,
+          offset: push.offset,
+          followEnd: push.followEnd === true,
+        },
+      };
   }
 }
 
