@@ -38544,5 +38544,30 @@
         ]
       }
     ]
-  ]
+  ],
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
+  "70c601990cc16cdc": "Live voice needs local transcription",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "afaf5d1cdbbb7e0e": "Getting the live voice model ready…",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "642075e1392a39b9": "Stop live voice",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "fa081cfca6657e83": "Unmute",
+  "2f659dc7a0e46fc4": "Speaking… talk to interrupt",
+  "ac3e353b5810eb66": "Long hashes",
+  "ac40ecf63bda42be": "Arrows",
+  "4ebb0015542b3d8d": "Live voice stopped",
+  "ebab53aedbe5a3f0": "Month names",
+  "7e6744d8b6db5d3b": "Choose an environment's speech model in Settings → Voice.",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "4ccdfafcfe5a744f": "End live voice",
+  "8a44863c273efcb1": "Numbers and units",
+  "2bed5ffe26275ba6": "Composer: Start or Stop Live Voice",
+  "1c8425c1dd726b0a": "File and site names",
+  "a7e78345a62dd090": "File patterns",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "5479be0be707a237": "Start live voice",
+  "3002643bba9a3c1d": "End live voice (Esc)",
+  "fdacfa462e6fa207": "Mute",
+  "ef84de1d6d09d9da": "Muted"
 }

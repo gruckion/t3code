@@ -23,6 +23,15 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 - Configure tap vs. hold behavior in **Settings → Voice → Dictation shortcut** (**Auto**, **Hold**, or **Toggle**), or remap the chord in [Keybindings](./keybindings.md).
 - Pressing **Send** (or Save/Comment/Submit) while recording finishes transcription and submits automatically.
 
+## Live voice
+
+Live voice is a hands-free conversation with a thread (web and desktop). Press the waveform button next to the microphone, `mod+alt+v`, or **Start live voice** in the command palette.
+
+- Speak, then pause. About a second of silence sends what you said; a message said while the agent works is queued, not steered.
+- Replies are read aloud as they stream, with your read-aloud voice (or the transcription environment's local model when read aloud is off or uses system voices).
+- Talk over a reply to stop it. The unread rest is dimmed, and your next message tells the agent where you cut in.
+- Live voice needs a local transcription model; use headphones if the browser's echo cancellation lets replies interrupt themselves. **Esc**, the **X**, or switching threads ends it and releases the microphone.
+
 ## Improve recognition and cleanup
 
 - **Language & translation**: Pick a language or **Auto** (plus **Translate to English** where supported).

@@ -178,6 +178,8 @@ import {
   type VoiceInputPersistentDraft,
 } from "../../speech/useEnvironmentSpeechInput";
 import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
+import { LiveVoiceBar, useComposerLiveVoice } from "./ComposerLiveVoice";
+import { stopLiveVoice } from "../../speech/liveVoice";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -2296,6 +2298,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       questionAttachmentTarget && questionVoicePersistentDraft
         ? { draftKey: `${composerDraftTargetKey}\u0000answer`, draft: questionVoicePersistentDraft }
         : null;
+  });
+  const liveVoice = useComposerLiveVoice({
+    threadRef: routeThreadRef,
+    enabled: routeKind === "server" && !dictationDisabled && !questionAttachmentTarget,
+    runtimeMode,
+    projectName,
   });
   // A compact footer gives the dictation capsule the whole row beside the send button.
   const dictationTakesFooter = isComposerFooterCompact && speechInput.state.phase !== "idle";
@@ -4613,10 +4621,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
               {composerAttachmentFileList}
 
+              {liveVoice.active ? (
+                <LiveVoiceBar snapshot={liveVoice.snapshot} onEnd={stopLiveVoice} />
+              ) : null}
               <div
                 className={cn(
                   "relative transition-opacity duration-150",
                   composerSendHeld && "opacity-65",
+                  liveVoice.active && "hidden",
                 )}
               >
                 {previewFile ? (
@@ -4828,7 +4840,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechInput.available ? (
+                    {speechInput.available && !liveVoice.active ? (
                       <>
                         <ComposerSpeechRecordingPill
                           state={speechInput.state}

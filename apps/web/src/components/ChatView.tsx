@@ -1,4 +1,5 @@
 import { m } from "../i18n/messages";
+import { LiveVoiceThreadSync } from "./chat/LiveVoiceThreadSync";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -4266,6 +4267,13 @@ export default function ChatView(props: ChatViewProps) {
                                     />
                                   ) : null
                                 }
+                              />
+                            ) : null}
+                            {isServerThread ? (
+                              <LiveVoiceThreadSync
+                                threadKey={routeThreadKey}
+                                threadRef={routeThreadDetailRef}
+                                running={phase === "running" || phase === "connecting"}
                               />
                             ) : null}
                             {!composerMounted ? null : (

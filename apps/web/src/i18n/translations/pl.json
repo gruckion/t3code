@@ -45815,5 +45815,24 @@
         ]
       }
     ]
-  ]
+  ],
+  "fa081cfca6657e83": "Wyłącz wyciszenie",
+  "5479be0be707a237": "Uruchom głos na żywo",
+  "642075e1392a39b9": "Zatrzymaj głos na żywo",
+  "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
+  "70c601990cc16cdc": "Głos na żywo wymaga lokalnej transkrypcji",
+  "4ccdfafcfe5a744f": "Zakończ głos na żywo",
+  "4ebb0015542b3d8d": "Głos na żywo zatrzymany",
+  "ac3e353b5810eb66": "Long hashes",
+  "a7e78345a62dd090": "File patterns",
+  "3002643bba9a3c1d": "Zakończ głos na żywo (Esc)",
+  "afaf5d1cdbbb7e0e": "Przygotowywanie modelu głosu na żywo…",
+  "2f659dc7a0e46fc4": "Mówi… mów, aby przerwać",
+  "ac40ecf63bda42be": "Arrows",
+  "7e6744d8b6db5d3b": "Wybierz model mowy środowiska w Ustawienia → Głos.",
+  "ef84de1d6d09d9da": "Wyciszono",
+  "fdacfa462e6fa207": "Wycisz",
+  "2bed5ffe26275ba6": "Edytor: uruchom lub zatrzymaj głos na żywo",
+  "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
+  "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file."
 }

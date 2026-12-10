@@ -203,7 +203,7 @@ function paint() {
       tint(formula, "word");
       readingRange = document.createRange();
       readingRange.selectNode(formula);
-      watchScroller(formula.closest<HTMLElement>(".messages-timeline-scroll"));
+      watchScroller(scrollerOf(formula));
       follow(readingRange);
     }
     return measureAway();
@@ -232,10 +232,19 @@ function paint() {
     tint(formula, "word");
     formulaRange.selectNode(formula);
   }
-  watchScroller(block.closest<HTMLElement>(".messages-timeline-scroll"));
+  watchScroller(scrollerOf(block));
   readingRange = wordRange ?? formulaRange ?? blockRange;
   follow(readingRange);
   measureAway();
+}
+
+/** What scrolls while the text is read: the chat timeline, else the nearest scrolling ancestor. */
+function scrollerOf(element: HTMLElement) {
+  const timeline = element.closest<HTMLElement>(".messages-timeline-scroll");
+  if (timeline) return timeline;
+  for (let parent = element.parentElement; parent; parent = parent.parentElement)
+    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent;
+  return null;
 }
 
 /** The element that renders the block: by its markdown range, else by its text. */
@@ -243,13 +252,25 @@ function blockElement(root: HTMLElement, highlight: ReadAloudHighlight) {
   const { block } = highlight;
   let best: { element: HTMLElement; start: number } | null = null;
   for (const element of root.querySelectorAll<HTMLElement>("[data-speech-start]")) {
-    const start = Number(element.dataset.speechStart);
-    const end = Number(element.dataset.speechEnd);
+    const { start, end } = speechRange(element);
     // Document order puts descendants after ancestors, so a tie goes to the inner one.
     if (start <= block.start && end >= block.end && (!best || start >= best.start))
       best = { element, start };
   }
   return best ? best.element : blockElementByText(root, highlight);
+}
+
+/**
+ * A block's markdown range in the text being read. The file preview renders a long file in pieces;
+ * each piece's `data-speech-base` is where it starts in the file, and is not a number when unknown.
+ */
+function speechRange(element: HTMLElement) {
+  const piece = element.closest<HTMLElement>("[data-speech-base]");
+  const base = piece ? Number(piece.dataset.speechBase) : 0;
+  return {
+    start: base + Number(element.dataset.speechStart),
+    end: base + Number(element.dataset.speechEnd),
+  };
 }
 
 /**
@@ -315,10 +336,11 @@ export function readAloudSourceAt(id: string, markdown: string, node: Node, offs
   if (!root?.isConnected || !root.contains(node)) return null;
   const element = node instanceof Element ? node : node.parentElement;
   const block = element?.closest<HTMLElement>(SPEECH_BLOCK_SELECTOR);
-  const own =
+  const range =
     block && root.contains(block) && block.dataset.speechStart !== undefined
-      ? { start: Number(block.dataset.speechStart), end: Number(block.dataset.speechEnd) }
+      ? speechRange(block)
       : null;
+  const own = range && !Number.isNaN(range.start) ? range : null;
   const text = spokenText(root);
   const at = textOffset(text, node, offset);
   const from =

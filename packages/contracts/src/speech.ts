@@ -360,6 +360,8 @@ export const SpeechTranscriptionOptions = Schema.Struct({
   /** Preserve this cue for separately consented transcript cleanup. */
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),
   speechSilenceFiltering: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** A downloaded model for this recording instead of the environment's chosen one. */
+  speechModelId: Schema.optionalKey(SpeechModelId),
 });
 export type SpeechTranscriptionOptions = typeof SpeechTranscriptionOptions.Type;
 export const DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS: SpeechTranscriptionOptions = {
@@ -405,7 +407,12 @@ export const SPEECH_STREAM_MAX_CHUNK_BYTES = SPEECH_SAMPLE_RATE * 4;
 export const SPEECH_STREAM_MAX_QUEUED_BYTES = SPEECH_SAMPLE_RATE * 4 * 5 * 60;
 
 export const SpeechStreamCommand = Schema.Union([
-  Schema.Struct({ type: Schema.Literal("start"), options: SpeechTranscriptionOptions }),
+  Schema.Struct({
+    type: Schema.Literal("start"),
+    options: SpeechTranscriptionOptions,
+    /** Also report `vad` events. Older servers ignore the field and never send them. */
+    voiceActivity: Schema.optionalKey(Schema.Boolean),
+  }),
   Schema.Struct({ type: Schema.Literal("finish") }),
 ]);
 
@@ -414,6 +421,10 @@ export const SpeechStreamText = Schema.Struct({
   tentative: Schema.String,
 });
 export type SpeechStreamText = typeof SpeechStreamText.Type;
+
+/** Silero voice activity on a stream: the speaker started or stopped talking. */
+export const SpeechVoiceActivity = Schema.Literals(["speech-start", "speech-end"]);
+export type SpeechVoiceActivity = typeof SpeechVoiceActivity.Type;
 
 export const SpeechStreamEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal("ready") }),
@@ -424,5 +435,7 @@ export const SpeechStreamEvent = Schema.Union([
   }),
   Schema.Struct({ type: Schema.Literal("finished"), text: Schema.String }),
   Schema.Struct({ type: Schema.Literal("error"), message: Schema.String }),
+  /** Sent before the `update` that acknowledges the audio, only to streams that asked for it. */
+  Schema.Struct({ type: Schema.Literal("vad"), state: SpeechVoiceActivity }),
 ]);
 export type SpeechStreamEvent = typeof SpeechStreamEvent.Type;

@@ -162,6 +162,7 @@ it.effect.each(["CPU"])(
           { timestamps: "none", language: "fr", task: "translate", targetLanguage: "en" },
           false,
           "test.gguf",
+          false,
         );
         expect(yield* stream.finish).toBe("hello");
       }).pipe(Effect.scoped);
@@ -184,6 +185,7 @@ it.effect("sends the chosen language in the spelling the loaded model advertises
         { timestamps: "none", language: "fr-FR" },
         true,
         "test.gguf",
+        false,
       );
       expect(yield* stream.finish).toBe("hello");
     }).pipe(Effect.scoped);
@@ -381,7 +383,7 @@ it.effect("transcribes with an installed model while another model downloads", (
       "fallback-model",
       SILERO_VAD.id,
     ]);
-    expect(native.begin).toHaveBeenLastCalledWith(expect.anything(), true, "test.gguf");
+    expect(native.begin).toHaveBeenLastCalledWith(expect.anything(), true, "test.gguf", false);
 
     yield* Deferred.succeed(finish, undefined);
     expect(yield* Fiber.join(pendingDownload)).toMatchObject({
@@ -676,6 +678,7 @@ it.effect.each([true])(
           { timestamps: "none", language: "fr" },
           true,
           "test.gguf",
+          false,
         );
         expect(gpu.dispose).toHaveBeenCalledOnce();
         expect(cpu.dispose).not.toHaveBeenCalled();

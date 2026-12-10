@@ -10,6 +10,8 @@ const SPOKEN = new Map([
   ["<=", "less than or equal to"],
   ["≥", "greater than or equal to"],
   ["≤", "less than or equal to"],
+  ["!=", "not equal to"],
+  ["!==", "not equal to"],
 ]);
 // `1 < x` says the same as `x > 1`, which puts the middle of a range first when it is spoken.
 const FLIPPED = new Map([
@@ -19,10 +21,12 @@ const FLIPPED = new Map([
   ["<=", ">="],
   ["≥", "≤"],
   ["≤", "≥"],
+  ["!=", "!="],
+  ["!==", "!=="],
 ]);
 
-const SYMBOL = "(?:>=|<=|≥|≤|>|<)";
-// Leave `=>`, `>>`, `<>`, `|>`, `->` and the like alone.
+const SYMBOL = "(?:!==|!=|>=|<=|≥|≤|>|<)";
+// Leave `=>`, `>>`, `<>`, `|>`, `->`, `!!=` and the like alone.
 const GUARDED_SYMBOL = String.raw`(?<![-=<>!~|\\])(${SYMBOL})(?![=<>|])`;
 const OPERATOR = new RegExp(String.raw`[ \t]*${GUARDED_SYMBOL}[ \t]*`, "gu");
 // 3, -1.5, $5, 1,000, 90%, 200ms, but not 3.txt or 2/dev.
@@ -130,7 +134,7 @@ const speakInlineCode = (value: string) => {
 export const comparisons = defineReplacer({
   id: "comparisons",
   description: "Read comparison operators as words, because speech models skip the symbols",
-  matches: (text) => /[<>≤≥]/u.test(text),
+  matches: (text) => /[<>≤≥]|!=/u.test(text),
   replace: (text) =>
     Effect.sync(() => {
       let output = "";

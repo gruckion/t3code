@@ -1,8 +1,19 @@
+/** `processing` asks for echo cancellation, noise suppression and gain control explicitly. */
 export async function requestMicrophone(
   microphoneId: string,
   signal?: AbortSignal,
+  processing = false,
 ): Promise<MediaStream> {
-  const constraints = { audio: microphoneId ? { deviceId: { exact: microphoneId } } : true };
+  const voice = processing
+    ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    : {};
+  const constraints = {
+    audio: microphoneId
+      ? { deviceId: { exact: microphoneId }, ...voice }
+      : processing
+        ? voice
+        : true,
+  };
   const open = async () => {
     let stream: MediaStream;
     try {
@@ -12,7 +23,7 @@ export async function requestMicrophone(
       if (!microphoneId || (name !== "OverconstrainedError" && name !== "NotFoundError"))
         throw error;
       signal?.throwIfAborted();
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: processing ? voice : true });
     }
     if (signal?.aborted) {
       stream.getTracks().forEach((track) => track.stop());

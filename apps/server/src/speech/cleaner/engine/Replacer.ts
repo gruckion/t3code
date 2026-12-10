@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { increment, speechCleanerRuleRunsTotal } from "../../../observability/Metrics.ts";
 import { CleanerTimeouts } from "./CleanerTimeouts.ts";
 
 /** Text the narration model wrote, rather than a word-for-word cleanup of the source. */
@@ -69,16 +70,30 @@ export const createSpeechCleaner = Effect.fnUntraced(function* <E, R>(
     const skipped: string[] = [];
     for (const rule of registry) {
       const before = text;
-      const output = yield* Effect.suspend((): Effect.Effect<string | Narrated, E, R> =>
-        rule.matches && !rule.matches(before) ? Effect.succeed(before) : rule.replace(before),
-      ).pipe(
+      let matched = true;
+      let failed = false;
+      const output = yield* Effect.suspend((): Effect.Effect<string | Narrated, E, R> => {
+        matched = !rule.matches || rule.matches(before);
+        return matched ? rule.replace(before) : Effect.succeed(before);
+      }).pipe(
         Effect.timeout(timeoutMs),
         Effect.catchCause(() => {
+          failed = true;
           skipped.push(rule.id);
           return Effect.succeed(before);
         }),
       );
       text = typeof output === "string" ? output : output.text;
+      yield* increment(speechCleanerRuleRunsTotal, {
+        rule: rule.id,
+        result: failed
+          ? "skipped"
+          : !matched
+            ? "not-matched"
+            : text === before
+              ? "unchanged"
+              : "changed",
+      });
       if (text === before) continue;
       changes.push(rule.id);
       if (typeof output !== "string") narratedBy.push(rule.id);

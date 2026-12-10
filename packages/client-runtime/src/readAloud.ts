@@ -345,6 +345,17 @@ function spokenWordStart(speech: ReadAloudSpeech, from: number) {
   return at === -1 ? undefined : spokenWordAt(speech.text, at).start;
 }
 
+/**
+ * Read-aloud ids for files read from their Markdown preview. Reply ids start with their thread,
+ * and a thread key never starts with this prefix.
+ */
+const FILE_READ_ALOUD_PREFIX = "file\0";
+
+export const fileReadAloudId = (environmentId: string, cwd: string, relativePath: string) =>
+  `${FILE_READ_ALOUD_PREFIX}${environmentId}\0${cwd}\0${relativePath}`;
+
+export const isFileReadAloudId = (id: string) => id.startsWith(FILE_READ_ALOUD_PREFIX);
+
 /** Whether a reading is idle, making speech, playing, paused, or failed, and for which message. */
 export type ReadAloudState = {
   readonly id: string | null;
