@@ -30,6 +30,12 @@ import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import { hasOpenThreadPullRequest } from "@t3tools/shared/threadPullRequests";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
@@ -1076,6 +1082,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
+  const setThreadReview = useAtomCommand(threadEnvironment.setReview, { reportFailure: false });
   const handleAcknowledgeWoke = useCallback(() => {
     if (props.wokeAt === null) return;
     void visitThread({
@@ -1250,6 +1257,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       ...(thread.latestRun?.completedAt != null && threadCanArchive(thread.runtime)
         ? [{ id: "mark-unread", title: gt`Mark unread`, image: "envelope.badge" }]
         : []),
+      ...(!canOperateThread
+        ? []
+        : thread.reviewMarkedAt != null
+          ? [{ id: "unreview", title: gt`Remove from review`, image: "eye.slash" }]
+          : hasOpenThreadPullRequest(thread.pullRequests)
+            ? [{ id: "review", title: gt`Move to In review`, image: "eye" }]
+            : []),
       ...(canTurnIntoProject
         ? [
             {
@@ -1262,11 +1276,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         : []),
     ],
     [
+      canOperateThread,
       canTurnIntoProject,
       gt,
       m,
       props.titleRegenerationSupported,
       thread.latestRun,
+      thread.pullRequests,
+      thread.reviewMarkedAt,
       thread.runtime,
       isRegeneratingTitle,
     ],
@@ -1425,6 +1442,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
+      if (nativeEvent.event === "review" || nativeEvent.event === "unreview") {
+        void setThreadReview({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.id, inReview: nativeEvent.event === "review" },
+        }).then((result) => {
+          if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+          Dialog.alert(
+            gt`Could not update review`,
+            errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Try again.`,
+          );
+        });
+      }
       if (nativeEvent.event === "mark-unread") {
         void markThreadUnread({
           environmentId: thread.environmentId,
@@ -1504,6 +1533,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
+      setThreadReview,
       setCustomSnoozeOpen,
       snoozePresets,
       props.snoozePresets,

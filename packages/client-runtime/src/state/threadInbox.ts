@@ -149,19 +149,24 @@ function threadNeedsAction(thread: ActionableThreadInput): boolean {
 }
 
 type InReviewThreadInput = ActionableThreadInput &
-  Pick<EnvironmentThreadShell, "pullRequests" | "lastVisitedAt">;
+  Pick<EnvironmentThreadShell, "pullRequests" | "lastVisitedAt" | "reviewMarkedAt">;
 
 /**
- * A thread whose open pull requests are quiet since the user last opened it: checks passed, not
- * yet approved, no requested changes, no conflict, and nothing new on the PR. Only a reviewer can
- * move it next.
+ * A thread whose open pull requests are quiet since the user last opened it or put it in review:
+ * checks passed, not yet approved, no requested changes, no conflict, and nothing new on the PR.
+ * Only a reviewer can move it next.
  */
 export function isThreadInReview(thread: InReviewThreadInput): boolean {
-  if (thread.lastVisitedAt == null || threadNeedsAction(thread)) return false;
-  const visitedAt = Date.parse(thread.lastVisitedAt);
-  if (Number.isNaN(visitedAt)) return false;
-  const completedAt = toSortableTimestamp(thread.latestRun?.completedAt ?? undefined);
-  if (completedAt !== null && completedAt > visitedAt) return false;
+  if (threadNeedsAction(thread)) return false;
+  const visitedAt = toSortableTimestamp(thread.lastVisitedAt);
+  const markedAt = toSortableTimestamp(thread.reviewMarkedAt);
+  if (visitedAt === null && markedAt === null) return false;
+  const seenAt = Math.max(visitedAt ?? 0, markedAt ?? 0);
+  const completedAt = toSortableTimestamp(thread.latestRun?.completedAt);
+  // A mark made during a run covers that run, so an agent can put its own thread in review.
+  const requestedAt = toSortableTimestamp(thread.latestRun?.requestedAt);
+  const coveredByMark = markedAt !== null && (requestedAt === null || requestedAt <= markedAt);
+  if (completedAt !== null && completedAt > (visitedAt ?? 0) && !coveredByMark) return false;
   const open = visibleThreadPullRequests(thread.pullRequests).filter(
     (link) => link.snapshot?.state === "open",
   );
@@ -172,12 +177,13 @@ export function isThreadInReview(thread: InReviewThreadInput): boolean {
         link.snapshot != null &&
         !link.snapshot.isDraft &&
         link.snapshot.checksState !== "failing" &&
-        link.snapshot.checksState !== "pending" &&
+        // A push just before the mark leaves checks running; a failure still brings the thread back.
+        (link.snapshot.checksState !== "pending" || markedAt !== null) &&
         link.snapshot.reviewDecision !== "changes-requested" &&
         // One approval is enough to merge, so an approved PR waits on the user, not on more reviewers.
         link.snapshot.reviewDecision !== "approved" &&
         link.snapshot.mergeability !== "conflicting" &&
-        threadPullRequestUpdatedAtMs(link) <= visitedAt,
+        threadPullRequestUpdatedAtMs(link) <= seenAt,
     )
   );
 }

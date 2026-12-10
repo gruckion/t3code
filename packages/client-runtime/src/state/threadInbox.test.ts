@@ -369,6 +369,30 @@ describe("isThreadInReview", () => {
     ).toBe(false);
   });
 
+  it("holds a thread put in review, through the run that marked it, until the PR changes", () => {
+    const run = (requestedAt: string) => ({
+      runId: RunId.make("run:agent"),
+      status: "completed" as const,
+      requestedAt,
+      startedAt: requestedAt,
+      completedAt: "2026-06-03T00:10:00.000Z",
+      assistantMessageId: null,
+    });
+    const marked = (snapshot: Partial<ThreadPullRequestSnapshot> = {}) => ({
+      ...quiet([pullRequest({ checksState: "pending", ...snapshot })]),
+      lastVisitedAt: null,
+      reviewMarkedAt: "2026-06-03T00:05:00.000Z",
+      latestRun: run("2026-06-03T00:00:00.000Z"),
+    });
+
+    expect(isThreadInReview(marked())).toBe(true);
+    expect(isThreadInReview(marked({ updatedAt: "2026-06-03T00:06:00.000Z" }))).toBe(false);
+    expect(isThreadInReview(marked({ checksState: "failing" }))).toBe(false);
+    expect(isThreadInReview({ ...marked(), latestRun: run("2026-06-03T00:07:00.000Z") })).toBe(
+      false,
+    );
+  });
+
   it("needs an open pull request", () => {
     expect(isThreadInReview(quiet([]))).toBe(false);
     expect(isThreadInReview(quiet([pullRequest({ state: "merged" })]))).toBe(false);

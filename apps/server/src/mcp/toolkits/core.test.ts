@@ -916,6 +916,82 @@ it.effect("an MCP pin lands above every existing pin, as a client pin does", () 
   );
 });
 
+it.effect("settle points an agent at review while the thread has an open pull request", () => {
+  const dispatched: Array<OrchestrationV2ServerCommand> = [];
+  const settled: Array<ThreadId> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const organize = (args: Record<string, unknown>) =>
+      server
+        .callTool({ name: "t3_thread_organize", arguments: { threadId: "pr-thread", ...args } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope("auto")),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    const refused = yield* organize({ action: "settle" });
+    expect(declaredFailure(refused)).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("`review`"),
+    });
+    expect(settled).toEqual([]);
+
+    expect((yield* organize({ action: "settle", force: true })).isError).toBe(false);
+    expect(settled).toEqual(["pr-thread"]);
+
+    expect((yield* organize({ action: "review" })).isError).toBe(false);
+    expect((yield* organize({ action: "unreview" })).isError).toBe(false);
+    expect(dispatched).toMatchObject([
+      { type: "thread.review.set", inReview: true },
+      { type: "thread.review.set", inReview: false },
+    ]);
+  }).pipe(
+    Effect.provide(
+      layerThreadToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(NodeCrypto.layer),
+        Layer.provide(
+          Layer.mock(ThreadManagement.ThreadManagementService)({
+            getThreadShell: (id) =>
+              Effect.succeed(McpToolAccessTestkit.liveThreadShell(id, { runtimeMode: "auto" })),
+            getProjectThreadRecords: ({ threadId: id }) => {
+              const projection = McpToolAccessTestkit.idleThreadProjection(
+                McpToolAccessTestkit.liveThreadShell(id, { runtimeMode: "auto" }),
+              );
+              return Effect.succeed({
+                ...projection,
+                thread: {
+                  ...projection.thread,
+                  pullRequests: [
+                    {
+                      host: "github.com",
+                      repository: "acme/app",
+                      number: 7,
+                      url: "https://github.com/acme/app/pull/7",
+                      source: "created" as const,
+                      linkedAt: "2026-11-10T00:00:00.000Z",
+                      stack: null,
+                      snapshot: null,
+                    },
+                  ],
+                },
+              });
+            },
+            settleThread: ({ threadId: id }) => {
+              settled.push(id);
+              return Effect.succeed({ sequence: 1 });
+            },
+            dispatch: (command) => {
+              dispatched.push(command);
+              return Effect.succeed({ sequence: dispatched.length, storedEvents: [] });
+            },
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
 it.effect("search names the calling thread, so an agent can tell its own match apart", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;

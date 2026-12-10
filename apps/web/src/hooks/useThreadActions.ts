@@ -329,6 +329,9 @@ export function useThreadActions() {
   const setThreadAutoSettleMutation = useOrchestrationCommand(threadEnvironment.setAutoSettle, {
     reportFailure: false,
   });
+  const setThreadReviewMutation = useOrchestrationCommand(threadEnvironment.setReview, {
+    reportFailure: false,
+  });
   const reorderPinnedThreadMutation = useOrchestrationCommand(threadEnvironment.reorderPin, {
     reportFailure: false,
   });
@@ -781,6 +784,15 @@ export function useThreadActions() {
     });
   };
 
+  const setThreadReview = (target: ScopedThreadRef, inReview: boolean) => {
+    // Putting a thread in review takes it out of Pinned, Settled and Snoozed, like a pin.
+    if (inReview) expireThreadUndos(target, LIST_PLACEMENT_UNDO_KINDS);
+    return setThreadReviewMutation({
+      environmentId: target.environmentId,
+      input: { threadId: target.threadId, inReview },
+    });
+  };
+
   const sendPin = async (target: ScopedThreadRef, opts: { orderKey?: string } = {}) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
@@ -1076,6 +1088,7 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
+    setThreadReview,
     turnThreadIntoProject: (target: ScopedThreadRef) =>
       createProjectFromThread({
         environmentId: target.environmentId,
