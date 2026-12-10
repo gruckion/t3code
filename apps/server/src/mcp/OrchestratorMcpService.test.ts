@@ -4241,6 +4241,18 @@ describe("OrchestratorMcpService thread list", () => {
                 hasRemoteTasks: false,
               })),
             ),
+          getThreadRecords: (threadId) =>
+            Effect.succeed({
+              messages:
+                threadId === ThreadId.make("thread:b-snoozed")
+                  ? [
+                      {
+                        text: `## Done\n\nShipped **the fix** in [PR 7](https://x.test/7).\n\n\`\`\`ts\ncode()\n\`\`\`\n${"More. ".repeat(40)}`,
+                      },
+                    ]
+                  : [],
+              runtimeRequests: threadId === ThreadId.make("thread:a-snoozed") ? [{}, {}] : [],
+            } as never),
           getShellSnapshot: (options) => {
             const threadIds = options?.threadIds ?? shells.map((thread) => thread.id);
             shellRequests.push(threadIds);
@@ -4296,6 +4308,17 @@ describe("OrchestratorMcpService thread list", () => {
         listed.threads.map((thread) => thread.pinned),
         [false, true],
       );
+      assert.deepStrictEqual(
+        listed.threads.map((thread) => [thread.attention, thread.pendingRequestCount]),
+        [
+          ["completed", 2],
+          ["running", undefined],
+        ],
+      );
+      const snippet = listed.threads[1]?.lastAssistantSnippet;
+      assert.isTrue(snippet?.startsWith("Done Shipped the fix in PR 7. More. More."));
+      assert.equal(snippet?.length, 160);
+      assert.isUndefined(listed.threads[0]?.lastAssistantSnippet);
       assert.deepStrictEqual(
         listed.threads.map((thread) => [thread.blockedOnThreadWait, thread.pendingBackgroundTasks]),
         [
