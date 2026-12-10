@@ -113,7 +113,12 @@ const make = Effect.gen(function* () {
       thread,
       providerThreads,
       providerSessions: sessions,
-    } = yield* threadManagement.getThreadRecords(threadId, ["providerThreads", "providerSessions"]);
+      providerTurns,
+    } = yield* threadManagement.getThreadRecords(threadId, [
+      "providerThreads",
+      "providerSessions",
+      "providerTurns",
+    ]);
     const providerThread = providerThreads.findLast(
       (candidate) => candidate.providerSessionId !== null,
     );
@@ -122,8 +127,14 @@ const make = Effect.gen(function* () {
       providerThread?.providerSessionId == null ||
       providerThread.driver !== CLAUDE_PROVIDER ||
       providerThread.status === "error" ||
-      // A thread with no conversation yet has nothing to resume; its first turn starts the CLI.
       providerThread.nativeThreadRef?.nativeId == null
+    )
+      return;
+    const turns = providerTurns.filter((turn) => turn.providerThreadId === providerThread.id);
+    // Claude writes a conversation only once a turn ran, and a turn in flight starts the CLI.
+    if (
+      !turns.some((turn) => turn.status === "completed" || turn.status === "interrupted") ||
+      turns.some((turn) => turn.status === "pending" || turn.status === "running")
     )
       return;
     const modelSelection = thread.modelSelection;
