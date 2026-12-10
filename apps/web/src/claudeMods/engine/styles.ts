@@ -188,7 +188,7 @@ const JUSTIFY = new Set([
 const OVERFLOW = new Set(["visible", "hidden"]);
 const SAFE = new Set(["center", "flex-end"]);
 
-export const MONO_GRID = [
+const MONO_GRID = [
   `--engine-mono-cell:${cds("font-mono")}`,
   `--engine-title-face:${cds("font-mono")}`,
   "--engine-row-unit:1lh",
@@ -208,7 +208,7 @@ const clampOffset = (props: Props, key: string) => {
     ? undefined
     : Number(Math.max(-10_000, Math.min(10_000, value)).toFixed(3));
 };
-export function offsets(props: Props): ReadonlyArray<string | undefined> {
+function offsets(props: Props): ReadonlyArray<string | undefined> {
   const at = (key: string, unit: string) => {
     const value = clampOffset(props, key);
     return value === undefined ? undefined : `${value}${unit}`;
@@ -226,7 +226,7 @@ const BORDER_SHAPES: Readonly<Record<string, string>> = {
   bold: `border-width:2px;border-radius:${cds("radius")}`,
   double: `border-style:double;border-width:3px;border-radius:${cds("radius")}`,
 };
-export function border(props: Props, color: ColorOf): ReadonlyArray<string | undefined> {
+function border(props: Props, color: ColorOf): ReadonlyArray<string | undefined> {
   const style = props.borderStyle;
   if (typeof style !== "string" || style === "") return [];
   const tint = stringColor(props, "borderColor", color);
@@ -334,13 +334,13 @@ export function boxStyle(
 
 const WEIGHTS = new Set(["regular", "medium", "semibold", "bold"]);
 const SIZES = new Set(["caption", "footnote", "body", "heading", "title"]);
-export function weightDecls(weight: string): ReadonlyArray<string> {
+function weightDecls(weight: string): ReadonlyArray<string> {
   return [
     `font-weight:${cds(`font-weight-${weight}`)}`,
     `font-variation-settings:var(--font-opsz-axis,) var(--cds-font-axis-wght-${weight},) "GRAD" var(--cds-font-grad, 0)`,
   ];
 }
-export function weightOf(props: Props): string | undefined {
+function weightOf(props: Props): string | undefined {
   return pick(props, "weight", WEIGHTS) ?? (props.bold === true ? "semibold" : undefined);
 }
 function sizeDecls(size: string): ReadonlyArray<string> {
@@ -361,12 +361,12 @@ function typeDecls(props: Props): ReadonlyArray<string> {
   ];
 }
 
-export function inkOf(props: Props, color: ColorOf): string | undefined {
+function inkOf(props: Props, color: ColorOf): string | undefined {
   if (props.dimColor !== true) return stringColor(props, "color", color);
   const tint = setColor(props, "color", color);
   return tint === undefined ? DIM_INK : dimMix(tint);
 }
-export function decoration(props: Props): string | undefined {
+function decoration(props: Props): string | undefined {
   const lines = [
     props.underline === true ? "underline" : "",
     props.strikethrough === true ? "line-through" : "",

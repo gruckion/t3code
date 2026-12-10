@@ -85,7 +85,7 @@ export const decodeClientModule = Schema.decodeUnknownOption(ModUiClientModule);
 
 const PLAIN_TEXT_LIMIT = 4_096;
 /** Desktop's sanitising: control characters and line breaks read as spaces, 4096 chars at most. */
-export function plainModText(text: string): string {
+function plainModText(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").slice(0, PLAIN_TEXT_LIMIT);
 }
 

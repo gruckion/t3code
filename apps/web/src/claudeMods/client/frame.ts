@@ -66,10 +66,10 @@ function randomHandshake(win: Window): string {
 const read = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
 
-export const faultReason = (value: unknown) =>
+const faultReason = (value: unknown) =>
   typeof value === "string" && value !== "" ? value.slice(0, 200) : "the module threw";
 
-export function phaseOf(during: unknown): ClientFaultPhase {
+function phaseOf(during: unknown): ClientFaultPhase {
   return during === "mount" ? "load" : during === "render" ? "render" : "run";
 }
 

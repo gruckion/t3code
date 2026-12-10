@@ -14540,9 +14540,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
-  // regression: #17531 a mod that holds a tool behind a focused pane must fail the turn, not hang it
+  // regression: #17531 T3 hosts mod panes, so a pane that asks for focus no longer fails the turn
   it.effect.each([
-    { case: "fails a turn whose mod requests focus for a pane T3 cannot show", focus: true },
+    { case: "keeps a turn running when a mod pane asks for focus", focus: true },
     { case: "keeps a turn running beside a passive mod pane", focus: false },
   ] as const)("$case", ({ focus }) =>
     Effect.gen(function* () {
@@ -14609,15 +14609,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ),
       );
       const [terminal] = harness.terminalEvents();
-      if (!focus) {
-        assert.equal(terminal, undefined);
-        return;
-      }
-      assert.equal(terminal?.status, "failed");
-      if (terminal?.status !== "failed") return;
-      assert.include(terminal.failure.message, "blast-radius");
-      // The held tool call is abandoned by closing the query, never answered.
-      yield* Deferred.await(closed);
+      assert.equal(terminal, undefined);
+      assert.isFalse(yield* Deferred.isDone(closed));
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

@@ -84,19 +84,3 @@ export const MOD_SURFACES = {
 } satisfies Record<string, ModSurfaceKind>;
 
 export type ModSurfaceComponent = keyof typeof MOD_SURFACES;
-
-/** A Pane's props: its roster entry plus the host's metrics. */
-export function paneProps(
-  pane: { readonly title: string; readonly placement?: string },
-  isFocused: boolean,
-  metrics: SurfaceMetrics,
-): Record<string, unknown> {
-  return {
-    title: pane.title,
-    isFocused,
-    bodyColumns: metrics.bodyColumns,
-    placement: pane.placement ?? "panel",
-    scroll: scrollOf(metrics),
-    view: {},
-  };
-}

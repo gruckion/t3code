@@ -205,7 +205,8 @@ export function ModClientFrame(props: ModClientFrameProps) {
             },
             onFault: (reason, phase) => fault(phase, reason),
             onSchedule: () => {
-              scheduled ??= requestAnimationFrame(() => {
+              if (scheduled !== undefined) return;
+              scheduled = requestAnimationFrame(() => {
                 scheduled = undefined;
                 askRender();
               });
