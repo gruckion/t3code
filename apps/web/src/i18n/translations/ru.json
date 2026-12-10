@@ -45805,7 +45805,6 @@
   "b971c34c2a6001c1": "Скорость",
   "b406fdff78ca6204": "Скорость воспроизведения.",
   "06159fe223ae0433": "Пропускать блоки кода",
-  "8e581086faee8a75": "Читает текст и встроенные идентификаторы, не озвучивая блоки кода.",
   "a7ed9f047a895afc": "Пропускать блоки кода при чтении",
   "c4bc14284dfb850e": "Предпрослушивание",
   "327315889483ee44": "Воспроизводит короткий пример с выбранным провайдером речи.",
@@ -45988,5 +45987,41 @@
       "elapsed"
     ],
     "%"
-  ]
+  ],
+  "556f23b082be9a7d": "Narration base URL",
+  "94eb1e2ca5841177": "Names and identifiers",
+  "a363fb2ccc63b2a6": [
+    "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets ",
+    [
+      "variable"
+    ],
+    "."
+  ],
+  "ad67c2355f8baec8": "Migration files",
+  "55a51f193885c533": "Speech cleaner",
+  "6d1ef2e90f7aa2c4": "Summarize code blocks with the narration model, instead of reading the code.",
+  "d06628033e8cf69c": "The key for the narration model.",
+  "be0ed48aab54a835": "Code blocks",
+  "795f6b613f378165": "Remove",
+  "2796a1f0bd2aad7d": "Tables",
+  "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
+  "dcbc580527b5998b": "Read quoted text without the quote markers.",
+  "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
+  "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
+  "2095de010ee668a9": "File paths",
+  "bd1b7dcaebc94718": "Links",
+  "89af81952b03702b": "Quotes",
+  "5d0049730d9679bb": "Jev API key",
+  "e109b5e284006128": "Hashes",
+  "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
+  "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
+  "1182937a142eb2d4": "Narration API key",
+  "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
+  "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
+  "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
+  "717adb76e87c2058": "Comparisons",
+  "1691f316af02e210": "Read web addresses as their site name, without the path.",
+  "94b29e3b4cdb6de9": "Narration model",
+  "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
+  "128cfea81112556b": "Read commit hashes and checksums as their last four characters."
 }

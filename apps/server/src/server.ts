@@ -62,6 +62,8 @@ import * as MathSpeech from "./speech/MathSpeech.ts";
 import * as SpeechAligner from "./speech/SpeechAligner.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
 import * as CloudSpeech from "./speech/CloudSpeech.ts";
+import * as ReadAloudCache from "./speech/readAloudCache.ts";
+import * as ReadAloudSpeechText from "./speech/readAloudSpeechText.ts";
 import { speechHttpApiLayer } from "./speech/http.ts";
 import * as OpenRouterSignIn from "./speech/OpenRouterSignIn.ts";
 import { speechStreamRouteLayer } from "./speech/stream.ts";
@@ -314,6 +316,11 @@ const layerServerSettings = ServerSettings.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
   Layer.provideMerge(ManagedPolicy.layer),
   Layer.provideMerge(SqlitePersistence.layerConfig),
+);
+
+// One instance for cloud and local synthesis, so both read the same cached rewrites.
+const layerReadAloudSpeechText = ReadAloudSpeechText.layer.pipe(
+  Layer.provideMerge(ReadAloudCache.layer),
 );
 
 const layerNativeTelemetry = NativeTelemetryClient.layer.pipe(
@@ -1032,13 +1039,18 @@ const layerMakeRoutes = Layer.mergeAll(
           SpeechService.layer.pipe(Layer.provide(layerServerSettings)),
           SpeechAligner.layer.pipe(Layer.provideMerge(LocalSpeechSynthesis.layer)),
           MathSpeech.layer,
-        ).pipe(Layer.provide(SpeechModelStore.layer)),
+        ).pipe(Layer.provide(SpeechModelStore.layer), Layer.provide(layerReadAloudSpeechText)),
       ),
     ),
   ),
   Layer.provide(
     OpenRouterSignIn.layer.pipe(
-      Layer.provideMerge(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
+      Layer.provideMerge(
+        CloudSpeech.layer.pipe(
+          Layer.provide(SecretResolver.layer),
+          Layer.provide(layerReadAloudSpeechText),
+        ),
+      ),
     ),
   ),
   Layer.provide(layerServerSettings),
