@@ -42,6 +42,14 @@ export interface ModUiThreadView {
     readonly plugin: string;
     readonly key: string;
   } | null;
+  /** The mod's last `$.ui.scroll` of a Pane or the band. */
+  readonly scroll: {
+    readonly seq: number;
+    readonly component: string;
+    readonly instanceId: string;
+    readonly offset: number;
+    readonly followEnd: boolean;
+  } | null;
   readonly seq: number;
 }
 
@@ -54,6 +62,7 @@ export const EMPTY_MOD_UI_VIEW: ModUiThreadView = {
   toasts: [],
   asks: [],
   focus: null,
+  scroll: null,
   seq: 0,
 };
 
@@ -125,7 +134,17 @@ export function applyModUiPush(view: ModUiThreadView, push: ModUiPush): ModUiThr
         },
       };
     case "scroll":
-      return view;
+      return {
+        ...view,
+        seq,
+        scroll: {
+          seq,
+          component: push.component,
+          instanceId: push.instanceId,
+          offset: push.offset,
+          followEnd: push.followEnd === true,
+        },
+      };
   }
 }
 

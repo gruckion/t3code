@@ -449,6 +449,24 @@ export const ModUiAction = Schema.Union([
   Schema.Struct({ subtype: Schema.Literal("ui_pane_show"), id: Schema.String }),
   Schema.Struct({ subtype: Schema.Literal("ui_pane_focus"), id: Schema.NullOr(Schema.String) }),
   Schema.Struct({ subtype: Schema.Literal("ui_close"), id: Schema.String }),
+  /** The person scrolled a Pane or the band; the CLI answers `{moved, offset?}`. */
+  Schema.Struct({
+    subtype: Schema.Literal("ui_scroll"),
+    ...SiteAddress,
+    offset: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    /** Rows moved since the last report. */
+    by: Schema.Int,
+    bodyRows: Schema.Int,
+    contentRows: Schema.Int,
+  }),
+  /** Focus moved into, around or out of a Pane or the band. */
+  Schema.Struct({
+    subtype: Schema.Literal("ui_focus"),
+    ...SiteAddress,
+    isHeld: Schema.Boolean,
+    element: Schema.optionalKey(Schema.Struct({ plugin: PluginName, key: Schema.String })),
+    by: Schema.optionalKey(Schema.Literals(["person", "auto"])),
+  }),
   Schema.Struct({
     subtype: Schema.Literal("ui_message"),
     ...ClientAddress,
