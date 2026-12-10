@@ -185,7 +185,8 @@ export function ModPanePanel(props: { readonly surface: ModPaneSurface }) {
           title: pane.title,
           isFocused,
           bodyColumns: metrics.bodyColumns,
-          placement: pane.placement,
+          // Desktop draws roster panes in its side dock (`placement:"dock"`); T3 has no rail.
+          placement: "dock",
           scroll: { offset: metrics.offset, bodyRows: metrics.bodyRows },
           view: {},
         })}
