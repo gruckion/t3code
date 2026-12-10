@@ -10212,7 +10212,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             surface: MOD_UI_SURFACE,
             client_id: CLAUDE_MOD_UI_CLIENT_ID,
             answers: [...MOD_UI_ASK_KINDS],
-            draws: ["Input", "Select", "Progress", "Shader"],
+            draws: ["Theme", "Input", "Select", "Progress", "Shader"],
           });
           context.modUiServing = true;
           yield* emitModUiPush(context, { type: "serving", serving: true });

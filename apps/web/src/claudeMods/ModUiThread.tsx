@@ -3,6 +3,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import { createContext, type ReactNode, use, useState, useSyncExternalStore } from "react";
 
 import { ModNotices } from "./ModNotices";
+import { ModTheme } from "./theme/ModTheme";
 import { modUiEnvironment } from "~/state/modUi";
 import { useEnvironmentQuery } from "~/state/query";
 
@@ -109,6 +110,7 @@ function ServingThread(props: {
   return (
     <ModUiThreadContext value={thread}>
       {thread === null ? null : <ModNotices view={thread.view} />}
+      {thread === null ? null : <ModTheme thread={thread} />}
       {props.children}
     </ModUiThreadContext>
   );

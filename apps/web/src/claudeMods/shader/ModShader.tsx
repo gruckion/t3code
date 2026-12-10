@@ -12,7 +12,7 @@ import {
 
 // Ported from Claude Desktop 7.37095.0 (pretty/cc163ab8f-rtg573Zr.js, `PointerBackdrop`).
 // Timings, rests and storage keys match Desktop so a shader starts, pauses and gives up the same.
-// Left out: Desktop's frosted glass and CSS veils, which T3 does not draw.
+// Left out: Desktop's GPU-frosted glass and veils; ModTheme draws the glass in CSS instead.
 
 const START_MS = 1000;
 const UNSURE_RETRY_MS = 1500;
@@ -105,6 +105,8 @@ export type ModShaderProps = {
   readonly onBackdropClick?: (x: number, y: number) => void;
   /** The prompt box, which the shader reads as `composer`. */
   readonly composer?: () => DOMRect | undefined;
+  /** The Svg animates, so the shader reads a fresh picture of it every other frame. */
+  readonly isMoving?: boolean;
 };
 
 /**
@@ -112,7 +114,14 @@ export type ModShaderProps = {
  * worker (or on the page where a canvas cannot move to a worker). It fills its parent, so
  * place it in a positioned box behind the app.
  */
-export function ModShader({ ir, values, svg, onBackdropClick, composer }: ModShaderProps) {
+export function ModShader({
+  ir,
+  values,
+  svg,
+  onBackdropClick,
+  composer,
+  isMoving = false,
+}: ModShaderProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const postRef = useRef<((message: EngineMessage, transfer?: Transferable[]) => void) | null>(
@@ -146,6 +155,7 @@ export function ModShader({ ir, values, svg, onBackdropClick, composer }: ModSha
     let stage = "";
     let drawn: readonly [number, number] = [0, 0];
     let finishParting: (() => void) | null = null;
+    let movingFrame = 0;
 
     const post = (message: EngineMessage, transfer: Transferable[] = []) =>
       postRef.current?.(message, transfer);
@@ -160,7 +170,7 @@ export function ModShader({ ir, values, svg, onBackdropClick, composer }: ModSha
       brush.fillRect(0, 0, brush.canvas.width, brush.canvas.height);
       brush.drawImage(image, 0, 0, brush.canvas.width, brush.canvas.height);
       const picture = brush.canvas.transferToImageBitmap();
-      post({ kind: "underlay", picture, isMoving: false }, [picture]);
+      post({ kind: "underlay", picture, isMoving }, [picture]);
       isPictured = true;
     };
 
@@ -223,6 +233,7 @@ export function ModShader({ ir, values, svg, onBackdropClick, composer }: ModSha
       isStopped = true;
       clearTimeout(startTimer);
       clearInterval(stageTimer);
+      cancelAnimationFrame(movingFrame);
       removeEventListener("blur", forget);
       document.removeEventListener("visibilitychange", forget);
       removeEventListener("pagehide", forget);
@@ -355,6 +366,14 @@ export function ModShader({ ir, values, svg, onBackdropClick, composer }: ModSha
       stopPointers = trackPointers(host, post, click);
       sendStage();
       if (image.complete) sendUnderlay();
+      // As Desktop's `je`: a moving Svg is pictured again every other frame while it plays.
+      let isOddFrame = false;
+      const repicture = () => {
+        isOddFrame = !isOddFrame;
+        if (!isOddFrame && !isPaused) sendUnderlay();
+        movingFrame = requestAnimationFrame(repicture);
+      };
+      if (isMoving) movingFrame = requestAnimationFrame(repicture);
     };
 
     motion.addEventListener("change", onMotion);
@@ -377,7 +396,7 @@ export function ModShader({ ir, values, svg, onBackdropClick, composer }: ModSha
       parting = Promise.all([parting, parted]).then(() => undefined);
       post({ kind: "part" });
     };
-  }, [scene]);
+  }, [scene, isMoving]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Hands the running engine new values; it eases to them without restarting.
   useEffect(() => {

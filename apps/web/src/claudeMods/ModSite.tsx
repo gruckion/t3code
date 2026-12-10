@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { ModSurface } from "./ModSurface";
 import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
+import { styledVariant } from "./theme/desktopThemeStyle.js";
+import { useThemeStyleOn } from "./theme/themeState";
 
 /** A component Desktop asks for in place of one of its own rows or controls. */
 export type ModSiteComponent =
@@ -35,6 +37,26 @@ export interface ModSiteProps<P extends Readonly<Record<string, unknown>>> {
  * else, and for components no mod hooks, the stock row draws as it always does.
  */
 export function ModSite<P extends Readonly<Record<string, unknown>>>(props: ModSiteProps<P>) {
+  const isStyled = useThemeStyleOn();
+  const site = <HookedSite {...props} />;
+  if (!isStyled) return site;
+  // A theme's style picks each message's rule by the row's id, as Desktop's `nb` does.
+  const variant =
+    props.component === "ToolUse"
+      ? "tool"
+      : props.component === "UserMessage" || props.component === "AssistantMessage"
+        ? styledVariant({ component: props.component, requestId: props.instanceId })
+        : undefined;
+  return variant === undefined ? (
+    site
+  ) : (
+    <div data-engine-styled={variant} className="contents">
+      {site}
+    </div>
+  );
+}
+
+function HookedSite<P extends Readonly<Record<string, unknown>>>(props: ModSiteProps<P>) {
   const thread = useModUiThread();
   const hooked = useHookedFor(thread, props.component);
   const invalidation = useInstanceInvalidation(

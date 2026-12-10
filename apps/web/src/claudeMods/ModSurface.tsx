@@ -27,15 +27,20 @@ import { drawTree, type EngineDrawing, type EngineHandlers } from "./engine/rend
 import { ModShader } from "./shader/ModShader";
 import { observeResize } from "~/lib/observeResize";
 import { isDrawable, type SurfaceMetrics } from "./surfaces";
+import { paletteShadowSheet } from "./theme/themeState";
 
 let engineSheets: ReadonlyArray<CSSStyleSheet> | null = null;
 function sheetsOnce(): ReadonlyArray<CSSStyleSheet> {
   if (engineSheets !== null) return engineSheets;
-  engineSheets = [desktopTokensCss, desktopShadowCss].map((css) => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    return sheet;
-  });
+  engineSheets = [
+    ...[desktopTokensCss, desktopShadowCss].map((css) => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      return sheet;
+    }),
+    // A mod theme's palette over Desktop's stock tokens; empty while no palette is on.
+    paletteShadowSheet(),
+  ];
   return engineSheets;
 }
 
