@@ -139,6 +139,40 @@ const WirePush = Schema.Union([
 ]);
 const decodeWirePushOption = Schema.decodeUnknownOption(WirePush);
 
+const WireCommands = Schema.Struct({
+  subtype: Schema.Literal("commands_changed"),
+  commands: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      description: Schema.optionalKey(Schema.String),
+      argumentHint: Schema.optionalKey(Schema.String),
+    }),
+  ),
+});
+const decodeWireCommandsOption = Schema.decodeUnknownOption(WireCommands);
+
+/** A `commands_changed` message as the session's slash commands; none for other messages. */
+export function decodeWireCommands(message: unknown): Option.Option<ModUiPush> {
+  return Option.map(decodeWireCommandsOption(message), (changed) => {
+    const seen = new Set<string>();
+    const commands = changed.commands.flatMap((command) => {
+      const name = command.name.trim();
+      if (name === "" || seen.has(name)) return [];
+      seen.add(name);
+      const description = command.description === undefined ? "" : command.description.trim();
+      const hint = command.argumentHint === undefined ? "" : command.argumentHint.trim();
+      return [
+        {
+          name,
+          ...(description === "" ? {} : { description }),
+          ...(hint === "" ? {} : { input: { hint } }),
+        },
+      ];
+    });
+    return { type: "commands", commands };
+  });
+}
+
 /** A `system` message whose subtype starts with `ui_`, as T3 forwards it; none for others. */
 export function decodeWirePush(message: unknown): Option.Option<ModUiPush> {
   const subtype =

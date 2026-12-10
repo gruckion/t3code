@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { ThreadId } from "./baseSchemas.ts";
+import { ServerProviderSlashCommand } from "./server.ts";
 
 /**
  * Claude Code mod UI: the CLI serves `ui.render` trees and pushes over the stream-json control
@@ -637,6 +638,11 @@ export const ModUiPush = Schema.Union([
     type: Schema.Literal("notify_cancel"),
     source: Schema.String,
     key: optionalString,
+  }),
+  /** The session's slash commands, mods' included, after a mod registered or dropped one. */
+  Schema.Struct({
+    type: Schema.Literal("commands"),
+    commands: Schema.Array(ServerProviderSlashCommand),
   }),
   Schema.Struct({ type: Schema.Literal("ask"), askId: Schema.String, ask: ModUiAsk }),
 ]);

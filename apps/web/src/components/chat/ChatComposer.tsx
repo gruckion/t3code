@@ -1,4 +1,5 @@
 import { copySnapshot } from "./copySnapshot";
+import { useModUiThread } from "../../claudeMods/ModUiThread";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -1165,9 +1166,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProviderSkills = selectedProviderStatus
     ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SKILLS;
-  const selectedProviderSlashCommands = selectedProviderStatus
+  const providerSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
+  // A live Claude session lists the commands its mods register as they change.
+  const modCommands = useModUiThread()?.view.commands;
+  const selectedProviderSlashCommands =
+    modCommands === undefined || modCommands === null
+      ? providerSlashCommands
+      : [
+          ...modCommands,
+          ...providerSlashCommands.filter(
+            (command) => !modCommands.some((modCommand) => modCommand.name === command.name),
+          ),
+        ];
   const { refresh: refreshWorkspaceSnapshotOnTyping, scanning: workspaceSkillsScanning } =
     useProviderWorkspaceSnapshotRefresh({
       environmentId,

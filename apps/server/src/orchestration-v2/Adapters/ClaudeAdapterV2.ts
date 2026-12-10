@@ -190,7 +190,12 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { snapshotMcpApp } from "../../mcpApps/McpAppSnapshot.ts";
-import { decodeWireAsk, decodeWirePaneRoster, decodeWirePush } from "../../modUi/modUiWire.ts";
+import {
+  decodeWireAsk,
+  decodeWireCommands,
+  decodeWirePaneRoster,
+  decodeWirePush,
+} from "../../modUi/modUiWire.ts";
 import {
   claudeProgramReader,
   claudeProgramWasReplaced,
@@ -12602,6 +12607,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               context.unansweredRequestSince = undefined;
               yield* clearUnansweredRequestWatch(context);
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
+            }
+          }
+          // A mod registered or dropped a slash command; the composer lists the new set.
+          if (liveQuery.modUiServing) {
+            const commands = decodeWireCommands(message);
+            if (Option.isSome(commands)) {
+              yield* emitProviderEvent({
+                type: "mod_ui.pushed",
+                driver: CLAUDE_PROVIDER,
+                threadId: liveQuery.modUiThreadId,
+                push: commands.value,
+              });
             }
           }
           // Claude Code mod UI pushes are live-only; they never reach the transcript.

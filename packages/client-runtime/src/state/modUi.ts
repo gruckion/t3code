@@ -4,6 +4,7 @@ import {
   type ModUiPaneRoster,
   type ModUiPush,
   type ModUiStatusLine,
+  type ServerProviderSlashCommand,
   WS_METHODS,
 } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
@@ -56,6 +57,8 @@ export interface ModUiThreadView {
     readonly seq: number;
     readonly push: Extract<ModUiPush, { type: "notify" | "notify_cancel" }>;
   }>;
+  /** The session's slash commands from its last `commands_changed`; null until one arrives. */
+  readonly commands: ReadonlyArray<ServerProviderSlashCommand> | null;
   readonly seq: number;
 }
 
@@ -70,6 +73,7 @@ export const EMPTY_MOD_UI_VIEW: ModUiThreadView = {
   focus: null,
   scroll: null,
   notices: [],
+  commands: null,
   seq: 0,
 };
 
@@ -125,6 +129,8 @@ export function applyModUiPush(view: ModUiThreadView, push: ModUiPush): ModUiThr
     case "notify":
     case "notify_cancel":
       return { ...view, seq, notices: [...view.notices, { seq, push }].slice(-MAX_HELD_NOTICES) };
+    case "commands":
+      return { ...view, seq, commands: push.commands };
     case "ask":
       return {
         ...view,
