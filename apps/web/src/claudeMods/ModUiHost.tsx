@@ -8,9 +8,10 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { pressedRecently } from "./activation";
+import { clearModPromptSuggestion, suggestModPrompt } from "./modPromptSuggestion";
 import { ModSurface } from "./ModSurface";
 import { MOD_SURFACES } from "./surfaces";
-import { useInstanceInvalidation } from "./useInstanceInvalidation";
+import { useInstanceInvalidation } from "./ModUiThread";
 
 const DEFAULT_TOAST_MS = 4_000;
 
@@ -21,7 +22,11 @@ const toastTimeout = (timeoutMs: number | undefined) =>
     6_000,
   );
 
-function answerAsk(threadRef: ScopedThreadRef, ask: ModUiAsk): Promise<ModUiAskAnswer> {
+function answerAsk(
+  threadRef: ScopedThreadRef,
+  ask: ModUiAsk,
+  isWorking: boolean,
+): Promise<ModUiAskAnswer> {
   const drafts = useComposerDraftStore.getState();
   const draft = drafts.getComposerDraft(threadRef);
   const prompt = draft === null ? "" : draft.prompt;
@@ -38,8 +43,12 @@ function answerAsk(threadRef: ScopedThreadRef, ask: ModUiAsk): Promise<ModUiAskA
     case "ui_prompt_fill":
       drafts.setPrompt(threadRef, ask.mode === "replace" ? ask.text : prompt + ask.text);
       return Promise.resolve({ kind: "ui_prompt_fill", filled: true });
-    case "ui_prompt_suggest":
-      return Promise.resolve({ kind: "ui_prompt_suggest", shown: false });
+    case "ui_prompt_suggest": {
+      // Desktop shows it only in an empty composer while no turn runs (c95e4d2cf `suggest`).
+      const shown = prompt === "" && !isWorking && ask.text.trim() !== "";
+      if (shown) suggestModPrompt(threadRef, ask.text);
+      return Promise.resolve({ kind: "ui_prompt_suggest", shown });
+    }
     case "ui_read_selection": {
       const text = window.getSelection()?.toString();
       return Promise.resolve(
@@ -72,7 +81,10 @@ export function ModUiHost({ threadRef, isWorking, cwd }: ModUiHostProps) {
   const answeredAsks = useRef(new Set<string>());
   const [isBandDrawn, setBandDrawn] = useState(false);
 
-  const bandInvalidation = useInstanceInvalidation(view, "above-prompt");
+  const bandInvalidation = useInstanceInvalidation(view, {
+    component: "AbovePrompt",
+    instanceId: "above-prompt",
+  });
 
   const showToasts = useEffectEvent((upTo: number) => {
     if (view === null) return;
@@ -95,7 +107,7 @@ export function ModUiHost({ threadRef, isWorking, cwd }: ModUiHostProps) {
     for (const { askId, ask } of view.asks) {
       if (answeredAsks.current.has(askId)) continue;
       answeredAsks.current.add(askId);
-      void answerAsk(threadRef, ask).then((reply) =>
+      void answerAsk(threadRef, ask, isWorking).then((reply) =>
         answer({ environmentId, input: { threadId, askId, answer: reply } }),
       );
     }
@@ -103,6 +115,12 @@ export function ModUiHost({ threadRef, isWorking, cwd }: ModUiHostProps) {
   const lastAskId = view === null ? null : (view.asks.at(-1)?.askId ?? null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Answers the CLI's asks (clipboard, prompt, selection) from this page once each.
   useEffect(() => answerAsks(lastAskId), [lastAskId]);
+
+  // A mod's suggested prompt lasts until the next turn starts.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clears the module-level suggestion store when a turn starts.
+  useEffect(() => {
+    if (isWorking) clearModPromptSuggestion(threadRef);
+  }, [isWorking, threadRef]);
 
   if (view === null || !view.serving) return null;
   const band = MOD_SURFACES.AbovePrompt;

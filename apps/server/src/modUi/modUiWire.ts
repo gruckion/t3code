@@ -2,7 +2,9 @@ import {
   type ModUiAction,
   type ModUiAsk,
   ModUiClientModule,
+  MOD_UI_RENDER_SITES,
   MOD_UI_SURFACE,
+  type ModUiSiteAddress,
   type ModUiPaneRoster,
   type ModUiPush,
   type ModUiRenderAnswer,
@@ -146,20 +148,23 @@ const WireInstance = Schema.Struct({
   instance_id: Schema.String,
 });
 const decodeWireInstance = Schema.decodeUnknownOption(WireInstance);
+const RENDER_SITES: ReadonlySet<string> = new Set(MOD_UI_RENDER_SITES);
 /**
- * The instance ids an invalidation names on the desktop surface, as Claude Desktop reads them
- * (cbf8a083c `R`): every entry `{surface, component, instance_id}`, at most 256, else it names
- * none and every instance re-asks.
+ * The sites an invalidation names on the desktop surface, as Claude Desktop reads them
+ * (cbf8a083c `R`): every entry `{surface, component, instance_id}` with a component Desktop
+ * draws, at most 256, else it names none and every site re-asks.
  */
 function invalidatedInstances(
   instances: ReadonlyArray<unknown> | undefined,
-): ReadonlyArray<string> | undefined {
+): ReadonlyArray<ModUiSiteAddress> | undefined {
   if (instances === undefined || instances.length === 0 || instances.length > 256) return undefined;
-  const named = instances.flatMap((entry) => Option.toArray(decodeWireInstance(entry)));
+  const named = instances.flatMap((entry) =>
+    Option.toArray(decodeWireInstance(entry)).filter((site) => RENDER_SITES.has(site.component)),
+  );
   if (named.length !== instances.length) return undefined;
   return named
     .filter((entry) => entry.surface === MOD_UI_SURFACE)
-    .map((entry) => entry.instance_id);
+    .map((entry) => ({ component: entry.component, instanceId: entry.instance_id }));
 }
 
 const WireCommands = Schema.Struct({

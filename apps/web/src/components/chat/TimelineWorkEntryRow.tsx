@@ -1,5 +1,10 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { ModSite } from "../../claudeMods/ModSite";
+import {
+  useHookedFor,
+  useInstanceInvalidation,
+  useModUiThread,
+} from "../../claudeMods/ModUiThread";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
   getQuestionAnswerPreview,
@@ -349,7 +354,7 @@ type WorkEntryRowProps = {
 type TurnItem = NonNullable<TimelineWorkEntry["projectedItem"]>["item"];
 
 /** Desktop's ToolUse props for a Claude tool call, named as the CLI names the tool. */
-function claudeToolUse(item: TurnItem) {
+export function claudeToolUse(item: TurnItem) {
   const id = item.nativeItemRef?.nativeId;
   if (id === undefined || id === null) return null;
   const call = claudeToolCall(item);
@@ -405,12 +410,15 @@ export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEn
     const toolUse = item === undefined ? null : claudeToolUse(item);
     if (toolUse === null) return <WorkEntryLogRow {...props} />;
     return (
-      <ModSite
-        component="ToolUse"
-        instanceId={toolUse.tool_use_id}
-        props={toolUse}
-        renderStock={() => <WorkEntryLogRow {...props} />}
-      />
+      <>
+        <ModSite
+          component="ToolUse"
+          instanceId={toolUse.tool_use_id}
+          props={toolUse}
+          renderStock={() => <WorkEntryLogRow {...props} />}
+        />
+        <ModToolResult workEntry={props.workEntry} toolUse={toolUse} />
+      </>
     );
   }
   const ctx = use(TimelineRowCtx);
@@ -457,6 +465,77 @@ export function ViewedImagesTimelineRow({
         ) : null;
       })}
     </div>
+  );
+}
+
+/**
+ * The result block Desktop asks a mod about under a standalone, finished tool row
+ * (c95e4d2cf `is`, `vs`): a mod may rewrite its `output`, or draw a tree with ink under the row.
+ * T3 keeps a tool's output inside its row, so the block shows only a rewritten output.
+ */
+function ModToolResult({
+  workEntry,
+  toolUse,
+}: {
+  workEntry: TimelineWorkEntry;
+  toolUse: NonNullable<ReturnType<typeof claudeToolUse>>;
+}) {
+  const groupView = use(WorkGroupViewCtx);
+  const ctx = use(TimelineRowCtx);
+  const thread = useModUiThread();
+  const seq = useInstanceInvalidation(thread === null ? null : thread.view, {
+    component: "ToolResult",
+  });
+  const hooked = useHookedFor(thread, "ToolResult", seq);
+  const projected = workEntry.projectedItem;
+  // Desktop asks for a finished call that stands alone, never one inside a tool group.
+  const asks = thread !== null && hooked !== false && groupView === null && !toolUse.isRunning;
+  // The transcript leaves out long output; the call's full item carries it.
+  const fetches =
+    asks &&
+    toolUse.output === undefined &&
+    projected !== undefined &&
+    turnItemNeedsDetailFetch(projected.item);
+  const detail = useTurnItemDetail(
+    fetches && projected !== undefined
+      ? {
+          environmentId: ctx.activeThreadEnvironmentId,
+          threadId: projected.sourceThreadId,
+          itemId: projected.sourceItemId,
+          revision: turnItemDetailRevision(projected.item),
+        }
+      : null,
+    ctx.turnItemSource?.detail,
+  );
+  const fetched = detail.data?.item;
+  const fetchedToolUse = fetched === undefined || fetched === null ? null : claudeToolUse(fetched);
+  const output =
+    toolUse.output !== undefined
+      ? toolUse.output
+      : fetchedToolUse === null
+        ? undefined
+        : fetchedToolUse.output;
+  if (!asks || output === undefined || output === null) return null;
+  return (
+    <ModSite
+      component="ToolResult"
+      instanceId={toolUse.tool_use_id}
+      props={{
+        tool_use_id: toolUse.tool_use_id,
+        tool: toolUse.tool,
+        output,
+        isErrored: toolUse.isErrored,
+      }}
+      placement="inkOnly"
+      renderStock={(props) => {
+        const shown = props["output"];
+        return typeof shown === "string" && shown !== output ? (
+          <WorkLogDetails>
+            <pre className={toolCallExpandedBodyClassName}>{shown}</pre>
+          </WorkLogDetails>
+        ) : null;
+      }}
+    />
   );
 }
 

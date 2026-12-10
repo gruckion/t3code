@@ -19,11 +19,21 @@ describe("mod UI wire", () => {
     const mobileBand = { surface: "mobile", component: "AbovePrompt", instance_id: "phone-band" };
     expect(
       decodeWirePush({ subtype: "ui_invalidate", instances: [desktopBand, mobileBand] }),
-    ).toEqual(Option.some({ type: "invalidate", instances: ["above-prompt"] }));
+    ).toEqual(
+      Option.some({
+        type: "invalidate",
+        instances: [{ component: "AbovePrompt", instanceId: "above-prompt" }],
+      }),
+    );
     // An entry Desktop cannot read makes the whole push name no instance.
     expect(
       decodeWirePush({ subtype: "ui_invalidate", instances: [desktopBand, "above-prompt"] }),
     ).toEqual(Option.some({ type: "invalidate" }));
+    // So does a component Desktop never draws (Placed, Underlay...).
+    const placed = { surface: "desktop", component: "Placed", instance_id: "row" };
+    expect(decodeWirePush({ subtype: "ui_invalidate", instances: [desktopBand, placed] })).toEqual(
+      Option.some({ type: "invalidate" }),
+    );
     expect(
       decodeWirePush({ subtype: "ui_toast", plugin: "p", text: "a\u0007b", timeout_ms: 9000 }),
     ).toEqual(Option.some({ type: "toast", plugin: "p", text: "a b", timeoutMs: 9000 }));

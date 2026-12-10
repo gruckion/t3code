@@ -265,6 +265,35 @@ export const isDrawable = (node: ModUiNode): boolean => {
   }
 };
 
+const FLOAT_PROPS = new Set(["position", "top", "bottom", "left", "right", "anchor"]);
+/** A float (an absolute Box) drawn in its cell's flow, as Desktop anchors it to the cell. */
+const unfloat = (node: ModUiNode): ModUiNode => {
+  if (typeof node === "string" || (node.type !== "Box" && node.type !== "Text")) return node;
+  const props =
+    node.type === "Box" && node.props !== undefined
+      ? Object.fromEntries(Object.entries(node.props).filter(([key]) => !FLOAT_PROPS.has(key)))
+      : node.props;
+  return {
+    ...node,
+    ...(props === undefined ? {} : { props }),
+    ...(node.children === undefined ? {} : { children: node.children.map(unfloat) }),
+  };
+};
+/**
+ * Desktop's BesidePrompt cells (c95e4d2cf `Cc`): each Box child of the tree is a cell, laid
+ * left to right along the gutter's foot, its floats drawn above it.
+ */
+const besidePromptShape = (tree: ModUiNode): ModUiNode => ({
+  type: "Box",
+  props: { flexDirection: "row", alignItems: "flex-end", columnGap: 1, height: "100%" },
+  children:
+    typeof tree !== "string" && tree.type === "Box"
+      ? (tree.children ?? []).flatMap((cell) =>
+          typeof cell !== "string" && cell.type === "Box" ? [unfloat(cell)] : [],
+        )
+      : [],
+});
+
 const scrollOf = (metrics: SurfaceMetrics) => ({
   offset: metrics.offset,
   bodyRows: metrics.bodyRows,
@@ -282,6 +311,19 @@ export const MOD_SURFACES = {
     }),
     surfaceCss: BAND_CSS,
     reservedInline: bandCloseWidth,
+  },
+  BesidePrompt: {
+    propsOf: (metrics, host) => ({
+      maxColumns: metrics.bodyColumns,
+      floatRows: Math.min(14, metrics.bodyRows),
+      floatColumns: metrics.bodyColumns,
+      isWorking: host.isWorking,
+      view: {},
+    }),
+    // Only what a mod inks takes the pointer (Desktop's `Zc`).
+    surfaceCss:
+      ":host{pointer-events:none}*{pointer-events:none}[data-ink],[data-solid],button,a,input,select,textarea{pointer-events:auto}",
+    shapeTree: besidePromptShape,
   },
   SessionMode: {
     propsOf: () => ({ modes: [] }),

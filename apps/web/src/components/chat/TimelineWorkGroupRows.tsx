@@ -58,7 +58,9 @@ import {
   ThreadReadLabel,
   ReasoningTraceContent,
   SimpleWorkEntryRow,
+  claudeToolUse,
 } from "./TimelineWorkEntryRow";
+import { ModDrawing } from "../../claudeMods/ModDrawing";
 import {
   sliceThoughtPreviewSource,
   thoughtPreviewMarkdown,
@@ -344,14 +346,26 @@ function ExpandedWorkGroupEntries({
 
 const workEntryKey = (entry: TimelineWorkEntry) => entry.id;
 
-const SPINNER_PROPS = { word: "Working", suffix: "\u2026", mode: "responding" };
+const SPINNER_PROPS = { word: "Working", message: null, suffix: "\u2026", mode: "responding" };
+const THINKING_SPINNER_PROPS = {
+  word: "Thinking",
+  message: null,
+  suffix: "\u2026",
+  mode: "thinking",
+};
 
 /** Desktop's spinner words when a mod rewrote them (`Oy`); null keeps T3's own label. */
 function spinnerWords(props: Readonly<Record<string, unknown>>): string | null {
   const message = props["message"];
   const word = props["word"];
   const text = typeof message === "string" ? message : typeof word === "string" ? word : null;
-  if (text === null || (text === SPINNER_PROPS.word && typeof message !== "string")) return null;
+  if (
+    text === null ||
+    ((text === SPINNER_PROPS.word || text === THINKING_SPINNER_PROPS.word) &&
+      typeof message !== "string" &&
+      props["suffix"] === "\u2026")
+  )
+    return null;
   const suffix = typeof props["suffix"] === "string" ? props["suffix"] : "\u2026";
   return suffix === "\u2026" && /(\u2026|\.\.\.)$/.test(text) ? text : text + suffix;
 }
@@ -477,14 +491,14 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
   if (isPreparingWorktree || isCompacting) return <WorkLogRow label="" />;
   // A failed group keeps this disclosure while an approval waits, but nothing is thinking then.
   const live = ctx.pendingApprovals.size === 0;
-  const activity = (
+  const stockLabel =
+    (providerStartingLabel === null ? null : m(providerStartingLabel)) ??
+    row.label ??
+    liveAnswerPreview ??
+    gt`Thinking`;
+  const activityWith = (label: ReactNode) => (
     <LiveActivityRow
-      label={
-        (providerStartingLabel === null ? null : m(providerStartingLabel)) ??
-        row.label ??
-        liveAnswerPreview ??
-        gt`Thinking`
-      }
+      label={label}
       iconName="brain"
       iconNode={
         providerStarting === null ? undefined : (
@@ -498,6 +512,20 @@ export function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind:
       active={live}
       shimmer={live}
     />
+  );
+  // The row that carries the turn's mark: Desktop's Spinner site, its words a mod may rewrite.
+  const activity = live ? (
+    <ModSite
+      component="Spinner"
+      instanceId="main"
+      props={THINKING_SPINNER_PROPS}
+      renderStock={(props) => {
+        const words = spinnerWords(props);
+        return activityWith(words === null ? stockLabel : words);
+      }}
+    />
+  ) : (
+    activityWith(stockLabel)
   );
   const { groupId } = row;
   if (groupId === undefined) return activity;
@@ -747,15 +775,48 @@ export function WorkGroupToggleTimelineRow({
   const ctx = use(TimelineRowCtx);
   const serverIcon = useMcpServerIcon(row.toolSourceKey);
   return (
-    <WorkGroupHeader
-      label={row.summary}
-      iconName={row.toolSurface ?? toolGroupSummaryIconName(row.summaryKind)}
-      toolIcon={row.toolIcon ?? serverIcon}
-      failed={row.hasFailure}
-      expanded={row.expanded}
-      createdAt={row.createdAt}
-      timestampFormat={ctx.timestampFormat}
-      onToggle={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
+    <>
+      <WorkGroupHeader
+        label={row.summary}
+        iconName={row.toolSurface ?? toolGroupSummaryIconName(row.summaryKind)}
+        toolIcon={row.toolIcon ?? serverIcon}
+        failed={row.hasFailure}
+        expanded={row.expanded}
+        createdAt={row.createdAt}
+        timestampFormat={ctx.timestampFormat}
+        onToggle={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
+      />
+      <ModToolGroupDrawing entries={row.groupedEntries} />
+    </>
+  );
+}
+
+/**
+ * Desktop's drawing for a folded run of tool calls (c95e4d2cf `gs`, c2719cf1b `PS`): asked as
+ * `ToolGroup` under `group:<first call>` with each call's ToolUse props, but not while a call
+ * waits on the person.
+ */
+function ModToolGroupDrawing({ entries }: { entries: ReadonlyArray<TimelineWorkEntry> }) {
+  const calls = entries.flatMap((entry) => {
+    const item = entry.projectedItem?.item;
+    const call = item === undefined ? null : claudeToolUse(item);
+    if (call === null) return [];
+    // Desktop leaves out the output of a call still running or failed (`jS`).
+    const { output, ...rest } = call;
+    return [rest.isRunning || rest.isErrored || output === undefined ? rest : { ...rest, output }];
+  });
+  const first = calls[0];
+  const isWaiting = entries.some((entry) => entry.projectedItem?.item.status === "waiting");
+  if (first === undefined || isWaiting) return null;
+  const props = { calls, isActive: calls.some((call) => call.isRunning), isExpanded: false };
+  return (
+    <ModDrawing
+      component="ToolGroup"
+      instanceId={`group:${first.tool_use_id}`}
+      propsOf={() => props}
+      surfaceCss=""
+      className="block min-w-0 px-1"
+      blankClassName="hidden"
     />
   );
 }

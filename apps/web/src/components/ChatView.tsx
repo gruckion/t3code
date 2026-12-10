@@ -2,6 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { ModBesidePrompt } from "~/claudeMods/ModBesidePrompt";
 import { ModUiHost } from "~/claudeMods/ModUiHost";
 import { ModPaneRosterSync } from "~/claudeMods/ModPaneSurface";
 import { ModUiThreadProvider } from "~/claudeMods/ModUiThread";
@@ -4245,6 +4246,9 @@ export default function ChatView(props: ChatViewProps) {
                       />
                     ) : null}
                     <div className="relative">
+                      {activeThreadRef !== null && isServerThread ? (
+                        <ModBesidePrompt isWorking={isWorking} />
+                      ) : null}
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
