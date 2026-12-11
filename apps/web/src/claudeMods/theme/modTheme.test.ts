@@ -1,12 +1,17 @@
+import { resolveTheme } from "@pierre/diffs";
 import { describe, expect, it } from "vite-plus/test";
+
+import { resolveDiffThemeName, setModCodeTheme } from "~/lib/diffRendering";
 
 import { parseStillGround } from "./desktopGround.js";
 import { paletteTable, parseModPalette } from "./desktopPalette.js";
 import { parseThemeSound } from "./desktopSound.js";
+import { fontRefusal, loadThemeFonts } from "./desktopThemeFonts.js";
 import { parseThemeStyle, styledVariant, themeStyleVariables } from "./desktopThemeStyle.js";
 import exLook from "./fixtures/ex-look.answers.json";
 import full from "./fixtures/t3-theme-full.answers.json";
 import { paletteDocumentCss, paletteShadowCss } from "./modPaletteCss";
+import { type ThreadMoment, threadCues, workCounts } from "./threadCues";
 
 // The answers Claude Code 2.1.341 gave a desktop client for `Theme` instances: t3-theme-full
 // (corpus/synthetic) and ex-look (conformance/example-mods), from proof/protocol.
@@ -90,5 +95,99 @@ describe("a mod theme's sound and ground", () => {
       style: { backgroundColor: "var(--cds-surface-1)" },
     });
     expect(parseStillGround({ scene: "t3-grid", color: "#000000" })).toBeNull();
+  });
+});
+
+describe("a mod palette's code theme", () => {
+  it("keeps the names Desktop offers and drops the rest, as Desktop's ve does", () => {
+    expect(parseModPalette(full.theme.props.colors)?.codeTheme).toEqual({ dark: "monokai" });
+  });
+
+  it("puts the palette's code theme over T3's once it loads, and keeps T3's for one it lacks", async () => {
+    setModCodeTheme({ light: "claude-light", dark: "monokai" });
+    try {
+      expect(resolveDiffThemeName("dark")).toBe("pierre-dark");
+      await resolveTheme("monokai", "highlights");
+      expect(resolveDiffThemeName("dark")).toBe("monokai");
+      expect(resolveDiffThemeName("light")).toBe("t3-light");
+      await expect(resolveTheme("claude-light", "highlights")).rejects.toThrow();
+      expect(resolveDiffThemeName("light")).toBe("t3-light");
+    } finally {
+      setModCodeTheme(undefined);
+    }
+    expect(resolveDiffThemeName("dark")).toBe("pierre-dark");
+  });
+});
+
+describe("a mod theme's fonts", () => {
+  // The smallest font Desktop's check takes: a TrueType header with no tables.
+  const EMPTY_TTF = Uint8Array.from([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const ID = "a".repeat(64);
+
+  it("fetches a font in chunks under a private name, as Desktop's pt does", async () => {
+    const asked: Array<string> = [];
+    const fonts = await loadThemeFonts(
+      async (request) => {
+        asked.push(request.requestId);
+        return { props: { bytes: 12, of: 1, data: btoa(String.fromCharCode(...EMPTY_TTF)) } };
+      },
+      [{ family: "Quill", weight: 700, italic: true, id: ID }],
+      () => false,
+    );
+    expect(asked).toEqual([`font:${ID}:0`]);
+    expect(fonts).toHaveLength(1);
+    expect(fonts[0]).toMatchObject({ family: "Quill", weight: "700", isItalic: true });
+    expect(fonts[0]?.privateName).toMatch(/^mod-font-/);
+  });
+
+  it("refuses a font collection and drops a font without a hash id", async () => {
+    expect(fontRefusal(new TextEncoder().encode("ttcf00000000"))).toMatch(/not a collection/);
+    const fonts = await loadThemeFonts(
+      async () => undefined,
+      [{ family: "Quill", id: "short" }],
+      () => false,
+    );
+    expect(fonts).toEqual([]);
+  });
+
+  it("names a loaded font first and the generic family's Desktop token after it", () => {
+    const style = parseThemeStyle({ Text: { fontFamily: ["Quill", "serif"] } });
+    if (typeof style === "string") throw new Error(style);
+    const result = themeStyleVariables(style, {
+      messageColors: {},
+      literalOf: () => "",
+      fontNames: new Map([["Quill", "mod-font-1"]]),
+      keepsOwnFont: false,
+      isForOtherMode: false,
+      isOverBackdrop: false,
+    });
+    expect([...result.variables.values()]).toContain('"mod-font-1", var(--cds-font-voice)');
+    expect(result.marks.split(" ")).toContain("fonts");
+  });
+});
+
+describe("a mod theme's cues", () => {
+  const moment: ThreadMoment = {
+    runId: "run-1",
+    status: "running",
+    toolCount: 2,
+    compactCount: 0,
+    isAsking: false,
+  };
+
+  it("plays compact when a compaction finishes, and not tool for it", () => {
+    const running = { item: { type: "compaction", status: "running" } };
+    const done = { item: { type: "compaction", status: "completed" } };
+    expect(workCounts([running])).toEqual({ toolCount: 0, compactCount: 0 });
+    expect(workCounts([done])).toEqual({ toolCount: 0, compactCount: 1 });
+    expect(threadCues(moment, { ...moment, compactCount: 1 })).toEqual(["compact"]);
+  });
+
+  it("plays tool before compact, in Desktop's order, and nothing while a prompt asks", () => {
+    expect(threadCues(moment, { ...moment, toolCount: 3, compactCount: 1 })).toEqual([
+      "tool",
+      "compact",
+    ]);
+    expect(threadCues(moment, { ...moment, compactCount: 1, isAsking: true })).toEqual(["ask"]);
   });
 });

@@ -1,13 +1,14 @@
 import type { ModUiNode, ModUiRenderAnswer, ModUiSvgNode } from "@t3tools/contracts";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useState } from "react";
-import { createPortal } from "react-dom";
 
 import { setModColorScheme, useTheme } from "~/hooks/useTheme";
+import { setModCodeTheme } from "~/lib/diffRendering";
 import { modUiEnvironment } from "~/state/modUi";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { type ModUiThread, useInstanceInvalidation } from "../ModUiThread";
-import { ModShader } from "../shader/ModShader";
+import frostCss from "../backdrop/frost.css?inline";
+import { ModBackdropLayer } from "../backdrop/ModBackdropLayer";
 import { parseStillGround, type StillGround } from "./desktopGround.js";
 import {
   type ModPalette,
@@ -29,6 +30,7 @@ import modPaletteCss from "./modPalette.css?inline";
 import { ModThemeSound } from "./ModThemeSound";
 import themeStyleCss from "./themeStyle.css?inline";
 import { paletteShadowSheet, themeSoundNow, themeStyleOn } from "./themeState";
+import { useThemeFonts } from "./useThemeFonts";
 
 type Mode = "light" | "dark";
 type Props = Readonly<Record<string, unknown>>;
@@ -142,11 +144,17 @@ function shaderOf(tree: ModUiNode) {
   return svg === undefined ? null : { shader: tree.shader, svg: svg.props };
 }
 
-/** An Svg that animates itself: SMIL elements or CSS animation (Desktop's `isMoving`). */
-const MOVES =
-  /<(?:animate|animateMotion|animateTransform|animateColor|set)\b|@keyframes|\banimation(?:-name)?\s*:|\btransition\s*:/i;
-
-const svgUrl = (source: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`;
+/** Desktop's `plugin/scene` name for a backdrop's props (`Ei`), or null when they hold none. */
+function sceneNameOf(props: Props): string | null {
+  const { plugin, scene } = props;
+  return typeof plugin === "string" &&
+    plugin.length >= 1 &&
+    plugin.length <= 256 &&
+    typeof scene === "string" &&
+    /^[A-Za-z0-9_-]{1,64}$/.test(scene)
+    ? `${plugin}/${scene}`
+    : null;
+}
 
 /** Answers for `style:` and `sound:` instances, kept by hash as Desktop keeps 16. */
 const byHash = new Map<string, ModUiRenderAnswer>();
@@ -208,7 +216,7 @@ let documentSheets: { readonly fixed: CSSStyleSheet; readonly palette: CSSStyleS
 function sheetsOnce() {
   if (documentSheets !== null) return documentSheets;
   const fixed = new CSSStyleSheet();
-  fixed.replaceSync(modPaletteCss + glassCss + themeStyleCss);
+  fixed.replaceSync(modPaletteCss + glassCss + frostCss + themeStyleCss);
   documentSheets = { fixed, palette: new CSSStyleSheet() };
   return documentSheets;
 }
@@ -353,11 +361,21 @@ export function ModTheme(props: { readonly thread: ModUiThread }) {
     if (isRefused) warnRefusedPalette();
   }, [isRefused]);
 
+  // Desktop's Layer takes the theme instance's mode, else the backdrop instance's (`Bn(v) ?? Bn(y)`).
+  const backdropMode = backdrop !== null && backdrop.hooked ? themeMode(backdrop.props) : undefined;
+  const colorScheme = theme === null ? undefined : (mode ?? backdropMode);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Holds the app in the theme's mode (the module-level theme store) while the thread is open.
   useLayoutEffect(() => {
-    setModColorScheme(mode ?? null);
+    setModColorScheme(colorScheme ?? null);
     return () => setModColorScheme(null);
-  }, [mode]);
+  }, [colorScheme]);
+
+  const codeTheme = palette === null ? undefined : palette.codeTheme;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Puts the palette's code theme over T3's (the module-level code theme store) while the thread is open.
+  useLayoutEffect(() => {
+    setModCodeTheme(codeTheme);
+    return () => setModCodeTheme(undefined);
+  }, [codeTheme]);
 
   const backdropProps = backdrop !== null && backdrop.hooked ? backdrop.props : null;
   const tree = backdrop !== null && backdrop.hooked ? backdrop.tree : null;
@@ -403,6 +421,10 @@ export function ModTheme(props: { readonly thread: ModUiThread }) {
   };
 
   const styleValue = style !== null && style.hooked ? style.props.style : undefined;
+  const fontNames = useThemeFonts(
+    thread,
+    style !== null && style.hooked ? style.props.fonts : undefined,
+  );
   const parsedStyle = styleValue === undefined ? null : parseThemeStyle(styleValue);
   const styleVariables =
     parsedStyle === null || typeof parsedStyle === "string"
@@ -410,7 +432,7 @@ export function ModTheme(props: { readonly thread: ModUiThread }) {
       : themeStyleVariables(parsedStyle, {
           messageColors: messageColors[resolvedTheme],
           literalOf: (token) => table[resolvedTheme][token] ?? "",
-          fontNames: new Map(),
+          fontNames: fontNames === undefined ? new Map() : fontNames,
           keepsOwnFont: false,
           isForOtherMode: mode !== undefined && mode !== resolvedTheme,
           isOverBackdrop: isBackdropOn,
@@ -428,7 +450,8 @@ export function ModTheme(props: { readonly thread: ModUiThread }) {
           styleVariables.isTilted,
         ]);
   // The same variables keep one object, so the paint below runs only when they change.
-  if (styleKey !== (paintedStyle === null ? null : paintedStyle.key)) {
+  // While the style's fonts load (a second at most), the last style stays drawn, as on Desktop.
+  if (fontNames !== undefined && styleKey !== (paintedStyle === null ? null : paintedStyle.key)) {
     setPaintedStyle(
       styleKey === null || styleVariables === null
         ? null
@@ -450,51 +473,26 @@ export function ModTheme(props: { readonly thread: ModUiThread }) {
 
   return (
     <>
-      {isBackdropOn
-        ? createPortal(
-            <div
-              aria-hidden
-              inert
-              data-engine-backdrop=""
-              data-plugin-drawn={backdropPlugin ?? plugin ?? ""}
-              className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"
-              style={
-                stillGround === null || shader !== null || svg !== null
-                  ? undefined
-                  : stillGround.style
-              }
-            >
-              {shader !== null ? (
-                <ModShader
-                  ir={shader.shader.ir}
-                  svg={shader.svg}
-                  isMoving={MOVES.test(shader.svg.source)}
-                  onBackdropClick={onBackdropClick}
-                  composer={() =>
-                    document
-                      .querySelector('[data-chat-composer-stack="true"]')
-                      ?.getBoundingClientRect()
-                  }
-                  {...(Array.isArray(shader.shader.values) &&
-                  shader.shader.values.every((value) => typeof value === "number")
-                    ? { values: shader.shader.values }
-                    : {})}
-                />
-              ) : svg !== null ? (
-                <img
-                  src={svgUrl(svg.source)}
-                  alt={svg.alt}
-                  draggable={false}
-                  data-engine-moving={MOVES.test(svg.source) ? "" : undefined}
-                  className="absolute inset-0 size-full object-cover"
-                />
-              ) : stillGround?.drawing === undefined ? null : (
-                <StillDrawing drawing={stillGround.drawing} />
-              )}
-            </div>,
-            document.body,
-          )
-        : null}
+      {isBackdropOn ? (
+        <ModBackdropLayer
+          tree={shader !== null || svg !== null ? tree : null}
+          sceneName={backdropProps === null ? null : sceneNameOf(backdropProps)}
+          plugin={backdropPlugin ?? plugin ?? ""}
+          {...(stillGround === null || shader !== null || svg !== null
+            ? {}
+            : {
+                groundStyle: stillGround.style,
+                ground:
+                  stillGround.drawing === undefined ? null : (
+                    <StillDrawing drawing={stillGround.drawing} />
+                  ),
+              })}
+          onBackdropClick={onBackdropClick}
+          composer={() =>
+            document.querySelector('[data-chat-composer-stack="true"]')?.getBoundingClientRect()
+          }
+        />
+      ) : null}
       {themeSound === null ? null : <ModThemeSound thread={thread} sound={themeSound} />}
     </>
   );

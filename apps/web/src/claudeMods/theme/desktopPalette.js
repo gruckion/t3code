@@ -1,12 +1,45 @@
 // Ported from Claude Desktop 7.37095.0 (pretty/c0ed2c5a3-themeparse.js): the palette parser, the
 // graph that derives every --cds-* token, and the 3:1 contrast refusal. Re-port, never hand-edit.
-// Changes: shimmed imports, unused helpers cut, em dashes in two messages made colons.
+// Changes: shimmed imports, unused helpers cut, em dashes in two messages made colons, Xc's labels cut.
 const e = (error) => error;
 const t = { LOCAL_SESSION: "local-session" };
 const n = { warn: (_scope, message) => console.warn(message) };
 const r = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-// Desktop's code highlighting themes. T3 keeps its own, so a palette's codeTheme names none here.
-const i = [];
+// Desktop's code highlighting themes (`Xc` in shared-160), which a palette's codeTheme may name.
+const i = [
+  { value: "claude-light", mode: "light" },
+  { value: "claude-dark", mode: "dark" },
+  { value: "github-light", mode: "light" },
+  { value: "github-dark", mode: "dark" },
+  { value: "github-dark-dimmed", mode: "dark" },
+  { value: "github-light-high-contrast", mode: "light" },
+  { value: "github-dark-high-contrast", mode: "dark" },
+  { value: "pierre-light", mode: "light" },
+  { value: "pierre-dark", mode: "dark" },
+  { value: "vscode-light", mode: "light" },
+  { value: "vscode-dark", mode: "dark" },
+  { value: "one-dark-pro", mode: "dark" },
+  { value: "one-light", mode: "light" },
+  { value: "dracula", mode: "dark" },
+  { value: "dracula-soft", mode: "dark" },
+  { value: "catppuccin-latte", mode: "light" },
+  { value: "catppuccin-mocha", mode: "dark" },
+  { value: "nord", mode: "dark" },
+  { value: "solarized-dark", mode: "dark" },
+  { value: "solarized-light", mode: "light" },
+  { value: "vitesse-dark", mode: "dark" },
+  { value: "vitesse-light", mode: "light" },
+  { value: "min-dark", mode: "dark" },
+  { value: "min-light", mode: "light" },
+  { value: "monokai", mode: "dark" },
+  { value: "tokyo-night", mode: "dark" },
+  { value: "night-owl", mode: "dark" },
+  { value: "rose-pine", mode: "dark" },
+  { value: "rose-pine-dawn", mode: "light" },
+  { value: "ayu-dark", mode: "dark" },
+  { value: "slack-dark", mode: "dark" },
+  { value: "slack-ochin", mode: "light" },
+];
 var o = [
     [
       "gray-",

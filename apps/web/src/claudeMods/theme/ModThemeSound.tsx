@@ -18,21 +18,11 @@ import {
   soundSettings,
   type ThemeSound,
 } from "./desktopSound.js";
+import { type ThreadMoment, threadCues, workCounts } from "./threadCues";
 
 /** Desktop pauses the ambience after ten minutes with no pointer, key or wheel. */
 const IDLE_MS = 600_000;
 const ACTIVITY = ["pointermove", "pointerdown", "keydown", "wheel"];
-/** Turn items that are not a tool at work. */
-const NOT_TOOLS: ReadonlySet<string> = new Set([
-  "notification",
-  "user_message",
-  "assistant_message",
-  "reasoning",
-  "proposed_plan",
-  "todo_list",
-  "user_input_request",
-  "approval_request",
-]);
 const PRESSABLE = "button, a[href], [role=button], [role=menuitem], [role=tab], summary";
 
 const isHere = () => document.hasFocus() && document.visibilityState === "visible";
@@ -73,7 +63,7 @@ function useIsAttended(): boolean {
 
 /**
  * Desktop's `ThemeSound` player for the open thread (`on` in ce9e6e377): cues for send, tool,
- * done, error, ask and click, and the ambience while the person is here. It plays only once
+ * compact, done, error, ask and click, and the ambience while the person is here. It plays only once
  * the person turned the theme's sound on in the header.
  */
 export function ModThemeSound(props: { readonly thread: ModUiThread; readonly sound: ThemeSound }) {
@@ -91,7 +81,7 @@ function SoundPlayer(props: { readonly thread: ModUiThread; readonly sound: Them
   );
   const shell = useThreadShell(threadRef);
   const items = useThreadVisibleTurnItems(threadRef);
-  const toolCount = items.filter((entry) => !NOT_TOOLS.has(entry.item.type)).length;
+  const { toolCount, compactCount } = workCounts(items);
   const isAsking = shell !== null && (shell.hasPendingApprovals || shell.hasPendingUserInput);
   const playsAmbience = settings.playsAmbience || Object.keys(sound.cues).length === 0;
   const ambience = isAttended && !isAsking && playsAmbience ? sound.ambience : null;
@@ -108,31 +98,22 @@ function SoundPlayer(props: { readonly thread: ModUiThread; readonly sound: Them
     if (isAsking) hushCues();
   }, [isAsking]);
 
-  const seen = useRef<{
-    readonly runId: string | null;
-    readonly status: string | null;
-    readonly toolCount: number;
-    readonly isAsking: boolean;
-  } | null>(null);
+  const seen = useRef<ThreadMoment | null>(null);
   const runId = run === null ? null : run.runId;
   const status = run === null ? null : run.status;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Plays the cue for what just changed in the thread (the module's audio player).
   useEffect(() => {
     const before = seen.current;
-    seen.current = { runId, status, toolCount, isAsking };
+    const now = { runId, status, toolCount, compactCount, isAsking };
+    seen.current = now;
     if (before === null) return;
-    if (isAsking && !before.isAsking) {
-      if (isHere()) playMoment(sound, "ask");
-      return;
+    // Desktop plays done and error even unfocused; the other cues only in the window in use.
+    for (const cue of threadCues(before, now)) {
+      if (cue === "done" || cue === "error") playMoment(sound, cue);
+      else if (cue === "ask" && isHere()) playMoment(sound, cue);
+      else if (isHere()) playCue(sound, cue);
     }
-    if (isAsking) return;
-    if (runId !== null && runId !== before.runId && isHere()) playCue(sound, "send");
-    if (toolCount > before.toolCount && runId === before.runId && isHere()) playCue(sound, "tool");
-    if (status !== before.status && runId === before.runId) {
-      if (status === "completed") playMoment(sound, "done");
-      if (status === "failed") playMoment(sound, "error");
-    }
-  }, [runId, status, toolCount, isAsking, sound]);
+  }, [runId, status, toolCount, compactCount, isAsking, sound]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Listens for presses on the app to play the click cue, panned to where the press lands.
   useEffect(() => {

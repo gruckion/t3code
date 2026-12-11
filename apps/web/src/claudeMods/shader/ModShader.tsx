@@ -2,7 +2,13 @@ import { useEffect, useEffectEvent, useRef } from "react";
 
 import type { ModUiSvgNode } from "@t3tools/contracts";
 
-type SvgProps = ModUiSvgNode["props"];
+import { engineOf } from "../backdrop/desktopBackdropShared.js";
+import {
+  createFrost,
+  type Frost,
+  levelsOf,
+  veilColors,
+} from "../backdrop/desktopMovingBackdrop.js";
 import {
   createBackdropEngine,
   type EngineMessage,
@@ -10,9 +16,11 @@ import {
   type GpuSpeed,
 } from "./desktopShaderEngine.js";
 
+type SvgProps = ModUiSvgNode["props"];
+
 // Ported from Claude Desktop 7.37095.0 (pretty/cc163ab8f-rtg573Zr.js, `PointerBackdrop`).
 // Timings, rests and storage keys match Desktop so a shader starts, pauses and gives up the same.
-// Left out: Desktop's GPU-frosted glass and veils; ModTheme draws the glass in CSS instead.
+// The worker's small frames paint the frosted glass panes (`be`), and the veils go with the stage.
 
 const START_MS = 1000;
 const UNSURE_RETRY_MS = 1500;
@@ -107,6 +115,8 @@ export type ModShaderProps = {
   readonly composer?: () => DOMRect | undefined;
   /** The Svg animates, so the shader reads a fresh picture of it every other frame. */
   readonly isMoving?: boolean;
+  /** The backdrop layer draws the still Svg itself, as Desktop does, so this picture stays hidden. */
+  readonly isSvgHidden?: boolean;
 };
 
 /**
@@ -121,6 +131,7 @@ export function ModShader({
   onBackdropClick,
   composer,
   isMoving = false,
+  isSvgHidden = false,
 }: ModShaderProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -144,6 +155,15 @@ export function ModShader({
     const canvas = document.createElement("canvas");
     canvas.className = "absolute inset-0 size-full opacity-0 transition-opacity duration-500";
     const brush = new OffscreenCanvas(1, 1).getContext("2d");
+    const small = document.createElement("canvas");
+    small.width = 64;
+    small.height = 40;
+    const smallInk = small.getContext("2d", { willReadFrequently: true });
+    const frostPicture = new OffscreenCanvas(64, 40);
+    // Desktop asks a growthbook flag too; T3 treats it as on.
+    const isFrosted = engineOf(navigator) === "chromium";
+    let frost: Frost | null = null;
+    let drawnAt = Infinity;
     let worker: Worker | null = null;
     let isStopped = false;
     let isUnfit = false;
@@ -160,6 +180,18 @@ export function ModShader({
     const post = (message: EngineMessage, transfer: Transferable[] = []) =>
       postRef.current?.(message, transfer);
     const forget = () => localStorage.removeItem(PLAYING_AT);
+    const closeFrost = () => {
+      frost?.close();
+      frost = null;
+    };
+    // Desktop's `be`: frost follows the canvas while it shows, half a second after it first draws.
+    const paintFrost = () => {
+      const root = canvas.closest("[data-engine-glass]");
+      if (root === null || isStopped || canvas.style.opacity !== "1") return closeFrost();
+      if (frost === null && Date.now() - drawnAt < 500) return;
+      frost ??= createFrost(root, canvas);
+      frost.paint(frostPicture, canvas.clientWidth, canvas.clientHeight);
+    };
 
     const sendUnderlay = () => {
       if (brush === null || !image.complete || image.naturalWidth * drawn[0] <= 0 || isUnfit)
@@ -185,6 +217,7 @@ export function ModShader({
         box === undefined
           ? undefined
           : [box.left - rect.left, box.top - rect.top, box.width, box.height];
+      const backgroundImage = getComputedStyle(image).backgroundImage;
       if (startedAt !== null && !isShown) startedAt = Date.now();
       if (paused) forget();
       else localStorage.setItem(PLAYING_AT, String(Date.now()));
@@ -211,9 +244,10 @@ export function ModShader({
         Math.round(rect.height),
         ratio,
         composerRect,
+        backgroundImage,
         image.complete,
       ].join();
-      if (next === stage || !isShown) return;
+      if (next === stage || !isShown || smallInk === null) return;
       stage = next;
       post({
         kind: "stage",
@@ -223,7 +257,9 @@ export function ModShader({
           ratio,
           isPictured: image.complete,
           composer: composerRect,
-          veils: [],
+          veils: (backgroundImage.match(veilColors) ?? []).map((color) =>
+            levelsOf(smallInk, color),
+          ),
         },
       });
     };
@@ -240,6 +276,7 @@ export function ModShader({
       motion.removeEventListener("change", onMotion);
       image.removeEventListener("load", onImage);
       stopPointers?.();
+      closeFrost();
     };
     const finish = () => {
       stop();
@@ -251,7 +288,11 @@ export function ModShader({
     };
 
     const onReply = (reply: EngineReply) => {
-      if (reply instanceof ImageData) return; // frosted glass, which T3 does not draw
+      if (reply instanceof ImageData) {
+        frostPicture.getContext("2d")?.putImageData(reply, 0, 0);
+        paintFrost();
+        return;
+      }
       const isStartReply =
         typeof reply === "string"
           ? ["fit", "fast", "weak", "unsure"].includes(reply)
@@ -276,11 +317,13 @@ export function ModShader({
       switch (reply) {
         case "drawn":
           canvas.style.opacity = isUnfit ? "" : "1";
+          drawnAt = Date.now();
           return;
         case "unfit":
           isUnfit = true;
           unfitAt = Date.now();
           canvas.style.opacity = "";
+          closeFrost();
           sendStage();
           return;
         case "fit":
@@ -351,13 +394,11 @@ export function ModShader({
         own.addEventListener("message", (event: MessageEvent<EngineReply>) => onReply(event.data));
         own.addEventListener("error", () => onReply("lost"));
         postRef.current = (message, transfer = []) => own.postMessage(message, transfer);
-        post({ kind: "start", canvas: offscreen, shader, gpu, carried, isFrosted: false }, [
-          offscreen,
-        ]);
+        post({ kind: "start", canvas: offscreen, shader, gpu, carried, isFrosted }, [offscreen]);
       } else {
         const engine = createBackdropEngine((reply) => queueMicrotask(() => onReply(reply)));
         postRef.current = (message) => engine(message);
-        post({ kind: "start", canvas, shader, gpu, carried, isFrosted: false });
+        post({ kind: "start", canvas, shader, gpu, carried, isFrosted });
       }
       addEventListener("blur", forget);
       document.addEventListener("visibilitychange", forget);
@@ -380,6 +421,7 @@ export function ModShader({
     let startTimer = setTimeout(() => void start().catch(finish), START_MS);
     const stageTimer = setInterval(() => {
       if (worker !== null || postRef.current !== null) sendStage();
+      if (frost !== null) paintFrost();
     }, 250);
 
     return () => {
@@ -414,7 +456,7 @@ export function ModShader({
         src={svgUrl(svg.source)}
         alt={svg.alt}
         draggable={false}
-        className="absolute inset-0 size-full object-cover"
+        className={`absolute inset-0 size-full object-cover${isSvgHidden ? " opacity-0" : ""}`}
       />
     </div>
   );

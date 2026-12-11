@@ -164,3 +164,20 @@ html[data-mod-palette] [data-app-sidebar] {
     border-color: color-mix(in srgb, var(--contrast-sidebar-foreground) 8%, transparent);
   }
 }
+
+/* A style's fontFamily falls back to Desktop's font tokens (Rt in desktopThemeStyle.js), which
+   desktopTokens.css sets only in mod surfaces. The page gets the same values, from
+   spec/assets/desktop-cds-tokens.json; T3 has no Anthropic faces, so their fallbacks show. */
+html[data-engine-style] {
+  --cds-font-mono:
+    var(--cds-font-mono-override,) var(--font-anthropic-mono, "SF Mono"), "SF Mono", ui-monospace,
+    Menlo, Consolas, monospace;
+  --cds-font-mono-ui:
+    var(--font-anthropic-mono, "SF Mono"), "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --cds-font-system:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "PingFang TC",
+    "Hiragino Sans", "Apple SD Gothic Neo", sans-serif;
+  --cds-font-sans: var(--font-anthropic-sans, var(--cds-font-system)), var(--cds-font-system);
+  --cds-font-voice:
+    var(--font-anthropic-serif, ui-serif), ui-serif, Georgia, "Times New Roman", serif;
+}
