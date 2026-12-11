@@ -75,7 +75,11 @@ describe("AgentRow surface", () => {
       children: [
         { type: "Text", children: ["[mark] "] },
         { type: "engine", ref: 1 },
-        { type: "Button", props: { key: "stop", label: "Stop" } },
+        {
+          type: "Button",
+          props: { key: "stop", label: "Stop" },
+          press: { plugin: "t3-sites", handle: 1 },
+        },
         { type: "Link", props: { href: "https://example.com" }, children: [" docs"] },
       ],
     };

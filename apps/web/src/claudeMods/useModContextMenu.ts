@@ -3,6 +3,7 @@ import { msg } from "gt-react";
 import type { MouseEvent } from "react";
 
 import { m } from "~/i18n/messages";
+import { randomUUID } from "~/lib/utils";
 import { readLocalApi } from "~/localApi";
 import { modUiEnvironment } from "~/state/modUi";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -12,7 +13,7 @@ import { type ModMenuPluginRow, modMenuPluginRows } from "./modMenuRows";
 import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
 
 /** Desktop names its one menu instance once per page (c95e4d2cf `Ro`). */
-const MENU_INSTANCE = `menu:${crypto.randomUUID()}`;
+const MENU_INSTANCE = `menu:${randomUUID()}`;
 /** Desktop waits this long for the mods' rows before it opens the menu without them. */
 const MENU_WAIT_MS = 300;
 const MAX_TEXT = 65_536;

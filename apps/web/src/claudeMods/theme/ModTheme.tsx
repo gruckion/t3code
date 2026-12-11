@@ -162,7 +162,10 @@ const byHash = new Map<string, ModUiRenderAnswer>();
 /** Asks the CLI for one `Theme` instance and asks again when the mod invalidates it. */
 function useThemeAnswer(thread: ModUiThread, instanceId: string | null): ModUiRenderAnswer | null {
   const render = useAtomCommand(modUiEnvironment.render, { reportFailure: false });
-  const invalidation = useInstanceInvalidation(thread.view, instanceId);
+  const invalidation = useInstanceInvalidation(
+    thread.view,
+    instanceId === null ? null : { component: "Theme", instanceId },
+  );
   const isByHash = instanceId !== null && instanceId.includes(":");
   const known = isByHash ? byHash.get(instanceId) : undefined;
   const [answer, setAnswer] = useState<{
