@@ -401,6 +401,35 @@ const ElementAddress = {
   key: Schema.String,
 };
 const SiteAddress = { component: Schema.String, instanceId: InstanceId };
+/** One render site: a component and its instance. */
+export const ModUiSiteAddress = Schema.Struct(SiteAddress);
+export type ModUiSiteAddress = typeof ModUiSiteAddress.Type;
+
+/**
+ * Every component Claude Desktop asks the CLI to draw (`L` in its cbf8a083c): an invalidation
+ * naming any other component names none, and every site re-asks.
+ */
+export const MOD_UI_RENDER_SITES = [
+  "AskUserQuestion",
+  "UserMessage",
+  "AssistantMessage",
+  "ToolUse",
+  "ToolResult",
+  "ToolGroup",
+  "ToolProgress",
+  "CommandOutput",
+  "Spinner",
+  "TurnDuration",
+  "InfoNotice",
+  "SessionMode",
+  "PromptHint",
+  "AbovePrompt",
+  "BesidePrompt",
+  "AgentRow",
+  "ContextMenu",
+  "Pane",
+  "Theme",
+] as const;
 const ClientAddress = {
   plugin: PluginName,
   component: Schema.String,
@@ -591,7 +620,8 @@ export const ModUiPush = Schema.Union([
   Schema.Struct({ type: Schema.Literal("serving"), serving: Schema.Boolean }),
   Schema.Struct({
     type: Schema.Literal("invalidate"),
-    instances: Schema.optionalKey(Schema.Array(Schema.String)),
+    /** The render sites it names, each by component and instance; none names every site. */
+    instances: Schema.optionalKey(Schema.Array(ModUiSiteAddress)),
   }),
   Schema.Struct({
     type: Schema.Literal("toast"),

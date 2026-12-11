@@ -3,6 +3,7 @@ import {
   type ModUiAsk,
   type ModUiPaneRoster,
   type ModUiPush,
+  type ModUiSiteAddress,
   type ModUiStatusLine,
   type ServerProviderSlashCommand,
   WS_METHODS,
@@ -28,7 +29,10 @@ export interface ModUiThreadView {
   readonly serving: boolean;
   readonly panes: ModUiPaneRoster;
   readonly statuses: ReadonlyArray<ModUiStatusLine>;
-  readonly invalidation: { readonly seq: number; readonly instances?: ReadonlyArray<string> };
+  readonly invalidation: {
+    readonly seq: number;
+    readonly instances?: ReadonlyArray<ModUiSiteAddress>;
+  };
   readonly log: { readonly seq: number; readonly plugin: string; readonly text: string } | null;
   readonly toasts: ReadonlyArray<{
     readonly seq: number;

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { ModSurface } from "./ModSurface";
+import { type ModStockPlacement, ModSurface } from "./ModSurface";
 import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
 import { styledVariant } from "./theme/desktopThemeStyle.js";
 import { useThemeStyleOn } from "./theme/themeState";
@@ -14,10 +14,7 @@ export type ModSiteComponent =
   | "ToolGroup"
   | "CommandOutput"
   | "AskUserQuestion"
-  | "Spinner"
-  | "SessionMode"
-  | "AgentRow"
-  | "BesidePrompt";
+  | "Spinner";
 
 export interface ModSiteProps<P extends Readonly<Record<string, unknown>>> {
   readonly component: ModSiteComponent;
@@ -29,6 +26,8 @@ export interface ModSiteProps<P extends Readonly<Record<string, unknown>>> {
    * a mod may rewrite (usually `text`).
    */
   readonly renderStock: (props: Readonly<Record<string, unknown>>) => ReactNode;
+  /** Where the stock UI goes beside a drawn tree (Desktop's per-component options). */
+  readonly placement?: ModStockPlacement;
 }
 
 /**
@@ -58,13 +57,14 @@ export function ModSite<P extends Readonly<Record<string, unknown>>>(props: ModS
 
 function HookedSite<P extends Readonly<Record<string, unknown>>>(props: ModSiteProps<P>) {
   const thread = useModUiThread();
-  const hooked = useHookedFor(thread, props.component);
-  const invalidation = useInstanceInvalidation(
-    thread === null ? null : thread.view,
-    props.instanceId,
-  );
+  const view = thread === null ? null : thread.view;
+  const componentSeq = useInstanceInvalidation(view, { component: props.component });
+  const hooked = useHookedFor(thread, props.component, componentSeq);
+  const invalidation = useInstanceInvalidation(view, {
+    component: props.component,
+    instanceId: props.instanceId,
+  });
   if (thread === null || hooked === false) return props.renderStock(props.props);
-  const seq = thread.hookedSeq;
   const sent = props.props;
   return (
     <ModSurface
@@ -77,8 +77,9 @@ function HookedSite<P extends Readonly<Record<string, unknown>>>(props: ModSiteP
       invalidation={invalidation}
       cwd={thread.cwd}
       renderStock={props.renderStock}
+      {...(props.placement === undefined ? {} : { placement: props.placement })}
       waitsForAnswer={hooked === true}
-      onHooked={(isHooked) => thread.hooked.note(props.component, isHooked, seq)}
+      onHooked={(isHooked) => thread.hooked.note(props.component, isHooked, componentSeq)}
     />
   );
 }

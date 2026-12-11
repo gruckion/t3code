@@ -9352,6 +9352,59 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       ),
   );
 
+  it.effect("passes a mod's toast and status pushed between turns to the client", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarnessWithOptions();
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-mod-ui-idle-push"),
+          text: "Hello.",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000a01", result: "Hi." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      // No turn runs now: a mod's timer fires a toast and sets its status line.
+      for (const frame of [
+        { subtype: "ui_toast", plugin: "p3b", text: "later", timeout_ms: 9000 },
+        { subtype: "ui_status", plugin: "p3b", text: "idle status" },
+      ]) {
+        yield* harness.offerAndWait(
+          claudeSdkFrame({
+            type: "system",
+            ...frame,
+            uuid: `00000000-0000-4000-8000-00000000${frame.subtype === "ui_toast" ? "0a02" : "0a03"}`,
+            session_id: WAKE_NATIVE_SESSION,
+          }),
+        );
+      }
+      yield* harness.until(
+        () => harness.events.filter((event) => event.type === "mod_ui.pushed").length === 2,
+      );
+      assert.deepEqual(
+        harness.events.flatMap((event) => (event.type === "mod_ui.pushed" ? [event.push] : [])),
+        [
+          { type: "toast", plugin: "p3b", text: "later", timeoutMs: 9000 },
+          { type: "status", plugin: "p3b", text: "idle status" },
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   it.effect.each(["root", "mcp", "subagent", "remote"] as const)(
     "asks Claude for suggestions only on threads a person drives (%s)",
     (lineage) =>

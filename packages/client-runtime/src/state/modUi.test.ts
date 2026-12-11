@@ -25,6 +25,18 @@ describe("applyModUiPush", () => {
     );
   });
 
+  it("names the sites an invalidation asks to redraw", () => {
+    const view = applyModUiPush(EMPTY_MOD_UI_VIEW, {
+      type: "invalidate",
+      instances: [{ component: "ToolUse", instanceId: "toolu_1" }],
+    });
+    expect(view.invalidation).toEqual({
+      seq: 1,
+      instances: [{ component: "ToolUse", instanceId: "toolu_1" }],
+    });
+    expect(applyModUiPush(view, { type: "invalidate" }).invalidation).toEqual({ seq: 2 });
+  });
+
   it("forgets everything when the CLI stops serving", () => {
     const serving = applyModUiPush(EMPTY_MOD_UI_VIEW, { type: "serving", serving: true });
     const toasted = applyModUiPush(serving, { type: "toast", plugin: "p", text: "hi" });

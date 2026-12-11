@@ -1,5 +1,6 @@
 import { readAloudController } from "../../speech/readAloud";
 import { ModSite } from "../../claudeMods/ModSite";
+import { useModRowMenu } from "../../claudeMods/useModContextMenu";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
 import { toastReadAloudError } from "./ReadAloudButton";
@@ -2050,27 +2051,63 @@ function withModText(row: MessageRow, props: Readonly<Record<string, unknown>>):
 
 /** Desktop asks UserMessage only for the person's own typed text. */
 function ModUserMessage({ row }: { row: MessageRow }) {
+  const rowMenu = useModRowMenu();
   if (row.message.text.trim().length === 0) return <UserMessageRow row={row} />;
   return (
-    <ModSite
-      component="UserMessage"
-      instanceId={row.message.id}
-      props={{ text: row.message.text, origin: { kind: "sdk" }, isExpanded: true }}
-      renderStock={(props) => <UserMessageRow row={withModText(row, props)} />}
-    />
+    <div
+      style={{ display: "contents" }}
+      {...rowMenu({ component: "UserMessage", requestId: row.message.id }, row.message.text)}
+    >
+      <ModSite
+        component="UserMessage"
+        instanceId={row.message.id}
+        props={{ text: row.message.text, origin: { kind: "sdk" }, isExpanded: true }}
+        renderStock={(props) => <UserMessageRow row={withModText(row, props)} />}
+      />
+    </div>
   );
 }
 
 /** Desktop asks AssistantMessage once the reply's text is final. */
 function ModAssistantMessage({ row }: { row: MessageRow }) {
+  const rowMenu = useModRowMenu();
   if (row.message.streaming) return <AssistantTimelineRow row={row} />;
+  const item = row.projectedItem?.item;
+  const commandRun = item?.type === "assistant_message" ? item.commandRun : undefined;
+  // A slash command's output: a mod may only rewrite its props (Desktop's `CommandOutput`).
+  if (commandRun !== undefined && row.message.text !== "") {
+    return (
+      <div
+        style={{ display: "contents" }}
+        {...rowMenu({ component: "CommandOutput", requestId: commandRun.uuid }, row.message.text)}
+      >
+        <ModSite
+          component="CommandOutput"
+          instanceId={commandRun.uuid}
+          props={{
+            command: commandRun.command,
+            args: commandRun.args,
+            text: row.message.text,
+            isErrored: commandRun.isErrored,
+          }}
+          placement="onlyRewrites"
+          renderStock={(props) => <AssistantTimelineRow row={withModText(row, props)} />}
+        />
+      </div>
+    );
+  }
   return (
-    <ModSite
-      component="AssistantMessage"
-      instanceId={row.message.id}
-      props={{ text: row.message.text, isFirstOfReply: row.firstOfReply === true }}
-      renderStock={(props) => <AssistantTimelineRow row={withModText(row, props)} />}
-    />
+    <div
+      style={{ display: "contents" }}
+      {...rowMenu({ component: "AssistantMessage", requestId: row.message.id }, row.message.text)}
+    >
+      <ModSite
+        component="AssistantMessage"
+        instanceId={row.message.id}
+        props={{ text: row.message.text, isFirstOfReply: row.firstOfReply === true }}
+        renderStock={(props) => <AssistantTimelineRow row={withModText(row, props)} />}
+      />
+    </div>
   );
 }
 

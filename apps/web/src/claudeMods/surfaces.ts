@@ -88,7 +88,8 @@ const bandCloseWidth = (root: ShadowRoot) => {
   );
 };
 
-const SESSION_MODE_CSS = [
+/** One line of a mod's tree: Desktop gives it to the SessionMode chip and to agent rows. */
+export const SESSION_MODE_CSS = [
   ":host{display:block;min-width:0;max-width:100%;overflow:hidden;",
   "white-space:nowrap;text-overflow:ellipsis;color:inherit;",
   "line-height:inherit;",
@@ -224,6 +225,32 @@ const sessionModeShape = (tree: ModUiNode): ModUiNode => ({
   children: spaced([...buttonsOf(tree).map((button) => [button]), textOf(tree)]),
 });
 
+/**
+ * Desktop's agent row drawing (c95e4d2cf `Ka`): the engine slot becomes the row's words, a
+ * Button drops out and a Link draws as plain text, all on the row's one line.
+ */
+const agentRowWords = (node: ModUiNode, words: string): ModUiNode => {
+  if (typeof node === "string") return node;
+  if (node.type === "engine") return words;
+  if (node.type === "Button") return "";
+  if (
+    (node.type !== "Box" &&
+      node.type !== "Text" &&
+      node.type !== "Link" &&
+      node.type !== "fragment") ||
+    node.children === undefined ||
+    node.children.length === 0
+  )
+    return node;
+  const children = node.children.map((child) => agentRowWords(child, words));
+  return node.type === "Link" ? { type: "Text", children } : { ...node, children };
+};
+export const agentRowShape =
+  (words: string) =>
+  (tree: ModUiNode): ModUiNode => ({ type: "Text", children: [agentRowWords(tree, words)] });
+/** Whether the mod's row says anything beyond the engine's words (Desktop's `isDrawn`). */
+export const agentRowIsDrawn = (tree: ModUiNode): boolean =>
+  wordsOf(agentRowWords(tree, "")).trim() !== "";
 const hasWords = (node: ModUiNode): boolean =>
   typeof node === "string"
     ? node.trim() !== ""
@@ -265,6 +292,35 @@ export const isDrawable = (node: ModUiNode): boolean => {
   }
 };
 
+const FLOAT_PROPS = new Set(["position", "top", "bottom", "left", "right", "anchor"]);
+/** A float (an absolute Box) drawn in its cell's flow, as Desktop anchors it to the cell. */
+const unfloat = (node: ModUiNode): ModUiNode => {
+  if (typeof node === "string" || (node.type !== "Box" && node.type !== "Text")) return node;
+  const props =
+    node.type === "Box" && node.props !== undefined
+      ? Object.fromEntries(Object.entries(node.props).filter(([key]) => !FLOAT_PROPS.has(key)))
+      : node.props;
+  return {
+    ...node,
+    ...(props === undefined ? {} : { props }),
+    ...(node.children === undefined ? {} : { children: node.children.map(unfloat) }),
+  };
+};
+/**
+ * Desktop's BesidePrompt cells (c95e4d2cf `Cc`): each Box child of the tree is a cell, laid
+ * left to right along the gutter's foot, its floats drawn above it.
+ */
+const besidePromptShape = (tree: ModUiNode): ModUiNode => ({
+  type: "Box",
+  props: { flexDirection: "row", alignItems: "flex-end", columnGap: 1, height: "100%" },
+  children:
+    typeof tree !== "string" && tree.type === "Box"
+      ? (tree.children ?? []).flatMap((cell) =>
+          typeof cell !== "string" && cell.type === "Box" ? [unfloat(cell)] : [],
+        )
+      : [],
+});
+
 const scrollOf = (metrics: SurfaceMetrics) => ({
   offset: metrics.offset,
   bodyRows: metrics.bodyRows,
@@ -282,6 +338,19 @@ export const MOD_SURFACES = {
     }),
     surfaceCss: BAND_CSS,
     reservedInline: bandCloseWidth,
+  },
+  BesidePrompt: {
+    propsOf: (metrics, host) => ({
+      maxColumns: metrics.bodyColumns,
+      floatRows: Math.min(14, metrics.bodyRows),
+      floatColumns: metrics.bodyColumns,
+      isWorking: host.isWorking,
+      view: {},
+    }),
+    // Only what a mod inks takes the pointer (Desktop's `Zc`).
+    surfaceCss:
+      ":host{pointer-events:none}*{pointer-events:none}[data-ink],[data-solid],button,a,input,select,textarea{pointer-events:auto}",
+    shapeTree: besidePromptShape,
   },
   SessionMode: {
     propsOf: () => ({ modes: [] }),

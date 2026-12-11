@@ -139,10 +139,10 @@ export function ModPanePanel(props: { readonly surface: ModPaneSurface }) {
   const gt = useGT();
   const thread = useModUiThread();
   const act = useAtomCommand(modUiEnvironment.act, { reportFailure: false });
-  const invalidation = useInstanceInvalidation(
-    thread === null ? null : thread.view,
-    surface.paneId,
-  );
+  const invalidation = useInstanceInvalidation(thread === null ? null : thread.view, {
+    component: "Pane",
+    instanceId: surface.paneId,
+  });
   const [isPainted, setPainted] = useState(false);
   if (thread === null) return null;
   const { environmentId, threadId, view } = thread;

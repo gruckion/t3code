@@ -114,6 +114,7 @@ import {
   type MessageId,
   mcpServerVariableRecord,
   type ModelSelection,
+  type OrchestrationV2CommandRun,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderCapabilities,
@@ -3378,6 +3379,27 @@ function assistantTextFromSdkMessage(
   };
 }
 
+const decodeLocalCommandRun = Schema.decodeUnknownOption(
+  Schema.Struct({
+    command: Schema.String,
+    args: Schema.String,
+    isErrored: Schema.optional(Schema.Boolean),
+  }),
+);
+/** The slash command a synthetic assistant message printed the output of, if it is one. */
+function claudeCommandRun(message: SDKMessage): OrchestrationV2CommandRun | undefined {
+  if (message.type !== "assistant" || !("local_command_run" in message)) return undefined;
+  return Option.match(decodeLocalCommandRun(message.local_command_run), {
+    onNone: () => undefined,
+    onSome: (run) => ({
+      uuid: message.uuid,
+      command: run.command,
+      args: run.args,
+      isErrored: run.isErrored === true,
+    }),
+  });
+}
+
 function resultTextFromSdkMessage(
   message: SDKMessage,
 ): { readonly nativeItemId: string; readonly text: string } | null {
@@ -5860,6 +5882,7 @@ function buildAssistantArtifacts(input: {
   // A streamed message keeps its first timestamp across updates.
   readonly createdAt?: DateTime.Utc;
   readonly finalAnswer?: boolean;
+  readonly commandRun?: OrchestrationV2CommandRun;
 }): {
   readonly node: OrchestrationV2ExecutionNode;
   readonly message: OrchestrationV2ConversationMessage;
@@ -5935,6 +5958,7 @@ function buildAssistantArtifacts(input: {
       updatedAt: input.completedAt,
       type: "assistant_message",
       ...(input.finalAnswer === true ? { phase: "final_answer" as const } : {}),
+      ...(input.commandRun === undefined ? {} : { commandRun: input.commandRun }),
       messageId,
       text: input.text,
       streaming,
@@ -6025,6 +6049,7 @@ interface ActiveClaudeTurnContext {
       readonly nativeItemId: string;
       readonly text: string;
       readonly startedAt: DateTime.Utc;
+      readonly commandRun?: OrchestrationV2CommandRun;
     } | null;
     // The CLI repeats a notice that ends a prompt as the turn's result text.
     noticeTexts: Set<string>;
@@ -10844,6 +10869,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly completedAt: DateTime.Utc;
           readonly createdAt?: DateTime.Utc;
           readonly finalAnswer?: boolean;
+          readonly commandRun?: OrchestrationV2CommandRun;
         }) {
           const ordinal = yield* resolveItemOrdinal(input.context, input.nativeItemId);
           const artifacts = buildAssistantArtifacts({
@@ -10858,6 +10884,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             completedAt: input.completedAt,
             ...(input.createdAt === undefined ? {} : { createdAt: input.createdAt }),
             ...(input.finalAnswer === undefined ? {} : { finalAnswer: input.finalAnswer }),
+            ...(input.commandRun === undefined ? {} : { commandRun: input.commandRun }),
           });
           yield* Effect.all(
             [
@@ -11497,6 +11524,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           readonly context: ActiveClaudeTurnContext;
           readonly nativeItemId: string;
           readonly text: string;
+          readonly commandRun?: OrchestrationV2CommandRun;
         }) {
           if (input.context.assistant.emittedNativeItemIds.has(input.nativeItemId)) {
             return undefined;
@@ -12406,6 +12434,36 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             return;
           }
+          // A mod registered or dropped a slash command; the composer lists the new set.
+          if (liveQuery.modUiServing) {
+            const commands = decodeWireCommands(message);
+            if (Option.isSome(commands)) {
+              yield* emitProviderEvent({
+                type: "mod_ui.pushed",
+                driver: CLAUDE_PROVIDER,
+                threadId: liveQuery.modUiThreadId,
+                push: commands.value,
+              });
+            }
+          }
+          // Claude Code mod UI pushes are live-only and arrive between turns too; they never reach
+          // the transcript. A `session.start` hook's status comes before `init`, so before the
+          // surface attaches; only a CLI that serves mod UI sends them, so keep them all.
+          if (
+            message.type === "system" &&
+            String(claudeTaskField(message, "subtype")).startsWith("ui_")
+          ) {
+            const push = decodeWirePush(message);
+            if (Option.isSome(push)) {
+              yield* emitProviderEvent({
+                type: "mod_ui.pushed",
+                driver: CLAUDE_PROVIDER,
+                threadId: liveQuery.modUiThreadId,
+                push: push.value,
+              });
+            }
+            return;
+          }
           // Track before routing: idle-wake Monitors report tasks before replaying their tool calls.
           yield* trackClaudeMonitorCalls(message);
           yield* trackClaudeScheduledWakeup(liveQuery.nativeThreadId, message);
@@ -12620,36 +12678,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               yield* clearUnansweredRequestWatch(context);
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
             }
-          }
-          // A mod registered or dropped a slash command; the composer lists the new set.
-          if (liveQuery.modUiServing) {
-            const commands = decodeWireCommands(message);
-            if (Option.isSome(commands)) {
-              yield* emitProviderEvent({
-                type: "mod_ui.pushed",
-                driver: CLAUDE_PROVIDER,
-                threadId: liveQuery.modUiThreadId,
-                push: commands.value,
-              });
-            }
-          }
-          // Claude Code mod UI pushes are live-only; they never reach the transcript.
-          if (
-            message.type === "system" &&
-            String(claudeTaskField(message, "subtype")).startsWith("ui_")
-          ) {
-            if (liveQuery.modUiServing) {
-              const push = decodeWirePush(message);
-              if (Option.isSome(push)) {
-                yield* emitProviderEvent({
-                  type: "mod_ui.pushed",
-                  driver: CLAUDE_PROVIDER,
-                  threadId: liveQuery.modUiThreadId,
-                  push: push.value,
-                });
-              }
-            }
-            return;
           }
           const stopHookFeedback = claudeStopHookFeedback(message);
           if (
@@ -13804,16 +13832,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             const text =
               streamedSnapshotReply === null ? assistantText.text : unstreamedSnapshotText.join("");
             if (text.length === 0) return;
+            const commandRun = claudeCommandRun(message);
             const startedAt = yield* emitAssistantTextArtifacts({
               context,
               nativeItemId: assistantText.nativeItemId,
               text,
+              ...(commandRun === undefined ? {} : { commandRun }),
             });
             if (startedAt !== undefined) {
               context.assistant.lastReply = {
                 nativeItemId: assistantText.nativeItemId,
                 text,
                 startedAt,
+                ...(commandRun === undefined ? {} : { commandRun }),
               };
             }
             return;

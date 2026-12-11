@@ -64,6 +64,21 @@ const isLoneEngine = (tree: ModUiNode): boolean =>
       tree.children[0] !== undefined &&
       isLoneEngine(tree.children[0])));
 
+/** Whether the tree holds one of the engine's slots anywhere (Desktop's `Qn`). */
+export const hasEngine = (tree: ModUiNode): boolean =>
+  typeof tree !== "string" &&
+  (tree.type === "engine" ||
+    ((tree.type === "Box" || tree.type === "Text" || tree.type === "fragment") &&
+      (tree.children ?? []).some(hasEngine)));
+
+/**
+ * Where the stock UI goes beside a mod's tree (Desktop's `withEngineMessageRow` options): in the
+ * tree's engine slots; alone when the tree has no ink (`inkOnly`); after the tree, which must
+ * hold an engine slot or is refused (`keepsPlace`); or alone always, taking only the mod's props
+ * (`onlyRewrites`).
+ */
+export type ModStockPlacement = "slot" | "inkOnly" | "keepsPlace" | "onlyRewrites";
+
 /** Desktop's frame around a drawn transcript row (`Xy` in c2719cf1b). */
 const ROW_FRAME: CSSProperties = {
   contain: "paint",
@@ -179,8 +194,12 @@ export interface ModSurfaceProps {
    * slots when the mod wraps it.
    */
   readonly renderStock?: (props: Readonly<Record<string, unknown>>) => ReactNode;
+  /** Where the stock UI goes beside a drawn tree; `slot` when not given. */
+  readonly placement?: ModStockPlacement;
   /** Tells the thread whether a mod hooks this component. */
   readonly onHooked?: (hooked: boolean) => void;
+  /** Every answer as it lands, for a site that reads the mod's props (AgentRow's label). */
+  readonly onAnswer?: (answer: ModUiRenderAnswer) => void;
   /** A mod is known to hook this component: hold the stock row back until it answers. */
   readonly waitsForAnswer?: boolean;
   /** The mod's last `$.ui.focus` and `$.ui.scroll` for this site. */
@@ -251,6 +270,7 @@ export function ModSurface(props: ModSurfaceProps) {
       if (signal.aborted || result._tag !== "Success") return;
       setAnswer({ requestKey: key, value: result.value });
       props.onHooked?.(result.value.hooked);
+      props.onAnswer?.(result.value);
     }),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A render request to the CLI over RPC; a newer key aborts the one in flight.
@@ -301,8 +321,20 @@ export function ModSurface(props: ModSurfaceProps) {
   });
 
   const shown = answer === null ? null : answer.value;
+  const placement = props.placement ?? "slot";
+  // keepsPlace refuses a tree with no engine slot: the stock UI draws as sent.
+  const isRefused =
+    shown !== null && shown.hooked && placement === "keepsPlace" && !hasEngine(shown.tree);
   const keepsStock =
-    stock !== undefined && (shown === null || !shown.hooked || isLoneEngine(shown.tree));
+    stock !== undefined &&
+    (shown === null ||
+      !shown.hooked ||
+      placement === "onlyRewrites" ||
+      isRefused ||
+      isLoneEngine(shown.tree) ||
+      (placement === "inkOnly" && hasEngine(shown.tree) && !isDrawable(shown.tree)));
+  // The stock UI draws after the tree rather than in its slots.
+  const stockBeside = stock !== undefined && !keepsStock && placement === "keepsPlace";
 
   const drawAnswer = useEffectEvent((value: ModUiRenderAnswer | null) => {
     const host = hostRef.current;
@@ -326,7 +358,7 @@ export function ModSurface(props: ModSurfaceProps) {
     };
     const held = holdFields(root);
     const tree =
-      value === null || !value.hooked || (stock !== undefined && isLoneEngine(value.tree))
+      value === null || !value.hooked || (stock !== undefined && keepsStock)
         ? null
         : props.shapeTree === undefined
           ? value.tree
@@ -509,7 +541,7 @@ export function ModSurface(props: ModSurfaceProps) {
   }, [isWithheld]);
 
   const stockProps: Readonly<Record<string, unknown>> =
-    shown !== null && shown.hooked ? shown.props : requestProps;
+    shown !== null && shown.hooked && !isRefused ? shown.props : requestProps;
   const leaves = drawing?.leaves ?? [];
   const host = (
     <div
@@ -532,7 +564,7 @@ export function ModSurface(props: ModSurfaceProps) {
           />
         </div>
       )}
-      {stock === undefined
+      {stock === undefined || stockBeside
         ? null
         : engineRefs.map((slot) => (
             <div key={slot} slot={slot} style={{ display: "contents" }}>
@@ -576,6 +608,11 @@ export function ModSurface(props: ModSurfaceProps) {
         </div>
       )}
       {host}
+      {stockBeside ? (
+        <div data-engine-native={component} style={{ display: "contents" }}>
+          {stock(stockProps)}
+        </div>
+      ) : null}
     </>
   );
 }

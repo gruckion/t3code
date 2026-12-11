@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { createContext, Fragment, use, useState, type ReactNode } from "react";
 
+import { useModAgentRow } from "~/claudeMods/useModAgentRow";
 import { RelativeTime } from "~/components/RelativeTime";
 import { useSideThreadTrigger } from "~/hooks/useSideThreadTrigger";
 import { cn } from "~/lib/utils";
@@ -222,6 +223,8 @@ function SubagentRowLayout(props: {
   readonly rail?: boolean;
   readonly avatar: ReactNode;
   readonly title: string;
+  /** Drawn in place of `title`, which still names the row elsewhere. */
+  readonly titleDrawing?: ReactNode;
   readonly titleBadge?: ReactNode;
   readonly trailing?: ReactNode;
   readonly meta?: ReactNode;
@@ -239,7 +242,7 @@ function SubagentRowLayout(props: {
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 truncate text-sm font-medium text-foreground">
-            {props.title}
+            {props.titleDrawing ?? props.title}
           </span>
           {props.titleBadge}
           {props.trailing ? (
@@ -451,12 +454,6 @@ function SubagentRowItem(props: {
   );
   const [phaseOpen, setPhaseOpen] = useState<ReadonlyMap<number, boolean>>(() => new Map());
 
-  if (subagent?.remoteChild !== undefined) {
-    return (
-      <RemoteSubagentRow row={row} subagent={{ ...subagent, remoteChild: subagent.remoteChild }} />
-    );
-  }
-
   const title = formatSubagentDisplayTitle(
     nonEmptyTitle(workflowGroup?.workflow.workflowName) ??
       nonEmptyTitle(childShell?.title) ??
@@ -464,6 +461,18 @@ function SubagentRowItem(props: {
       (subagent && subagent.prompt.trim().length > 0 ? promptTitle(subagent.prompt) : null) ??
       gt`Subagent`,
   );
+  const agentId = subagent?.nativeTaskRef?.nativeId;
+  const modFace = useModAgentRow(
+    subagent && agentId ? { threadId: subagent.threadId, agentId } : null,
+    title,
+  );
+
+  if (subagent?.remoteChild !== undefined) {
+    return (
+      <RemoteSubagentRow row={row} subagent={{ ...subagent, remoteChild: subagent.remoteChild }} />
+    );
+  }
+
   const childSelection =
     subagent?.origin === "app_owned" ? childShell?.modelSelection : subagent?.modelSelection;
   const providerInstanceId =
@@ -617,7 +626,7 @@ function SubagentRowItem(props: {
   const phases = workflowGroup?.phases.filter((phase) => phase.members.length > 0) ?? [];
 
   return (
-    <li className="list-none">
+    <li className="list-none" hidden={modFace.isHidden}>
       <SubagentRowLayout
         rowId={childThreadId ?? row.key}
         depth={depth}
@@ -641,6 +650,7 @@ function SubagentRowItem(props: {
           )
         }
         title={title}
+        titleDrawing={modFace.title}
         titleBadge={
           <>
             {openDot(childThreadId)}

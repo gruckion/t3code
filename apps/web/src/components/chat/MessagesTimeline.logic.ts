@@ -615,6 +615,8 @@ type MessagesTimelineRowContent =
       createdAt: string;
       runId?: RunId | null;
       groupId: string;
+      /** The folded calls, for a mod's ToolGroup drawing. */
+      groupedEntries: WorkLogEntry[];
       hiddenCount: number;
       expanded: boolean;
       summary: string;
@@ -2394,6 +2396,7 @@ export function deriveMessagesTimelineRows(
             createdAt: timelineEntry.createdAt,
             runId: timelineEntry.entry.runId ?? null,
             groupId,
+            groupedEntries: visibleGroupedEntries,
             hiddenCount: visibleGroupedEntries.length,
             expanded,
             summary:

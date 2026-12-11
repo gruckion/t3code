@@ -1,12 +1,15 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { modUiEnvironment } from "~/state/modUi";
 import { useEnvironmentQuery } from "~/state/query";
 
+import { ModStatusLines } from "./ModStatusLines";
 import { ModSurface } from "./ModSurface";
 import { MOD_SURFACES } from "./surfaces";
-import { useInstanceInvalidation } from "./useInstanceInvalidation";
+import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
 
 const LOG_LINE_MS = 10_000;
 
@@ -25,8 +28,17 @@ export function ModComposerFooter({ threadRef, cwd }: ModComposerFooterProps) {
   const view = useEnvironmentQuery(
     modUiEnvironment.view({ environmentId, input: { threadId } }),
   ).data;
-  const chipInvalidation = useInstanceInvalidation(view, "session-mode");
+  const thread = useModUiThread();
+  const chipSeq = useInstanceInvalidation(view, { component: "SessionMode" });
+  // Desktop stops asking for the chip while no mod hooks SessionMode (c2719cf1b `sv`).
+  const isChipHooked = useHookedFor(thread, "SessionMode", chipSeq);
+  const chipInvalidation = useInstanceInvalidation(view, {
+    component: "SessionMode",
+    instanceId: "session-mode",
+  });
   const [isChipShown, setChipShown] = useState(false);
+  const chipHost = useRef<HTMLDivElement | null>(null);
+  const [chipTip, setChipTip] = useState("");
 
   const log = view === null ? null : view.log;
   const logSeq = log === null ? 0 : log.seq;
@@ -50,37 +62,50 @@ export function ModComposerFooter({ threadRef, cwd }: ModComposerFooterProps) {
         data-engine-footer-strip=""
         className="flex min-w-0 flex-1 basis-0 items-center justify-end gap-3"
       >
-        {lines.length === 0 ? null : (
-          <span
-            data-engine-status-lines=""
-            className="flex min-w-0 flex-1 items-center justify-end gap-3 mod-status-lines"
-          >
-            {lines.map((line) => (
-              <span
-                key={line.plugin}
-                data-engine-status-line={line.plugin}
-                className="flex min-w-0 items-baseline gap-2 overflow-hidden"
-              >
-                <span className="min-w-0 shrink-[0.001] truncate text-xs">{line.plugin}</span>
-                <span className="min-w-0 shrink-[100] truncate">{line.text}</span>
-              </span>
-            ))}
-          </span>
-        )}
+        <ModStatusLines lines={lines} />
       </span>
-      <ModSurface
-        environmentId={environmentId}
-        threadId={threadId}
-        component="SessionMode"
-        instanceId="session-mode"
-        propsOf={() => chip.propsOf()}
-        surfaceCss={chip.surfaceCss}
-        shapeTree={chip.shapeTree}
-        invalidation={chipInvalidation}
-        cwd={cwd}
-        onDrawnChange={setChipShown}
-        className={isChipShown ? "mod-session-chip" : "hidden"}
-      />
+      {isChipHooked === false ? null : (
+        // A chip too wide for its place shows its whole text on hover (c2719cf1b `iv`).
+        <Tooltip
+          onOpenChange={(open) => {
+            const host = chipHost.current;
+            const text =
+              host === null || host.shadowRoot === null
+                ? ""
+                : Array.from(host.shadowRoot.children, (child) =>
+                    child.tagName === "STYLE" ? "" : (child.textContent ?? ""),
+                  ).join("");
+            setChipTip(
+              open && host !== null && host.scrollWidth > host.clientWidth
+                ? text.length > 300
+                  ? `${text.slice(0, 299)}\u2026`
+                  : text
+                : "",
+            );
+          }}
+        >
+          <TooltipTrigger render={<span className={isChipShown ? "flex min-w-0" : "hidden"} />}>
+            <ModSurface
+              environmentId={environmentId}
+              threadId={threadId}
+              component="SessionMode"
+              instanceId="session-mode"
+              propsOf={() => chip.propsOf()}
+              surfaceCss={chip.surfaceCss}
+              shapeTree={chip.shapeTree}
+              invalidation={chipInvalidation}
+              cwd={cwd}
+              hostRef={(host) => {
+                chipHost.current = host;
+              }}
+              onDrawnChange={setChipShown}
+              onHooked={(isHooked) => thread?.hooked.note("SessionMode", isHooked, chipSeq)}
+              className={isChipShown ? "mod-session-chip" : "hidden"}
+            />
+          </TooltipTrigger>
+          {chipTip === "" ? null : <TooltipPopup side="top">{chipTip}</TooltipPopup>}
+        </Tooltip>
+      )}
     </>
   );
 }

@@ -53,8 +53,6 @@ export interface ModUiThread {
   readonly cwd: string | undefined;
   readonly view: ModUiThreadView;
   readonly hooked: ModHookedStore;
-  /** The last invalidation of every site: what the hooked store's answers are good for. */
-  readonly hookedSeq: number;
 }
 
 const ModUiThreadContext = createContext<ModUiThread | null>(null);
@@ -66,10 +64,18 @@ export function useModUiThread(): ModUiThread | null {
 
 const noHook = () => undefined;
 const noSubscribe = () => () => undefined;
-export function useHookedFor(thread: ModUiThread | null, component: string): boolean | undefined {
+/**
+ * Whether a mod hooks `component`, as the answers since its last invalidation (`seq`, from
+ * `useInstanceInvalidation(view, { component })`) said.
+ */
+export function useHookedFor(
+  thread: ModUiThread | null,
+  component: string,
+  seq: number,
+): boolean | undefined {
   return useSyncExternalStore(
     thread === null ? noSubscribe : thread.hooked.subscribe,
-    thread === null ? noHook : () => thread.hooked.hookedFor(component, thread.hookedSeq),
+    thread === null ? noHook : () => thread.hooked.hookedFor(component, seq),
   );
 }
 
@@ -102,11 +108,10 @@ function ServingThread(props: {
     modUiEnvironment.view({ environmentId, input: { threadId } }),
   ).data;
   const [hooked] = useState(createHookedStore);
-  const hookedSeq = useInstanceInvalidation(view, null);
   const thread =
     view === null || !view.serving
       ? null
-      : { environmentId, threadId, cwd: props.cwd, view, hooked, hookedSeq };
+      : { environmentId, threadId, cwd: props.cwd, view, hooked };
   return (
     <ModUiThreadContext value={thread}>
       {thread === null ? null : <ModNotices view={thread.view} />}
@@ -116,17 +121,26 @@ function ServingThread(props: {
   );
 }
 
-/** The last invalidation that named `instanceId` (any, for null), or named no instance at all. */
+/**
+ * The last invalidation that named `site` (its component, and its instance when given), or
+ * named no site at all; `null` hears only those. Desktop re-asks a site, and forgets that a
+ * component is unhooked, on the same match (cbf8a083c `he`).
+ */
 export function useInstanceInvalidation(
   view: Pick<ModUiThreadView, "invalidation"> | null,
-  instanceId: string | null,
+  site: { readonly component: string; readonly instanceId?: string } | null,
 ): number {
   const invalidation = view === null ? null : view.invalidation;
   const [seen, setSeen] = useState({ seq: 0, relevant: 0 });
   if (invalidation !== null && invalidation.seq !== seen.seq) {
     const isOurs =
       invalidation.instances === undefined ||
-      (instanceId !== null && invalidation.instances.includes(instanceId));
+      (site !== null &&
+        invalidation.instances.some(
+          (named) =>
+            named.component === site.component &&
+            (site.instanceId === undefined || named.instanceId === site.instanceId),
+        ));
     setSeen({ seq: invalidation.seq, relevant: isOurs ? invalidation.seq : seen.relevant });
   }
   return seen.relevant;

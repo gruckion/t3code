@@ -249,6 +249,8 @@ import {
 import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ModComposerFooter } from "~/claudeMods/ModComposerFooter";
+import { ModQuestionCard } from "~/claudeMods/ModQuestionCard";
+import { clearModPromptSuggestion, useModPromptSuggestion } from "~/claudeMods/modPromptSuggestion";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
@@ -2761,11 +2763,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const expandMobileComposerStable = useStableCallback(expandMobileComposer);
 
   // Escape dismisses the suggestion so Tab moves focus again.
-  const { suggestion: promptSuggestion, dismiss: dismissPromptSuggestion } = usePromptSuggestion(
-    environmentId,
-    activeThread,
-    activeThreadRuns,
-  );
+  const { suggestion: cliPromptSuggestion, dismiss: dismissCliPromptSuggestion } =
+    usePromptSuggestion(environmentId, activeThread, activeThreadRuns);
+  // A mod's `$.prompt.suggest` takes the CLI suggestion's place, as on Claude Desktop.
+  const modPromptSuggestion = useModPromptSuggestion(routeThreadRef);
+  const promptSuggestion = modPromptSuggestion === null ? cliPromptSuggestion : modPromptSuggestion;
+  const dismissPromptSuggestion = () => {
+    clearModPromptSuggestion(routeThreadRef);
+    dismissCliPromptSuggestion();
+  };
   // After /clear the next message starts a fresh session that cannot see what the suggestion refers to.
   const freshSessionArmed = useFreshSessionArmed(scopedThreadKey(routeThreadRef));
   // Offered only where the default placeholder would show, so it never hides a pending question.
@@ -4274,22 +4280,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
-                {pendingUserInputs.length > 0 ? (
-                  <ComposerPendingUserInputPanel
-                    pendingUserInputs={pendingUserInputs}
-                    cwd={gitCwd ?? undefined}
-                    threadRef={routeThreadRef}
-                    disabled={!canOperateThread}
-                    respondingRequestIds={
-                      activePendingIsResponding && activePendingUserInput
-                        ? [...respondingRequestIds, activePendingUserInput.requestId]
-                        : respondingRequestIds
-                    }
-                    answers={activePendingDraftAnswers}
-                    questionIndex={activePendingQuestionIndex}
-                    onToggleOption={onSelectActivePendingUserInputOption}
-                    onAdvance={onAdvanceActivePendingUserInput}
-                    onDismiss={onDismissActivePendingUserInput}
+                {activePendingUserInput !== null ? (
+                  <ModQuestionCard
+                    prompt={activePendingUserInput}
+                    renderCard={(prompt) => (
+                      <ComposerPendingUserInputPanel
+                        pendingUserInputs={[prompt, ...pendingUserInputs.slice(1)]}
+                        cwd={gitCwd ?? undefined}
+                        threadRef={routeThreadRef}
+                        disabled={!canOperateThread}
+                        respondingRequestIds={
+                          activePendingIsResponding
+                            ? [...respondingRequestIds, prompt.requestId]
+                            : respondingRequestIds
+                        }
+                        answers={activePendingDraftAnswers}
+                        questionIndex={activePendingQuestionIndex}
+                        onToggleOption={onSelectActivePendingUserInputOption}
+                        onAdvance={onAdvanceActivePendingUserInput}
+                        onDismiss={onDismissActivePendingUserInput}
+                      />
+                    )}
                   />
                 ) : null}
               </ComposerBanner.Root>
