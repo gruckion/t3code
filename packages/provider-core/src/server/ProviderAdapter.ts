@@ -768,6 +768,16 @@ export interface ProviderAdapterV2ModUi {
     readonly askId: string;
     readonly answer: ModUiAskAnswer;
   }) => Effect.Effect<void>;
+  /**
+   * Starts the thread's CLI without a turn, so a page that opens the thread draws its mods, as
+   * Desktop does for an open session. Does nothing while the session runs a process.
+   */
+  readonly wake: (input: {
+    readonly appThread: OrchestrationV2AppThread;
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly modelSelection: ModelSelection;
+    readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  }) => Effect.Effect<void, ProviderAdapterV2Error>;
 }
 
 /**

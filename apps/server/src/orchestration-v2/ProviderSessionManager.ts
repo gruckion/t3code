@@ -582,6 +582,17 @@ export const layerWithOptions = (
         readonly threadId: ThreadId;
         readonly push: ModUiPush;
       }>();
+      // Pages drawing a thread's mod UI. Claude Desktop keeps a shown session's process, so its mods
+      // stay drawn between turns; a session with a viewed mod UI is not released for being idle.
+      const modUiViewers = yield* Ref.make<ReadonlyMap<ThreadId, number>>(new Map());
+      const viewModUi = (threadId: ThreadId, delta: 1 | -1) =>
+        Ref.update(modUiViewers, (current) => {
+          const count = (current.get(threadId) ?? 0) + delta;
+          const viewers = new Map(current);
+          if (count > 0) viewers.set(threadId, count);
+          else viewers.delete(threadId);
+          return viewers;
+        });
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -1940,9 +1951,15 @@ export const layerWithOptions = (
           const hasListeningAgentServer = runtimeProcessBound
             ? false
             : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
+          const viewers = yield* Ref.get(modUiViewers);
+          const states = yield* Ref.get(modUiStates);
+          const hasViewedModUi = [...entry.attachedThreadIds].some(
+            (threadId) => viewers.has(threadId) && states.get(threadId)?.serving === true,
+          );
           const hasPendingWork =
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
+            hasViewedModUi ||
             // Closing now would skip the archive of a child whose parent has not taken its result.
             Option.isSome(
               yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
@@ -1955,7 +1972,7 @@ export const layerWithOptions = (
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
-            const processBound = runtimeProcessBound || hasListeningAgentServer;
+            const processBound = runtimeProcessBound || hasListeningAgentServer || hasViewedModUi;
             if (processBound || now - pinnedSinceMs < maxIdlePinMs) {
               const shouldContinuePin = yield* Ref.modify(sessions, (latest) => {
                 const latestEntry = latest.get(key);
@@ -1978,6 +1995,7 @@ export const layerWithOptions = (
                 providerSessionId: input.providerSessionId,
                 pinnedForMs: now - pinnedSinceMs,
                 ...(hasListeningAgentServer ? { listeningAgentServer: true } : {}),
+                ...(hasViewedModUi ? { viewedModUi: true } : {}),
               });
               // Recheck on this fiber; scheduleIdleReleaseInternal would interrupt it and self-deadlock.
               yield* Effect.sleep(Duration.millis(idleTimeoutFor(probedRuntime)));
@@ -4267,6 +4285,7 @@ export const layerWithOptions = (
           Stream.unwrap(
             Effect.gen(function* () {
               const subscription = yield* PubSub.subscribe(modUiPushes);
+              yield* viewModUi(threadId, 1);
               const state = (yield* Ref.get(modUiStates)).get(threadId) ?? EMPTY_MOD_UI_STATE;
               const snapshot: ModUiPush = {
                 type: "snapshot",
@@ -4282,7 +4301,7 @@ export const layerWithOptions = (
                   Stream.filter((entry) => entry.threadId === threadId),
                   Stream.map((entry) => entry.push),
                 ),
-              );
+              ).pipe(Stream.ensuring(viewModUi(threadId, -1)));
             }),
           ),
         // Stored suggestions can outlive a deleted thread, so check the thread before serving one.

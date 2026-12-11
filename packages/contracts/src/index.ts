@@ -83,3 +83,4 @@ export * from "./clientRpcPermissions.ts";
 
 export * from "./readAloud.ts";
 export * from "./modUi.ts";
+export * from "./claudeMods.ts";

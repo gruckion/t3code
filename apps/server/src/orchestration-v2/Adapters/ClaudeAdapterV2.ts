@@ -940,6 +940,8 @@ export interface ClaudeAgentSdkQuerySession {
   readonly setUiHost: (handlers: ClaudeUiHostHandlers) => Effect.Effect<void>;
   /** The session's slash commands now, mods' included (the SDK keeps the last `commands_changed`). */
   readonly supportedCommands: Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
+  /** The capabilities the CLI named when it started, before any turn's system/init. */
+  readonly startupCapabilities?: Effect.Effect<ReadonlySet<string>, ClaudeAgentSdkQueryRunnerError>;
 }
 
 /** The SDK's runtime-only `Query.setUiHost` handler set; absent handlers fall back in the CLI. */
@@ -1226,6 +1228,10 @@ async function sendClaudeControlRequest(
   const reply: unknown = await Reflect.apply(send, queryRuntime, [request]);
   return Predicate.isObject(reply) ? reply.response : undefined;
 }
+
+const decodeClaudeStartupCapabilities = Schema.decodeUnknownOption(
+  Schema.Struct({ capabilities: Schema.Array(Schema.String) }),
+);
 
 const decodeClaudeMcpAuthenticateReply = Schema.decodeUnknownEffect(
   Schema.Struct({
@@ -2462,6 +2468,21 @@ export const layerQueryRunner: Layer.Layer<
           try: () => queryRuntime.supportedCommands(),
           catch: (cause) => queryRunnerError(cause, "supportedCommands"),
         }),
+        // SDK 0.3.321 does not type the initialize reply's `capabilities`.
+        startupCapabilities: Effect.tryPromise({
+          try: () => queryRuntime.initializationResult(),
+          catch: (cause) => queryRunnerError(cause, "initializationResult"),
+        }).pipe(
+          Effect.map(
+            (reply) =>
+              new Set(
+                Option.match(decodeClaudeStartupCapabilities(reply), {
+                  onNone: () => [],
+                  onSome: (decoded) => decoded.capabilities,
+                }),
+              ),
+          ),
+        ),
         // `setUiHost` exists at run time in SDK 0.3.321 but not in its typings.
         setUiHost: (handlers) =>
           Effect.sync(() => {
@@ -6170,6 +6191,18 @@ interface ActiveClaudeSubagent {
   lastAssistantMessageId: string | null;
 }
 
+/** What opening a Claude process needs: a turn carries it, and so does a page's mod UI wake. */
+type ClaudeQueryOpenInput = Pick<
+  ProviderAdapter.ProviderAdapterV2TurnInput,
+  | "agentFeedback"
+  | "appThread"
+  | "modelSelection"
+  | "providerThread"
+  | "resume"
+  | "runtimePolicy"
+  | "threadId"
+> & { readonly nativeThreadHasTurns: boolean };
+
 // A fresh CLI writes its session only after init, so exiting before then leaves nothing to resume.
 const claudeQueryLeftNoSession = (query: ClaudeLiveQueryContext) =>
   !query.resumed && !query.receivedInit;
@@ -6203,6 +6236,8 @@ interface ClaudeLiveQueryContext {
   capabilities: ReadonlySet<string>;
   // The app thread this CLI draws Claude Code mod UI for, once it attached as a desktop surface.
   readonly modUiThreadId: ThreadId;
+  // Set when the attach starts, so a page's wake and the first init never both attach.
+  modUiAttached: boolean;
   modUiServing: boolean;
   claudeCodeVersion: string | undefined;
   permissionMode: PermissionMode;
@@ -6970,6 +7005,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             );
           });
         const sdkMessageLock = yield* Semaphore.make(1);
+        const queryOpenLock = yield* Semaphore.make(1);
         // A settled turn's model change applies in the background; a reader of the live selection
         // waits for it, since `setModel` lands before the selection records it.
         const selectionApplyLock = yield* Semaphore.make(1);
@@ -7011,7 +7047,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         let bypassCache: { cwd: string | null; availability: ClaudeBypassAvailability } | null =
           null;
         const queryPolicyForTurn = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+          turnInput: Pick<ProviderAdapter.ProviderAdapterV2TurnInput, "runtimePolicy">,
         ) {
           if (
             permissionModeForClaudeRuntimePolicy(turnInput.runtimePolicy) !== "bypassPermissions"
@@ -10232,6 +10268,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const attachModUi = Effect.fn("ClaudeAdapterV2.attachModUi")(function* (
           context: ClaudeLiveQueryContext,
         ) {
+          if (context.modUiAttached) return;
+          context.modUiAttached = true;
           yield* context.query.uiRequest({
             subtype: "ui_attach",
             surface: MOD_UI_SURFACE,
@@ -12565,6 +12603,37 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             }
             return;
           }
+          // A mod registered or dropped a slash command; the composer lists the new set.
+          if (liveQuery.modUiServing) {
+            const commands = decodeWireCommands(message);
+            if (Option.isSome(commands)) {
+              yield* emitProviderEvent({
+                type: "mod_ui.pushed",
+                driver: CLAUDE_PROVIDER,
+                threadId: liveQuery.modUiThreadId,
+                push: commands.value,
+              });
+            }
+          }
+          // Claude Code mod UI pushes are live-only; they never reach the transcript,
+          // and they come between turns too (a fault toast, a reload log line).
+          if (
+            message.type === "system" &&
+            String(claudeTaskField(message, "subtype")).startsWith("ui_")
+          ) {
+            if (liveQuery.modUiServing) {
+              const push = decodeWirePush(message);
+              if (Option.isSome(push)) {
+                yield* emitProviderEvent({
+                  type: "mod_ui.pushed",
+                  driver: CLAUDE_PROVIDER,
+                  threadId: liveQuery.modUiThreadId,
+                  push: push.value,
+                });
+              }
+            }
+            return;
+          }
           const context =
             (yield* Ref.get(activeTurn)) ??
             (yield* settledTurnForSubagentFrame(liveQuery.nativeThreadId, message));
@@ -14355,7 +14424,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           callbackOptions: Parameters<CanUseTool>[2],
           options?: { readonly startToolCall?: boolean },
         ) {
-          const context = yield* Ref.get(activeTurn);
+          let context = yield* Ref.get(activeTurn);
+          // Claude Code can ask after its turn's result (the mod enable ask, "They'll load now").
+          // Desktop still shows that ask, so it joins the turn that just ended.
+          if (context === null && toolName === "AskUserQuestion") {
+            const liveQuery = yield* Ref.get(queryContext);
+            if (liveQuery !== null && !liveQuery.stopping) context = liveQuery.lastTurn;
+          }
           if (context === null) {
             return {
               behavior: "deny",
@@ -14467,8 +14542,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 } satisfies PermissionResult)
               : ({
                   behavior: "allow",
+                  // Keep `metadata`: Claude Code's own asks (source "mod_hot_reload") read it back.
                   updatedInput: {
-                    questions: toolInput.questions,
+                    ...toolInput,
                     answers: claudeSdkUserInputAnswers(resolvedAnswers),
                   },
                   toolUseID: callbackOptions.toolUseID,
@@ -15074,10 +15150,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ),
           );
 
-        const openQuery = Effect.fnUntraced(function* (
-          turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        const openQueryUnlocked = Effect.fnUntraced(function* (
+          turnInput: ClaudeQueryOpenInput,
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
+          continuation: boolean,
         ) {
           const mcpSession = yield* mcpSessions.read(turnInput.threadId);
           // Claude Code defers its goal Stop hook only for its own background tasks, so a goal
@@ -15124,7 +15201,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             existing !== null &&
             existing.nativeThreadId === nativeThreadId &&
             !existing.stopping &&
-            isClaudeProviderContinuationTurn(turnInput)
+            continuation
           ) {
             const continuationSelection = compileClaudeModelSelection(
               turnInput.modelSelection,
@@ -15327,11 +15404,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           const openedWithResume = (yield* Ref.get(openedNativeThreads)).has(nativeThreadId);
-          // Idle release loses openedNativeThreads; persisted turns still require resume to avoid "already in use".
-          const hasPersistedProviderTurn =
-            turnInput.nativeThreadHasTurns ?? turnInput.providerTurnOrdinal > 1;
           const shouldResume =
-            resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
+            resumeSessionAt !== undefined || openedWithResume || turnInput.nativeThreadHasTurns;
           const sdkSettings = withThreadSkillSettings(
             launchArgSettings === undefined
               ? undefined
@@ -15469,6 +15543,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             checkMcpSignIns: false,
             capabilities: new Set(),
             modUiThreadId: turnInput.threadId,
+            modUiAttached: false,
             modUiServing: false,
             claudeCodeVersion: undefined,
             permissionMode: queryOptions.permissionMode,
@@ -15668,6 +15743,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           return context;
         });
+        // A page's mod UI wake and a turn must not both start a process for one session.
+        const openQuery = (
+          ...args: Parameters<typeof openQueryUnlocked>
+        ): ReturnType<typeof openQueryUnlocked> =>
+          queryOpenLock.withPermits(1)(openQueryUnlocked(...args));
 
         const startTurn = Effect.fn("ClaudeAdapterV2.startTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
@@ -15829,7 +15909,17 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     );
             const [querySession] = yield* Effect.all(
               [
-                openQuery(turnInput, nativeThreadId, queryPolicy),
+                openQuery(
+                  {
+                    ...turnInput,
+                    // Idle release loses openedNativeThreads; persisted turns still require resume to avoid "already in use".
+                    nativeThreadHasTurns:
+                      turnInput.nativeThreadHasTurns ?? turnInput.providerTurnOrdinal > 1,
+                  },
+                  nativeThreadId,
+                  queryPolicy,
+                  isClaudeProviderContinuationTurn(turnInput),
+                ),
                 promptUuid !== null && !needsSkillsBeforeMessage ? loadTurnSkills : Effect.void,
               ],
               { concurrency: "unbounded" },
@@ -16860,6 +16950,38 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               const pending = pendingModUiAsks.get(askId);
               return pending === undefined ? Effect.void : Deferred.succeed(pending, answer);
             },
+            wake: Effect.fn("ClaudeAdapterV2.modUiWake")(
+              function* (wake) {
+                // A running process, this thread's or another's, attaches at its own init.
+                if (
+                  (yield* Ref.get(queryContext)) !== null ||
+                  (yield* Ref.get(activeTurn)) !== null
+                )
+                  return;
+                const nativeThreadId = yield* getNativeThreadId(wake.providerThread);
+                const queryPolicy = yield* queryPolicyForTurn(wake);
+                const context = yield* openQuery(
+                  { ...wake, threadId: wake.appThread.id, nativeThreadHasTurns: true },
+                  nativeThreadId,
+                  queryPolicy,
+                  false,
+                );
+                // No turn means no system/init, so read the capabilities the CLI named at startup.
+                const startupCapabilities = context.query.startupCapabilities;
+                if (startupCapabilities === undefined) return;
+                if (!(yield* startupCapabilities).has(MOD_UI_CAPABILITY)) return;
+                yield* attachModUi(context);
+              },
+              Effect.mapError((cause) =>
+                cause._tag === "ProviderAdapterProtocolError"
+                  ? cause
+                  : new ProviderAdapter.ProviderAdapterProtocolError({
+                      driver: CLAUDE_PROVIDER,
+                      detail: "Claude Code did not start to draw mod UI.",
+                      cause,
+                    }),
+              ),
+            ),
           },
           mcpApps: {
             listTools: Effect.fn("ClaudeAdapterV2.listMcpTools")(function* ({

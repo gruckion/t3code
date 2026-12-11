@@ -1888,6 +1888,44 @@ it.effect.each([
     }),
 );
 
+it.effect("ProviderSessionManagerV2 keeps an idle session while a page draws its mod UI", () =>
+  Effect.gen(function* () {
+    const state = yield* Ref.make(emptyState);
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const threadId = ThreadId.make("thread-viewed-mod-ui");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      yield* eventSink.write({
+        events: [
+          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+        ],
+      });
+      yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+      const queue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+      assert.isDefined(queue);
+      yield* Queue.offer(queue!, {
+        type: "mod_ui.pushed",
+        driver: CODEX_DRIVER,
+        threadId,
+        push: { type: "serving", serving: true },
+      });
+      const viewer = yield* manager
+        .subscribeModUi(threadId)
+        .pipe(Stream.runDrain, Effect.forkChild);
+      yield* TestClock.adjust("5 seconds");
+      assert.isTrue(yield* manager.isLive(providerSessionId));
+      yield* Fiber.interrupt(viewer);
+      yield* TestClock.adjust("2 seconds");
+      assert.isFalse(yield* manager.isLive(providerSessionId));
+    }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
+  }),
+);
+
 const idleReleaseAroundRun = (start: "compactThread" | "resumeTurn") =>
   Effect.gen(function* () {
     const state = yield* Ref.make(emptyState);

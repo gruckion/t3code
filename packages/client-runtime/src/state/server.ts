@@ -2007,6 +2007,27 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.mcpServerIcons,
       refreshTrigger: ({ environmentId }) => mcpServerIconInputs(environmentId),
     }),
+    /** The mods a Claude instance's Claude Code has installed, with their options. */
+    claudeMods: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:claude-mods",
+      tag: WS_METHODS.claudeModsList,
+    }),
+    setClaudeModEnabled: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:claude-mod-enabled",
+      tag: WS_METHODS.claudeModsSetEnabled,
+    }),
+    configureClaudeMod: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:claude-mod-configure",
+      tag: WS_METHODS.claudeModsConfigure,
+    }),
+    installClaudeMod: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:claude-mod-install",
+      tag: WS_METHODS.claudeModsInstall,
+    }),
+    addClaudeModMarketplace: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:claude-mod-marketplace",
+      tag: WS_METHODS.claudeModsAddMarketplace,
+    }),
     /** Servers the environment's agents load from their own configs. */
     agentMcpServers: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:agent-mcp-servers",

@@ -73,6 +73,12 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverGetNpmRelease]: AuthOrchestrationReadScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
   [WS_METHODS.serverUpdateProvider]: AuthProvidersManageScope,
+  // Installed plugins and their options belong to whoever manages the agents.
+  [WS_METHODS.claudeModsList]: AuthProvidersManageScope,
+  [WS_METHODS.claudeModsSetEnabled]: AuthProvidersManageScope,
+  [WS_METHODS.claudeModsConfigure]: AuthProvidersManageScope,
+  [WS_METHODS.claudeModsInstall]: AuthProvidersManageScope,
+  [WS_METHODS.claudeModsAddMarketplace]: AuthProvidersManageScope,
   [WS_METHODS.providerAuthStart]: AuthProvidersManageScope,
   [WS_METHODS.providerConsumeResetCredit]: AuthProvidersManageScope,
   [WS_METHODS.providerAuthComplete]: AuthProvidersManageScope,

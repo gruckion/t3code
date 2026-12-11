@@ -75,6 +75,15 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import {
+  ClaudeModsAddMarketplaceInput,
+  ClaudeModsCommandError,
+  ClaudeModsConfigureInput,
+  ClaudeModsInstallInput,
+  ClaudeModsInstanceInput,
+  ClaudeModsList,
+  ClaudeModsSetEnabledInput,
+} from "./claudeMods.ts";
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
@@ -647,6 +656,11 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
+  claudeModsList: "claudeMods.list",
+  claudeModsSetEnabled: "claudeMods.setEnabled",
+  claudeModsConfigure: "claudeMods.configure",
+  claudeModsInstall: "claudeMods.install",
+  claudeModsAddMarketplace: "claudeMods.addMarketplace",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1025,6 +1039,35 @@ const WsToolsAgentMcpServersRpc = Rpc.make(WS_METHODS.toolsAgentMcpServers, {
   payload: Schema.Struct({}),
   success: AgentMcpServers,
   error: EnvironmentAuthorizationError,
+});
+
+const ClaudeModsRpcError = Schema.Union([ClaudeModsCommandError, EnvironmentAuthorizationError]);
+
+/** The mods a Claude instance's Claude Code has installed, with their options. */
+const WsClaudeModsListRpc = Rpc.make(WS_METHODS.claudeModsList, {
+  payload: ClaudeModsInstanceInput,
+  success: ClaudeModsList,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsSetEnabledRpc = Rpc.make(WS_METHODS.claudeModsSetEnabled, {
+  payload: ClaudeModsSetEnabledInput,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsConfigureRpc = Rpc.make(WS_METHODS.claudeModsConfigure, {
+  payload: ClaudeModsConfigureInput,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsInstallRpc = Rpc.make(WS_METHODS.claudeModsInstall, {
+  payload: ClaudeModsInstallInput,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsAddMarketplaceRpc = Rpc.make(WS_METHODS.claudeModsAddMarketplace, {
+  payload: ClaudeModsAddMarketplaceInput,
+  error: ClaudeModsRpcError,
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -2770,6 +2813,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
+  WsClaudeModsListRpc,
+  WsClaudeModsSetEnabledRpc,
+  WsClaudeModsConfigureRpc,
+  WsClaudeModsInstallRpc,
+  WsClaudeModsAddMarketplaceRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,

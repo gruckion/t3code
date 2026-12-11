@@ -46016,5 +46016,42 @@
   ],
   "bd80cbc022d1983b": "more plugin status line",
   "cb274898a9dd146a": "more plugin status lines",
-  "cdaf800cb6a5cd02": "Plugin status lines"
+  "cdaf800cb6a5cd02": "Plugin status lines",
+  "edafaa5c95ede90b": "Install plugin",
+  "1fb3b4da8b52baac": [
+    "At most ",
+    [
+      "max"
+    ]
+  ],
+  "b848773fd942cc02": "Install",
+  "b99a29f5b17c2379": "Mods",
+  "24f86d2583eb1d25": [
+    "At least ",
+    [
+      "min"
+    ]
+  ],
+  "45cb3e35e8555473": [
+    "Turn on ",
+    [
+      "name"
+    ]
+  ],
+  "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
+  "7e1628e78b2e4870": "Options",
+  "a546303645b40421": "Marketplace source",
+  "bcf71e4ca97f320e": "Add marketplace",
+  "7db402784658e936": "Enter a number",
+  "e7f0726d3c7fdfbe": "Plugin to install",
+  "aeae9d7b223af7fd": "No mods installed",
+  "cf1e61138f3031d0": [
+    "Options for ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
+  "c1f57ac275e3cf3a": "Reading Claude's plugins…"
 }
