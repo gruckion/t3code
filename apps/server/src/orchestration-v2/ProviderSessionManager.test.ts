@@ -23,6 +23,7 @@ import {
   ServerSettingsError,
   type ThreadToolOverrides,
   type McpServerProjectOverrides,
+  type ModUiPush,
   missingWorkspaceMessage,
   type ServerSettings as ServerSettingsType,
 } from "@t3tools/contracts";
@@ -1924,6 +1925,60 @@ it.effect("ProviderSessionManagerV2 keeps an idle session while a page draws its
       assert.isFalse(yield* manager.isLive(providerSessionId));
     }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 1_000 })));
   }),
+);
+
+it.effect(
+  "ProviderSessionManagerV2 gives a mod's log line to a page that subscribes while it shows",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const threadId = ThreadId.make("thread-mod-ui-early-log");
+        const providerSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId,
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+          ],
+        });
+        yield* manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
+        const queue = (yield* Ref.get(state)).eventQueues.get(String(providerSessionId));
+        assert.isDefined(queue);
+        // A session.start hook logs before the CLI's init, so before any page subscribes.
+        const log: ModUiPush = { type: "log", plugin: "t3-hooks", text: "session started" };
+        yield* Queue.offer(queue!, {
+          type: "mod_ui.pushed",
+          driver: CODEX_DRIVER,
+          threadId,
+          push: log,
+        });
+        yield* TestClock.adjust("9 seconds");
+        const early = yield* manager
+          .subscribeModUi(threadId)
+          .pipe(Stream.take(2), Stream.runCollect);
+        assert.deepStrictEqual(Array.from(early).at(1), log);
+        yield* TestClock.adjust("2 seconds");
+        const late = yield* manager
+          .subscribeModUi(threadId)
+          .pipe(Stream.take(1), Stream.runCollect);
+        assert.strictEqual(Array.from(late)[0]?.type, "snapshot");
+        const followUp = yield* manager
+          .subscribeModUi(threadId)
+          .pipe(
+            Stream.take(2),
+            Stream.runCollect,
+            Effect.timeoutOption("1 second"),
+            Effect.forkChild,
+          );
+        yield* TestClock.adjust("1 second");
+        assert.isTrue(Option.isNone(yield* Fiber.join(followUp)));
+      }).pipe(Effect.provide(layerTest({ state })));
+    }),
 );
 
 const idleReleaseAroundRun = (start: "compactThread" | "resumeTurn") =>

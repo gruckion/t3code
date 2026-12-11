@@ -42,15 +42,17 @@ export function ModComposerFooter({ threadRef, cwd }: ModComposerFooterProps) {
 
   const log = view === null ? null : view.log;
   const logSeq = log === null ? 0 : log.seq;
+  const isServing = view !== null && view.serving;
   const [expiredLogSeq, setExpiredLogSeq] = useState(0);
+  // A line logged before the surface attached (a session.start hook) gets its 10 s once it shows.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A mod's log line shows for 10 s; this timer hides it.
   useEffect(() => {
-    if (logSeq === 0) return undefined;
+    if (logSeq === 0 || !isServing) return undefined;
     const timer = window.setTimeout(() => setExpiredLogSeq(logSeq), LOG_LINE_MS);
     return () => window.clearTimeout(timer);
-  }, [logSeq]);
+  }, [logSeq, isServing]);
 
-  if (view === null || !view.serving) return null;
+  if (view === null || !isServing) return null;
   const lines = [
     ...view.statuses,
     ...(log === null || log.seq === expiredLogSeq ? [] : [{ plugin: log.plugin, text: log.text }]),

@@ -355,16 +355,25 @@ interface ModUiThreadState {
   readonly statuses: ReadonlyMap<string, string>;
   /** The session's last slash command list, replayed to a client that subscribes later. */
   readonly commands: Extract<ModUiPush, { type: "commands" }> | null;
+  /**
+   * The last log line and when it came. A `session.start` hook logs before the page subscribes,
+   * so a client that subscribes while the line still shows gets it too.
+   */
+  readonly log: { readonly push: Extract<ModUiPush, { type: "log" }>; readonly at: number } | null;
 }
+
+/** How long a mod's log line shows in the footer, as on Desktop. */
+const MOD_UI_LOG_LINE_MS = 10_000;
 
 const EMPTY_MOD_UI_STATE: ModUiThreadState = {
   serving: false,
   panes: EMPTY_MOD_UI_PANE_ROSTER,
   statuses: new Map(),
   commands: null,
+  log: null,
 };
 
-function nextModUiState(state: ModUiThreadState, push: ModUiPush): ModUiThreadState {
+function nextModUiState(state: ModUiThreadState, push: ModUiPush, now: number): ModUiThreadState {
   switch (push.type) {
     case "serving":
       return push.serving ? { ...state, serving: true } : EMPTY_MOD_UI_STATE;
@@ -378,6 +387,8 @@ function nextModUiState(state: ModUiThreadState, push: ModUiPush): ModUiThreadSt
     }
     case "commands":
       return { ...state, commands: push };
+    case "log":
+      return { ...state, log: { push, at: now } };
     default:
       return state;
   }
@@ -3464,13 +3475,22 @@ export const layerWithOptions = (
             }
             if (nativeEvent.type === "mod_ui.pushed") {
               const { threadId, push } = nativeEvent;
-              return Ref.update(modUiStates, (current) => {
-                const next = nextModUiState(current.get(threadId) ?? EMPTY_MOD_UI_STATE, push);
-                const states = new Map(current);
-                if (next === EMPTY_MOD_UI_STATE) states.delete(threadId);
-                else states.set(threadId, next);
-                return states;
-              }).pipe(Effect.andThen(PubSub.publish(modUiPushes, { threadId, push })));
+              return Clock.currentTimeMillis.pipe(
+                Effect.flatMap((now) =>
+                  Ref.update(modUiStates, (current) => {
+                    const next = nextModUiState(
+                      current.get(threadId) ?? EMPTY_MOD_UI_STATE,
+                      push,
+                      now,
+                    );
+                    const states = new Map(current);
+                    if (next === EMPTY_MOD_UI_STATE) states.delete(threadId);
+                    else states.set(threadId, next);
+                    return states;
+                  }),
+                ),
+                Effect.andThen(PubSub.publish(modUiPushes, { threadId, push })),
+              );
             }
             // A query process can exit under a live session, after the run's last event.
             if (nativeEvent.type === "background_work.lost") {
@@ -4293,10 +4313,17 @@ export const layerWithOptions = (
                 panes: state.panes,
                 statuses: [...state.statuses].map(([plugin, text]) => ({ plugin, text })),
               };
+              const now = yield* Clock.currentTimeMillis;
+              const log =
+                state.log !== null && now - state.log.at < MOD_UI_LOG_LINE_MS
+                  ? [state.log.push]
+                  : [];
               return Stream.concat(
-                state.commands === null
-                  ? Stream.make(snapshot)
-                  : Stream.make(snapshot, state.commands),
+                Stream.fromIterable([
+                  snapshot,
+                  ...(state.commands === null ? [] : [state.commands]),
+                  ...log,
+                ]),
                 Stream.fromSubscription(subscription).pipe(
                   Stream.filter((entry) => entry.threadId === threadId),
                   Stream.map((entry) => entry.push),
