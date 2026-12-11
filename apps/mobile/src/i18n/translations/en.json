@@ -3929,8 +3929,6 @@
       "feature"
     ]
   ],
-  "1c1929d5704758d3": "Linked environments",
-  "c7bf5f50c9f01bd4": "Let agents on a machine work on your other machines, and theirs on it. Turn it on for each machine. While off, nothing new starts over a link; running tasks finish.",
   "eaa192350a5a77de": "Fast worktree checkout",
   "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "6bcab932555ed08c": "Reports go to the T3 team. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about.",
@@ -4998,12 +4996,6 @@
       "title"
     ]
   ],
-  "4c038f36c3acf7ca": [
-    "Method on ",
-    [
-      "environment"
-    ]
-  ],
   "7fd64dbb5d3ef423": "Cloud provider",
   "bd9f90b23eb90dc2": "Use your own API key",
   "f524249a7d244eac": "Transcribe on",
@@ -5023,7 +5015,6 @@
     " in Settings to use voice input."
   ],
   "71ed2e273170fb9a": "Allow microphone access",
-  "8826d571202a4a94": "Preferred order",
   "62f9788402a6a6eb": "Voice input uses the first connected microphone in this list. Tap a row to reorder it. A wired or Bluetooth microphone is added by name when detected or used; swipe left on a named microphone to forget it.",
   "4e85a11ace639888": "Detect connected microphones",
   "9eb02ae37e08e478": [
@@ -15330,7 +15321,6 @@
   "8596c2ed86e11334": "Invalid speech stream response.",
   "f821e2d5a7b9f13b": "The voice connection closed. Please record again.",
   "08a665e9d68c0120": "Could not connect to live transcription.",
-  "83d4b58f3b272668": "Voice recordings are limited to five minutes.",
   "e5dd1bc7e06d05c5": "Could not send microphone audio.",
   "2aa7bc5b038bc9b2": "Could not finish live transcription.",
   "35bce3e0c031e2f9": "Context compaction failed",
@@ -24269,5 +24259,309 @@
   "f1eb843a33b539c9": "Clear day filter",
   "57a555ea9bc0e028": "Today",
   "4ff600596266cb84": "Thread list display options",
-  "d9b307729a2ddeaf": "Machine name"
+  "d9b307729a2ddeaf": "Machine name",
+  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code.",
+  "b4239818d2052662": "Not available on this device",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used"
+  ],
+  "875130258f1dc96e": [
+    "Could not upload '",
+    [
+      "name"
+    ],
+    "'. Check the connection and retry."
+  ],
+  "44393bcb4395f090": [
+    "Recommended for ",
+    [
+      "language"
+    ],
+    " · ",
+    [
+      "size"
+    ]
+  ],
+  "7a394a97cf7b831e": "used",
+  "5850f79d2878dffd": "remaining",
+  "97ae0f5d60afd341": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "timeLeft"
+    ],
+    "% of the window left"
+  ],
+  "60c30249e2f08911": "quota",
+  "88ce790ab2ad728f": "Runs before each scheduled run. The agent starts only if it exits 0.",
+  "772245fdd12318ab": "usage bars",
+  "38d68ba0b865e92e": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% used"
+  ],
+  "5d91deb6e6c5cb88": "Ready",
+  "488fc9e2bd5323f0": [
+    "Download ",
+    [
+      "model"
+    ]
+  ],
+  "24c14f913d529100": "used",
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " reset credit banked"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " reset credits banked"
+        ]
+      }
+    ]
+  ],
+  "fb333d76045b519b": "This device is no longer available. Open it again to continue.",
+  "9a0dec0467a9d35e": [
+    "Could not connect to ",
+    [
+      "target"
+    ],
+    "."
+  ],
+  "36f90da0385c22bf": [
+    "Connecting to ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "c582e63ceef6b938": "Gate script (optional)",
+  "71c594e13438765f": "bar direction",
+  "caba0d2991f8a230": "Advanced",
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " running"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " running"
+        ]
+      }
+    ]
+  ],
+  "c58b93a7d1fc5b54": "Issue",
+  "e88db7d860006478": "Models, cloud providers, and microphones",
+  "0f31682a17c49180": [
+    [
+      "used"
+    ],
+    "% used"
+  ],
+  "e38451cf750023a4": [
+    "Even pace: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used by now"
+  ],
+  "9bf9b364249a5911": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "resetsIn"
+    ],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " reset credit banked"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " reset credits banked"
+        ]
+      }
+    ]
+  ],
+  "c3a48b9bbe9004ae": "Show usage consumed",
+  "c7f781342da64658": [
+    "Even pace: ",
+    [
+      "elapsed"
+    ],
+    "% used by now"
+  ],
+  "a225a064cdcfc41a": [
+    [
+      "target"
+    ],
+    " has not approved this device yet."
+  ],
+  "1eeeba74738311e6": "show usage consumed",
+  "99cddd640ca89e9f": "Turn it on to link without a pairing code.",
+  "9915f362476c5c3d": [
+    "Ready on ",
+    [
+      "environment"
+    ]
+  ],
+  "b751a2090c6d9411": "Runs before each scheduled run. The agent starts only if it exits 0.",
+  "19263db00cd9f2e1": "Models, cloud providers, microphones, and read aloud",
+  "d3763974939986f2": "percent",
+  "af3f008d527296eb": "Stop voice input",
+  "245c4473a9c5c88f": "Models",
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% used, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "0f383e3376d7de0b": [
+    "Checking access on ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "375a5129f8602c27": [
+    [
+      "target"
+    ],
+    " is turned off in this app."
+  ],
+  "bc80ec6e30170e5f": "On-device transcription",
+  "5b846858b8f65524": [
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "%"
+      ]
+    },
+    " ",
+    "used"
+  ],
+  "2f534072153fe558": "Turned off",
+  "688280f8a1e75025": "Turn off",
+  "ed38905fcb789a13": [
+    "Your session on ",
+    [
+      "targetName"
+    ],
+    " cannot create pairing codes."
+  ],
+  "9fb5b0ab2b41bf4d": "Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.",
+  "6a8ce5846e51d3bd": [
+    "Turn off ",
+    [
+      "server"
+    ],
+    " for agents in T3 Code"
+  ],
+  "1ea17acfdb86b419": "Use a pairing code instead",
+  "a10f79215faceff5": [
+    [
+      "preview"
+    ],
+    ", turned off"
+  ],
+  "771962ef67527f6f": "Space to use",
+  "5e35e364facce359": "Microphones",
+  "308d0f4d21435be5": [
+    [
+      "target"
+    ],
+    " is not online in T3 Code."
+  ],
+  "514df1d43762b1f4": "Choose an environment under Transcribe on to manage its models and cloud provider."
 }

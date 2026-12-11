@@ -1289,7 +1289,7 @@ function RenderedMarkdownSurface({
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ChunkedMarkdown
-        {...splitMarkdown(contents, undefined, { math })}
+        {...splitMarkdown(contents, undefined, { math, mathHtmlBlocks: true })}
         cwd={cwd}
         relativePath={relativePath}
         threadRef={threadRef}

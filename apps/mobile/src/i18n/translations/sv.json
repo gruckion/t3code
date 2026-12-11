@@ -3936,8 +3936,6 @@
       "feature"
     ]
   ],
-  "1c1929d5704758d3": "Länkade miljöer",
-  "c7bf5f50c9f01bd4": "Låt agenter på en dator arbeta på dina andra datorer, och deras på den. Aktivera det på varje dator. När det är av startar inget nytt via en länk; pågående uppgifter slutförs.",
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
   "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
   "6bcab932555ed08c": "Rapporter skickas till T3-teamet. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller.",
@@ -5004,12 +5002,6 @@
       "title"
     ]
   ],
-  "4c038f36c3acf7ca": [
-    "Metod på ",
-    [
-      "environment"
-    ]
-  ],
   "7fd64dbb5d3ef423": "Molnleverantör",
   "bd9f90b23eb90dc2": "Använd din egen API-nyckel",
   "f524249a7d244eac": "Transkribera på",
@@ -5029,7 +5021,6 @@
     " i Inställningar för att använda röstinmatning."
   ],
   "71ed2e273170fb9a": "Tillåt mikrofonåtkomst",
-  "8826d571202a4a94": "Föredragen ordning",
   "62f9788402a6a6eb": "Voice input uses the first connected microphone in this list. Tap a row to reorder it. A wired or Bluetooth microphone is added by name when detected or used; swipe left on a named microphone to forget it.",
   "4e85a11ace639888": "Detect connected microphones",
   "9eb02ae37e08e478": [
@@ -15354,7 +15345,6 @@
   "8596c2ed86e11334": "Ogiltigt svar från talströmmen.",
   "f821e2d5a7b9f13b": "Röstanslutningen stängdes. Spela in igen.",
   "08a665e9d68c0120": "Kunde inte ansluta till livetranskribering.",
-  "83d4b58f3b272668": "Röstinspelningar är begränsade till fem minuter.",
   "e5dd1bc7e06d05c5": "Kunde inte skicka ljud från mikrofonen.",
   "2aa7bc5b038bc9b2": "Kunde inte slutföra livetranskriberingen.",
   "35bce3e0c031e2f9": "Kontextkomprimeringen misslyckades",
@@ -24249,5 +24239,309 @@
   "d9b307729a2ddeaf": "Datornamn",
   "333462e0353dd2eb": "Idag",
   "da2d76003ad10b3a": "Dölj ärende i titeln",
-  "736b5d324bb50d80": "Statustext"
+  "736b5d324bb50d80": "Statustext",
+  "caba0d2991f8a230": "Avancerat",
+  "c3a48b9bbe9004ae": "Visa förbrukad användning",
+  "36f90da0385c22bf": [
+    "Ansluter till ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "9915f362476c5c3d": [
+    "Redo på ",
+    [
+      "environment"
+    ]
+  ],
+  "88ce790ab2ad728f": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% använt"
+  ],
+  "5850f79d2878dffd": "kvar",
+  "771962ef67527f6f": "Mellanslag för att använda",
+  "1eeeba74738311e6": "visa förbrukad användning",
+  "19263db00cd9f2e1": "Modeller, molnleverantörer, mikrofoner och uppläsning",
+  "b4239818d2052662": "Inte tillgängligt på den här enheten",
+  "5b846858b8f65524": [
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "%"
+      ]
+    },
+    " ",
+    "använt"
+  ],
+  "0f383e3376d7de0b": [
+    "Kontrollerar åtkomst på ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "38d68ba0b865e92e": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % använt"
+  ],
+  "9a0dec0467a9d35e": [
+    "Kunde inte ansluta till ",
+    [
+      "target"
+    ],
+    "."
+  ],
+  "a225a064cdcfc41a": [
+    [
+      "target"
+    ],
+    " har inte godkänt den här enheten än."
+  ],
+  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
+  "44393bcb4395f090": [
+    "Rekommenderas för ",
+    [
+      "language"
+    ],
+    " · ",
+    [
+      "size"
+    ]
+  ],
+  "245c4473a9c5c88f": "Modeller",
+  "514df1d43762b1f4": "Välj en miljö under Transkribera på för att hantera dess modeller och molnleverantör.",
+  "b751a2090c6d9411": "Körs före varje schemalagd körning. Agenten startar bara om skriptet avslutas med 0.",
+  "e38451cf750023a4": [
+    "Jämn takt: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % använt vid det här laget"
+  ],
+  "5e35e364facce359": "Mikrofoner",
+  "60c30249e2f08911": "kvot",
+  "375a5129f8602c27": [
+    [
+      "target"
+    ],
+    " är avstängd i den här appen."
+  ],
+  "af3f008d527296eb": "Stoppa röstinmatning",
+  "fb333d76045b519b": "Den här enheten är inte längre tillgänglig. Öppna den igen för att fortsätta.",
+  "d3763974939986f2": "procent",
+  "308d0f4d21435be5": [
+    [
+      "target"
+    ],
+    " är inte online i T3 Code."
+  ],
+  "7a394a97cf7b831e": "använt",
+  "9fb5b0ab2b41bf4d": "Fyll gränsstaplarna från 0 % till 100 % använt i stället för att tömma den återstående kvoten.",
+  "488fc9e2bd5323f0": [
+    "Ladda ned ",
+    [
+      "model"
+    ]
+  ],
+  "24c14f913d529100": "använt",
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % använt, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "c7f781342da64658": [
+    "Jämn takt: ",
+    [
+      "elapsed"
+    ],
+    " % använt vid det här laget"
+  ],
+  "a10f79215faceff5": [
+    [
+      "preview"
+    ],
+    ", avstängd"
+  ],
+  "875130258f1dc96e": [
+    "Det gick inte att ladda upp ”",
+    [
+      "name"
+    ],
+    "”. Kontrollera anslutningen och försök igen."
+  ],
+  "688280f8a1e75025": "Stäng av",
+  "0f31682a17c49180": [
+    [
+      "used"
+    ],
+    " % använt"
+  ],
+  "97ae0f5d60afd341": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % använt, ",
+    [
+      "timeLeft"
+    ],
+    " % av fönstret kvar"
+  ],
+  "9bf9b364249a5911": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % använt, ",
+    [
+      "resetsIn"
+    ],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " återställningskredit sparad"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " återställningskrediter sparade"
+        ]
+      }
+    ]
+  ],
+  "2f534072153fe558": "Avstängd",
+  "bc80ec6e30170e5f": "Transkribering på enheten",
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % använt, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " återställningskredit sparad"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " återställningskrediter sparade"
+        ]
+      }
+    ]
+  ],
+  "6a8ce5846e51d3bd": [
+    "Stäng av ",
+    [
+      "server"
+    ],
+    " för agenter i T3 Code"
+  ],
+  "772245fdd12318ab": "användningsstaplar",
+  "e88db7d860006478": "Modeller, molnleverantörer och mikrofoner",
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " körs"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " körs"
+        ]
+      }
+    ]
+  ],
+  "1ea17acfdb86b419": "Använd en parkopplingskod i stället",
+  "99cddd640ca89e9f": "Slå på den för att länka utan parkopplingskod.",
+  "c58b93a7d1fc5b54": "Ärende",
+  "5d91deb6e6c5cb88": "Redo",
+  "71c594e13438765f": "stapelriktning",
+  "c582e63ceef6b938": "Kontrollskript (valfritt)",
+  "ed38905fcb789a13": [
+    "Din session på ",
+    [
+      "targetName"
+    ],
+    " kan inte skapa parkopplingskoder."
+  ]
 }

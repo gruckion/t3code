@@ -3930,8 +3930,6 @@
       "feature"
     ]
   ],
-  "1c1929d5704758d3": "Environnements associés",
-  "c7bf5f50c9f01bd4": "Permet aux agents d’une machine de travailler sur vos autres machines, et aux leurs de travailler sur celle-ci. Activez l’option sur chaque machine. Tant qu’elle est désactivée, rien de nouveau ne démarre via une association ; les tâches en cours se terminent.",
   "eaa192350a5a77de": "Checkout rapide des worktrees",
   "852caba091be79ab": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier T3 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
   "6bcab932555ed08c": "Les rapports sont envoyés à l'équipe T3. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport.",
@@ -4998,12 +4996,6 @@
       "title"
     ]
   ],
-  "4c038f36c3acf7ca": [
-    "Méthode sur ",
-    [
-      "environment"
-    ]
-  ],
   "7fd64dbb5d3ef423": "Fournisseur cloud",
   "bd9f90b23eb90dc2": "Utiliser votre propre clé d’API",
   "f524249a7d244eac": "Transcrire sur",
@@ -5023,7 +5015,6 @@
     " dans les Réglages pour utiliser la saisie vocale."
   ],
   "71ed2e273170fb9a": "Autoriser l’accès au microphone",
-  "8826d571202a4a94": "Ordre de préférence",
   "62f9788402a6a6eb": "Voice input uses the first connected microphone in this list. Tap a row to reorder it. A wired or Bluetooth microphone is added by name when detected or used; swipe left on a named microphone to forget it.",
   "4e85a11ace639888": "Detect connected microphones",
   "9eb02ae37e08e478": [
@@ -15242,7 +15233,6 @@
   "8596c2ed86e11334": "Réponse du flux vocal non valide.",
   "f821e2d5a7b9f13b": "La connexion vocale s’est fermée. Veuillez enregistrer à nouveau.",
   "08a665e9d68c0120": "Impossible de se connecter à la transcription en direct.",
-  "83d4b58f3b272668": "Les enregistrements vocaux sont limités à cinq minutes.",
   "e5dd1bc7e06d05c5": "Impossible d’envoyer l’audio du microphone.",
   "2aa7bc5b038bc9b2": "Impossible de terminer la transcription en direct.",
   "35bce3e0c031e2f9": "Échec du compactage du contexte",
@@ -24158,5 +24148,309 @@
   "027122edb0efe04d": "Hier",
   "49bcc0eedde47865": "Ticket court",
   "717b86261d0e7b62": "ticket",
-  "ceae41362a55fcb5": "Afficher dans les lignes"
+  "ceae41362a55fcb5": "Afficher dans les lignes",
+  "38d68ba0b865e92e": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % utilisé"
+  ],
+  "c3a48b9bbe9004ae": "Afficher la consommation",
+  "d3763974939986f2": "pourcentage",
+  "24c14f913d529100": "utilisé",
+  "19263db00cd9f2e1": "Modèles, fournisseurs cloud, micros et lecture à voix haute",
+  "c582e63ceef6b938": "Script de contrôle (facultatif)",
+  "44393bcb4395f090": [
+    "Recommandé pour ",
+    [
+      "language"
+    ],
+    " · ",
+    [
+      "size"
+    ]
+  ],
+  "b751a2090c6d9411": "S'exécute avant chaque exécution planifiée. L'agent ne démarre que si le script se termine avec 0.",
+  "1eeeba74738311e6": "afficher la consommation",
+  "0f31682a17c49180": [
+    [
+      "used"
+    ],
+    " % utilisé"
+  ],
+  "514df1d43762b1f4": "Choisissez un environnement sous Transcrire sur pour gérer ses modèles et son fournisseur cloud.",
+  "7a394a97cf7b831e": "utilisé",
+  "fb333d76045b519b": "Cet appareil n’est plus disponible. Rouvrez-le pour continuer.",
+  "1ea17acfdb86b419": "Utiliser plutôt un code d’appairage",
+  "c7f781342da64658": [
+    "Rythme régulier : ",
+    [
+      "elapsed"
+    ],
+    " % utilisés à ce stade"
+  ],
+  "bc80ec6e30170e5f": "Transcription sur l’appareil",
+  "0f383e3376d7de0b": [
+    "Vérification de l’accès sur ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "375a5129f8602c27": [
+    [
+      "target"
+    ],
+    " est désactivé dans cette app."
+  ],
+  "88ce790ab2ad728f": "S'exécute avant chaque exécution planifiée. L'agent ne démarre que si le script se termine avec 0.",
+  "a225a064cdcfc41a": [
+    [
+      "target"
+    ],
+    " n’a pas encore approuvé cet appareil."
+  ],
+  "5e35e364facce359": "Micros",
+  "60c30249e2f08911": "quota",
+  "36f90da0385c22bf": [
+    "Connexion à ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "5b846858b8f65524": [
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "%"
+      ]
+    },
+    " ",
+    "utilisés"
+  ],
+  "688280f8a1e75025": "Désactiver",
+  "b4239818d2052662": "Non disponible sur cet appareil",
+  "e38451cf750023a4": [
+    "Rythme régulier : ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % utilisé à ce stade"
+  ],
+  "9bf9b364249a5911": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % utilisé, ",
+    [
+      "resetsIn"
+    ],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " crédit de réinitialisation en réserve"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " crédits de réinitialisation en réserve"
+        ]
+      }
+    ]
+  ],
+  "99cddd640ca89e9f": "Activez-le pour associer sans code d’appairage.",
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% utilisés"
+  ],
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % utilisé, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "5d91deb6e6c5cb88": "Prêt",
+  "caba0d2991f8a230": "Avancé",
+  "8b02d3cdb4d6ac64": "Lancez T3 Code dessus, puis reconnectez-vous pour associer sans code d’appairage.",
+  "af3f008d527296eb": "Arrêter la saisie vocale",
+  "875130258f1dc96e": [
+    "Impossible d’envoyer « ",
+    [
+      "name"
+    ],
+    " ». Vérifiez la connexion et réessayez."
+  ],
+  "2f534072153fe558": "Désactivé",
+  "ed38905fcb789a13": [
+    "Votre session sur ",
+    [
+      "targetName"
+    ],
+    " ne peut pas créer de codes d’appairage."
+  ],
+  "9fb5b0ab2b41bf4d": "Remplir les barres de limites de 0 % à 100 % utilisés au lieu de vider le quota restant.",
+  "772245fdd12318ab": "barres d’utilisation",
+  "a10f79215faceff5": [
+    [
+      "preview"
+    ],
+    ", désactivé"
+  ],
+  "6a8ce5846e51d3bd": [
+    "Désactiver ",
+    [
+      "server"
+    ],
+    " pour les agents dans T3 Code"
+  ],
+  "245c4473a9c5c88f": "Modèles",
+  "c58b93a7d1fc5b54": "Ticket",
+  "488fc9e2bd5323f0": [
+    "Télécharger ",
+    [
+      "model"
+    ]
+  ],
+  "71c594e13438765f": "sens des barres",
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " en cours"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " en cours"
+        ]
+      }
+    ]
+  ],
+  "771962ef67527f6f": "Espace pour utiliser",
+  "97ae0f5d60afd341": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % utilisé, ",
+    [
+      "timeLeft"
+    ],
+    " % de la fenêtre restant"
+  ],
+  "308d0f4d21435be5": [
+    [
+      "target"
+    ],
+    " n’est pas en ligne dans T3 Code."
+  ],
+  "e88db7d860006478": "Modèles, fournisseurs cloud et micros",
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % utilisé, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " crédit de réinitialisation en réserve"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " crédits de réinitialisation en réserve"
+        ]
+      }
+    ]
+  ],
+  "9915f362476c5c3d": [
+    "Prêt sur ",
+    [
+      "environment"
+    ]
+  ],
+  "9a0dec0467a9d35e": [
+    "Impossible de se connecter à ",
+    [
+      "target"
+    ],
+    "."
+  ],
+  "5850f79d2878dffd": "restant"
 }

@@ -3933,8 +3933,6 @@
       "feature"
     ]
   ],
-  "1c1929d5704758d3": "Entornos vinculados",
-  "c7bf5f50c9f01bd4": "Permite que los agentes de una máquina trabajen en tus otras máquinas, y los de ellas en esta. Actívalo en cada máquina. Mientras esté desactivado, no se inicia nada nuevo a través de un vínculo; las tareas en curso terminan.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
   "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
   "6bcab932555ed08c": "Los informes se envían al equipo de T3. Los que solicitas se te muestran primero en una tarjeta, con un resumen de los turnos recientes. Activa «Incluir la conversación» ahí para añadir los mensajes de los turnos de los que trata el informe.",
@@ -5001,12 +4999,6 @@
       "title"
     ]
   ],
-  "4c038f36c3acf7ca": [
-    "Método en ",
-    [
-      "environment"
-    ]
-  ],
   "7fd64dbb5d3ef423": "Proveedor en la nube",
   "bd9f90b23eb90dc2": "Usar tu propia clave de API",
   "f524249a7d244eac": "Transcribir en",
@@ -5026,7 +5018,6 @@
     " en Ajustes para usar la entrada de voz."
   ],
   "71ed2e273170fb9a": "Permitir acceso al micrófono",
-  "8826d571202a4a94": "Orden preferido",
   "62f9788402a6a6eb": "Voice input uses the first connected microphone in this list. Tap a row to reorder it. A wired or Bluetooth microphone is added by name when detected or used; swipe left on a named microphone to forget it.",
   "4e85a11ace639888": "Detect connected microphones",
   "9eb02ae37e08e478": [
@@ -15355,7 +15346,6 @@
   "8596c2ed86e11334": "Respuesta no válida del flujo de voz.",
   "f821e2d5a7b9f13b": "La conexión de voz se cerró. Vuelve a grabar.",
   "08a665e9d68c0120": "No se pudo conectar con la transcripción en directo.",
-  "83d4b58f3b272668": "Las grabaciones de voz están limitadas a cinco minutos.",
   "e5dd1bc7e06d05c5": "No se pudo enviar el audio del micrófono.",
   "2aa7bc5b038bc9b2": "No se pudo terminar la transcripción en directo.",
   "35bce3e0c031e2f9": "Falló la compactación del contexto",
@@ -24296,5 +24286,309 @@
   "49bcc0eedde47865": "Ticket corto",
   "ca6c28c7b2cbbce5": "Quitar",
   "736b5d324bb50d80": "Texto de estado",
-  "f78565db1bae9fbb": "Agrupar por fecha"
+  "f78565db1bae9fbb": "Agrupar por fecha",
+  "e5335fa1b7001d1d": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % usado, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " crédito de restablecimiento acumulado"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " créditos de restablecimiento acumulados"
+        ]
+      }
+    ]
+  ],
+  "488fc9e2bd5323f0": [
+    "Descargar ",
+    [
+      "model"
+    ]
+  ],
+  "8b02d3cdb4d6ac64": "Inicia T3 Code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
+  "1eeeba74738311e6": "mostrar uso consumido",
+  "d3763974939986f2": "porcentaje",
+  "99cddd640ca89e9f": "Actívalo para vincular sin un código de emparejamiento.",
+  "19263db00cd9f2e1": "Modelos, proveedores en la nube, micrófonos y lectura en voz alta",
+  "c7f781342da64658": [
+    "Ritmo uniforme: ",
+    [
+      "elapsed"
+    ],
+    "% usado a estas alturas"
+  ],
+  "88ce790ab2ad728f": "Se ejecuta antes de cada ejecución programada. El agente solo empieza si termina con 0.",
+  "245c4473a9c5c88f": "Modelos",
+  "a225a064cdcfc41a": [
+    [
+      "target"
+    ],
+    " aún no ha aprobado este dispositivo."
+  ],
+  "af3f008d527296eb": "Detener la entrada de voz",
+  "e38451cf750023a4": [
+    "Ritmo uniforme: debería haberse usado un ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% a estas alturas"
+  ],
+  "24c14f913d529100": "usado",
+  "b751a2090c6d9411": "Se ejecuta antes de cada ejecución programada. El agente solo empieza si termina con 0.",
+  "c582e63ceef6b938": "Script de control (opcional)",
+  "a10f79215faceff5": [
+    [
+      "preview"
+    ],
+    ", desactivado"
+  ],
+  "bc80ec6e30170e5f": "Transcripción en el dispositivo",
+  "44393bcb4395f090": [
+    "Recomendado para ",
+    [
+      "language"
+    ],
+    " · ",
+    [
+      "size"
+    ]
+  ],
+  "b4239818d2052662": "No disponible en este dispositivo",
+  "9915f362476c5c3d": [
+    "Listo en ",
+    [
+      "environment"
+    ]
+  ],
+  "772245fdd12318ab": "barras de uso",
+  "1ea17acfdb86b419": "Usar un código de emparejamiento en su lugar",
+  "e88db7d860006478": "Modelos, proveedores en la nube y micrófonos",
+  "9bf9b364249a5911": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % usado, ",
+    [
+      "resetsIn"
+    ],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " crédito de restablecimiento acumulado"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " créditos de restablecimiento acumulados"
+        ]
+      }
+    ]
+  ],
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " en ejecución"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " en ejecución"
+        ]
+      }
+    ]
+  ],
+  "ed38905fcb789a13": [
+    "Tu sesión en ",
+    [
+      "targetName"
+    ],
+    " no puede crear códigos de emparejamiento."
+  ],
+  "5d91deb6e6c5cb88": "Listo",
+  "375a5129f8602c27": [
+    [
+      "target"
+    ],
+    " está desactivado en esta app."
+  ],
+  "5b846858b8f65524": [
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "%"
+      ]
+    },
+    " ",
+    "usado"
+  ],
+  "0f383e3376d7de0b": [
+    "Comprobando el acceso en ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "688280f8a1e75025": "Desactivar",
+  "7a394a97cf7b831e": "usado",
+  "fb333d76045b519b": "Este dispositivo ya no está disponible. Ábrelo de nuevo para continuar.",
+  "caba0d2991f8a230": "Avanzado",
+  "97ae0f5d60afd341": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % usado, queda un ",
+    [
+      "timeLeft"
+    ],
+    "% de la ventana"
+  ],
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% usado"
+  ],
+  "de9f2cc636afcbcc": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % usado, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "0f31682a17c49180": [
+    [
+      "used"
+    ],
+    "% usado"
+  ],
+  "9a0dec0467a9d35e": [
+    "No se pudo conectar con ",
+    [
+      "target"
+    ],
+    "."
+  ],
+  "514df1d43762b1f4": "Elige un entorno en Transcribir en para gestionar sus modelos y su proveedor en la nube.",
+  "875130258f1dc96e": [
+    "No se pudo subir '",
+    [
+      "name"
+    ],
+    "'. Comprueba la conexión y vuelve a intentarlo."
+  ],
+  "71c594e13438765f": "dirección de barra",
+  "6a8ce5846e51d3bd": [
+    "Desactivar ",
+    [
+      "server"
+    ],
+    " para los agentes en T3 Code"
+  ],
+  "36f90da0385c22bf": [
+    "Conectando con ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "5e35e364facce359": "Micrófonos",
+  "771962ef67527f6f": "Espacio para usar",
+  "5850f79d2878dffd": "restante",
+  "2f534072153fe558": "Desactivado",
+  "308d0f4d21435be5": [
+    [
+      "target"
+    ],
+    " no está en línea en T3 Code."
+  ],
+  "9fb5b0ab2b41bf4d": "Llenar las barras de límites del 0 % al 100 % usado en lugar de vaciar la cuota restante.",
+  "60c30249e2f08911": "cuota",
+  "38d68ba0b865e92e": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % usado"
+  ],
+  "c58b93a7d1fc5b54": "Issue",
+  "c3a48b9bbe9004ae": "Mostrar uso consumido"
 }

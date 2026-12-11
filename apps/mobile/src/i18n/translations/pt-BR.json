@@ -3941,8 +3941,6 @@
       "feature"
     ]
   ],
-  "1c1929d5704758d3": "Ambientes vinculados",
-  "c7bf5f50c9f01bd4": "Permite que os agentes de uma máquina trabalhem nas suas outras máquinas, e os delas nela. Ative em cada máquina. Enquanto desativado, nada novo começa por um vínculo; as tarefas em execução terminam.",
   "eaa192350a5a77de": "Checkout rápido de worktree",
   "852caba091be79ab": "No Mac, clona novos worktrees a partir de um checkout em cache na pasta T3 home em vez de gravar cada arquivo. Usa o checkout normal do Git quando não consegue. Desativar exclui o cache.",
   "6bcab932555ed08c": "Os relatórios vão para a equipe do T3. Um relatório que você pede é mostrado primeiro para você em um cartão, com um resumo dos turnos recentes. Ative \"Incluir a conversa\" nele para adicionar as mensagens dos turnos de que o relatório trata.",
@@ -5009,12 +5007,6 @@
       "title"
     ]
   ],
-  "4c038f36c3acf7ca": [
-    "Método em ",
-    [
-      "environment"
-    ]
-  ],
   "7fd64dbb5d3ef423": "Provedor na nuvem",
   "bd9f90b23eb90dc2": "Usar sua própria chave de API",
   "f524249a7d244eac": "Transcrever em",
@@ -5034,7 +5026,6 @@
     " nos Ajustes para usar a entrada de voz."
   ],
   "71ed2e273170fb9a": "Permitir acesso ao microfone",
-  "8826d571202a4a94": "Ordem de preferência",
   "62f9788402a6a6eb": "Voice input uses the first connected microphone in this list. Tap a row to reorder it. A wired or Bluetooth microphone is added by name when detected or used; swipe left on a named microphone to forget it.",
   "4e85a11ace639888": "Detect connected microphones",
   "9eb02ae37e08e478": [
@@ -15349,7 +15340,6 @@
   "8596c2ed86e11334": "Resposta inválida do stream de fala.",
   "f821e2d5a7b9f13b": "A conexão de voz foi encerrada. Grave novamente.",
   "08a665e9d68c0120": "Não foi possível conectar à transcrição ao vivo.",
-  "83d4b58f3b272668": "As gravações de voz são limitadas a cinco minutos.",
   "e5dd1bc7e06d05c5": "Não foi possível enviar o áudio do microfone.",
   "2aa7bc5b038bc9b2": "Não foi possível concluir a transcrição ao vivo.",
   "35bce3e0c031e2f9": "Falha ao compactar o contexto",
@@ -24275,5 +24265,309 @@
   "57bd94f6f6554806": "Linhas compactas",
   "57a555ea9bc0e028": "Hoje",
   "5d861a7e9e57cdbd": "Exibição",
-  "717b86261d0e7b62": "ticket"
+  "717b86261d0e7b62": "ticket",
+  "88ce790ab2ad728f": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",
+  "71c594e13438765f": "direção da barra",
+  "308d0f4d21435be5": [
+    [
+      "target"
+    ],
+    " não está online no T3 Code."
+  ],
+  "488fc9e2bd5323f0": [
+    "Baixar ",
+    [
+      "model"
+    ]
+  ],
+  "97ae0f5d60afd341": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% usado, ",
+    [
+      "timeLeft"
+    ],
+    "% da janela restante"
+  ],
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " em execução"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " em execução"
+        ]
+      }
+    ]
+  ],
+  "e88db7d860006478": "Modelos, provedores na nuvem e microfones",
+  "44393bcb4395f090": [
+    "Recomendado para ",
+    [
+      "language"
+    ],
+    " · ",
+    [
+      "size"
+    ]
+  ],
+  "688280f8a1e75025": "Desativar",
+  "514df1d43762b1f4": "Escolha um ambiente em Transcrever em para gerenciar os modelos e o provedor na nuvem dele.",
+  "e5335fa1b7001d1d": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% usado, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " crédito de redefinição guardado"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " créditos de redefinição guardados"
+        ]
+      }
+    ]
+  ],
+  "d3763974939986f2": "porcentagem",
+  "245c4473a9c5c88f": "Modelos",
+  "772245fdd12318ab": "barras de uso",
+  "5850f79d2878dffd": "restante",
+  "5d91deb6e6c5cb88": "Pronto",
+  "1eeeba74738311e6": "mostrar uso consumido",
+  "bc80ec6e30170e5f": "Transcrição no dispositivo",
+  "ed38905fcb789a13": [
+    "Sua sessão em ",
+    [
+      "targetName"
+    ],
+    " não pode criar códigos de pareamento."
+  ],
+  "c582e63ceef6b938": "Script de verificação (opcional)",
+  "36f90da0385c22bf": [
+    "Conectando a ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "7a394a97cf7b831e": "usado",
+  "6a8ce5846e51d3bd": [
+    "Desativar ",
+    [
+      "server"
+    ],
+    " para os agentes no T3 Code"
+  ],
+  "9fb5b0ab2b41bf4d": "Preencher as barras de limite de 0% a 100% usado em vez de esvaziar a cota restante.",
+  "8b02d3cdb4d6ac64": "Inicie o T3 Code lá e reconecte para vincular sem um código de pareamento.",
+  "24c14f913d529100": "usado",
+  "b751a2090c6d9411": "Executa antes de cada execução agendada. O agente só começa se o script terminar com 0.",
+  "375a5129f8602c27": [
+    [
+      "target"
+    ],
+    " está desativado neste app."
+  ],
+  "af3f008d527296eb": "Parar a entrada de voz",
+  "c58b93a7d1fc5b54": "Issue",
+  "9bf9b364249a5911": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% usado, ",
+    [
+      "resetsIn"
+    ],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " crédito de redefinição guardado"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " créditos de redefinição guardados"
+        ]
+      }
+    ]
+  ],
+  "9a0dec0467a9d35e": [
+    "Não foi possível conectar a ",
+    [
+      "target"
+    ],
+    "."
+  ],
+  "fb333d76045b519b": "Este dispositivo não está mais disponível. Abra-o novamente para continuar.",
+  "c7f781342da64658": [
+    "Ritmo constante: ",
+    [
+      "elapsed"
+    ],
+    "% usado até agora"
+  ],
+  "5b846858b8f65524": [
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "%"
+      ]
+    },
+    " ",
+    "usado"
+  ],
+  "5e35e364facce359": "Microfones",
+  "9915f362476c5c3d": [
+    "Pronto em ",
+    [
+      "environment"
+    ]
+  ],
+  "771962ef67527f6f": "Espaço para usar",
+  "b4239818d2052662": "Indisponível neste dispositivo",
+  "2f534072153fe558": "Desativado",
+  "60c30249e2f08911": "cota",
+  "19263db00cd9f2e1": "Modelos, provedores na nuvem, microfones e leitura em voz alta",
+  "caba0d2991f8a230": "Avançado",
+  "0f31682a17c49180": [
+    [
+      "used"
+    ],
+    "% usado"
+  ],
+  "a225a064cdcfc41a": [
+    [
+      "target"
+    ],
+    " ainda não aprovou este dispositivo."
+  ],
+  "99cddd640ca89e9f": "Ative-o para vincular sem um código de pareamento.",
+  "1ea17acfdb86b419": "Usar um código de pareamento em vez disso",
+  "a10f79215faceff5": [
+    [
+      "preview"
+    ],
+    ", desativado"
+  ],
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% usado"
+  ],
+  "e38451cf750023a4": [
+    "Ritmo uniforme: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% usado até agora"
+  ],
+  "de9f2cc636afcbcc": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% usado, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "0f383e3376d7de0b": [
+    "Verificando o acesso em ",
+    [
+      "target"
+    ],
+    "…"
+  ],
+  "875130258f1dc96e": [
+    "Não foi possível enviar '",
+    [
+      "name"
+    ],
+    "'. Verifique a conexão e tente novamente."
+  ],
+  "c3a48b9bbe9004ae": "Mostrar uso consumido",
+  "38d68ba0b865e92e": [
+    "Segmento ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    "% usado"
+  ]
 }

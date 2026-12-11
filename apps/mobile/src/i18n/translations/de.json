@@ -3906,8 +3906,6 @@
       "feature"
     ]
   ],
-  "1c1929d5704758d3": "Verknüpfte Umgebungen",
-  "c7bf5f50c9f01bd4": "Lass Agenten auf einem Rechner auf deinen anderen Rechnern arbeiten und deren Agenten auf ihm. Schalte es für jeden Rechner ein. Solange es aus ist, startet nichts Neues über eine Verknüpfung; laufende Aufgaben werden beendet.",
   "eaa192350a5a77de": "Schneller Worktree-Checkout",
   "852caba091be79ab": "Auf einem Mac neue Worktrees aus einem im T3-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
   "6bcab932555ed08c": "Berichte gehen an das T3-Team. Ein von dir angeforderter Bericht wird dir zuerst in einer Karte mit einer Übersicht der letzten Runden angezeigt. Aktiviere dort „Unterhaltung mitsenden“, um die Nachrichten der Runden hinzuzufügen, um die es im Bericht geht.",
@@ -4975,12 +4973,6 @@
     ],
     " vergessen"
   ],
-  "4c038f36c3acf7ca": [
-    "Methode auf ",
-    [
-      "environment"
-    ]
-  ],
   "7fd64dbb5d3ef423": "Cloud-Anbieter",
   "bd9f90b23eb90dc2": "Eigenen API-Schlüssel verwenden",
   "f524249a7d244eac": "Transkribieren auf",
@@ -5000,7 +4992,6 @@
     " in den Einstellungen ein, um die Spracheingabe zu nutzen."
   ],
   "71ed2e273170fb9a": "Mikrofonzugriff erlauben",
-  "8826d571202a4a94": "Bevorzugte Reihenfolge",
   "62f9788402a6a6eb": "Voice input uses the first connected microphone in this list. Tap a row to reorder it. A wired or Bluetooth microphone is added by name when detected or used; swipe left on a named microphone to forget it.",
   "4e85a11ace639888": "Detect connected microphones",
   "9eb02ae37e08e478": [
@@ -15223,7 +15214,6 @@
   "8596c2ed86e11334": "Ungültige Antwort des Sprachstreams.",
   "f821e2d5a7b9f13b": "Die Sprachverbindung wurde getrennt. Bitte nimm erneut auf.",
   "08a665e9d68c0120": "Verbindung zur Live-Transkription fehlgeschlagen.",
-  "83d4b58f3b272668": "Sprachaufnahmen sind auf fünf Minuten begrenzt.",
   "e5dd1bc7e06d05c5": "Mikrofonaudio konnte nicht gesendet werden.",
   "2aa7bc5b038bc9b2": "Die Live-Transkription konnte nicht abgeschlossen werden.",
   "35bce3e0c031e2f9": "Komprimieren des Kontexts fehlgeschlagen",
@@ -24188,5 +24178,308 @@
   "5dffebcef78e85e0": "Letzte Woche",
   "73f3511661c97bb6": "Aktivitäts-Heatmap",
   "5d861a7e9e57cdbd": "Anzeige",
-  "f1eb843a33b539c9": "Tagesfilter entfernen"
+  "f1eb843a33b539c9": "Tagesfilter entfernen",
+  "0f383e3376d7de0b": [
+    "Zugriff auf ",
+    [
+      "target"
+    ],
+    " wird geprüft…"
+  ],
+  "9a0dec0467a9d35e": [
+    "Verbindung zu ",
+    [
+      "target"
+    ],
+    " konnte nicht hergestellt werden."
+  ],
+  "b751a2090c6d9411": "Läuft vor jedem geplanten Lauf. Der Agent startet nur, wenn es mit 0 endet.",
+  "e38451cf750023a4": [
+    "Gleichmäßiges Tempo: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % sollten jetzt verbraucht sein"
+  ],
+  "5d91deb6e6c5cb88": "Bereit",
+  "375a5129f8602c27": [
+    [
+      "target"
+    ],
+    " ist in dieser App ausgeschaltet."
+  ],
+  "ed38905fcb789a13": [
+    "Deine Sitzung auf ",
+    [
+      "targetName"
+    ],
+    " kann keine Kopplungscodes erstellen."
+  ],
+  "7a394a97cf7b831e": "verbraucht",
+  "875130258f1dc96e": [
+    "„",
+    [
+      "name"
+    ],
+    "“ konnte nicht hochgeladen werden. Prüfe die Verbindung und versuche es erneut."
+  ],
+  "bc80ec6e30170e5f": "Transkription auf dem Gerät",
+  "a10f79215faceff5": [
+    [
+      "preview"
+    ],
+    ", deaktiviert"
+  ],
+  "b4239818d2052662": "Auf diesem Gerät nicht verfügbar",
+  "8b02d3cdb4d6ac64": "Starte T3 Code dort und verbinde dich neu, um ohne Kopplungscode zu verknüpfen.",
+  "514df1d43762b1f4": "Wähle unter „Transkribieren auf“ eine Umgebung, um ihre Modelle und ihren Cloud-Anbieter zu verwalten.",
+  "71c594e13438765f": "balkenrichtung",
+  "19263db00cd9f2e1": "Modelle, Cloud-Anbieter, Mikrofone und Vorlesen",
+  "97ae0f5d60afd341": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % verbraucht, ",
+    [
+      "timeLeft"
+    ],
+    " % des Zeitfensters übrig"
+  ],
+  "5b846858b8f65524": [
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        "%"
+      ]
+    },
+    " ",
+    "verbraucht"
+  ],
+  "e888395725d21116": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% verbraucht"
+  ],
+  "245c4473a9c5c88f": "Modelle",
+  "1eeeba74738311e6": "verbrauchte nutzung anzeigen",
+  "38d68ba0b865e92e": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % verbraucht"
+  ],
+  "caba0d2991f8a230": "Erweitert",
+  "c3a48b9bbe9004ae": "Verbrauchte Nutzung anzeigen",
+  "771962ef67527f6f": "Leertaste zum Übernehmen",
+  "488fc9e2bd5323f0": [
+    [
+      "model"
+    ],
+    " herunterladen"
+  ],
+  "5850f79d2878dffd": "übrig",
+  "a225a064cdcfc41a": [
+    [
+      "target"
+    ],
+    " hat dieses Gerät noch nicht genehmigt."
+  ],
+  "6a8ce5846e51d3bd": [
+    [
+      "server"
+    ],
+    " für Agenten in T3 Code deaktivieren"
+  ],
+  "88ce790ab2ad728f": "Läuft vor jedem geplanten Lauf. Der Agent startet nur, wenn es mit 0 endet.",
+  "c58b93a7d1fc5b54": "Issue",
+  "c582e63ceef6b938": "Gate-Skript (optional)",
+  "688280f8a1e75025": "Deaktivieren",
+  "de9f2cc636afcbcc": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % verbraucht, ",
+    [
+      "resetsIn"
+    ]
+  ],
+  "5e35e364facce359": "Mikrofone",
+  "24c14f913d529100": "verbraucht",
+  "308d0f4d21435be5": [
+    [
+      "target"
+    ],
+    " ist in T3 Code nicht online."
+  ],
+  "af3f008d527296eb": "Spracheingabe stoppen",
+  "772245fdd12318ab": "nutzungsbalken",
+  "9915f362476c5c3d": [
+    "Bereit auf ",
+    [
+      "environment"
+    ]
+  ],
+  "e88db7d860006478": "Modelle, Cloud-Anbieter und Mikrofone",
+  "d3763974939986f2": "prozent",
+  "0f31682a17c49180": [
+    [
+      "used"
+    ],
+    " % verbraucht"
+  ],
+  "9bf9b364249a5911": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % verbraucht, ",
+    [
+      "resetsIn"
+    ],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " Reset-Guthaben angespart"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " Reset-Guthaben angespart"
+        ]
+      }
+    ]
+  ],
+  "9fb5b0ab2b41bf4d": "Nutzungsbalken von 0 % bis 100 % Verbrauch füllen, statt die verbleibende Menge zu leeren.",
+  "99cddd640ca89e9f": "Einschalten, um ohne Kopplungscode zu verknüpfen.",
+  "7a101aceb8045610": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " läuft"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " laufen"
+        ]
+      }
+    ]
+  ],
+  "1ea17acfdb86b419": "Stattdessen einen Kopplungscode verwenden",
+  "2f534072153fe558": "Deaktiviert",
+  "fb333d76045b519b": "Dieses Gerät ist nicht mehr verfügbar. Öffne es erneut, um fortzufahren.",
+  "c7f781342da64658": [
+    "Gleichmäßiges Tempo: jetzt ",
+    [
+      "elapsed"
+    ],
+    " % verbraucht"
+  ],
+  "44393bcb4395f090": [
+    "Empfohlen für ",
+    [
+      "language"
+    ],
+    " · ",
+    [
+      "size"
+    ]
+  ],
+  "e5335fa1b7001d1d": [
+    "Segment ",
+    [
+      "index"
+    ],
+    ", ",
+    [
+      "account"
+    ],
+    ", ",
+    [
+      "used"
+    ],
+    " % verbraucht, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [
+          [
+            "credits"
+          ],
+          " Reset-Guthaben angespart"
+        ],
+        "other": [
+          [
+            "credits"
+          ],
+          " Reset-Guthaben angespart"
+        ]
+      }
+    ]
+  ],
+  "60c30249e2f08911": "kontingent",
+  "36f90da0385c22bf": [
+    "Verbindung zu ",
+    [
+      "target"
+    ],
+    " wird hergestellt…"
+  ]
 }
