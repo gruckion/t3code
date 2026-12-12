@@ -31,7 +31,7 @@ export interface ReadAloudBlock {
   readonly spokenEnd: number;
   readonly sourceStart: number;
   readonly sourceEnd: number;
-  /** Markdown that reads as this block on its own; a table row is its cells joined by commas. */
+  /** Markdown that reads as this block on its own. */
   readonly markdown: string;
 }
 
@@ -47,6 +47,8 @@ export interface ReadAloudSpeech {
    * emoji and key glyphs, and the opening mark of a file's path, where its added words sit.
    */
   readonly named: ReadonlyArray<{ readonly start: number; readonly end: number }>;
+  /** Markdown offsets of the dots in a file's name, which are said as "dot". */
+  readonly dots: ReadonlyArray<number>;
 }
 
 type Run = { text: string; sources: number[] };
@@ -104,18 +106,6 @@ function located(markdown: string, value: string, node: Positioned): Run {
       (_, index) => start + Math.floor((index * span) / value.length),
     ),
   };
-}
-
-/** A table cell's own markdown, without the pipes around it. */
-function cellMarkdown(markdown: string, cell: Positioned) {
-  const start = cell.position?.start.offset;
-  const end = cell.position?.end.offset;
-  if (start === undefined || end === undefined) return "";
-  return markdown
-    .slice(start, end)
-    .replace(/^\s*\|/, "")
-    .replace(/(?<!\\)\|\s*$/, "")
-    .trim();
 }
 
 /** Words for a TeX formula, or undefined to read its source. */
@@ -236,9 +226,27 @@ function spokenFile(href: string): SpokenFile | undefined {
   return { name: fileBasename(file.path).normalize("NFC"), lines: lines.map(String) };
 }
 
+/**
+ * "run dot ts" for `run.ts`, which a voice reads as two sentences, "Run. TS". `places` holds,
+ * for each said character, the place in the name of the character it is said for.
+ */
+function sayName(name: string) {
+  let text = "";
+  const places: number[] = [];
+  let from = 0;
+  for (const dot of name.matchAll(/(?<=.)\.(?=\p{L})/gu)) {
+    for (let at = from; at < dot.index; at++) places.push(at);
+    text += `${name.slice(from, dot.index)} dot `;
+    places.push(...new Array<number>(" dot ".length).fill(dot.index));
+    from = dot.index + 1;
+  }
+  for (let at = from; at < name.length; at++) places.push(at);
+  return { text: text + name.slice(from), places };
+}
+
 /** The file's words: its name and lines at even places, the words only said between them. */
 const fileWords = ({ name, lines }: SpokenFile) => [
-  name,
+  sayName(name).text,
   ...lines.flatMap((line, index) => [index ? "to" : lines.length > 1 ? "lines" : "line", line]),
 ];
 
@@ -320,6 +328,7 @@ export function readAloudSpeech(
   const blocks: ReadAloudBlock[] = [];
   const formulas: Array<{ start: number; end: number }> = [];
   const named: Array<{ start: number; end: number }> = [];
+  const dots: number[] = [];
   // The formula's words, noting where it is when they replace what the reply shows.
   const formula = (tex: string, node: Positioned) => {
     const spoken = speakMath?.(tex);
@@ -333,7 +342,7 @@ export function readAloudSpeech(
     text += run.text;
     sources.push(...run.sources);
   };
-  const speak = (run: Run, node: Positioned, own?: string) => {
+  const speak = (run: Run, node: Positioned) => {
     let spokenStart: number | null = null;
     let lineStart = 0;
     while (lineStart <= run.text.length) {
@@ -379,7 +388,7 @@ export function readAloudSpeech(
         spokenEnd: text.length,
         sourceStart,
         sourceEnd,
-        markdown: own ?? markdown.slice(sourceStart, sourceEnd),
+        markdown: markdown.slice(sourceStart, sourceEnd),
       });
   };
   // A file's name and lines keep their place in its path. The words between them, such as
@@ -400,9 +409,13 @@ export function readAloudSpeech(
         run.sources.push(run.sources.at(-1) ?? start);
       }
       const part = index % 2 ? undefined : parts[index / 2];
+      const name = index ? undefined : sayName(file.name);
+      if (part && name)
+        for (const at of new Set(name.places))
+          if (file.name[at] === ".") dots.push(start + part.start + at);
       run.text += word;
       for (let at = 0; at < word.length; at++)
-        run.sources.push(start + (part ? part.start + at : 0));
+        run.sources.push(start + (part ? part.start + (name?.places[at] ?? at) : 0));
     });
     return run;
   };
@@ -435,19 +448,18 @@ export function readAloudSpeech(
   };
   const block = (node: Root | RootContent) => {
     if (node.type === "paragraph" || node.type === "heading") speak(inline(node), node);
-    else if (node.type === "table")
-      for (const row of node.children) {
+    // One block per table, so the speech cleaner can summarise the whole table; each row is
+    // still its own sentence when the table is read as written.
+    else if (node.type === "table") {
+      const rows = node.children.map((row) => {
         const cells = row.children
           .slice(0, node.align?.length || undefined)
-          .map((cell) => ({ run: trim(inline(cell)), cell }))
-          .filter(({ run }) => run.text);
-        speak(
-          concat(cells.flatMap(({ run }, index) => (index ? [added(", "), run] : [run]))),
-          row,
-          cells.map(({ cell }) => cellMarkdown(markdown, cell)).join(", "),
-        );
-      }
-    else if (node.type === "math" || (speakMath && node.type === "code" && node.lang === "math"))
+          .map((cell) => trim(inline(cell)))
+          .filter((run) => run.text);
+        return concat(cells.flatMap((run, index) => (index ? [added(", "), run] : [run])));
+      });
+      speak(concat(rows.flatMap((run, index) => (index ? [added("\n"), run] : [run]))), node);
+    } else if (node.type === "math" || (speakMath && node.type === "code" && node.lang === "math"))
       speak(spread(formula(node.value, node), node), node);
     else if (node.type === "code") {
       // A diagram's source says nothing a listener can follow.
@@ -461,7 +473,7 @@ export function readAloudSpeech(
   used.runSync(tree, { value: markdown });
   remarkGithubAlerts()(tree);
   block(tree);
-  return { text, sources, blocks, formulas, named };
+  return { text, sources, blocks, formulas, named, dots };
 }
 
 export function readAloudText(markdown: string, skipCodeBlocks: boolean, words?: ReadAloudWords) {
@@ -566,7 +578,14 @@ export function readAloudPosition(
   };
   const shown = (start: number, end: number) => {
     let result = "";
-    for (let index = start; index < end; index++) if (shownAt(index)) result += speech.text[index];
+    for (let index = start; index < end; index++) {
+      if (!shownAt(index)) continue;
+      // A said "dot" shows as the dot it is said for, once.
+      const source = speech.sources[index];
+      if (source !== undefined && speech.dots.includes(source)) {
+        if (index === start || speech.sources[index - 1] !== source) result += ".";
+      } else result += speech.text[index];
+    }
     return result;
   };
   const cue = (start: number, end: number) => {
