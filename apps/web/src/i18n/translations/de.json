@@ -38716,5 +38716,9 @@
   "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
   "ad67c2355f8baec8": "Migration files",
   "be0ed48aab54a835": "Code blocks",
-  "1691f316af02e210": "Read web addresses as their site name, without the path."
+  "1691f316af02e210": "Read web addresses as their site name, without the path.",
+  "9c1c3b2fbd2fabfd": "Aus „In Prüfung“ entfernen",
+  "2d2aec3f669466d0": "Prüfstatus konnte nicht aktualisiert werden",
+  "63bb7c8a36a4be22": "In Prüfung",
+  "974b11c1e26e20b5": "In „In Prüfung“ verschieben"
 }

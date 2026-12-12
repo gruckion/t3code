@@ -60,6 +60,7 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
+  setThreadReview,
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -352,6 +353,12 @@ export function createThreadEnvironmentAtoms<R, E>(
     setAutoSettle: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-auto-settle",
       execute: withShellReceipt(setThreadAutoSettle),
+      scheduler,
+      concurrency,
+    }),
+    setReview: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-review",
+      execute: withShellReceipt(setThreadReview),
       scheduler,
       concurrency,
     }),
@@ -701,6 +708,21 @@ export function createThreadEnvironmentAtoms<R, E>(
       ...thread,
       autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),
     })),
+    setReview: optimistic.wrap(commands.setReview, (thread, input, now) =>
+      input.inReview
+        ? {
+            ...thread,
+            reviewMarkedAt: now,
+            pinnedAt: null,
+            pinOrderKey: null,
+            ...(thread.settledOverride === "settled"
+              ? { settledOverride: "active" as const, settledAt: null, unsettledAt: now }
+              : {}),
+            snoozedUntil: null,
+            snoozedAt: null,
+          }
+        : { ...thread, reviewMarkedAt: null },
+    ),
     pin: optimistic.wrap(commands.pin, (thread, input, now) => ({
       ...thread,
       pinnedAt: thread.pinnedAt ?? now,

@@ -35031,5 +35031,9 @@
   "5d0049730d9679bb": "Jev API key",
   "89af81952b03702b": "Quotes",
   "6d1ef2e90f7aa2c4": "Summarize code blocks with the narration model, instead of reading the code.",
-  "1691f316af02e210": "Read web addresses as their site name, without the path."
+  "1691f316af02e210": "Read web addresses as their site name, without the path.",
+  "2d2aec3f669466d0": "리뷰 상태를 업데이트하지 못했습니다",
+  "9c1c3b2fbd2fabfd": "리뷰 중에서 제거",
+  "63bb7c8a36a4be22": "리뷰 중",
+  "974b11c1e26e20b5": "리뷰 중으로 이동"
 }

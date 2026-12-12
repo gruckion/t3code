@@ -38676,5 +38676,9 @@
   "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
   "5d0049730d9679bb": "Jev API key",
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
-  "2796a1f0bd2aad7d": "Tables"
+  "2796a1f0bd2aad7d": "Tables",
+  "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
+  "63bb7c8a36a4be22": "Under granskning",
+  "974b11c1e26e20b5": "Flytta till Under granskning",
+  "2d2aec3f669466d0": "Det gick inte att uppdatera granskningen"
 }

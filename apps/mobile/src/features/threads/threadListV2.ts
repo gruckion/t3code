@@ -23,7 +23,10 @@ import {
   threadSearchMatchKey,
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
-import { createInboxReturnTracker } from "@t3tools/client-runtime/state/thread-inbox";
+import {
+  createInboxReturnTracker,
+  isThreadInReview,
+} from "@t3tools/client-runtime/state/thread-inbox";
 import {
   buildProjectFolderSections,
   createMemoizedSettledThreadSorter,
@@ -369,6 +372,8 @@ export interface ThreadListV2Layout {
   readonly listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>;
   readonly workingCount: number;
   readonly workingShelfHeaderIndex: number | null;
+  readonly reviewCount: number;
+  readonly reviewShelfHeaderIndex: number | null;
   readonly snoozedCount: number;
   readonly snoozedShelfHeaderIndex: number | null;
   readonly settledCount: number;
@@ -410,6 +415,14 @@ export interface ThreadListV2WorkingShelfListItem {
   readonly disabled: boolean;
 }
 
+export interface ThreadListV2ReviewShelfListItem {
+  readonly type: "v2-review-shelf";
+  readonly key: "v2-review-shelf";
+  readonly count: number;
+  readonly expanded: boolean;
+  readonly disabled: boolean;
+}
+
 export interface ThreadListV2SnoozedShelfListItem {
   readonly type: "v2-snoozed-shelf";
   readonly key: "v2-snoozed-shelf";
@@ -433,6 +446,7 @@ export type ThreadListV2ListItem =
   | ThreadListV2ProjectFolderListItem
   | ThreadListV2ProjectFolderMoreListItem
   | ThreadListV2WorkingShelfListItem
+  | ThreadListV2ReviewShelfListItem
   | ThreadListV2SnoozedShelfListItem
   | ThreadListV2SettledShelfListItem;
 
@@ -445,6 +459,7 @@ export function isThreadListV2ListItem(value: {
     value.type === "v2-project-folder" ||
     value.type === "v2-project-folder-more" ||
     value.type === "v2-working-shelf" ||
+    value.type === "v2-review-shelf" ||
     value.type === "v2-snoozed-shelf" ||
     value.type === "v2-settled-shelf"
   );
@@ -489,6 +504,13 @@ export function threadListV2ListItemsAreEqual(
     case "v2-working-shelf":
       return (
         previous.type === "v2-working-shelf" &&
+        previous.count === item.count &&
+        previous.expanded === item.expanded &&
+        previous.disabled === item.disabled
+      );
+    case "v2-review-shelf":
+      return (
+        previous.type === "v2-review-shelf" &&
         previous.count === item.count &&
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
@@ -540,6 +562,9 @@ export function buildThreadListV2ListItems(input: {
   readonly workingCount?: number;
   readonly workingShelfExpanded?: boolean;
   readonly workingShelfHeaderIndex?: number | null;
+  readonly reviewCount?: number;
+  readonly reviewShelfExpanded?: boolean;
+  readonly reviewShelfHeaderIndex?: number | null;
   readonly snoozedCount?: number;
   readonly snoozedShelfExpanded?: boolean;
   readonly snoozedShelfHeaderIndex?: number | null;
@@ -605,12 +630,15 @@ export function buildThreadListV2ListItems(input: {
   }));
   const workingCount = input.workingCount ?? 0;
   const workingShelfHeaderIndex = input.workingShelfHeaderIndex ?? null;
+  const reviewCount = input.reviewCount ?? 0;
+  const reviewShelfHeaderIndex = input.reviewShelfHeaderIndex ?? null;
   const snoozedCount = input.snoozedCount ?? 0;
   const snoozedShelfHeaderIndex = input.snoozedShelfHeaderIndex ?? null;
   const settledCount = input.settledCount ?? 0;
   const settledShelfHeaderIndex = input.settledShelfHeaderIndex ?? null;
   const snoozedEnd = settledShelfHeaderIndex ?? threadItems.length;
-  const workingEnd = snoozedShelfHeaderIndex ?? snoozedEnd;
+  const reviewEnd = snoozedShelfHeaderIndex ?? snoozedEnd;
+  const workingEnd = reviewShelfHeaderIndex ?? reviewEnd;
   const activeEnd = workingShelfHeaderIndex ?? workingEnd;
   const shelfDisabled = input.shelfPreferencesLoading === true;
   const result: ThreadListV2ListItem[] = [
@@ -628,6 +656,16 @@ export function buildThreadListV2ListItems(input: {
       disabled: shelfDisabled,
     });
     result.push(...threadItems.slice(workingShelfHeaderIndex, workingEnd));
+  }
+  if (reviewShelfHeaderIndex !== null && reviewCount > 0) {
+    result.push({
+      type: "v2-review-shelf",
+      key: "v2-review-shelf",
+      count: reviewCount,
+      expanded: input.reviewShelfExpanded === true,
+      disabled: shelfDisabled,
+    });
+    result.push(...threadItems.slice(reviewShelfHeaderIndex, reviewEnd));
   }
   if (snoozedShelfHeaderIndex !== null && snoozedCount > 0) {
     result.push({
@@ -683,6 +721,7 @@ export function buildThreadListV2Items(input: {
   readonly workingShelfExpanded?: boolean;
   readonly projectFolders?: ThreadListV2ProjectFolders | null;
   readonly isWorking?: (thread: EnvironmentThreadShell) => boolean;
+  readonly reviewShelfExpanded?: boolean;
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
   readonly snoozedShelfExpanded?: boolean;
   readonly settledShelfExpanded?: boolean;
@@ -772,6 +811,8 @@ export function buildThreadListV2Items(input: {
       listedSettledThreads: [],
       workingCount: 0,
       workingShelfHeaderIndex: null,
+      reviewCount: 0,
+      reviewShelfHeaderIndex: null,
       snoozedCount: 0,
       snoozedShelfHeaderIndex: null,
       settledCount: 0,
@@ -781,15 +822,23 @@ export function buildThreadListV2Items(input: {
     };
   }
 
+  // Like Working, a group stays in place, so its threads never wait in review.
+  const waitsInReview = (thread: EnvironmentThreadShell) =>
+    workingShelfEnabled && thread.pinnedAt == null && !thread.group && isThreadInReview(thread);
+  const reviewThreads = partition.activeThreads.filter(waitsInReview);
+  const activeThreads =
+    reviewThreads.length === 0
+      ? partition.activeThreads
+      : partition.activeThreads.filter((thread) => !waitsInReview(thread));
   // A pending reorder can split a group, so its members are put back together.
   const orderedPinned = adjacentGroupMembers(
     applyPendingThreadOrder(partition.pinnedThreads, "pinned", pending),
   );
   const orderedActive =
     projectFolders !== null || workingShelfEnabled
-      ? partition.activeThreads
+      ? activeThreads
       : adjacentGroupMembers(
-          applyPendingThreadOrder(partition.activeThreads, "active", pending),
+          applyPendingThreadOrder(activeThreads, "active", pending),
           true,
         );
   const selectedThreadKey = input.selectedThreadKey ?? null;
@@ -806,6 +855,12 @@ export function buildThreadListV2Items(input: {
     isListedSettled: input.isListedSettled,
     unloadedSettledCount: input.unloadedSettledCount,
   });
+  const visibleReview =
+    input.reviewShelfExpanded === true
+      ? reviewThreads
+      : reviewThreads.filter(
+          (thread) => `${thread.environmentId}:${thread.id}` === selectedThreadKey,
+        );
 
   const items: ThreadListV2Item[] = [];
   const orderedPinnedGroups = threadGroupRows(orderedPinned);
@@ -854,6 +909,17 @@ export function buildThreadListV2Items(input: {
       isLast: false,
     });
   }
+  const reviewShelfHeaderIndex = reviewThreads.length > 0 ? items.length : null;
+  for (const thread of visibleReview) {
+    items.push({
+      thread,
+      variant: "card",
+      snoozed: false,
+      pinned: false,
+      wokeAt: resolveThreadListV2WokeAt(thread, { now }),
+      isLast: false,
+    });
+  }
   const snoozedShelfHeaderIndex = shelves.snoozedCount > 0 ? items.length : null;
   const visibleSnoozedThreadsGroups = threadGroupRows(shelves.visibleSnoozedThreads);
   for (const thread of shelves.visibleSnoozedThreads) {
@@ -894,6 +960,8 @@ export function buildThreadListV2Items(input: {
     listedSettledThreads: shelves.listedSettledThreads,
     workingCount: shelves.workingCount,
     workingShelfHeaderIndex,
+    reviewCount: reviewThreads.length,
+    reviewShelfHeaderIndex,
     snoozedCount: shelves.snoozedCount,
     snoozedShelfHeaderIndex,
     settledCount: shelves.settledCount,

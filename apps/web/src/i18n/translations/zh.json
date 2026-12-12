@@ -35267,5 +35267,9 @@
   "ad67c2355f8baec8": "Migration files",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
   "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
-  "128cfea81112556b": "Read commit hashes and checksums as their last four characters."
+  "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
+  "63bb7c8a36a4be22": "审查中",
+  "2d2aec3f669466d0": "无法更新审查状态",
+  "974b11c1e26e20b5": "移至审查中",
+  "9c1c3b2fbd2fabfd": "移出审查中"
 }
