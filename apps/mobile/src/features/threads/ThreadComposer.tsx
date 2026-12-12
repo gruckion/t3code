@@ -117,6 +117,7 @@ import type { ComposerEnvironmentCandidate } from "@t3tools/client-runtime/compo
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
   ComposerDictationButton,
+  ComposerDictationDraftContent,
   ComposerDictationError,
   ComposerDictationLevelPill,
   ComposerDictationToolbar,
@@ -1111,7 +1112,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               setCompactRowWidth(event.nativeEvent.layout.width);
             }}
           >
-            <View className="flex-row items-end">
+            <ComposerDictationDraftContent
+              className="flex-row items-end"
+              compact
+              hidden={isLiveVoicePresented}
+            >
               {attachmentButton}
               <Animated.View
                 className="min-w-0 flex-1"
@@ -1254,7 +1259,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   />
                 )}
               </View>
-            </View>
+            </ComposerDictationDraftContent>
           </View>
           <Animated.View
             accessibilityElementsHidden={!isLiveVoicePresented}
