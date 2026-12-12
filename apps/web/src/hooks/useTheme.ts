@@ -129,6 +129,8 @@ let snapshotStale = true;
 let lastDesktopTheme: "light" | "dark" | "system" | null = null;
 let lastAppliedTheme: Omit<ThemeSnapshot, "resolvedTheme"> | null = null;
 let themeStorageReadFailure: ThemeStorageError | null = null;
+/** A Claude mod theme's mode while its thread is open (Desktop's `overrideColorScheme`). */
+let modColorScheme: "light" | "dark" | null = null;
 
 function emitChange() {
   snapshotStale = true;
@@ -326,13 +328,9 @@ function applyTheme(theme: Theme, { suppressTransitions = false, preservePreview
   if (suppressTransitions) {
     document.documentElement.classList.add("no-transitions");
   }
-  const resolvedAppearance = resolveThemeAppearance(
-    theme,
-    systemDark,
-    followSystem,
-    appearanceMode,
-    themeHalves,
-  );
+  const resolvedAppearance =
+    modColorScheme ??
+    resolveThemeAppearance(theme, systemDark, followSystem, appearanceMode, themeHalves);
   applyThemePalette(resolveThemeHalf(theme, themeHalves, resolvedAppearance), resolvedAppearance);
   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
   lastAppliedTheme = { theme, systemDark, followSystem, appearanceMode, themeHalves };
@@ -406,13 +404,9 @@ function getSnapshot(): ThemeSnapshot {
   const systemDark = followSystem ? getSystemDark() : false;
   const themeHalves = readStoredThemeHalves();
 
-  const resolvedTheme = resolveThemeAppearance(
-    theme,
-    systemDark,
-    followSystem,
-    appearanceMode,
-    themeHalves,
-  );
+  const resolvedTheme =
+    modColorScheme ??
+    resolveThemeAppearance(theme, systemDark, followSystem, appearanceMode, themeHalves);
   if (
     lastSnapshot &&
     lastSnapshot.theme === theme &&
@@ -630,6 +624,13 @@ function clearThemeHalves(): boolean {
   applyTheme(getStored(), { suppressTransitions: true });
   emitChange();
   return true;
+}
+
+/** Shows the app in a mod theme's mode, or the person's own again for null. */
+export function setModColorScheme(scheme: "light" | "dark" | null): void {
+  if (scheme === modColorScheme) return;
+  modColorScheme = scheme;
+  refreshTheme();
 }
 
 export function refreshTheme({ preservePreview = false } = {}): void {

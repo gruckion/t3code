@@ -616,6 +616,8 @@ type MessagesTimelineRowContent =
       createdAt: string;
       runId?: RunId | null;
       groupId: string;
+      /** The folded calls, for a mod's ToolGroup drawing. */
+      groupedEntries: WorkLogEntry[];
       hiddenCount: number;
       expanded: boolean;
       summary: string;
@@ -686,6 +688,8 @@ type MessagesTimelineRowContent =
       groupedWithPrevious?: boolean;
       /** Set when the message above is a steer too, so the label shows once. */
       continuesSteer?: boolean;
+      /** An assistant message with no assistant message since the last user message. */
+      firstOfReply?: true;
     }
   | {
       kind: "assistant-meta";
@@ -2473,6 +2477,7 @@ export function deriveMessagesTimelineRows(
             createdAt: timelineEntry.createdAt,
             runId: timelineEntry.entry.runId ?? null,
             groupId,
+            groupedEntries: visibleGroupedEntries,
             hiddenCount: visibleGroupedEntries.length,
             expanded,
             summary:
@@ -2751,10 +2756,17 @@ export function deriveMessagesTimelineRows(
   const result = attachTrailingToolGroupsToAssistant(
     attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds),
   );
+  let isReplyOpen = false;
   return result.map((row, index) => {
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
       return { ...row, continuesWorkLog: true };
     }
+    if (row.kind === "message" && row.message.role === "assistant") {
+      const isFirst = !isReplyOpen;
+      isReplyOpen = true;
+      return isFirst ? { ...row, firstOfReply: true } : row;
+    }
+    if (row.kind === "message" && row.message.role === "user") isReplyOpen = false;
     if (!timelineRowIsOwnUserMessage(row)) return row;
     const previous = result[index - 1];
     const groupedWithNext = timelineRowIsOwnUserMessage(result[index + 1]);
@@ -3246,7 +3258,8 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.revertTurnCount === bm.revertTurnCount &&
         a.groupedWithNext === bm.groupedWithNext &&
         a.groupedWithPrevious === bm.groupedWithPrevious &&
-        a.continuesSteer === bm.continuesSteer
+        a.continuesSteer === bm.continuesSteer &&
+        a.firstOfReply === bm.firstOfReply
       );
     }
   }

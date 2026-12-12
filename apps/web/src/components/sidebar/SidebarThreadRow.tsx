@@ -1366,15 +1366,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         side="right"
       />
     ) : null;
+  // The line folds on rows with no issues, so the badge must stay null outside the component.
   const firstIssue = thread.issues?.[0];
   const issueCount = thread.issues?.length ?? 0;
-  const compactIssueText =
-    props.compact && firstIssue
-      ? `${shortIssueKeys ? shortIssueKey(firstIssue.displayKey) : firstIssue.displayKey}${issueCount > 1 ? ` +${issueCount - 1}` : ""}`
-      : undefined;
-  // The line folds on rows with no issues, so the badge must stay null outside the component.
   const issueBadge =
-    (thread.issues?.length ?? 0) > 0 ? (
+    firstIssue !== undefined ? (
       <ThreadLinkedIssueBadgeControl
         render={
           <InlineButton
@@ -1383,8 +1379,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             className="min-w-0 max-w-max shrink basis-[4.875rem] grow"
           />
         }
+        text={
+          props.compact
+            ? `${shortIssueKeys ? shortIssueKey(firstIssue.displayKey) : firstIssue.displayKey}${issueCount > 1 ? ` +${issueCount - 1}` : ""}`
+            : undefined
+        }
         environmentId={thread.environmentId}
-        text={compactIssueText}
         threadRef={threadRef}
         issues={thread.issues ?? []}
         liveStatus={leaseLiveStatus}

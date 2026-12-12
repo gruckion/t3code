@@ -339,6 +339,8 @@ export interface ThreadUserInputQuestion extends Omit<
 
 export interface ThreadPendingUserInput {
   readonly requestId: RuntimeRequestId;
+  /** The provider's own id for the request: a Claude thread's AskUserQuestion tool_use id. */
+  readonly nativeRequestId?: string;
   readonly createdAt: string;
   readonly questions: ReadonlyArray<ThreadUserInputQuestion>;
   readonly responseCapability: OrchestrationV2RuntimeRequest["responseCapability"]["type"];
@@ -506,8 +508,10 @@ export function derivePendingThreadRequests(
           candidate.type === "user_input_request" && candidate.requestId === request.id,
       );
       if (item === undefined || item.type !== "user_input_request") continue;
+      const nativeRequestId = request.nativeRequestRef?.nativeId;
       userInputs.push({
         requestId: request.id,
+        ...(typeof nativeRequestId === "string" ? { nativeRequestId } : {}),
         createdAt: DateTime.formatIso(request.createdAt),
         questions: item.questions.map((question) => ({
           ...question,

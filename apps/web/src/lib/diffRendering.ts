@@ -11,6 +11,7 @@ import type { ThemeSyntax } from "@t3tools/shared/themePalettes";
 import { msg } from "gt-react";
 import { useSyncExternalStore } from "react";
 
+import type { ModPalette } from "../claudeMods/theme/desktopPalette.js";
 import { m, type MessageResolver } from "../i18n/messages";
 import {
   getAppliedThemeSyntax,
@@ -41,8 +42,35 @@ function syntaxThemeName(theme: "light" | "dark", syntax: ThemeSyntax): string {
   return name;
 }
 
-// Imported syntax colors become a Highlights palette once it resolves; until then code keeps Pierre.
+let modCodeTheme: ModPalette["codeTheme"];
+const missingModThemes = new Set<string>();
+
+/** A mod palette's `codeTheme` while its thread is open (Desktop's `L`), or undefined for none. */
+export function setModCodeTheme(codeTheme: ModPalette["codeTheme"]): void {
+  if (codeTheme === modCodeTheme) return;
+  modCodeTheme = codeTheme;
+  notifyThemeSyntaxListeners();
+}
+
+// A name Highlights does not bundle (Desktop's own claude-* and vscode-*) keeps T3's theme.
+function modCodeThemeName(theme: "light" | "dark"): DiffThemeName | undefined {
+  const name = modCodeTheme?.[theme];
+  if (name === undefined || missingModThemes.has(name)) return undefined;
+  if (hasResolvedThemes([name], "highlights")) return name;
+  if (!loadingSyntaxThemes.has(name)) {
+    loadingSyntaxThemes.add(name);
+    resolveTheme(name, "highlights")
+      .then(notifyThemeSyntaxListeners, () => missingModThemes.add(name))
+      .finally(() => loadingSyntaxThemes.delete(name));
+  }
+  return undefined;
+}
+
+// A mod's code theme comes first, as Desktop puts a palette's over the person's own. Imported
+// syntax colors become a Highlights palette once it resolves; until then code keeps Pierre.
 export function resolveDiffThemeName(theme: "light" | "dark"): DiffThemeName {
+  const modName = modCodeThemeName(theme);
+  if (modName !== undefined) return modName;
   const syntax = getAppliedThemeSyntax(theme);
   if (!syntax) return DIFF_THEME_NAMES[theme];
   const name = syntaxThemeName(theme, syntax);

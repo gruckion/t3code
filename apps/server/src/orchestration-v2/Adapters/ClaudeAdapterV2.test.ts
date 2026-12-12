@@ -37,6 +37,7 @@ import {
   ClaudeSettings,
   EnvironmentId,
   MessageId,
+  MOD_UI_CAPABILITY,
   type ModelSelection,
   NodeId,
   type OrchestrationV2AppThread,
@@ -1042,6 +1043,9 @@ describe("ClaudeAdapterV2 Auto-accept edits", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: Effect.die("unexpected permission rules read"),
+                uiRequest: () => Effect.die("unexpected mod UI request"),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
                 stopTask: () => Effect.void,
                 interrupt: Effect.void,
                 close: Effect.void,
@@ -1163,6 +1167,9 @@ describe("ClaudeAdapterV2 append-system-prompt-file launch argument", () => {
               mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
               reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
               listPermissionRules: Effect.die("unexpected permission rules read"),
+              uiRequest: () => Effect.die("unexpected mod UI request"),
+              setUiHost: () => Effect.void,
+              supportedCommands: Effect.succeed([]),
               stopTask: () => Effect.void,
               interrupt: Effect.void,
               close: Effect.void,
@@ -1368,6 +1375,9 @@ describe("ClaudeAdapterV2 provider installation gate", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: Effect.die("unexpected permission rules read"),
+                uiRequest: () => Effect.die("unexpected mod UI request"),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
                 stopTask: () => Effect.void,
                 interrupt: Effect.void,
                 close: Effect.void,
@@ -1476,6 +1486,9 @@ describe("ClaudeAdapterV2 user tools", () => {
                   mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                   reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                   listPermissionRules: Effect.die("unexpected permission rules read"),
+                  uiRequest: () => Effect.die("unexpected mod UI request"),
+                  setUiHost: () => Effect.void,
+                  supportedCommands: Effect.succeed([]),
                   stopTask: () => Effect.void,
                   interrupt: Effect.void,
                   close: Effect.void,
@@ -1629,6 +1642,9 @@ const captureSdkExecutablePaths = Effect.fn("captureSdkExecutablePaths")(functio
             mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
             reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
             listPermissionRules: Effect.die("unexpected permission rules read"),
+            uiRequest: () => Effect.die("unexpected mod UI request"),
+            setUiHost: () => Effect.void,
+            supportedCommands: Effect.succeed([]),
             stopTask: () => Effect.void,
             interrupt: Effect.void,
             close: Effect.void,
@@ -1786,6 +1802,155 @@ describe("ClaudeAdapterV2 resumeThread", () => {
   );
 });
 
+function claudeSdkFrame(frame: unknown): SDKMessage {
+  if (
+    typeof frame !== "object" ||
+    frame === null ||
+    typeof Reflect.get(frame, "type") !== "string"
+  ) {
+    throw new Error("Frame is not a Claude Agent SDK message.");
+  }
+  return frame as SDKMessage;
+}
+
+describe("ClaudeAdapterV2 mod UI wake", () => {
+  it.effect("starts the CLI with no turn so it draws mods, and its first turn reuses it", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const attachmentsDir = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-claude-mod-ui-wake-",
+      });
+      let opens = 0;
+      const offered: Array<SDKUserMessage> = [];
+      const uiRequests: Array<string> = [];
+      const sdkMessages = yield* Queue.unbounded<SDKMessage>();
+      const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
+        instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+        settings: DEFAULT_CLAUDE_SETTINGS,
+        environment: {},
+        attachmentsDir,
+        fileSystem,
+        path: yield* Path.Path,
+        random: yield* SecureRandom.SecureRandom,
+        idAllocator,
+        queryRunner: {
+          allocateSessionId: Effect.succeed("native-thread-claude-mod-ui-wake"),
+          open: () =>
+            Effect.sync(() => {
+              opens += 1;
+              return {
+                messages: Stream.fromQueue(sdkMessages),
+                offer: (message: SDKUserMessage) =>
+                  Effect.sync(() => {
+                    offered.push(message);
+                  }),
+                setModel: () => Effect.void,
+                applyFlagSettings: () => Effect.void,
+                setPermissionMode: () => Effect.void,
+                renameSession: () => Effect.void,
+                backgroundTasks: () => Effect.succeed(false),
+                mcpServerStatus: Effect.succeed([]),
+                readMcpResource: () => Effect.die("unexpected MCP resource read"),
+                callMcpTool: () => Effect.die("unexpected MCP tool call"),
+                mcpAuthenticate: () => Effect.die("unexpected MCP sign-in"),
+                mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
+                reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
+                listPermissionRules: Effect.die("unexpected permission rules read"),
+                uiRequest: (request: { readonly subtype: `ui_${string}` }) =>
+                  Effect.sync(() => {
+                    uiRequests.push(request.subtype);
+                    return request.subtype === "ui_panes" ? { panes: [] } : {};
+                  }),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
+                startupCapabilities: Effect.succeed(new Set([MOD_UI_CAPABILITY])),
+                stopTask: () => Effect.void,
+                interrupt: Effect.void,
+                close: Effect.void,
+              };
+            }),
+          forkSession: () => Effect.die("unused"),
+          subagentLaunchToolUseId: () => Effect.succeed(null),
+          subagentModel: () => Effect.succeed(null),
+          assertComplete: Effect.void,
+        },
+      });
+      const threadId = ThreadId.make("thread-claude-mod-ui-wake");
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-claude-mod-ui-wake"),
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
+      });
+      const serving = yield* runtime.events.pipe(
+        Stream.filter((event) => event.type === "mod_ui.pushed" && event.push.type === "serving"),
+        Stream.runHead,
+        Effect.forkScoped,
+      );
+      const now = yield* DateTime.now;
+      const modUi = runtime.modUi;
+      assert.isDefined(modUi);
+      if (modUi === undefined) return;
+      yield* modUi.wake({
+        appThread: makeClaudeTestAppThread({ threadId, providerThread, now }),
+        providerThread,
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
+      });
+      assert.equal(opens, 1);
+      assert.deepEqual(offered, []);
+      assert.deepEqual(uiRequests, ["ui_attach", "ui_panes"]);
+      assert.isTrue(Option.isSome(yield* Fiber.join(serving)));
+      // A mod's toast between turns (its ui.fault hook) still reaches the page.
+      const toast = yield* runtime.events.pipe(
+        Stream.filter((event) => event.type === "mod_ui.pushed" && event.push.type === "toast"),
+        Stream.runHead,
+        Effect.forkScoped,
+      );
+      yield* Queue.offer(
+        sdkMessages,
+        claudeSdkFrame({
+          type: "system",
+          subtype: "ui_toast",
+          plugin: "p",
+          text: "fault",
+          timeout_ms: 4000,
+          uuid: "00000000-0000-4000-8000-000000000901",
+          session_id: "native-thread-claude-mod-ui-wake",
+        }),
+      );
+      assert.isTrue(Option.isSome(yield* Fiber.join(toast)));
+      // A second page, or a page that comes back, finds the process running.
+      yield* modUi.wake({
+        appThread: makeClaudeTestAppThread({ threadId, providerThread, now }),
+        providerThread,
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
+      });
+      yield* runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId,
+          providerThread,
+          now,
+          attemptId: RunAttemptId.make("attempt-after-mod-ui-wake"),
+          text: "hello",
+          attachments: [],
+          nativeThreadHasTurns: true,
+        }),
+      );
+      assert.equal(opens, 1);
+      assert.equal(offered.length, 1);
+      assert.deepEqual(uiRequests, ["ui_attach", "ui_panes"]);
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+});
+
 describe("ClaudeAdapterV2 resume compaction", () => {
   it.effect("resolves and cancels the SDK resume dialog through structured runtime input", () =>
     Effect.gen(function* () {
@@ -1824,6 +1989,9 @@ describe("ClaudeAdapterV2 resume compaction", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: Effect.die("unexpected permission rules read"),
+                uiRequest: () => Effect.die("unexpected mod UI request"),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
                 stopTask: () => Effect.void,
                 interrupt: Effect.void,
                 close: Effect.void,
@@ -1956,6 +2124,8 @@ describe("ClaudeAdapterV2 resume compaction", () => {
                 multiSelect: true,
               },
             ],
+            // Claude Code's own asks carry metadata it reads back from the answer.
+            metadata: { source: "mod_hot_reload" },
           },
           {
             signal: new AbortController().signal,
@@ -1987,6 +2157,7 @@ describe("ClaudeAdapterV2 resume compaction", () => {
               multiSelect: true,
             },
           ],
+          metadata: { source: "mod_hot_reload" },
           answers: { [longQuestion]: "Production, Staging" },
         },
         toolUseID: "tool-question-full-access",
@@ -2181,6 +2352,9 @@ describe("ClaudeAdapterV2 attachments", () => {
                   mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                   reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                   listPermissionRules: Effect.die("unexpected permission rules read"),
+                  uiRequest: () => Effect.die("unexpected mod UI request"),
+                  setUiHost: () => Effect.void,
+                  supportedCommands: Effect.succeed([]),
                   stopTask: () => Effect.void,
                   interrupt: Effect.void,
                   close: Queue.shutdown(messages),
@@ -2724,6 +2898,9 @@ describe("ClaudeAdapterV2 native fork", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: Effect.die("unexpected permission rules read"),
+                uiRequest: () => Effect.die("unexpected mod UI request"),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
                 stopTask: () => Effect.void,
                 interrupt: Effect.void,
                 close: Effect.void,
@@ -3139,6 +3316,9 @@ describe("ClaudeAdapterV2 background compaction", () => {
           stopTask: () => Effect.void,
           interrupt: Effect.void,
           close,
+          uiRequest: () => Effect.die("unexpected mod UI request"),
+          setUiHost: () => Effect.void,
+          supportedCommands: Effect.succeed([]),
         });
         const frame = (value: unknown) => value as SDKMessage;
         const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
@@ -3651,6 +3831,9 @@ describe("ClaudeAdapterV2 native session identity", () => {
                   mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                   reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                   listPermissionRules: Effect.die("unexpected permission rules read"),
+                  uiRequest: () => Effect.die("unexpected mod UI request"),
+                  setUiHost: () => Effect.void,
+                  supportedCommands: Effect.succeed([]),
                   stopTask: () => Effect.void,
                   interrupt: Effect.void,
                   close: Effect.void,
@@ -3773,17 +3956,6 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   const WAKE_SUMMARY = 'Background command "Background sleep test" completed (exit code 0)';
   const WAKE_ASSISTANT_TEXT = "WAKE_DONE";
   const WAKE_RESULT_TEXT = "WAKE_DONE";
-
-  function claudeSdkFrame(frame: unknown): SDKMessage {
-    if (
-      typeof frame !== "object" ||
-      frame === null ||
-      typeof Reflect.get(frame, "type") !== "string"
-    ) {
-      throw new Error("Frame is not a Claude Agent SDK message.");
-    }
-    return frame as SDKMessage;
-  }
 
   const wakeTaskStarted = claudeSdkFrame({
     type: "system",
@@ -4129,6 +4301,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                   mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                   reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                   listPermissionRules: Effect.die("unexpected permission rules read"),
+                  uiRequest: () => Effect.die("unexpected mod UI request"),
+                  setUiHost: () => Effect.void,
+                  supportedCommands: Effect.succeed([]),
                   stopTask: options?.stopTask ?? (() => Effect.void),
                   interrupt: Effect.void,
                   close: Queue.shutdown(processMessages),
@@ -4175,6 +4350,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: options?.mcp?.listPermissionRules ?? Effect.succeed([]),
+                uiRequest: () => Effect.die("unexpected mod UI request"),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
                 stopTask: options?.stopTask ?? (() => Effect.void),
                 interrupt: options?.interrupt ?? Effect.void,
                 close: options?.close?.(sdkMessages) ?? Effect.void,
@@ -5870,6 +6048,85 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   );
 
   // regression: #34393 a provider switch replayed a $skill from the handoff history
+  it.effect("shows the CLI's ask that arrives after its turn ended in that turn", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarness;
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-ask-after-turn"),
+          text: "Write a mod.",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          ...makeResultFrame({ uuid: "00000000-0000-4000-8000-000000002501", result: "Done." }),
+          user_message_uuid: harness.promptUuid(0),
+        }),
+      );
+      yield* harness.awaitTerminal(1);
+      const canUseTool = harness.getOpenedOptions()!.canUseTool!;
+      // Claude Code asks to turn on the mods it wrote once the turn's result is out.
+      const question = "Turn on the mods Claude writes in this session?";
+      const ask = {
+        questions: [
+          {
+            header: "Mods",
+            question,
+            options: [
+              { label: "Turn on", description: "They'll load now." },
+              { label: "Not now", description: "Nothing new loads until the next session." },
+            ],
+            multiSelect: false,
+          },
+        ],
+        metadata: { source: "mod_hot_reload" },
+      };
+      const decision = yield* Effect.promise(() =>
+        canUseTool("AskUserQuestion", ask, {
+          signal: new AbortController().signal,
+          toolUseID: "ask-after-turn",
+          requestId: "request-ask-after-turn",
+        }),
+      ).pipe(Effect.forkScoped);
+      const first = yield* Effect.raceFirst(
+        Queue.take(harness.runtimeRequestReceipts).pipe(
+          Effect.map((request) => ({ type: "request", request }) as const),
+        ),
+        Fiber.join(decision).pipe(Effect.map((result) => ({ type: "decision", result }) as const)),
+      );
+      assert.equal(first.type, "request");
+      if (first.type !== "request") return;
+      const request = first.request;
+      assert.equal(request.runtimeRequest.kind, "user_input");
+      yield* harness.runtime.respondToRuntimeRequest({
+        requestId: request.runtimeRequest.id,
+        answers: { [question]: ["Turn on"] },
+      });
+      assert.deepEqual(yield* Fiber.join(decision), {
+        behavior: "allow",
+        updatedInput: { ...ask, answers: { [question]: "Turn on" } },
+        toolUseID: "ask-after-turn",
+      });
+      // Only asks reach the user then; a tool with no turn to run in is still refused.
+      const toolDecision = yield* Effect.promise(() =>
+        canUseTool(
+          "Read",
+          { file_path: "README.md" },
+          {
+            signal: new AbortController().signal,
+            toolUseID: "read-after-turn",
+            requestId: "request-read-after-turn",
+          },
+        ),
+      );
+      assert.equal(toolDecision?.behavior, "deny");
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
   it.effect("dispatches only skills from the user's text, not from inline handoff history", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -9416,6 +9673,50 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.deepEqual(windows, [null, 1_048_576]);
         assert.strictEqual(harness.runtime.getModelContextWindow?.(modelSelection), 1_048_576);
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("passes a mod's toast and status pushed between turns to the client", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeWakeHarnessWithOptions();
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-mod-ui-idle-push"),
+          text: "Hello.",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000a01", result: "Hi." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      // No turn runs now: a mod's timer fires a toast and sets its status line.
+      for (const frame of [
+        { subtype: "ui_toast", plugin: "p3b", text: "later", timeout_ms: 9000 },
+        { subtype: "ui_status", plugin: "p3b", text: "idle status" },
+      ]) {
+        yield* harness.offerAndWait(
+          claudeSdkFrame({
+            type: "system",
+            ...frame,
+            uuid: `00000000-0000-4000-8000-00000000${frame.subtype === "ui_toast" ? "0a02" : "0a03"}`,
+            session_id: WAKE_NATIVE_SESSION,
+          }),
+        );
+      }
+      yield* harness.until(
+        () => harness.events.filter((event) => event.type === "mod_ui.pushed").length === 2,
+      );
+      assert.deepEqual(
+        harness.events.flatMap((event) => (event.type === "mod_ui.pushed" ? [event.push] : [])),
+        [
+          { type: "toast", plugin: "p3b", text: "later", timeoutMs: 9000 },
+          { type: "status", plugin: "p3b", text: "idle status" },
+        ],
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each(["root", "mcp", "subagent", "remote"] as const)(
@@ -13336,6 +13637,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
               reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
               listPermissionRules: Effect.die("unexpected permission rules read"),
+              uiRequest: () => Effect.die("unexpected mod UI request"),
+              setUiHost: () => Effect.void,
+              supportedCommands: Effect.succeed([]),
               stopTask: () => Effect.void,
               interrupt: Effect.void,
               close: Queue.shutdown(sdkMessages),
@@ -13535,6 +13839,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
               mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
               reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
               listPermissionRules: Effect.die("unexpected permission rules read"),
+              uiRequest: () => Effect.die("unexpected mod UI request"),
+              setUiHost: () => Effect.void,
+              supportedCommands: Effect.succeed([]),
               stopTask: () => Effect.void,
               interrupt: Effect.void,
               close: options?.holdStreamOnClose === true ? Effect.void : Queue.shutdown(queue),
@@ -14193,9 +14500,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
-  // regression: #17531 a mod that holds a tool behind a focused pane must fail the turn, not hang it
+  // regression: #17531 T3 hosts mod panes, so a pane that asks for focus no longer fails the turn
   it.effect.each([
-    { case: "fails a turn whose mod requests focus for a pane T3 cannot show", focus: true },
+    { case: "keeps a turn running when a mod pane asks for focus", focus: true },
     { case: "keeps a turn running beside a passive mod pane", focus: false },
   ] as const)("$case", ({ focus }) =>
     Effect.gen(function* () {
@@ -14262,15 +14569,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ),
       );
       const [terminal] = harness.terminalEvents();
-      if (!focus) {
-        assert.equal(terminal, undefined);
-        return;
-      }
-      assert.equal(terminal?.status, "failed");
-      if (terminal?.status !== "failed") return;
-      assert.include(terminal.failure.message, "blast-radius");
-      // The held tool call is abandoned by closing the query, never answered.
-      yield* Deferred.await(closed);
+      assert.equal(terminal, undefined);
+      assert.isFalse(yield* Deferred.isDone(closed));
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
@@ -15345,6 +15645,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: Effect.die("unexpected permission rules read"),
+                uiRequest: () => Effect.die("unexpected mod UI request"),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
                 interrupt: Effect.void,
                 close:
                   closeSignal === undefined
@@ -17394,6 +17697,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
                 mcpSubmitOAuthCallbackUrl: () => Effect.die("unexpected MCP sign-in"),
                 reconnectMcpServer: () => Effect.die("unexpected MCP reconnect"),
                 listPermissionRules: Effect.die("unexpected permission rules read"),
+                uiRequest: () => Effect.die("unexpected mod UI request"),
+                setUiHost: () => Effect.void,
+                supportedCommands: Effect.succeed([]),
                 stopTask: () => Effect.void,
                 interrupt: Effect.void,
                 close: Queue.shutdown(sdkMessages),
