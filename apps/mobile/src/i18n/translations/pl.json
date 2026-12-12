@@ -29985,5 +29985,73 @@
       "unsettled"
     ],
     " nierozliczonych"
-  ]
+  ],
+  "04e12c095de320ac": "kompaktowy",
+  "717b86261d0e7b62": "zgłoszenie",
+  "f1eb843a33b539c9": "Wyczyść filtr dnia",
+  "57a555ea9bc0e028": "Dziś",
+  "f78565db1bae9fbb": "Grupuj według daty",
+  "cc68969039502339": "mapa cieplna",
+  "49bcc0eedde47865": "Krótki numer zgłoszenia",
+  "73f3511661c97bb6": "Mapa aktywności",
+  "d9b307729a2ddeaf": "Nazwa komputera",
+  "96bd34d4cf7a401a": "grupuj według daty",
+  "5d861a7e9e57cdbd": "Wyświetlanie",
+  "4ff600596266cb84": "Opcje wyświetlania listy wątków",
+  "da2d76003ad10b3a": "Ukryj zgłoszenie w tytule",
+  "333462e0353dd2eb": "Dziś",
+  "ca6c28c7b2cbbce5": "Wyczyść",
+  "ceae41362a55fcb5": "Pokaż w wierszach",
+  "57bd94f6f6554806": "Kompaktowe wiersze",
+  "736b5d324bb50d80": "Tekst stanu",
+  "5dffebcef78e85e0": "Zeszły tydzień",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątek"
+        ],
+        "few": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątki"
+        ],
+        "many": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątków"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " wątku"
+        ]
+      }
+    ]
+  ],
+  "027122edb0efe04d": "Wczoraj"
 }
