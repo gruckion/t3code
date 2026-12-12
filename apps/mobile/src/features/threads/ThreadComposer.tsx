@@ -115,9 +115,18 @@ import {
   ComposerDictationButton,
   ComposerDictationError,
   ComposerDictationLevelPill,
+  ComposerDictationToolbar,
   VoiceWaveform,
 } from "../voice-input/ComposerDictationControl";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
+import { LiveVoiceBar } from "../live-voice/LiveVoiceBar";
+import { LiveVoiceThreadSync } from "../live-voice/LiveVoiceThreadSync";
+import {
+  liveVoiceLevels,
+  setLiveVoiceMuted,
+  stopLiveVoice,
+  useLiveVoiceSnapshot,
+} from "../live-voice/liveVoice";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
@@ -189,6 +198,7 @@ export interface ThreadComposerProps {
     stillSendable?: () => boolean,
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
+  /** Sends what the user said in Live voice, queued behind a running turn. */
   readonly canSwitchProvider: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
@@ -482,6 +492,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.draftHadText && (isRecordingDictation || voiceInput.state.phase === "transcribing");
   // The spoken message is the content, so Send takes the slot an empty draft gives to Stop or Resume.
   const dictationOwnsSend = isRecordingDictation || voiceInput.sendPending;
+  const liveVoiceThreadRef = {
+    environmentId: props.environmentId,
+    threadId: props.selectedThread.id,
+  };
+  const liveVoiceKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+  const liveVoiceSnapshot = useLiveVoiceSnapshot(liveVoiceKey);
+  const isLiveVoicePresented = liveVoiceSnapshot.state !== "off";
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const offeredPromptSuggestion =
     draftMessage.length === 0 ? (props.promptSuggestion ?? null) : null;
@@ -1182,6 +1199,29 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               </View>
             </View>
           </View>
+          <Animated.View
+            accessibilityElementsHidden={!isLiveVoicePresented}
+            collapsable={false}
+            importantForAccessibility={isLiveVoicePresented ? "auto" : "no-hide-descendants"}
+            pointerEvents={isLiveVoicePresented ? "auto" : "none"}
+            style={{ position: "absolute", bottom: surfacePaddingVertical, left: 0, right: 0 }}
+          >
+            <ComposerDictationToolbar showsDictation visible={isLiveVoicePresented}>
+              <LiveVoiceBar
+                audioLevels={liveVoiceLevels}
+                snapshot={liveVoiceSnapshot}
+                onToggleMute={() => setLiveVoiceMuted(!liveVoiceSnapshot.muted)}
+                onEnd={stopLiveVoice}
+              />
+            </ComposerDictationToolbar>
+            {isLiveVoicePresented ? (
+              <LiveVoiceThreadSync
+                threadKey={liveVoiceKey}
+                threadRef={liveVoiceThreadRef}
+                running={props.activeThreadBusy}
+              />
+            ) : null}
+          </Animated.View>
         </ComposerSurface>
 
         {props.connectionState === "connected" && operateDenied ? (

@@ -25,11 +25,35 @@ class T3VoiceTranscriptionModule : Module() {
   private val lock = Any()
   private var operation: Pair<Int, Job>? = null
   private val recorders = ConcurrentHashMap<String, LiveVoiceRecorder>()
+  private var live: LivePcmStream? = null
 
   override fun definition() = ModuleDefinition {
     Name("T3VoiceTranscription")
 
     defineDecodeRecording()
+
+    Events("onLivePcm", "onLivePcmError")
+
+    AsyncFunction("startLivePcm").Coroutine<Unit> {
+      withContext(Dispatchers.IO) {
+        synchronized(lock) {
+          live?.stop()
+          live = LivePcmStream(
+            onChunk = { sendEvent("onLivePcm", mapOf("pcm" to it)) },
+            onFailure = { sendEvent("onLivePcmError", mapOf("message" to it.message)) }
+          ).also { it.start() }
+        }
+      }
+    }
+
+    AsyncFunction("stopLivePcm").Coroutine<Unit> {
+      withContext(Dispatchers.IO) {
+        synchronized(lock) {
+          live?.stop()
+          live = null
+        }
+      }
+    }
 
     AsyncFunction("checkAvailability").Coroutine<Boolean> {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
@@ -101,6 +125,7 @@ class T3VoiceTranscriptionModule : Module() {
     }
 
     OnDestroy {
+      synchronized(lock) { live?.stop() }
       recorders.values.toList().forEach { it.sharedObjectDidRelease() }
       scope.cancel()
     }

@@ -24514,5 +24514,18 @@
   "027122edb0efe04d": "Gestern",
   "ca6c28c7b2cbbce5": "Entfernen",
   "f78565db1bae9fbb": "Nach Datum gruppieren",
-  "ceae41362a55fcb5": "In Zeilen anzeigen"
+  "ceae41362a55fcb5": "In Zeilen anzeigen",
+  "00305f5d8de99b40": "Hört zu…",
+  "077f9ec884e17e9e": "Mikrofon einschalten",
+  "7656de20fdc1dabd": "Live-Sprache ist hier nicht verfügbar.",
+  "afaf5d1cdbbb7e0e": "Das Live-Sprachmodell wird vorbereitet…",
+  "ef84de1d6d09d9da": "Stummgeschaltet",
+  "d28eacd5eb3629e3": "Live-Sprache beenden",
+  "40136df83a0f869d": "Live-Sprache braucht das Sprachmodell einer Umgebung. Wähle eines unter Einstellungen → Sprache.",
+  "30b1cadb81e203a5": "Spricht…",
+  "49159ab710d120ab": "Eine andere App oder Aufnahme hat das Mikrofon übernommen.",
+  "257f65098e6395eb": "Das Mikrofon wurde beendet.",
+  "7edc0db39bb8539c": "Live-Sprache starten",
+  "7777229329a92acb": "Mikrofon stummschalten",
+  "60869027ab815a98": "Erlaube den Mikrofonzugriff, um Live-Sprache zu verwenden."
 }
