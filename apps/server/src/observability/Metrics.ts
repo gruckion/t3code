@@ -143,6 +143,32 @@ export const secretRefsConsumedTotal = Metric.counter("t3_secret_refs_consumed_t
   incremental: true,
 });
 
+export const speechCleanerRuleRunsTotal = Metric.counter("t3_speech_cleaner_rule_runs_total", {
+  description:
+    "Speech cleaner rules run on a read-aloud block, by rule and result: changed, unchanged, skipped (failed or timed out) or not-matched.",
+  incremental: true,
+});
+
+export const jevRequestsTotal = Metric.counter("t3_speech_cleaner_jev_requests_total", {
+  description: "Requests the speech cleaner sent to Jev, by classifier and outcome.",
+  incremental: true,
+});
+
+export const jevRequestDuration = Metric.timer("t3_speech_cleaner_jev_request_duration", {
+  description: "Time for one Jev request from the speech cleaner, by classifier.",
+});
+
+export const jevTokensTotal = Metric.counter("t3_speech_cleaner_jev_tokens_total", {
+  description: "Tokens Jev reported for speech cleaner requests, by classifier and direction.",
+  incremental: true,
+});
+
+export const jevCostUsdTotal = Metric.counter("t3_speech_cleaner_jev_cost_usd_total", {
+  description:
+    "Calculated Jev cost of speech cleaner requests in US dollars, from the reported input tokens at the list price.",
+  incremental: true,
+});
+
 export const metricAttributes = (
   attributes: Readonly<Record<string, unknown>>,
 ): ReadonlyArray<[string, string]> => Object.entries(compactMetricAttributes(attributes));
