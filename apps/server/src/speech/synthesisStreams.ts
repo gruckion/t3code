@@ -126,6 +126,14 @@ const make = Effect.gen(function* () {
     provider: SpeechSynthesisProvider,
     request: SpeechSynthesisRequest,
   ) {
+    // A stream its player has left holds the one local synthesis slot through RECONNECT_GRACE.
+    for (const [token, stale] of jobs) {
+      if (!stale.everRead || stale.readers > 0) continue;
+      if ((yield* SubscriptionRef.get(stale.progress)).done) continue;
+      jobs.delete(token);
+      if (stale.fiber) yield* Fiber.interrupt(stale.fiber);
+      if (stale.alignment) yield* Fiber.interrupt(stale.alignment);
+    }
     const source: Stream.Stream<
       CloudSpeech.SpeechSynthesisPart,
       SpeechSynthesisError | ServerSettingsError
