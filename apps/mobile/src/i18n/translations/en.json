@@ -24548,5 +24548,53 @@
       "unsettled"
     ],
     " unsettled"
-  ]
+  ],
+  "04e12c095de320ac": "compact",
+  "5dffebcef78e85e0": "Last week",
+  "49bcc0eedde47865": "Short ticket",
+  "96bd34d4cf7a401a": "group by date",
+  "f78565db1bae9fbb": "Group by date",
+  "d9b307729a2ddeaf": "Machine name",
+  "736b5d324bb50d80": "Status text",
+  "57a555ea9bc0e028": "Today",
+  "f1eb843a33b539c9": "Clear day filter",
+  "ca6c28c7b2cbbce5": "Clear",
+  "73f3511661c97bb6": "Activity heatmap",
+  "717b86261d0e7b62": "ticket",
+  "5d861a7e9e57cdbd": "Display",
+  "333462e0353dd2eb": "Today",
+  "cc68969039502339": "heatmap",
+  "027122edb0efe04d": "Yesterday",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " thread"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " threads"
+        ]
+      }
+    ]
+  ],
+  "4ff600596266cb84": "Thread list display options",
+  "da2d76003ad10b3a": "Hide ticket in title",
+  "57bd94f6f6554806": "Compact rows",
+  "ceae41362a55fcb5": "Show on rows"
 }

@@ -93,7 +93,16 @@ import {
   useEnvironmentScope,
   useEnvironmentScopeDenied,
 } from "../../state/session";
-import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
+import {
+  formatGroupedRowTime,
+  formatRelativeTime,
+  parseTimestampDate,
+} from "../../timestampFormat";
+import { useClientSettings } from "../../hooks/useSettings";
+import {
+  shortIssueKey,
+  titleWithoutLinkedIssueKey,
+} from "@t3tools/client-runtime/thread-list-view";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -669,6 +678,19 @@ const TOP_STATUS_ICONS = {
   woke: AlarmClockIcon,
 } as const;
 
+// A compact row's leading dot. Steady, so a working row never repaints continuously.
+const COMPACT_STATUS_DOT_CLASS_NAMES: Record<keyof typeof TOP_STATUS_ICONS, string> = {
+  connection: "bg-muted-foreground/50",
+  working: "bg-info",
+  waiting: "bg-muted-foreground",
+  input: "bg-indigo-500",
+  request: "bg-guest",
+  approval: "bg-warning",
+  failed: "bg-destructive",
+  done: "bg-success",
+  woke: "bg-warning",
+};
+
 function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
   const Icon = TOP_STATUS_ICONS[props.icon];
   return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
@@ -680,6 +702,11 @@ type SidebarThreadRowProps = {
   // "folder-multiline" adds the card's top and bottom line items under it.
   // "outline" is a row under a thread group.
   variant: "card" | "slim" | "folder" | "folder-multiline" | "outline";
+  /** Slim and folder rows: one short line led by a status dot. */
+  compact?: boolean | undefined;
+  /** Rows under a date header: the time reads as a clock, weekday or date, from `groupedTimeMs`. */
+  groupedTimeStyle?: "clock" | "weekday" | "date" | undefined;
+  groupedTimeMs?: number | undefined;
   /** Outline rows: the last row ends the group's connector line. */
   lastInGroup?: boolean | undefined;
   /** The heading of this row's group is being dragged, and the row moves with it. */
@@ -878,6 +905,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, messages);
   const terminalProcessCount = runningTerminalIds.length;
   const hasUnsentDraft = useThreadHasUnsentDraft(props.isRouteThread ? null : threadRef);
+  const hideIssueKeyInTitle = useClientSettings((settings) => settings.sidebarHideIssueKeyInTitle);
+  const compactStatusText = useClientSettings((settings) => settings.sidebarCompactStatusText);
+  const shortIssueKeys = useClientSettings((settings) => settings.sidebarShortIssueKeys);
+  const displayTitle =
+    hideIssueKeyInTitle && thread.issues
+      ? titleWithoutLinkedIssueKey(
+          thread.title,
+          thread.issues.map((issue) => issue.displayKey),
+        )
+      : thread.title;
   const handleDiscardDraftClick = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
@@ -1295,11 +1332,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       : "text-secondary-label/70",
               ),
       )}
-      dir={textDirection(thread.title)}
+      dir={textDirection(displayTitle)}
     >
-      {thread.title}
+      {displayTitle}
       {isRegeneratingTitle ? (
-        <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
+        <ActivityShimmerOverlay className="truncate">{displayTitle}</ActivityShimmerOverlay>
       ) : null}
     </span>
   );
@@ -1329,6 +1366,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         side="right"
       />
     ) : null;
+  const firstIssue = thread.issues?.[0];
+  const issueCount = thread.issues?.length ?? 0;
+  const compactIssueText =
+    props.compact && firstIssue
+      ? `${shortIssueKeys ? shortIssueKey(firstIssue.displayKey) : firstIssue.displayKey}${issueCount > 1 ? ` +${issueCount - 1}` : ""}`
+      : undefined;
   // The line folds on rows with no issues, so the badge must stay null outside the component.
   const issueBadge =
     (thread.issues?.length ?? 0) > 0 ? (
@@ -1341,6 +1384,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           />
         }
         environmentId={thread.environmentId}
+        text={compactIssueText}
         threadRef={threadRef}
         issues={thread.issues ?? []}
         liveStatus={leaseLiveStatus}
@@ -1775,7 +1819,31 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           : "[contain-intrinsic-size:auto_--spacing(13.5)]"
         : outline
           ? "[contain-intrinsic-size:auto_--spacing(6)]"
-          : "[contain-intrinsic-size:auto_--spacing(9)]",
+          : props.compact
+            ? "[contain-intrinsic-size:auto_--spacing(7)]"
+            : "[contain-intrinsic-size:auto_--spacing(9)]",
+    );
+    const compact = props.compact === true && !multiline;
+    const visibleToken = (id: SidebarRowItemId) =>
+      shows(id)
+        ? (["top", "middle", "bottom"] as const)
+            .flatMap((line) => props.layout[line])
+            .find((token) => token.id === id)
+        : undefined;
+    const compactProjectName = compact ? visibleToken("projectName") : undefined;
+    const compactMachine = compact ? visibleToken("environment") : undefined;
+    const compactLead = !compact ? null : compactStatusText && topStatus ? (
+      <span className={cn("shrink-0 text-2xs font-medium", topStatus.className)}>
+        {topStatus.label}
+      </span>
+    ) : (
+      <span
+        aria-hidden
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          topStatus ? COMPACT_STATUS_DOT_CLASS_NAMES[topStatus.icon] : "bg-transparent",
+        )}
+      />
     );
     // Outline rows show no time, so the hover controls take their own room instead of covering
     // the traits at the end of the line.
@@ -1839,7 +1907,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 outline && skipOffscreenClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : compact
+                    ? "flex h-7 items-center gap-2 px-2"
+                    : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
               )}
@@ -1855,6 +1925,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {compactLead}
             {inFolder ? null : (
               <span
                 className={cn(
@@ -1873,8 +1944,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline ? projectFavicon : null}
+            {compactProjectName && !inFolder ? (
+              // The title keeps most of a compact line.
+              <span className="flex max-w-[30%] min-w-0">{nodeFor(compactProjectName)}</span>
+            ) : null}
             {draftIndicator}
             {title}
+            {compactMachine ? compactEnvironment : null}
             {outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
@@ -1927,7 +2003,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       {props.snoozeWakeLabelText}
                     </span>
-                  ) : (inFolder ? isWokeStatus : isWoke) ? (
+                  ) : !compact && (inFolder ? isWokeStatus : isWoke) ? (
                     <SharedTooltipTrigger
                       holdPositionOnExit
                       render={
@@ -1949,7 +2025,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         </>
                       }
                     />
-                  ) : inFolder && topStatus ? (
+                  ) : !compact && inFolder && topStatus ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span
@@ -1963,13 +2039,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     </span>
                   ) : outline ? null : (
                     <span className="text-xs">
-                      <RelativeTimeLabel
-                        timestamp={
-                          variantAction === "unsettle"
-                            ? resolveSettledThreadTimestamp(thread)
-                            : resolveThreadActivityTimestamp(thread)
-                        }
-                      />
+                      {props.groupedTimeStyle !== undefined && props.groupedTimeMs !== undefined ? (
+                        formatGroupedRowTime(
+                          props.groupedTimeMs,
+                          props.groupedTimeStyle,
+                          props.timestampFormat,
+                        )
+                      ) : (
+                        <RelativeTimeLabel
+                          timestamp={
+                            variantAction === "unsettle"
+                              ? resolveSettledThreadTimestamp(thread)
+                              : resolveThreadActivityTimestamp(thread)
+                          }
+                        />
+                      )}
                     </span>
                   )}
                 </span>

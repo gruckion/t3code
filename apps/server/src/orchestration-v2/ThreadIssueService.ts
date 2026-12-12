@@ -31,6 +31,8 @@ export interface LinkThreadIssueInput {
   readonly displayKey: string;
   readonly title: string;
   readonly source: ThreadIssueLinkSource;
+  /** A stable id makes a repeated link replay its first result, even after an unlink. */
+  readonly commandId?: CommandId;
 }
 
 export interface UnlinkThreadIssueInput {
@@ -80,7 +82,7 @@ const make = Effect.gen(function* () {
       if (yield* isLinked(input.threadId, input.ref)) return { alreadyLinked: true };
       yield* orchestrator.dispatch({
         type: "thread.issue.link",
-        commandId: yield* commandId("link", input.threadId),
+        commandId: input.commandId ?? (yield* commandId("link", input.threadId)),
         threadId: input.threadId,
         tracker: input.ref.tracker,
         host: input.ref.host,
