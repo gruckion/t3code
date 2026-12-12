@@ -24485,5 +24485,18 @@
   "717b86261d0e7b62": "ticket",
   "96bd34d4cf7a401a": "regrouper par date",
   "cc68969039502339": "carte de chaleur",
-  "4ff600596266cb84": "Options d’affichage de la liste des fils"
+  "4ff600596266cb84": "Options d’affichage de la liste des fils",
+  "40136df83a0f869d": "La voix en direct a besoin du modèle vocal d’un environnement. Choisis-en un dans Réglages → Voix.",
+  "ef84de1d6d09d9da": "Muet",
+  "257f65098e6395eb": "Le micro s’est arrêté.",
+  "00305f5d8de99b40": "Écoute…",
+  "afaf5d1cdbbb7e0e": "Préparation du modèle de voix en direct…",
+  "49159ab710d120ab": "Une autre app ou un enregistrement a pris le micro.",
+  "077f9ec884e17e9e": "Réactiver le micro",
+  "7777229329a92acb": "Couper le micro",
+  "7edc0db39bb8539c": "Démarrer la voix en direct",
+  "30b1cadb81e203a5": "Parle…",
+  "d28eacd5eb3629e3": "Terminer la voix en direct",
+  "60869027ab815a98": "Autorise l’accès au micro pour utiliser la voix en direct.",
+  "7656de20fdc1dabd": "La voix en direct n’est pas disponible ici."
 }

@@ -24576,5 +24576,18 @@
   ],
   "73f3511661c97bb6": "Aktivitetskarta",
   "57a555ea9bc0e028": "Idag",
-  "717b86261d0e7b62": "ärende"
+  "717b86261d0e7b62": "ärende",
+  "40136df83a0f869d": "Live-röst behöver en miljös talmodell. Välj en under Inställningar → Röst.",
+  "afaf5d1cdbbb7e0e": "Förbereder modellen för live-röst…",
+  "00305f5d8de99b40": "Lyssnar…",
+  "7656de20fdc1dabd": "Live-röst är inte tillgänglig här.",
+  "257f65098e6395eb": "Mikrofonen stoppades.",
+  "d28eacd5eb3629e3": "Avsluta live-röst",
+  "077f9ec884e17e9e": "Slå på mikrofonen",
+  "49159ab710d120ab": "En annan app eller inspelning tog mikrofonen.",
+  "7777229329a92acb": "Stäng av mikrofonen",
+  "7edc0db39bb8539c": "Starta live-röst",
+  "ef84de1d6d09d9da": "Ljud av",
+  "60869027ab815a98": "Tillåt mikrofonåtkomst för att använda live-röst.",
+  "30b1cadb81e203a5": "Talar…"
 }
