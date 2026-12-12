@@ -910,9 +910,11 @@ export function buildThreadListV2Items(input: {
     });
   }
   const reviewShelfHeaderIndex = reviewThreads.length > 0 ? items.length : null;
+  const visibleReviewGroups = threadGroupRows(visibleReview);
   for (const thread of visibleReview) {
     items.push({
       thread,
+      outline: visibleReviewGroups.get(thread),
       variant: "card",
       snoozed: false,
       pinned: false,
