@@ -82,6 +82,7 @@ import { useThreadRowLayout } from "../threads/thread-row-layout";
 import {
   renderThreadListV2ProjectFolderRow,
   ThreadListV2PendingRow,
+  ThreadListV2ReviewShelfHeader,
   ThreadListV2Row,
   ThreadListV2SettledShelfHeader,
   ThreadListV2ShowMoreRow,
@@ -482,10 +483,12 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfExpanded,
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
+    reviewShelfExpanded,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleProjectFolder,
+    toggleReviewShelf,
   } = useThreadListV2ShelfPreferences();
   const {
     projectFolders,
@@ -548,6 +551,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    reviewShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -724,6 +728,16 @@ export function HomeScreen(props: HomeScreenProps) {
           expanded={item.expanded}
           onToggle={toggleWorkingShelf}
           pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
+    }
+    if (item.type === "v2-review-shelf") {
+      return (
+        <ThreadListV2ReviewShelfHeader
+          count={item.count}
+          disabled={item.disabled}
+          expanded={item.expanded}
+          onToggle={toggleReviewShelf}
         />
       );
     }

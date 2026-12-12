@@ -24539,5 +24539,31 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Quitar de la cola",
-  "a8edc9a3b31cf829": "¿Quitar de la cola?"
+  "a8edc9a3b31cf829": "¿Quitar de la cola?",
+  "f252a80e7d4c2df6": "En revisión",
+  "5adb9cf5be45891e": "Expande los hilos en revisión.",
+  "7b9698a0475c9128": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " hilo en revisión"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " hilos en revisión"
+        ]
+      }
+    ]
+  ],
+  "1a0a88adffb2d796": "No se pudo actualizar la revisión",
+  "974b11c1e26e20b5": "Mover a En revisión",
+  "9c1c3b2fbd2fabfd": "Quitar de En revisión",
+  "4e6f7b8a383477e2": "Contrae los hilos en revisión."
 }

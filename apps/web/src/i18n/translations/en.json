@@ -38773,5 +38773,9 @@
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
   "bd1b7dcaebc94718": "Links",
-  "2095de010ee668a9": "File paths"
+  "2095de010ee668a9": "File paths",
+  "974b11c1e26e20b5": "Move to In review",
+  "9c1c3b2fbd2fabfd": "Remove from review",
+  "2d2aec3f669466d0": "Failed to update review",
+  "63bb7c8a36a4be22": "In review"
 }
