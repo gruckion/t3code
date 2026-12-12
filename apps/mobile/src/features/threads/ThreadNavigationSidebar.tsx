@@ -93,6 +93,7 @@ import {
   ThreadListV2PendingRow,
   ThreadListV2ReviewShelfHeader,
   ThreadListV2Row,
+  ThreadListV2ActiveHeader,
   ThreadListV2DateHeader,
   ThreadListV2SettledShelfHeader,
   ThreadListV2ShowMoreRow,
@@ -410,14 +411,15 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     selectedThreadKey,
     compactRows: display.sidebarCompactRows,
     groupByDate: display.sidebarGroupByDate,
-    sortActiveByTime: display.sidebarSortActiveByTime,
     activityDayStartMs,
   });
   const activityHeatmap = useThreadActivityHeatmap({
     enabled: display.sidebarActivityHeatmap && !searching,
     threads: launchingThreads,
+    environmentIds: searchEnvironmentIds,
     environmentId: options.selectedEnvironmentId,
     projectRefs: selectedProjectScope === null ? null : selectedProjectScope.projectRefs,
+    delegatedUnderParent,
     now,
   });
   const listHeader = activityHeatmap ? (
@@ -750,6 +752,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             pane="sidebar"
           />
         );
+      case "v2-active-header":
+        return <ThreadListV2ActiveHeader pane="sidebar" />;
       case "v2-date-header":
         return <ThreadListV2DateHeader label={item.label} count={item.count} pane="sidebar" />;
       case "v2-settled-shelf":

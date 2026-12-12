@@ -5,7 +5,9 @@ import {
   type EnvironmentSpeechStatus,
   type SpeechAcceleration,
   type SpeechModelUnloadTimeout,
+  type SpeechStreamText,
   type SpeechTranscriptionOptions,
+  type SpeechVoiceActivity,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
@@ -121,9 +123,14 @@ type LoadedModel = Awaited<ReturnType<typeof loadNativeSpeechModel>>;
 type SpeechModels = { readonly models: ReadonlyArray<EnvironmentSpeechModel> };
 
 export type SpeechStream = {
-  readonly feed: (
-    pcm: Uint8Array,
-  ) => Effect.Effect<Awaited<ReturnType<LoadedModel["feed"]>>, SpeechError>;
+  readonly feed: (pcm: Uint8Array) => Effect.Effect<
+    {
+      readonly revision: number;
+      readonly text: SpeechStreamText | null;
+      readonly vad?: ReadonlyArray<SpeechVoiceActivity>;
+    },
+    SpeechError
+  >;
   readonly finish: Effect.Effect<string, SpeechError>;
 };
 
@@ -146,8 +153,10 @@ export class SpeechService extends Context.Service<
       pcmBytes: Uint8Array,
       options: SpeechTranscriptionOptions,
     ) => Effect.Effect<string, SpeechError>;
+    /** With `voiceActivity`, Silero runs on the stream and each feed reports its `vad` changes. */
     readonly startStream: (
       options: SpeechTranscriptionOptions,
+      voiceActivity?: boolean,
     ) => Effect.Effect<SpeechStream, SpeechError, Scope.Scope>;
     readonly updateAcceleration: (
       acceleration: SpeechAcceleration,
@@ -201,7 +210,7 @@ const make = Effect.gen(function* () {
   // One native request at a time; the slot is a promise so unload waits for it.
   let activeOperation: Promise<unknown> | undefined;
   let closing = false;
-  // @effect-diagnostics-next-line abortControllerInEffect:off - Cached native workers must also stop on service shutdown.
+  // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Cached native workers must also stop on service shutdown.
   const lifetime = new AbortController();
   let unloadTimeout: SpeechModelUnloadTimeout = "min_15";
 
@@ -281,6 +290,10 @@ const make = Effect.gen(function* () {
     getSpeechModel(settings.speechModelId) ?? getSpeechModel(DEFAULT_SPEECH_MODEL_ID)!;
 
   let silenceRetryAt = 0;
+  const recordingModel = (settings: SettingsSnapshot, options: SpeechTranscriptionOptions) =>
+    (options.speechModelId ? getSpeechModel(options.speechModelId) : undefined) ??
+    selectedModel(settings);
+
   const acquireSilenceModel = Effect.fn("SpeechService.acquireSilenceModel")(function* (
     purpose: "installation" | "recording",
   ) {
@@ -590,8 +603,13 @@ const make = Effect.gen(function* () {
     loaded: LoadedModel,
     options: SpeechTranscriptionOptions,
     nativeStreaming: boolean,
+    voiceActivity = false,
   ) {
-    if (!options.speechSilenceFiltering && (nativeStreaming || loaded.supportsLongForm))
+    if (
+      !voiceActivity &&
+      !options.speechSilenceFiltering &&
+      (nativeStreaming || loaded.supportsLongForm)
+    )
       return undefined;
     return yield* acquireSilenceModel("recording");
   });
@@ -610,7 +628,7 @@ const make = Effect.gen(function* () {
           if (pcm.length === 0) return "";
           activeTranscriptions += 1;
           return yield* Effect.gen(function* () {
-            const definition = selectedModel(settings);
+            const definition = recordingModel(settings, options);
             const language = effectiveSpeechLanguage(definition, options.speechLanguage);
             const translateToEnglish =
               options.speechTranslateToEnglish &&
@@ -706,11 +724,14 @@ const make = Effect.gen(function* () {
   );
 
   // Stream setup shares the public startStream span.
-  const openStream = Effect.fnUntraced(function* (options: SpeechTranscriptionOptions) {
+  const openStream = Effect.fnUntraced(function* (
+    options: SpeechTranscriptionOptions,
+    voiceActivity: boolean,
+  ) {
     const operation = "streaming transcription";
     yield* requireSupported;
     const released = Promise.withResolvers<void>();
-    // @effect-diagnostics-next-line abortControllerInEffect:off - Stream cancellation must abort native work independently of the caller fiber.
+    // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Stream cancellation must abort native work independently of the caller fiber.
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, lifetime.signal]);
     let finished = false;
@@ -757,7 +778,7 @@ const make = Effect.gen(function* () {
       }),
     );
     const settings = yield* readSettings(operation);
-    const definition = selectedModel(settings);
+    const definition = recordingModel(settings, options);
     if (downloading?.modelId === definition.id) return yield* new SpeechBusyError({ operation });
     const language = effectiveSpeechLanguage(definition, options.speechLanguage);
     const dictionary = normalizeSpeechCustomWords(options.speechCustomWords);
@@ -769,7 +790,12 @@ const make = Effect.gen(function* () {
       loadModel(modelPath, definition, signal, settings.speechAcceleration),
     );
     loaded = streamModel;
-    const vadPath = yield* silenceModelPath(streamModel, options, streamModel.supportsStreaming);
+    const vadPath = yield* silenceModelPath(
+      streamModel,
+      options,
+      streamModel.supportsStreaming,
+      voiceActivity,
+    );
     let translateToEnglish = false;
     const beginStream = async () => {
       translateToEnglish =
@@ -791,6 +817,7 @@ const make = Effect.gen(function* () {
         },
         options.speechSilenceFiltering,
         vadPath,
+        voiceActivity,
       );
       correct = makeSpeechTextCorrector(vocabulary ? [] : customWords, dictionary);
       started = true;
@@ -859,6 +886,7 @@ const make = Effect.gen(function* () {
           }
           if (update) lastNativeRevision = update.revision;
           return {
+            ...(update?.vad ? { vad: update.vad } : {}),
             revision: revisionBase + (update?.revision ?? lastNativeRevision),
             text: update?.text
               ? {
@@ -905,9 +933,9 @@ const make = Effect.gen(function* () {
       ),
     ),
     transcribe,
-    startStream: Effect.fn("SpeechService.startStream")(function* (options) {
+    startStream: Effect.fn("SpeechService.startStream")(function* (options, voiceActivity) {
       const session = yield* Scope.fork(yield* Effect.scope);
-      return yield* openStream(options).pipe(
+      return yield* openStream(options, voiceActivity === true).pipe(
         Scope.provide(session),
         Effect.onError((cause) => Scope.close(session, Exit.failCause(cause))),
       );

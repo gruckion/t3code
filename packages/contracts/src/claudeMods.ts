@@ -74,7 +74,7 @@ export const ClaudeModsAddMarketplaceInput = Schema.Struct({
 
 export class ClaudeModsCommandError extends Schema.TaggedError<ClaudeModsCommandError>()(
   "ClaudeModsCommandError",
-  { reason: Schema.String },
+  { reason: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
     return this.reason;

@@ -86,6 +86,7 @@ import {
 } from "../threads/thread-list-activity-heatmap";
 import {
   renderThreadListV2ProjectFolderRow,
+  ThreadListV2ActiveHeader,
   ThreadListV2DateHeader,
   ThreadListV2PendingRow,
   ThreadListV2ReviewShelfHeader,
@@ -572,14 +573,15 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
     compactRows: display.sidebarCompactRows,
     groupByDate: display.sidebarGroupByDate,
-    sortActiveByTime: display.sidebarSortActiveByTime,
     activityDayStartMs,
   });
   const activityHeatmap = useThreadActivityHeatmap({
     enabled: display.sidebarActivityHeatmap && !hasSearchQuery,
     threads: props.threads,
+    environmentIds: searchEnvironmentIds,
     environmentId: props.selectedEnvironmentId,
     projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
+    delegatedUnderParent,
     now,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
@@ -777,6 +779,9 @@ export function HomeScreen(props: HomeScreenProps) {
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
+    }
+    if (item.type === "v2-active-header") {
+      return <ThreadListV2ActiveHeader pane={sidebarSurface ? "sidebar" : "screen"} />;
     }
     if (item.type === "v2-date-header") {
       return (

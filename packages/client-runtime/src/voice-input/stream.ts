@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - imperative WebSocket callbacks own and clear their response deadline.
+// oxlint-disable effecttsgo/global-timers -- imperative WebSocket callbacks own and clear their response deadline.
 import { msg } from "gt-i18n";
 import { translatableError } from "../errors/translatable.ts";
 import {
@@ -6,6 +6,7 @@ import {
   SpeechStreamEvent,
   type SpeechStreamText,
   type SpeechTranscriptionOptions,
+  type SpeechVoiceActivity,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
@@ -19,6 +20,10 @@ export function openSpeechStream(input: {
   readonly canSend: () => boolean;
   readonly onText: (text: SpeechStreamText) => void;
   readonly onError: (error: Error) => void;
+  /** Asks the environment for Silero voice activity on this stream. */
+  readonly onVoiceActivity?: (state: SpeechVoiceActivity) => void;
+  /** Called once the environment accepted the stream. */
+  readonly onReady?: () => void;
   readonly createSocket?: (url: string) => WebSocket;
 }) {
   input.signal.throwIfAborted();
@@ -77,7 +82,14 @@ export function openSpeechStream(input: {
   };
   socket.addEventListener("open", () => {
     if (!input.canSend()) return fail(translatableError(msg("Voice consent was revoked.")));
-    if (!closed) socket.send(JSON.stringify({ type: "start", options: input.options }));
+    if (!closed)
+      socket.send(
+        JSON.stringify({
+          type: "start",
+          options: input.options,
+          ...(input.onVoiceActivity ? { voiceActivity: true } : {}),
+        }),
+      );
   });
   socket.addEventListener("message", (event) => {
     if (closed) return;
@@ -89,6 +101,7 @@ export function openSpeechStream(input: {
           if (isReady) throw translatableError(msg("Unexpected speech stream response."));
           isReady = true;
           clearTimeout(timer);
+          input.onReady?.();
           pump();
           break;
         case "update":
@@ -107,6 +120,9 @@ export function openSpeechStream(input: {
           cleanup();
           resolveFinal(message.text);
           socket.close();
+          break;
+        case "vad":
+          input.onVoiceActivity?.(message.state);
           break;
         case "error":
           fail(new Error(message.message));

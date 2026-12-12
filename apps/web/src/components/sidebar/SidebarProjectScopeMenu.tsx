@@ -1,5 +1,11 @@
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { groupIconFallbacks } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  countThreadsByProject,
+  NO_PROJECT_THREADS,
+  sumProjectThreadCounts,
+} from "@t3tools/client-runtime/state/thread-list";
 import type {
   EnvironmentId,
   EnvironmentMachineKind,
@@ -20,7 +26,8 @@ import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { shortcutLabelForCommand } from "~/keybindings";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
-import { ProjectRowActions } from "../ProjectComboboxRow";
+import { textDirection } from "~/textDirection";
+import { ProjectRowActions, ProjectThreadCountsBadge } from "../ProjectComboboxRow";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
@@ -71,6 +78,8 @@ export interface SidebarProjectScopeMenuProps {
   readonly primaryEnvironmentId: EnvironmentId | null;
   readonly environmentMachineById: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
   readonly keybindings: ResolvedKeybindingsConfig;
+  readonly listedThreads: readonly EnvironmentThreadShell[];
+  readonly delegatedUnderParent: ReadonlySet<string>;
   readonly onSetProjectScopeKeys: (keys: readonly string[]) => void;
   readonly onToggleProjectScopeKey: (key: string) => void;
   readonly onOpenProjectSettings: (projectGroup: SidebarProjectSnapshot) => void;
@@ -89,6 +98,8 @@ export function SidebarProjectScopeMenu({
   primaryEnvironmentId,
   environmentMachineById,
   keybindings,
+  listedThreads,
+  delegatedUnderParent,
   onSetProjectScopeKeys,
   onToggleProjectScopeKey,
   onOpenProjectSettings,
@@ -100,7 +111,14 @@ export function SidebarProjectScopeMenu({
     query: "",
   });
   const [popupMounted, setPopupMounted] = useState(false);
+  // Snooze expiry is read as of opening the picker.
+  const [countsOpenedAt, setCountsOpenedAt] = useState<string | null>(null);
   const hasPopupContent = menuState.open || popupMounted;
+  // Counted only while the picker is open; the closed sidebar never pays for it.
+  const projectThreadCounts =
+    menuState.open && countsOpenedAt !== null
+      ? countThreadsByProject({ threads: listedThreads, now: countsOpenedAt, delegatedUnderParent })
+      : null;
   const baseFilter = ComboboxPrimitive.useFilter();
   const { canPinProjectGroup, toggleProjectGroupPin } = useProjectPin();
   const combobox = useVirtualizedCombobox();
@@ -191,6 +209,7 @@ export function SidebarProjectScopeMenu({
     environmentMachineById,
     pinShortcutLabel,
     scopeGroups,
+    projectThreadCounts,
   };
 
   return (
@@ -206,6 +225,7 @@ export function SidebarProjectScopeMenu({
         if (open) {
           suppressNextScopeChangeRef.current = false;
           setPopupMounted(true);
+          setCountsOpenedAt(new Date().toISOString());
         }
         if (!open) combobox.clearHighlight();
         dispatchMenu({ type: "open-changed", open });
@@ -363,6 +383,17 @@ export function SidebarProjectScopeMenu({
             const isSelected = project
               ? projectScopeKeySet.has(key)
               : projectScopeKeys.length === 0;
+            const threadCounts =
+              projectThreadCounts === null
+                ? NO_PROJECT_THREADS
+                : sumProjectThreadCounts(
+                    projectThreadCounts,
+                    project
+                      ? project.memberProjectRefs.map(
+                          (ref) => `${ref.environmentId}:${ref.projectId}`,
+                        )
+                      : null,
+                  );
             return (
               <ComboboxItem
                 key={key}
@@ -390,7 +421,12 @@ export function SidebarProjectScopeMenu({
                     <FolderIcon className="size-4 shrink-0" />
                   )}
                 </ProjectScopeRowIcon>
-                <span className="min-w-0 truncate text-sm">{label}</span>
+                <span
+                  className="min-w-0 truncate text-sm"
+                  dir={project ? textDirection(label) : undefined}
+                >
+                  {label}
+                </span>
                 {project && showProjectEnvironments ? (
                   <ProjectEnvironmentBadge
                     group={project}
@@ -400,6 +436,11 @@ export function SidebarProjectScopeMenu({
                 ) : null}
                 {project ? (
                   <ProjectRowActions
+                    counts={
+                      threadCounts.working + threadCounts.unsettled > 0 ? (
+                        <ProjectThreadCountsBadge counts={threadCounts} />
+                      ) : null
+                    }
                     pin={
                       canPinProjectGroup(project) ? (
                         <ProjectPinButton
@@ -427,8 +468,11 @@ export function SidebarProjectScopeMenu({
                     }
                   />
                 ) : (
-                  // Keeps "All projects" as tall as the project rows.
-                  <span className="ml-auto size-7 shrink-0 sm:size-6" />
+                  <span className="ml-auto flex shrink-0 items-center">
+                    <ProjectThreadCountsBadge counts={threadCounts} />
+                    {/* Keeps "All projects" as tall as the project rows. */}
+                    <span className="size-7 sm:size-6" />
+                  </span>
                 )}
               </ComboboxItem>
             );

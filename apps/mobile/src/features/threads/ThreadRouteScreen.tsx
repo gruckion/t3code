@@ -107,6 +107,7 @@ import { useSelectedThreadRequests } from "../../state/use-selected-thread-reque
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
+import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
 import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/thread-relationships";
 import { resolveProjectDisplayTitle } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -741,6 +742,16 @@ function ThreadRouteContent(
   const composer = useThreadComposerState({
     startSideChat,
     workspaceMissing: missingWorkspace !== null,
+  });
+  const liveVoice = useThreadLiveVoice({
+    thread: selectedThread
+      ? { environmentId: selectedThread.environmentId, threadId: selectedThread.id }
+      : null,
+    enabled: canOperateThread,
+    running: composer.activeThreadBusy,
+    send: async (text) => {
+      await composer.onSendCommand(text, true);
+    },
   });
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
@@ -1531,6 +1542,11 @@ function ThreadRouteContent(
               hasSubagents={hasSubagents}
               onOpenAgentsInspector={handleOpenAgentsInspector}
               onReturnToThread={props.onReturnToThread}
+              liveVoice={
+                liveVoice.available || liveVoice.active
+                  ? { active: liveVoice.active, onToggle: liveVoice.toggle }
+                  : undefined
+              }
             />
           )
         }

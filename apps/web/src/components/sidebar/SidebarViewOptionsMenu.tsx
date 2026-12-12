@@ -33,7 +33,6 @@ export function SidebarViewOptionsMenu({ onBackdrop }: { onBackdrop: boolean }) 
   const options = useClientSettings((settings) => ({
     sidebarActivityHeatmap: settings.sidebarActivityHeatmap,
     sidebarGroupByDate: settings.sidebarGroupByDate,
-    sidebarSortActiveByTime: settings.sidebarSortActiveByTime,
     sidebarCompactRows: settings.sidebarCompactRows,
     sidebarCompactStatusText: settings.sidebarCompactStatusText,
     sidebarShortIssueKeys: settings.sidebarShortIssueKeys,
@@ -93,13 +92,6 @@ export function SidebarViewOptionsMenu({ onBackdrop }: { onBackdrop: boolean }) 
             onCheckedChange={(checked) => save({ sidebarGroupByDate: checked })}
           >
             <T>Group by date</T>
-          </MenuCheckboxItem>
-          <MenuCheckboxItem
-            variant="switch"
-            checked={options.sidebarSortActiveByTime}
-            onCheckedChange={(checked) => save({ sidebarSortActiveByTime: checked })}
-          >
-            <T>Sort active by time</T>
           </MenuCheckboxItem>
           <MenuCheckboxItem
             variant="switch"

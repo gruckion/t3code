@@ -19,7 +19,6 @@ import { useThreadRowLayout } from "./thread-row-layout";
 type DisplayKey =
   | "sidebarActivityHeatmap"
   | "sidebarGroupByDate"
-  | "sidebarSortActiveByTime"
   | "sidebarCompactRows"
   | "sidebarCompactStatusText"
   | "sidebarShortIssueKeys"
@@ -31,7 +30,6 @@ export type ThreadListDisplay = Readonly<Record<DisplayKey, boolean>>;
 const DEFAULT_DISPLAY: ThreadListDisplay = {
   sidebarActivityHeatmap: false,
   sidebarGroupByDate: false,
-  sidebarSortActiveByTime: false,
   sidebarCompactRows: false,
   sidebarCompactStatusText: false,
   sidebarShortIssueKeys: true,
@@ -48,7 +46,6 @@ export function useThreadListDisplay(): ThreadListDisplay {
   const value: Preferences = AsyncResult.isSuccess(preferences) ? preferences.value : {};
   const sidebarActivityHeatmap = readDisplay(value, "sidebarActivityHeatmap");
   const sidebarGroupByDate = readDisplay(value, "sidebarGroupByDate");
-  const sidebarSortActiveByTime = readDisplay(value, "sidebarSortActiveByTime");
   const sidebarCompactRows = readDisplay(value, "sidebarCompactRows");
   const sidebarCompactStatusText = readDisplay(value, "sidebarCompactStatusText");
   const sidebarShortIssueKeys = readDisplay(value, "sidebarShortIssueKeys");
@@ -57,7 +54,6 @@ export function useThreadListDisplay(): ThreadListDisplay {
     () => ({
       sidebarActivityHeatmap,
       sidebarGroupByDate,
-      sidebarSortActiveByTime,
       sidebarCompactRows,
       sidebarCompactStatusText,
       sidebarShortIssueKeys,
@@ -66,7 +62,6 @@ export function useThreadListDisplay(): ThreadListDisplay {
     [
       sidebarActivityHeatmap,
       sidebarGroupByDate,
-      sidebarSortActiveByTime,
       sidebarCompactRows,
       sidebarCompactStatusText,
       sidebarShortIssueKeys,
@@ -130,12 +125,6 @@ export function useThreadListDisplayMenuItem(): ThreadListDisplayMenuItem {
         title: resolve(msg("Group by date")),
         selected: display.sidebarGroupByDate,
         onPress: () => toggle("sidebarGroupByDate"),
-      },
-      {
-        id: "display:sort-active-by-time",
-        title: resolve(msg("Sort active by time")),
-        selected: display.sidebarSortActiveByTime,
-        onPress: () => toggle("sidebarSortActiveByTime"),
       },
       {
         id: "display:compact",

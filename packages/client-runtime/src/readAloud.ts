@@ -177,7 +177,7 @@ export function createTimedWords(input: {
     }
     const next = words[index + 1];
     if (clock.playing && next)
-      // @effect-diagnostics-next-line globalTimers:off - Players call this outside an Effect runtime.
+      // oxlint-disable-next-line effecttsgo/global-timers -- Players call this outside an Effect runtime.
       timer = setTimeout(
         refresh,
         Math.max(
@@ -223,7 +223,7 @@ export function createTimedWords(input: {
      */
     followLevels: (listener: (level: number) => void) => {
       let level = 0;
-      // @effect-diagnostics-next-line globalTimers:off - Players call this outside an Effect runtime.
+      // oxlint-disable-next-line effecttsgo/global-timers -- Players call this outside an Effect runtime.
       const timer = setInterval(() => {
         const clock = input.clock();
         const next = smoothReadAloudLevel(
@@ -542,6 +542,7 @@ export function createReadAloudController(
             markdown: block.markdown.length <= SPEECH_SYNTHESIS_MAX_TEXT ? block.markdown : "",
           }));
         const from = Math.max(0, Math.min(offset, end) - chunk.start);
+        spokenAt = chunk.start + from;
         // A speed picked during the reading applies to the chunks after it too.
         const next = await prepare(
           chunk.text,
@@ -558,7 +559,6 @@ export function createReadAloudController(
         chunkStart = chunk.start;
         chunkFrom = chunk.start + from;
         chunkEnd = chunk.start + chunk.text.length;
-        spokenAt = chunkFrom;
         if (next.words)
           unfollow = next.words((word) => {
             if (word) spokenAt = chunk.start + word.start;

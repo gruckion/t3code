@@ -194,8 +194,8 @@ export function useThreadListV2(input: {
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
   readonly compactRows?: boolean;
+  /** Lists each section newest first under date headers; Active loses its manual order. */
   readonly groupByDate?: boolean;
-  readonly sortActiveByTime?: boolean;
   /** Lists only threads last active on this local day. */
   readonly activityDayStartMs?: number | null;
 }) {
@@ -216,8 +216,8 @@ export function useThreadListV2(input: {
           }),
     [input.threads, activityDayStartMs],
   );
-  const sortActiveByTime = input.sortActiveByTime === true;
-  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null || sortActiveByTime;
+  const groupByDate = input.groupByDate === true;
+  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null || groupByDate;
   const layoutTime = useMemo(
     () => threadListV2LayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -353,7 +353,7 @@ export function useThreadListV2(input: {
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
         isListedSettled: isListed,
-        sortActiveByActivity: sortActiveByTime,
+        sortByActivity: groupByDate,
         unloadedSettledCount: unloadedCount(
           threads.filter(
             (thread) =>
@@ -392,7 +392,7 @@ export function useThreadListV2(input: {
       isListed,
       unloadedCount,
       scopes,
-      sortActiveByTime,
+      groupByDate,
     ],
   );
   useOlderSettledShelfGrowth(olderSettledShelf, layout.listedSettledThreads);
@@ -421,7 +421,6 @@ export function useThreadListV2(input: {
     input.activeReorderEnvironmentIds,
     activeReorderDisabled,
   );
-  const groupByDate = input.groupByDate === true;
   const compactRows = input.compactRows === true;
   const minute = threadListMinute(input.now);
   const items = useMemo(() => {
