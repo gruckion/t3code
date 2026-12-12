@@ -24427,5 +24427,15 @@
   ],
   "9c1c3b2fbd2fabfd": "Retirer de En revue",
   "5adb9cf5be45891e": "Développe les fils en revue.",
-  "1a0a88adffb2d796": "Impossible de mettre à jour la revue"
+  "1a0a88adffb2d796": "Impossible de mettre à jour la revue",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en cours, ",
+    [
+      "unsettled"
+    ],
+    " non réglés"
+  ]
 }
