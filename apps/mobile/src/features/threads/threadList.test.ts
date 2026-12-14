@@ -824,14 +824,14 @@ describe("group by date", () => {
       }),
     ];
     const build = (sortByActivity: boolean) => {
-      const layout = buildThreadListV2Items({
+      const layout = buildThreadListItems({
         threads,
         environmentId: null,
         searchQuery: "",
         now: NOW,
         sortByActivity,
       });
-      return buildThreadListV2ListItems({
+      return buildThreadListRowItems({
         items: layout.items,
         pendingTasks: [],
         settledCount: layout.settledCount,
@@ -839,7 +839,7 @@ describe("group by date", () => {
         activeByTimeIndex: layout.activeByTimeIndex,
         dateGrouping: { nowMs: Date.parse(NOW), weekStartsOn: 1, locale: "en" },
       }).map((item) =>
-        item.type === "v2-thread"
+        item.type === "list-thread"
           ? item.item.thread.id
           : item.type === "v2-date-header"
             ? item.key
@@ -851,12 +851,12 @@ describe("group by date", () => {
       "pinned",
       "older",
       "newer",
-      "v2-settled-shelf",
+      "list-settled-shelf",
       expect.stringMatching(/^v2-date:/),
       "settled",
     ]);
     const sorted = build(true);
-    expect(sorted.filter((key) => !key.startsWith("v2-"))).toEqual([
+    expect(sorted.filter((key) => !/^(v2|list)-/.test(key))).toEqual([
       "pinned",
       "newer",
       "older",
@@ -1443,8 +1443,8 @@ describe("Working section beta", () => {
         },
       ],
     });
-    const reviewBuild = (input: Partial<Parameters<typeof buildThreadListV2Items>[0]> = {}) =>
-      buildThreadListV2Items({
+    const reviewBuild = (input: Partial<Parameters<typeof buildThreadListItems>[0]> = {}) =>
+      buildThreadListItems({
         threads: [
           makeThread({ id: ThreadId.make("active"), title: "active" }),
           makeThread({ id: ThreadId.make("working"), title: "working", runtime: running }),
@@ -1466,7 +1466,7 @@ describe("Working section beta", () => {
       });
     const layout = reviewBuild({ reviewShelfExpanded: true });
     expect(layout.reviewCount).toBe(1);
-    const items = buildThreadListV2ListItems({
+    const items = buildThreadListRowItems({
       items: layout.items,
       pendingTasks: [],
       workingCount: layout.workingCount,
@@ -1480,14 +1480,14 @@ describe("Working section beta", () => {
       snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
     });
     expect(
-      items.map((item) => (item.type === "v2-thread" ? item.item.thread.id : item.type)),
+      items.map((item) => (item.type === "list-thread" ? item.item.thread.id : item.type)),
     ).toEqual([
       "active",
-      "v2-working-shelf",
+      "list-working-shelf",
       "working",
       "v2-review-shelf",
       "in-review",
-      "v2-snoozed-shelf",
+      "list-snoozed-shelf",
       "snoozed",
     ]);
 

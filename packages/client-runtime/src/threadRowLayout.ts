@@ -264,7 +264,7 @@ export function setSidebarRowItemVisible(
   layout: SidebarRowLayout,
   id: SidebarRowItemId,
   visible: boolean,
-  defaults: DefaultStoredLayout = DEFAULT_STORED_LAYOUT,
+  defaults: DefaultStoredSidebarRowLayout = DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
 ): SidebarRowLayout {
   if (isSidebarRowItemVisible(layout, id) === visible) return layout;
   if (!visible) return moveSidebarRowToken(layout, id, "hidden", Number.POSITIVE_INFINITY);
