@@ -3672,6 +3672,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   primaryEnvironmentId={primaryEnvironmentId}
                   environmentMachineById={environmentMachineById}
                   keybindings={keybindings}
+                  threads={listedThreads}
+                  delegatedUnderParent={delegatedUnderParent}
                   onSetProjectScopeKeys={setProjectScopeKeys}
                   onToggleProjectScopeKey={toggleProjectScopeKey}
                   onOpenProjectSettings={openProjectSettings}

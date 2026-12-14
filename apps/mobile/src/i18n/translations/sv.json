@@ -24525,5 +24525,15 @@
   "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
   "5adb9cf5be45891e": "Fäller ut trådarna under granskning.",
   "974b11c1e26e20b5": "Flytta till Under granskning",
-  "f252a80e7d4c2df6": "Under granskning"
+  "f252a80e7d4c2df6": "Under granskning",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }

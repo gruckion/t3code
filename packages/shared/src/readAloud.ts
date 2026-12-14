@@ -31,6 +31,8 @@ export interface ReadAloudBlock {
   readonly spokenEnd: number;
   readonly sourceStart: number;
   readonly sourceEnd: number;
+  /** Markdown that reads as this block on its own; a table row is its cells joined by commas. */
+  readonly markdown: string;
 }
 
 export interface ReadAloudSpeech {
@@ -102,6 +104,18 @@ function located(markdown: string, value: string, node: Positioned): Run {
       (_, index) => start + Math.floor((index * span) / value.length),
     ),
   };
+}
+
+/** A table cell's own markdown, without the pipes around it. */
+function cellMarkdown(markdown: string, cell: Positioned) {
+  const start = cell.position?.start.offset;
+  const end = cell.position?.end.offset;
+  if (start === undefined || end === undefined) return "";
+  return markdown
+    .slice(start, end)
+    .replace(/^\s*\|/, "")
+    .replace(/(?<!\\)\|\s*$/, "")
+    .trim();
 }
 
 /** Words for a TeX formula, or undefined to read its source. */
@@ -319,7 +333,7 @@ export function readAloudSpeech(
     text += run.text;
     sources.push(...run.sources);
   };
-  const speak = (run: Run, node: Positioned) => {
+  const speak = (run: Run, node: Positioned, own?: string) => {
     let spokenStart: number | null = null;
     let lineStart = 0;
     while (lineStart <= run.text.length) {
@@ -360,7 +374,13 @@ export function readAloudSpeech(
     const sourceStart = node.position?.start.offset;
     const sourceEnd = node.position?.end.offset;
     if (spokenStart !== null && sourceStart !== undefined && sourceEnd !== undefined)
-      blocks.push({ spokenStart, spokenEnd: text.length, sourceStart, sourceEnd });
+      blocks.push({
+        spokenStart,
+        spokenEnd: text.length,
+        sourceStart,
+        sourceEnd,
+        markdown: own ?? markdown.slice(sourceStart, sourceEnd),
+      });
   };
   // A file's name and lines keep their place in its path. The words between them, such as
   // "line", are only said: they sit on the node's opening mark, which cues leave out.
@@ -417,9 +437,15 @@ export function readAloudSpeech(
     if (node.type === "paragraph" || node.type === "heading") speak(inline(node), node);
     else if (node.type === "table")
       for (const row of node.children) {
-        const cells = row.children.slice(0, node.align?.length || undefined);
-        const runs = cells.map((cell) => trim(inline(cell))).filter((cell) => cell.text);
-        speak(concat(runs.flatMap((cell, index) => (index ? [added(", "), cell] : [cell]))), row);
+        const cells = row.children
+          .slice(0, node.align?.length || undefined)
+          .map((cell) => ({ run: trim(inline(cell)), cell }))
+          .filter(({ run }) => run.text);
+        speak(
+          concat(cells.flatMap(({ run }, index) => (index ? [added(", "), run] : [run]))),
+          row,
+          cells.map(({ cell }) => cellMarkdown(markdown, cell)).join(", "),
+        );
       }
     else if (node.type === "math" || (speakMath && node.type === "code" && node.lang === "math"))
       speak(spread(formula(node.value, node), node), node);
