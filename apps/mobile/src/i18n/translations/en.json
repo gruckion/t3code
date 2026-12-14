@@ -24613,5 +24613,8 @@
   "7777229329a92acb": "Mute microphone",
   "60869027ab815a98": "Allow microphone access to use Live voice.",
   "30b1cadb81e203a5": "Speaking…",
-  "40136df83a0f869d": "Live voice needs an environment's speech model. Choose one in Settings → Voice."
+  "40136df83a0f869d": "Live voice needs an environment's speech model. Choose one in Settings → Voice.",
+  "364701b449086907": "Expand message",
+  "a40a3326fc761e9d": "Minimize message",
+  "239e02315a53e240": "Message"
 }
