@@ -342,6 +342,37 @@ it("reads from a clicked block or a selected point only while that reply is read
   await reading;
 });
 
+it("reads from a clicked block in a long file at its place in the file, not in its piece", async () => {
+  const markdown = "# Notes\n\n- first item\n\n- second item\n";
+  // The file preview renders a long file in pieces; the second starts at offset 9.
+  await using screen = await render(
+    <div ref={readAloudHighlightRoot("file")}>
+      <div data-speech-base="0">
+        <h1>Notes</h1>
+      </div>
+      <div data-speech-base="9">
+        <ul>
+          <li data-speech-start="0" data-speech-end="12">
+            first item
+          </li>
+        </ul>
+      </div>
+      <div data-speech-base="none">
+        <ol>
+          <li data-speech-start="0" data-speech-end="13">
+            second item
+          </li>
+        </ol>
+      </div>
+    </div>,
+  );
+  const first = screen.getByText("first item").element().firstChild;
+  expect(first && readAloudSourceAt("file", markdown, first, 6)).toBe(markdown.indexOf("item"));
+  // A piece with no known offset is matched by its words instead.
+  const second = screen.getByText("second item").element();
+  expect(readAloudSourceAt("file", markdown, second, 0)).toBe(markdown.indexOf("second"));
+});
+
 it("highlights the words of a block whose last word renders as a chip or with a footnote mark", async () => {
   const markdown =
     "Run the tests and open `apps/server/src/speech/SpeechAligner.ts:120`\n\nThis is cited[^1]\n\nSeen[^1] in 1 place, per the docs[^2] and guide[^2].\n\n[^1]: Spec.\n\n[^2]: https://Example.COM/docs explains details.";

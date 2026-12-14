@@ -38,18 +38,23 @@ const BAR_SHAPE = { borderRadius: 22, borderCurve: "circular", overflow: "hidden
 /**
  * Controls for the reply read aloud in this thread, above its composer while it is read: its
  * loudness, speed, pause and stop, and a way back to the word read once it is scrolled away.
+ * With `fileId` they are for that file, read from its Markdown preview.
  */
-export function ReadAloudBar(props: {
-  readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-}) {
+export function ReadAloudBar(
+  props:
+    | { readonly environmentId: EnvironmentId; readonly threadId: ThreadId }
+    | { readonly fileId: string },
+) {
   const state = useSyncExternalStore(
     readAloudController.subscribe,
     readAloudController.getSnapshot,
   );
   const id = state.id;
   if (
-    !id?.startsWith(`${props.environmentId}:${props.threadId}:`) ||
+    id === null ||
+    ("fileId" in props
+      ? id !== props.fileId
+      : !id.startsWith(`${props.environmentId}:${props.threadId}:`)) ||
     (state.status !== "loading" && state.status !== "playing" && state.status !== "paused")
   )
     return null;
