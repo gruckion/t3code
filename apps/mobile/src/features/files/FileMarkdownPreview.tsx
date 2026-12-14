@@ -113,6 +113,9 @@ export function FileMarkdownPreview(props: {
   const insets = useSafeAreaInsets();
   const readAloudId = fileReadAloudId(props.environmentId, props.cwd, props.relativePath);
   const listRef = useRef<LegendListRef>(null);
+  // The native offset from the last scroll event. The list's own state reads 0 until the first
+  // event, while iOS starts the preview at -barOverlap, so following would jump a header's height.
+  const scrollYRef = useRef<number | null>(null);
   const viewportRef = useRef<ViewInstance>(null);
   // The iOS header lays over the top of the preview, so the word read must stay below it.
   const barOverlap = useBarOverlap();
@@ -124,11 +127,14 @@ export function FileMarkdownPreview(props: {
           viewportRef.current?.measureInWindow((_x, top, _width, height) =>
             callback({ top: top + barOverlap, height: height - barOverlap }),
           ),
-        offset: () => listRef.current?.getState().scroll ?? 0,
+        offset: () => scrollYRef.current ?? -barOverlap,
         scrollBy: (delta) => {
-          const list = listRef.current;
-          if (list)
-            void list.scrollToOffset({ offset: list.getState().scroll + delta, animated: true });
+          const from = scrollYRef.current ?? -barOverlap;
+          // iOS clamps a negative target to 0, a header's height below the top of the file, so
+          // following never scrolls up past 0 and stays put while the file's top shows.
+          const to = Math.max(Math.min(from, 0), from + delta);
+          if (Math.abs(to - from) >= 1)
+            void listRef.current?.scrollToOffset({ offset: to, animated: true });
         },
       }),
     [barOverlap],
@@ -325,13 +331,11 @@ export function FileMarkdownPreview(props: {
   return (
     <View ref={viewportRef} collapsable={false} className="flex-1 bg-sheet">
       <LegendList
-        ref={(list) => {
-          listRef.current = list;
-          // React Native reports the scroll view's own inset, not the header's automatic one, so
-          // the list would clamp scrolls at 0 and park the top of the file under the header.
-          list?.reportContentInset({ top: barOverlap });
+        ref={listRef}
+        onScroll={(event) => {
+          scrollYRef.current = event.nativeEvent.contentOffset.y;
+          readAloudFeedScrolled();
         }}
-        onScroll={readAloudFeedScrolled}
         onScrollBeginDrag={markReadAloudUserScroll}
         renderScrollComponent={NativeScrollView}
         contentInsetAdjustmentBehavior="automatic"
