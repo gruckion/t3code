@@ -12,11 +12,14 @@ import {
   resolveOlderSettledScopes,
   type ThreadListV2ProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
+import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { startOfLocalDay } from "@t3tools/client-runtime/thread-list-view";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../../state/olderSettledShelf";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
@@ -191,11 +194,31 @@ export function useThreadListV2(input: {
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
+  readonly compactRows?: boolean;
+  /** Lists each section newest first under date headers; Active loses its manual order. */
+  readonly groupByDate?: boolean;
+  /** Lists only threads last active on this local day. */
+  readonly activityDayStartMs?: number | null;
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
-  const { threads, workingShelfEnabled, projectFolders = null } = input;
-  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
+  const formattingLocale = useFormattingLocale();
+  const { workingShelfEnabled, projectFolders = null } = input;
+  const activityDayStartMs = input.activityDayStartMs ?? null;
+  const threads = useMemo(
+    () =>
+      activityDayStartMs === null
+        ? input.threads
+        : input.threads.filter((thread) => {
+            const activityMs = Date.parse(
+              resolveThreadActivityTimestamp(thread) ?? thread.createdAt,
+            );
+            return !Number.isNaN(activityMs) && startOfLocalDay(activityMs) === activityDayStartMs;
+          }),
+    [input.threads, activityDayStartMs],
+  );
+  const groupByDate = input.groupByDate === true;
+  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null || groupByDate;
   const layoutTime = useMemo(
     () => threadListV2LayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -332,6 +355,7 @@ export function useThreadListV2(input: {
         selectedThreadKey: input.selectedThreadKey,
         toggledGroupKeys: input.toggledGroupKeys,
         isListedSettled: isListed,
+        sortByActivity: groupByDate,
         unloadedSettledCount: unloadedCount(
           threads.filter(
             (thread) =>
@@ -371,6 +395,7 @@ export function useThreadListV2(input: {
       isListed,
       unloadedCount,
       scopes,
+      groupByDate,
     ],
   );
   const olderSettledFailed = useOlderSettledShelfGrowth(
@@ -402,6 +427,8 @@ export function useThreadListV2(input: {
     input.activeReorderEnvironmentIds,
     activeReorderDisabled,
   );
+  const compactRows = input.compactRows === true;
+  const minute = threadListMinute(input.now);
   const items = useMemo(() => {
     const visibleReorderEnvironmentIds = visibleReorderEnvironmentIdsForMask(
       layout.items,
@@ -423,7 +450,7 @@ export function useThreadListV2(input: {
       settledCount: layout.settledCount,
       settledShelfExpanded: input.settledShelfExpanded,
       settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
-      snoozeLabelNow: threadListMinute(input.now),
+      snoozeLabelNow: minute,
       snoozeEnvironmentIds: input.snoozeEnvironmentIds,
       pinReorderEnvironmentIds: visibleReorderEnvironmentIds.pinReorderEnvironmentIds,
       activeReorderEnvironmentIds: visibleReorderEnvironmentIds.activeReorderEnvironmentIds,
@@ -431,6 +458,11 @@ export function useThreadListV2(input: {
       queuedThreadKeys: input.queuedThreadKeys,
       moveAvailability,
       shelfPreferencesLoading: !input.shelfPreferencesLoaded,
+      compactRows,
+      dateGrouping: groupByDate
+        ? { nowMs: Date.parse(minute), weekStartsOn: 1, locale: formattingLocale }
+        : null,
+      activeByTimeIndex: layout.activeByTimeIndex,
       groupHeadings: layout.groupHeadings,
       resolve: messages,
     });
@@ -441,13 +473,16 @@ export function useThreadListV2(input: {
     input.reviewShelfExpanded,
     input.snoozedShelfExpanded,
     input.settledShelfExpanded,
-    input.now,
+    minute,
     input.snoozeEnvironmentIds,
     visibleReorderMask,
     activeReorderDisabled,
     input.queuedThreadKeys,
     moveAvailability,
     input.shelfPreferencesLoaded,
+    compactRows,
+    groupByDate,
+    formattingLocale,
     messages,
   ]);
   return { layout, items, contentOnlyThreadKeys, olderSettledShelf, olderSettledFailed };
