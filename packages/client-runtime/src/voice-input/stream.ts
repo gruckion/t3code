@@ -7,6 +7,7 @@ import {
   SpeechStreamEvent,
   type SpeechStreamText,
   type SpeechTranscriptionOptions,
+  type SpeechVoiceActivity,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { encodeSpeechPcm16 } from "@t3tools/shared/speech";
@@ -25,6 +26,10 @@ export function openSpeechStream(input: {
   readonly canSend: () => boolean;
   readonly onText: (text: SpeechStreamText) => void;
   readonly onError: (error: Error) => void;
+  /** Asks the environment for Silero voice activity on this stream. */
+  readonly onVoiceActivity?: (state: SpeechVoiceActivity) => void;
+  /** Called once the environment accepted the stream. */
+  readonly onReady?: () => void;
   readonly createSocket?: (url: string) => WebSocket;
 }) {
   input.signal.throwIfAborted();
@@ -90,6 +95,7 @@ export function openSpeechStream(input: {
         JSON.stringify({
           type: "start",
           options: input.options,
+          ...(input.onVoiceActivity ? { voiceActivity: true } : {}),
           ...(input.audioEncoding === "pcm16" ? { audioEncoding: "pcm16" } : {}),
           ...(input.partialText === false ? { partialText: false } : {}),
         }),
@@ -105,6 +111,7 @@ export function openSpeechStream(input: {
           if (isReady) throw translatableError(msg("Unexpected speech stream response."));
           isReady = true;
           clearTimeout(timer);
+          input.onReady?.();
           pump();
           break;
         case "update":
@@ -123,6 +130,9 @@ export function openSpeechStream(input: {
           cleanup();
           resolveFinal(message.text);
           socket.close();
+          break;
+        case "vad":
+          input.onVoiceActivity?.(message.state);
           break;
         case "error":
           fail(new Error(message.message));

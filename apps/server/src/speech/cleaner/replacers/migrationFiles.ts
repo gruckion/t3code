@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as HashClassifier from "../ai/HashClassifier.ts";
 import { CleanerTimeouts } from "../engine/CleanerTimeouts.ts";
 import { defineReplacer } from "../engine/Replacer.ts";
+import { spokenEnding } from "./hashes.ts";
 import { visibleCandidates } from "./visibleCandidates.ts";
 
 // Start with standalone Unix-seconds + revision filenames, not arbitrary paths.
@@ -15,26 +16,34 @@ export const migrationFiles = defineReplacer({
   replace: Effect.fn("migrationFiles.replace")(function* (text: string) {
     const candidates = visibleCandidates(text, filenamePattern);
     if (!candidates.length) return text;
+    // A sentence that says "migration" already establishes it, so Jev is not asked.
+    const unnamed = candidates.filter(({ context }) => !/\bmigrations?\b/iu.test(context));
     const timeouts = yield* CleanerTimeouts;
     const classifier = yield* HashClassifier.HashClassifier;
-    const decisions = yield* classifier
-      .classify(
-        candidates.map(({ value, context }) => ({
-          value,
-          context,
-          kind: "migration-file" as const,
-        })),
-      )
-      .pipe(
-        Effect.timeout(timeouts.classifierMs),
-        Effect.orElseSucceed(() => candidates.map(() => false)),
-      );
+    const decisions = unnamed.length
+      ? yield* classifier
+          .classify(
+            unnamed.map(({ value, context }) => ({
+              value,
+              context,
+              kind: "migration-file" as const,
+            })),
+          )
+          .pipe(
+            Effect.timeout(timeouts.classifierMs),
+            Effect.orElseSucceed(() => unnamed.map(() => false)),
+          )
+      : [];
     let output = "";
     let cursor = 0;
-    for (const [index, candidate] of candidates.entries()) {
-      if (decisions[index] !== true) continue;
+    for (const candidate of candidates) {
+      const asked = unnamed.indexOf(candidate);
+      if (asked !== -1 && decisions[asked] !== true) continue;
       const revision = candidate.value.slice(0, -".py".length);
-      output += text.slice(cursor, candidate.start) + `migration ending ${revision.slice(-4)}`;
+      const before = text.slice(cursor, candidate.start);
+      // "Run the migration `…`" already says "migration".
+      const named = /\bmigration[\s`*_]*$/iu.test(before);
+      output += `${before}${named ? "" : "migration "}ending ${spokenEnding(revision)}`;
       cursor = candidate.end;
     }
     return output + text.slice(cursor);

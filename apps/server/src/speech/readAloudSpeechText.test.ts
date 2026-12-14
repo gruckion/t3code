@@ -13,6 +13,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { expect, vi } from "vite-plus/test";
 
 import * as ServerSettings from "../serverSettings.ts";
+import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import type { ReplacementResult } from "./cleaner/engine/Replacer.ts";
 import * as SpeechCleaner from "./cleaner/engine/SpeechCleaner.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
@@ -78,11 +79,11 @@ describe("read aloud speech text", () => {
           });
           yield* settings.updateSettings({ readAloudCleaner: { jevApiKey: "jev-key" } });
           expect((yield* speak("Open `src/main.ts`.", "Open src/main.ts.")).text).toBe(
-            "Open src main.ts.",
+            "Open src main dot ts.",
           );
           yield* settings.updateSettings({ readAloudCleaner: { disabledRules: ["file-paths"] } });
           expect((yield* speak("Open `src/other.ts`.", "Open src/other.ts.")).text).toBe(
-            "Open src/other.ts.",
+            "Open src/other dot ts.",
           );
           yield* settings.updateSettings({ readAloudCleaner: { jevApiKey: "" } });
           expect((yield* speak("Open `src/third.ts`.", "Open src/third.ts.")).text).toBe(
@@ -95,6 +96,8 @@ describe("read aloud speech text", () => {
               Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest()),
               Layer.provide(cacheIn(directory)),
               Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+              Layer.provide(Layer.mock(TextGeneration.TextGeneration)({})),
+              Layer.provide(NodeServices.layer),
               Layer.provide(FetchHttpClient.layer),
               Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
             ),
@@ -211,8 +214,17 @@ describe("read aloud speech text", () => {
           ([, init]) => (JSON.parse(String(init?.body)) as { text: string }).text,
         ),
       ).toEqual(["Intro here.", "Open src main.ts now.", "The end."]);
-      // The request reads the path by its file name, so the added "src" joins the word before it.
-      expect(words).toEqual(["Intro", "here.", "Open", "Open", "main.ts", "now.", "The", "end."]);
+      // The page reads the file chip as "main dot ts", so the added "src" joins the chip.
+      expect(words).toEqual([
+        "Intro",
+        "here.",
+        "Open",
+        "main dot ts",
+        "main dot ts",
+        "now.",
+        "The",
+        "end.",
+      ]);
       // The rewrite and its audio are cached, so reading again sends nothing.
       expect(yield* read).toEqual(words);
       expect(upstream).toHaveBeenCalledTimes(3);
