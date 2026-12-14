@@ -7,6 +7,7 @@ import {
   useId,
   useRef,
   useState,
+  type ComponentProps,
   type FocusEvent,
   type PointerEvent,
   type ReactElement,
@@ -43,9 +44,12 @@ interface SharedTooltipContent {
   readonly side?: "top" | "bottom" | "left" | "right";
   readonly align?: "start" | "center" | "end";
   readonly sideOffset?: number;
+  readonly collisionAvoidance?: ComponentProps<typeof TooltipPopup>["collisionAvoidance"];
   readonly holdPositionOnExit?: boolean;
   readonly variant?: TooltipVariant;
   readonly className?: string;
+  /** Told when the popup opens on this content's trigger and when it leaves it. */
+  readonly onOpenChange?: (open: boolean) => void;
 }
 
 interface SharedTooltipState extends SharedTooltipContent {
@@ -142,8 +146,13 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
   const safePolygon = useRef<SafePolygonGuard | null>(null);
 
   const commit = (next: SharedTooltipState | null) => {
+    const closing = current.current?.open ? current.current : null;
+    const opening = next?.open ? next : null;
     current.current = next;
     setState(next);
+    if (closing?.anchor === opening?.anchor) return;
+    closing?.onOpenChange?.(false);
+    opening?.onOpenChange?.(true);
   };
   const clearTimer = () => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -317,6 +326,7 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
           active.side === content.side &&
           active.align === content.align &&
           active.sideOffset === content.sideOffset &&
+          active.collisionAvoidance === content.collisionAvoidance &&
           active.variant === content.variant &&
           active.className === content.className
         ) {
@@ -387,6 +397,7 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
             side={state.side ?? "top"}
             align={state.align ?? "center"}
             sideOffset={state.sideOffset ?? 4}
+            collisionAvoidance={state.collisionAvoidance}
             variant={state.variant ?? "default"}
             instantPosition={state.instant}
             className={cn("pointer-events-auto", state.className)}
@@ -519,10 +530,12 @@ export function SharedTooltipTrigger({
   side = "top",
   align,
   sideOffset,
+  collisionAvoidance,
   holdPositionOnExit = false,
   variant,
   className,
   disabled,
+  onOpenChange,
 }: {
   render: ReactElement;
   children?: ReactNode;
@@ -530,10 +543,12 @@ export function SharedTooltipTrigger({
   side?: SharedTooltipContent["side"];
   align?: SharedTooltipContent["align"];
   sideOffset?: SharedTooltipContent["sideOffset"];
+  collisionAvoidance?: SharedTooltipContent["collisionAvoidance"];
   holdPositionOnExit?: boolean;
   variant?: SharedTooltipContent["variant"];
   className?: SharedTooltipContent["className"];
   disabled?: boolean | undefined;
+  onOpenChange?: SharedTooltipContent["onOpenChange"];
 }) {
   const inactive = disabled ?? renderedDisabled(render);
   const tooltip = useSharedTooltip(
@@ -541,20 +556,23 @@ export function SharedTooltipTrigger({
       render: () => label,
       contentKey: label,
       side,
+      collisionAvoidance,
       holdPositionOnExit,
       ...(align ? { align } : {}),
       ...(sideOffset === undefined ? {} : { sideOffset }),
       ...(variant ? { variant } : {}),
       ...(className ? { className } : {}),
+      ...(onOpenChange ? { onOpenChange } : {}),
     },
     !inactive,
   );
   if (tooltip) return withSharedTooltip(render, tooltip, children);
   return (
-    <Tooltip disabled={inactive}>
+    <Tooltip disabled={inactive} {...(onOpenChange ? { onOpenChange } : {})}>
       <TooltipTrigger render={render}>{children}</TooltipTrigger>
       <TooltipPopup
         side={side}
+        collisionAvoidance={collisionAvoidance}
         {...(align ? { align } : {})}
         {...(sideOffset === undefined ? {} : { sideOffset })}
         {...(variant ? { variant } : {})}

@@ -1,16 +1,20 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   activityHeatmapLevel,
   buildActivityHeatmap,
+  startOfLocalDay,
 } from "@t3tools/client-runtime/thread-list-view";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { withVisibleArchivedThreads } from "@t3tools/client-runtime/state/thread-list";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { plural, part, T, useGT } from "gt-react";
 import { memo } from "react";
 
 import { useArchivedThreadSnapshots } from "~/lib/archivedThreadsState";
 import { cn } from "~/lib/utils";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { formatHeatmapDay, listWeekStartsOn } from "../../timestampFormat";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -21,6 +25,22 @@ const LEVEL_CLASS_NAMES = [
   "bg-success/75",
   "bg-success",
 ] as const;
+
+const hoverCardThreadDayAtom = Atom.make<number | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("sidebar:hover-card-thread-day"),
+);
+
+/** Outlines `thread`'s day on the heatmap while its sidebar hover card is open; null clears it. */
+export function showHoverCardThreadDay(
+  thread: Parameters<typeof resolveThreadActivityTimestamp>[0] | null,
+) {
+  const timestamp = thread === null ? null : resolveThreadActivityTimestamp(thread);
+  appAtomRegistry.set(
+    hoverCardThreadDayAtom,
+    timestamp === null ? null : startOfLocalDay(Date.parse(timestamp)),
+  );
+}
 
 /**
  * Threads per day over the last 13 weeks, by last activity, archived ones included.
@@ -37,6 +57,7 @@ export const SidebarActivityHeatmap = memo(function SidebarActivityHeatmap(props
   onSelectDay: (day: number | null) => void;
 }) {
   const gt = useGT();
+  const hoveredDay = useAtomValue(hoverCardThreadDayAtom);
   const archived = useArchivedThreadSnapshots(props.environmentIds).snapshots;
   const threads = withVisibleArchivedThreads(props.threads, archived, {
     scopedProjectKeys: props.scopedProjectKeys,
@@ -84,6 +105,8 @@ export const SidebarActivityHeatmap = memo(function SidebarActivityHeatmap(props
                       "h-2 w-full cursor-pointer rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       LEVEL_CLASS_NAMES[activityHeatmapLevel(cell.count, heatmap.maxCount)],
                       selected && "ring-1 ring-inset ring-sidebar-foreground",
+                      // The hover card's day wins over the selected day's thinner ring.
+                      hoveredDay === cell.dayStartMs && "ring-2 ring-inset ring-sidebar-foreground",
                     )}
                   />
                 }

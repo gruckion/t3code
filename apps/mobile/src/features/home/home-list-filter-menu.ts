@@ -6,12 +6,13 @@ import {
   sumProjectThreadCounts,
   type ProjectThreadCounts,
 } from "@t3tools/client-runtime/state/thread-list";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 
 import { msg } from "gt-react-native";
 
+import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { WorkspaceEnvironment } from "../../state/workspaceModel";
@@ -19,9 +20,13 @@ import type { WorkspaceEnvironment } from "../../state/workspaceModel";
 export interface HomeListFilterMenuEnvironment {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly icon: (typeof ENVIRONMENT_MACHINE_SYMBOLS)[EnvironmentMachineKind];
 }
 
-export function homeListFilterEnvironments(environments: ReadonlyArray<WorkspaceEnvironment>) {
+export function homeListFilterEnvironments(
+  environments: ReadonlyArray<WorkspaceEnvironment>,
+  machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>,
+) {
   return orderPinnedEnvironmentsFirst(
     Arr.sort(
       environments
@@ -29,6 +34,9 @@ export function homeListFilterEnvironments(environments: ReadonlyArray<Workspace
         .map((environment) => ({
           environmentId: environment.environmentId,
           label: environment.environmentLabel,
+          icon: ENVIRONMENT_MACHINE_SYMBOLS[
+            machineByEnvironmentId.get(environment.environmentId) ?? "server"
+          ],
           connectionState: environment.connectionState,
           isPinned: environment.isPinned,
         })),
@@ -111,6 +119,7 @@ export function buildHomeListFilterMenuItems(
         ...props.environments.map((environment) => ({
           id: `environment:${environment.environmentId}`,
           title: environment.label,
+          icon: environment.icon,
           selected: props.selectedEnvironmentId === environment.environmentId,
           onPress: () => props.onEnvironmentChange(environment.environmentId),
         })),
@@ -119,7 +128,7 @@ export function buildHomeListFilterMenuItems(
   ];
 
   if (props.projects.length > 0) {
-    const allProjectsCountsLabel = projectThreadCountsLabel(props.allProjectCounts, resolve);
+    const allCountsLabel = projectThreadCountsLabel(props.allProjectCounts, resolve);
     items.push({
       id: "project",
       title: resolve(msg({ context: "filter menu heading" })`Project`),
@@ -127,7 +136,7 @@ export function buildHomeListFilterMenuItems(
         {
           id: "project:all",
           title: resolve(msg("All projects")),
-          ...(allProjectsCountsLabel === null ? {} : { subtitle: allProjectsCountsLabel }),
+          ...(allCountsLabel === null ? {} : { subtitle: allCountsLabel }),
           selected: props.selectedProjectKey === null,
           onPress: () => props.onProjectChange(null),
         },

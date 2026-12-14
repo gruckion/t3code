@@ -9,6 +9,7 @@ declare function registerProcessor(name: string, processor: typeof AudioWorkletP
 class PcmCaptureProcessor extends AudioWorkletProcessor {
   private readonly resampler = new PcmResampler(sampleRate);
   private chunk: Float32Array;
+  private monoScratch = new Float32Array(128);
   private length = 0;
   private recording = false;
   private flushed = false;
@@ -16,25 +17,30 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
   private levelEnergy = 0;
   private level = 0;
   private readonly meterOnly: boolean;
-  private readonly unlimited: boolean;
+  private readonly levelInterval = sampleRate / 20;
+  private readonly emitChunk = (pcm: Float32Array, count: number) => {
+    this.append(pcm, count);
+  };
 
-  /** Live voice sends shorter chunks with no length limit, so voice activity arrives sooner. */
+  /** Live voice picks its own chunk size. */
   constructor(options?: {
     readonly processorOptions?: {
       readonly meterOnly?: boolean;
       readonly chunkSamples?: number;
-      readonly unlimited?: boolean;
     };
   }) {
     super();
     this.meterOnly = options?.processorOptions?.meterOnly === true;
-    this.unlimited = options?.processorOptions?.unlimited === true;
-    this.chunk = new Float32Array(options?.processorOptions?.chunkSamples ?? 8_000);
+    // 100 ms at 16 kHz: a shorter chunk reaches the recognizer sooner.
+    this.chunk = new Float32Array(options?.processorOptions?.chunkSamples ?? 1_600);
     this.port.onmessage = ({ data }) => {
       if (data === "start") this.recording = true;
       if (data === "stop") {
         this.recording = false;
-        if (!this.meterOnly && !this.flushed) this.append(this.resampler.flush());
+        if (!this.meterOnly && !this.flushed) {
+          const tail = this.resampler.flush();
+          if (tail.length > 0) this.append(tail, tail.length);
+        }
         this.flushed = true;
         if (this.length) this.publish();
         // oxlint-disable-next-line unicorn/require-post-message-target-origin -- AudioWorklet MessagePorts do not accept a target origin
@@ -49,9 +55,14 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
     this.length = 0;
   }
 
-  private append(pcm: Float32Array) {
-    for (const sample of pcm) {
-      this.chunk[this.length++] = sample;
+  private append(pcm: Float32Array, count: number) {
+    let offset = 0;
+    while (offset < count) {
+      const space = this.chunk.length - this.length;
+      const take = Math.min(space, count - offset);
+      this.chunk.set(pcm.subarray(offset, offset + take), this.length);
+      this.length += take;
+      offset += take;
       if (this.length === this.chunk.length) this.publish();
     }
   }
@@ -59,15 +70,28 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
   process(inputs: Float32Array[][]): boolean {
     if (!this.recording) return true;
     const channels = inputs[0];
-    if (!channels?.[0]) return true;
-    const mono = new Float32Array(channels[0].length);
-    for (const channel of channels)
-      for (let i = 0; i < mono.length; i++) mono[i]! += channel[i]! / channels.length;
-    // Metering must not wait for the half-second transcription chunks.
-    for (const sample of mono) {
+    const firstChannel = channels?.[0];
+    if (!firstChannel) return true;
+    const frames = firstChannel.length;
+    let mono: Float32Array;
+    if (channels.length === 1) {
+      mono = firstChannel;
+    } else {
+      if (this.monoScratch.length < frames) this.monoScratch = new Float32Array(frames);
+      mono = this.monoScratch.subarray(0, frames);
+      mono.fill(0);
+      const scale = 1 / channels.length;
+      for (let ch = 0; ch < channels.length; ch++) {
+        const channel = channels[ch]!;
+        for (let i = 0; i < frames; i++) mono[i]! += channel[i]! * scale;
+      }
+    }
+    // Metering must not wait for the transcription chunks.
+    for (let i = 0; i < frames; i++) {
+      const sample = mono[i]!;
       this.levelEnergy += sample * sample;
       this.levelSamples++;
-      if (this.levelSamples >= sampleRate / 20) {
+      if (this.levelSamples >= this.levelInterval) {
         const target = Math.min(1, Math.sqrt(this.levelEnergy / this.levelSamples) * 4);
         // Soften brief peaks without delaying meter updates or transcription.
         const timeConstant = target > this.level ? 0.075 : 0.2;
@@ -78,7 +102,7 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
         this.levelSamples = 0;
       }
     }
-    if (!this.meterOnly) this.append(this.resampler.push(mono));
+    if (!this.meterOnly) this.resampler.pushInto(mono, this.emitChunk);
     return true;
   }
 }
