@@ -499,7 +499,7 @@ it("seeks to a picked word in the audio when its time is known, else reads from 
 it("reads a speed change made while speech is prepared from where that speech starts", async () => {
   const calls: Array<{ text: string; speed: number; from: number | undefined }> = [];
   const prepared: Array<ReturnType<typeof deferred<SpeechPlayback>>> = [];
-  const controller = createReadAloudController((text, settings, _signal, from) => {
+  const controller = createReadAloudController((text, settings, _signal, _blocks, from) => {
     calls.push({ text, speed: settings.speed, from });
     const ready = deferred<SpeechPlayback>();
     prepared.push(ready);

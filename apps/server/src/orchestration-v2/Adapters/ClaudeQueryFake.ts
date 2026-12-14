@@ -514,6 +514,12 @@ export interface FakeClaudeQueryOptions {
       "mcpServerStatus" | "readMcpResource" | "callMcpTool" | "listPermissionRules"
     >
   >;
+  readonly modUi?: Partial<
+    Pick<
+      ClaudeAdapterV2.ClaudeAgentSdkQuerySession,
+      "uiRequest" | "setUiHost" | "supportedCommands" | "startupCapabilities"
+    >
+  >;
   readonly subagentLaunchToolUseId?: ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerShape["subagentLaunchToolUseId"];
   readonly subagentModel?: ClaudeAdapterV2.ClaudeAgentSdkQueryRunnerShape["subagentModel"];
   readonly onInterrupt?: (
@@ -938,6 +944,12 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
         callMcpTool:
           options.mcp?.callMcpTool ?? (() => Effect.die("ClaudeQueryFake: unexpected callMcpTool")),
         listPermissionRules: options.mcp?.listPermissionRules ?? Effect.succeed([]),
+        uiRequest: options.modUi?.uiRequest ?? (() => Effect.die("ClaudeQueryFake: unexpected uiRequest")),
+        setUiHost: options.modUi?.setUiHost ?? (() => Effect.void),
+        supportedCommands: options.modUi?.supportedCommands ?? Effect.succeed([]),
+        ...(options.modUi?.startupCapabilities === undefined
+          ? {}
+          : { startupCapabilities: options.modUi.startupCapabilities }),
         interrupt: Effect.suspend(() => {
           interruptCount += 1;
           return options.onInterrupt?.(controller, processIndex) ?? Effect.void;

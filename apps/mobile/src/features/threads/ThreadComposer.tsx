@@ -1198,7 +1198,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               setCompactRowWidth(event.nativeEvent.layout.width);
             }}
           >
-            <View className="flex-row items-end">
+            <View
+              className="flex-row items-end"
+              accessibilityElementsHidden={isLiveVoicePresented}
+              importantForAccessibility={isLiveVoicePresented ? "no-hide-descendants" : "auto"}
+              pointerEvents={isLiveVoicePresented ? "none" : "auto"}
+              style={isLiveVoicePresented ? { opacity: 0 } : undefined}
+            >
               {attachmentButton}
               <Animated.View
                 className="min-w-0 flex-1"
