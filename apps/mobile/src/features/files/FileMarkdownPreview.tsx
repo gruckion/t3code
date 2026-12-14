@@ -127,12 +127,8 @@ export function FileMarkdownPreview(props: {
         offset: () => listRef.current?.getState().scroll ?? 0,
         scrollBy: (delta) => {
           const list = listRef.current;
-          // The content inset under the header puts the top of the file at offset -barOverlap.
           if (list)
-            void list.scrollToOffset({
-              offset: Math.max(-barOverlap, list.getState().scroll + delta),
-              animated: true,
-            });
+            void list.scrollToOffset({ offset: list.getState().scroll + delta, animated: true });
         },
       }),
     [barOverlap],
@@ -329,7 +325,12 @@ export function FileMarkdownPreview(props: {
   return (
     <View ref={viewportRef} collapsable={false} className="flex-1 bg-sheet">
       <LegendList
-        ref={listRef}
+        ref={(list) => {
+          listRef.current = list;
+          // React Native reports the scroll view's own inset, not the header's automatic one, so
+          // the list would clamp scrolls at 0 and park the top of the file under the header.
+          list?.reportContentInset({ top: barOverlap });
+        }}
         onScroll={readAloudFeedScrolled}
         onScrollBeginDrag={markReadAloudUserScroll}
         renderScrollComponent={NativeScrollView}
