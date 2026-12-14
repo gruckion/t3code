@@ -46,6 +46,8 @@ interface SharedTooltipContent {
   readonly holdPositionOnExit?: boolean;
   readonly variant?: TooltipVariant;
   readonly className?: string;
+  /** Told when the popup opens on this content's trigger and when it leaves it. */
+  readonly onOpenChange?: (open: boolean) => void;
 }
 
 interface SharedTooltipState extends SharedTooltipContent {
@@ -142,8 +144,13 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
   const safePolygon = useRef<SafePolygonGuard | null>(null);
 
   const commit = (next: SharedTooltipState | null) => {
+    const closing = current.current?.open ? current.current : null;
+    const opening = next?.open ? next : null;
     current.current = next;
     setState(next);
+    if (closing?.anchor === opening?.anchor) return;
+    closing?.onOpenChange?.(false);
+    opening?.onOpenChange?.(true);
   };
   const clearTimer = () => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -523,6 +530,7 @@ export function SharedTooltipTrigger({
   variant,
   className,
   disabled,
+  onOpenChange,
 }: {
   render: ReactElement;
   children?: ReactNode;
@@ -534,6 +542,7 @@ export function SharedTooltipTrigger({
   variant?: SharedTooltipContent["variant"];
   className?: SharedTooltipContent["className"];
   disabled?: boolean | undefined;
+  onOpenChange?: SharedTooltipContent["onOpenChange"];
 }) {
   const inactive = disabled ?? renderedDisabled(render);
   const tooltip = useSharedTooltip(
@@ -546,12 +555,13 @@ export function SharedTooltipTrigger({
       ...(sideOffset === undefined ? {} : { sideOffset }),
       ...(variant ? { variant } : {}),
       ...(className ? { className } : {}),
+      ...(onOpenChange ? { onOpenChange } : {}),
     },
     !inactive,
   );
   if (tooltip) return withSharedTooltip(render, tooltip, children);
   return (
-    <Tooltip disabled={inactive}>
+    <Tooltip disabled={inactive} {...(onOpenChange ? { onOpenChange } : {})}>
       <TooltipTrigger render={render}>{children}</TooltipTrigger>
       <TooltipPopup
         side={side}

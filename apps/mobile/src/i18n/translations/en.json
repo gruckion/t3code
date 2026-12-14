@@ -24552,5 +24552,53 @@
       "unsettled"
     ],
     " unsettled"
-  ]
+  ],
+  "da2d76003ad10b3a": "Hide ticket in title",
+  "cc68969039502339": "heatmap",
+  "f78565db1bae9fbb": "Group by date",
+  "49bcc0eedde47865": "Short ticket",
+  "57a555ea9bc0e028": "Today",
+  "57bd94f6f6554806": "Compact rows",
+  "73f3511661c97bb6": "Activity heatmap",
+  "027122edb0efe04d": "Yesterday",
+  "5dffebcef78e85e0": "Last week",
+  "ca6c28c7b2cbbce5": "Clear",
+  "4ff600596266cb84": "Thread list display options",
+  "ceae41362a55fcb5": "Show on rows",
+  "736b5d324bb50d80": "Status text",
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " thread"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " threads"
+        ]
+      }
+    ]
+  ],
+  "f1eb843a33b539c9": "Clear day filter",
+  "717b86261d0e7b62": "ticket",
+  "5d861a7e9e57cdbd": "Display",
+  "96bd34d4cf7a401a": "group by date",
+  "333462e0353dd2eb": "Today",
+  "04e12c095de320ac": "compact",
+  "d9b307729a2ddeaf": "Machine name"
 }

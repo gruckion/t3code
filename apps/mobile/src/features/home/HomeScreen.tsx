@@ -83,9 +83,16 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layout";
+import { useThreadListDisplay, useThreadListDisplayMenuItem } from "../threads/thread-list-display";
+import {
+  ThreadListActivityHeatmap,
+  useThreadActivityHeatmap,
+} from "../threads/thread-list-activity-heatmap";
 import {
   renderThreadListV2ProjectFolderRow,
   ThreadListV2GroupHeader,
+  ThreadListV2ActiveHeader,
+  ThreadListV2DateHeader,
   ThreadListV2PendingRow,
   ThreadListV2ReviewShelfHeader,
   ThreadListV2Row,
@@ -263,6 +270,10 @@ export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
   const threadSwipes = useThreadSwipes();
+  const display = useThreadListDisplay();
+  const displayMenuItem = useThreadListDisplayMenuItem();
+  const [activityDay, setActivityDay] = useState<number | null>(null);
+  const activityDayStartMs = display.sidebarActivityHeatmap ? activityDay : null;
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const workspace = useWorkspaceTabControls();
@@ -567,6 +578,18 @@ export function HomeScreen(props: HomeScreenProps) {
     settledShelfExpanded,
     selectedThreadKey,
     toggledGroupKeys,
+    compactRows: display.sidebarCompactRows,
+    groupByDate: display.sidebarGroupByDate,
+    activityDayStartMs,
+  });
+  const activityHeatmap = useThreadActivityHeatmap({
+    enabled: display.sidebarActivityHeatmap && !hasSearchQuery,
+    threads: props.threads,
+    environmentIds: searchEnvironmentIds,
+    environmentId: props.selectedEnvironmentId,
+    projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
+    delegatedUnderParent,
+    now,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -777,6 +800,18 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
+    if (item.type === "v2-active-header") {
+      return <ThreadListV2ActiveHeader pane={sidebarSurface ? "sidebar" : "screen"} />;
+    }
+    if (item.type === "v2-date-header") {
+      return (
+        <ThreadListV2DateHeader
+          label={item.label}
+          count={item.count}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
+    }
     if (item.type === "v2-settled-shelf") {
       return (
         <ThreadListV2SettledShelfHeader
@@ -796,6 +831,7 @@ export function HomeScreen(props: HomeScreenProps) {
       <ThreadListV2Row
         threadSwipes={threadSwipes}
         rowLayout={rowLayout}
+        display={display}
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={threadKey === selectedThreadKey}
         selectionMode={selectionMode}
@@ -910,6 +946,7 @@ export function HomeScreen(props: HomeScreenProps) {
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,
+    display,
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.
@@ -1026,6 +1063,15 @@ export function HomeScreen(props: HomeScreenProps) {
               ? () => (selectionMode ? cancelSelection() : startSelection())
               : undefined
           }
+          displayMenuItem={displayMenuItem}
+        />
+      ) : null}
+      {activityHeatmap ? (
+        <ThreadListActivityHeatmap
+          heatmap={activityHeatmap}
+          selectedDayStartMs={activityDayStartMs}
+          onSelectDay={setActivityDay}
+          pane={sidebarSurface ? "sidebar" : "screen"}
         />
       ) : null}
     </>
@@ -1070,7 +1116,8 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
-  if (Platform.OS === "android" && threadListV2Items.length === 0) {
+  // A day filter keeps the list mounted so its heatmap can clear the filter.
+  if (Platform.OS === "android" && threadListV2Items.length === 0 && activityDayStartMs === null) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">

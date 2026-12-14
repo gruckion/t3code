@@ -5,6 +5,7 @@ import {
   MOBILE_DEFAULT_STORED_LAYOUT,
   moveSidebarRowToken,
   resolveSidebarRowLayout,
+  setSidebarRowItemVisible,
   setSidebarRowLineKept,
   setSidebarRowTokenForm,
   SIDEBAR_ROW_ITEMS,
@@ -90,5 +91,17 @@ describe.each([
         );
       }
     }
+  });
+});
+
+describe("setSidebarRowItemVisible", () => {
+  it("hides an item and brings it back to its default place, even after other edits", () => {
+    const defaults = resolveSidebarRowLayout({});
+    const hidden = setSidebarRowItemVisible(defaults, "projectName", false);
+    expect(ids(hidden.top)).not.toContain("projectName");
+    expect(ids(hidden.hidden)).toContain("projectName");
+    expect(setSidebarRowItemVisible(hidden, "projectName", true)).toEqual(defaults);
+    const branchHidden = setSidebarRowItemVisible(defaults, "branch", true);
+    expect(ids(branchHidden.top)).toContain("branch");
   });
 });

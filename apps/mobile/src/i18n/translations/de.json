@@ -24470,5 +24470,53 @@
       "unsettled"
     ],
     " offen"
-  ]
+  ],
+  "241327f5c68f1dbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " Thread"
+        ],
+        "other": [
+          [
+            "day"
+          ],
+          ", ",
+          [
+            "count"
+          ],
+          " Threads"
+        ]
+      }
+    ]
+  ],
+  "027122edb0efe04d": "Gestern",
+  "ceae41362a55fcb5": "In Zeilen anzeigen",
+  "717b86261d0e7b62": "Ticket",
+  "736b5d324bb50d80": "Statustext",
+  "73f3511661c97bb6": "Aktivitäts-Heatmap",
+  "57a555ea9bc0e028": "Heute",
+  "f78565db1bae9fbb": "Nach Datum gruppieren",
+  "f1eb843a33b539c9": "Tagesfilter entfernen",
+  "d9b307729a2ddeaf": "Rechnername",
+  "ca6c28c7b2cbbce5": "Entfernen",
+  "4ff600596266cb84": "Anzeigeoptionen der Thread-Liste",
+  "5dffebcef78e85e0": "Letzte Woche",
+  "cc68969039502339": "Heatmap",
+  "04e12c095de320ac": "kompakt",
+  "333462e0353dd2eb": "Heute",
+  "49bcc0eedde47865": "Kurzes Ticket",
+  "57bd94f6f6554806": "Kompakte Zeilen",
+  "da2d76003ad10b3a": "Ticket im Titel ausblenden",
+  "5d861a7e9e57cdbd": "Anzeige",
+  "96bd34d4cf7a401a": "nach Datum gruppieren"
 }
