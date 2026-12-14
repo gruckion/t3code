@@ -27,6 +27,7 @@ import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
+import { useControlTheme } from "../../components/ui/useControlTheme";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import {
   useAdaptiveWorkspaceLayout,
@@ -53,9 +54,11 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly liveVoice?: { readonly active: boolean; readonly onToggle: () => void };
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { colors } = useControlTheme();
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
@@ -119,6 +122,17 @@ export function ThreadHeader(props: {
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
+  if (props.liveVoice) {
+    actions.push({
+      accessibilityLabel: props.liveVoice.active ? gt`End Live voice` : gt`Start Live voice`,
+      icon: "waveform",
+      selected: props.liveVoice.active,
+      // iOS header buttons have no selected look, so the tint shows Live is on.
+      ...(props.liveVoice.active ? { tintColor: colors["--color-primary"] } : {}),
+      separateBackground: false,
+      onPress: props.liveVoice.onToggle,
+    });
+  }
   if (props.hasThreadCwd) {
     actions.push({
       accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,

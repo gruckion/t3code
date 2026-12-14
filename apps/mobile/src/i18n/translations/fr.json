@@ -24489,5 +24489,18 @@
   "333462e0353dd2eb": "Aujourd’hui",
   "736b5d324bb50d80": "Texte d’état",
   "ca6c28c7b2cbbce5": "Effacer",
-  "57bd94f6f6554806": "Lignes compactes"
+  "57bd94f6f6554806": "Lignes compactes",
+  "ef84de1d6d09d9da": "Muet",
+  "077f9ec884e17e9e": "Réactiver le micro",
+  "00305f5d8de99b40": "Écoute…",
+  "30b1cadb81e203a5": "Parle…",
+  "d28eacd5eb3629e3": "Terminer la voix en direct",
+  "7777229329a92acb": "Couper le micro",
+  "49159ab710d120ab": "Une autre app ou un enregistrement a pris le micro.",
+  "7656de20fdc1dabd": "La voix en direct n’est pas disponible ici.",
+  "257f65098e6395eb": "Le micro s’est arrêté.",
+  "afaf5d1cdbbb7e0e": "Préparation du modèle de voix en direct…",
+  "7edc0db39bb8539c": "Démarrer la voix en direct",
+  "40136df83a0f869d": "La voix en direct a besoin du modèle vocal d’un environnement. Choisis-en un dans Réglages → Voix.",
+  "60869027ab815a98": "Autorise l’accès au micro pour utiliser la voix en direct."
 }
