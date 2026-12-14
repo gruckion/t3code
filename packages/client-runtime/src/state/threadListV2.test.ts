@@ -7,8 +7,10 @@ import {
   buildThreadListV2Items,
   buildThreadListV2ListItems,
   changeThreadSwipe,
+  countThreadsByProject,
   DEFAULT_THREAD_SWIPES,
   resolveThreadSwipeButtons,
+  sumProjectThreadCounts,
 } from "./threadList.ts";
 
 const NOW = "2026-06-02T00:00:00.000Z";
@@ -147,5 +149,20 @@ describe("buildThreadListV2Items", () => {
       "group:snoozed:group-b:true:true",
       `${settledOpen!.id}:end=true:active=true:wake=false:div=false`,
     ]);
+  });
+});
+
+describe("countThreadsByProject", () => {
+  it("counts running threads as working and leaves settled, snoozed and archived out of unsettled", () => {
+    const threads = [
+      working!,
+      active!,
+      { ...pinned!, snoozedUntil: "2026-06-03T00:00:00.000Z" },
+      { ...settledOpen!, settledOverride: "settled" as const },
+      { ...settledOther!, archivedAt: NOW },
+    ];
+    const counts = countThreadsByProject({ threads, now: NOW });
+
+    expect(sumProjectThreadCounts(counts, null)).toEqual({ working: 1, unsettled: 2 });
   });
 });

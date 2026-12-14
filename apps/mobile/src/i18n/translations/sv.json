@@ -24525,5 +24525,15 @@
   "1a0a88adffb2d796": "Kunde inte uppdatera granskningen",
   "f252a80e7d4c2df6": "Under granskning",
   "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
-  "5adb9cf5be45891e": "Fäller ut trådarna under granskning."
+  "5adb9cf5be45891e": "Fäller ut trådarna under granskning.",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }
