@@ -172,6 +172,7 @@ import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
+import { showHoverCardThreadDay } from "./SidebarActivityHeatmap";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -1894,6 +1895,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         ) : null}
         <ThreadHoverCardTrigger
+          onOpenChange={(open) => showHoverCardThreadDay(open ? thread : null)}
           card={detailsTooltip}
           disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
           render={
@@ -2178,6 +2180,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >
       <ThreadHoverCardTrigger
+        onOpenChange={(open) => showHoverCardThreadDay(open ? thread : null)}
         card={detailsTooltip}
         disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
         render={
@@ -2464,6 +2467,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
       {...fileDropHandlers}
     >
       <ThreadHoverCardTrigger
+        onOpenChange={(open) => showHoverCardThreadDay(open ? thread : null)}
         card={
           <SidebarThreadTooltip
             thread={checkoutThread}
