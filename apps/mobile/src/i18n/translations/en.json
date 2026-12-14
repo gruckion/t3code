@@ -24718,5 +24718,31 @@
     [
       "resetsIn"
     ]
+  ],
+  "ab119723b91845a3": [
+    "Citation ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citations"
+        ]
+      }
+    ]
   ]
 }

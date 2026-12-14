@@ -46446,5 +46446,45 @@
   "0fe6e693462795bc": "beta grupa wątków odcień kolor tło wyróżnienie pasek boczny tint colour background",
   "e686e0ac1986b577": "Równe tempo",
   "c1f57ac275e3cf3a": "Reading Claude's plugins…",
-  "aeae9d7b223af7fd": "No mods installed"
+  "aeae9d7b223af7fd": "No mods installed",
+  "ab119723b91845a3": [
+    "Cytat ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "Przejdź do wiadomości",
+  "2b9c5e85ef930e1e": "Komentarz",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cytat"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " cytaty"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " cytatów"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " cytatu"
+        ]
+      }
+    ]
+  ]
 }

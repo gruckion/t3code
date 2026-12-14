@@ -39119,5 +39119,33 @@
     "%"
   ],
   "ce5ca2a15e248983": "Hilos recientes: anterior",
-  "a20c235845dc6f7e": "Ideas y estado"
+  "a20c235845dc6f7e": "Ideas y estado",
+  "ab119723b91845a3": [
+    "Cita ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "Ir al mensaje",
+  "2b9c5e85ef930e1e": "Comentario",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cita"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citas"
+        ]
+      }
+    ]
+  ]
 }

@@ -39063,5 +39063,33 @@
     [
       "min"
     ]
+  ],
+  "ab119723b91845a3": [
+    "Citação ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "Ir para a mensagem",
+  "2b9c5e85ef930e1e": "Comentário",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citação"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citações"
+        ]
+      }
+    ]
   ]
 }

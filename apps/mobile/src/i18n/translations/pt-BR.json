@@ -24724,5 +24724,31 @@
       "v": "v"
     },
     "% usado até agora"
+  ],
+  "ab119723b91845a3": [
+    "Citação ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citação"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citações"
+        ]
+      }
+    ]
   ]
 }

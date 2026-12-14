@@ -30219,5 +30219,43 @@
     [
       "resetsIn"
     ]
+  ],
+  "ab119723b91845a3": [
+    "Cytat ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cytat"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " cytaty"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " cytatów"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " cytatu"
+        ]
+      }
+    ]
   ]
 }

@@ -92,12 +92,18 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
-import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
+import {
+  ASSISTANT_CITATION_REFERENCE_PREFIX,
+  parseAssistantCitationHref,
+} from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import { Link } from "@tanstack/react-router";
-import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
+import {
+  AssistantCitationEmbed,
+  AssistantCitationReferenceLink,
+} from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
@@ -1468,6 +1474,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
     } = use(ChatMarkdownRendererContext);
     const text = use(ChatMarkdownTextContext);
+    if (href?.startsWith(ASSISTANT_CITATION_REFERENCE_PREFIX)) {
+      return threadRef ? (
+        <AssistantCitationReferenceLink href={href} threadRef={threadRef}>
+          {children}
+        </AssistantCitationReferenceLink>
+      ) : (
+        <>{children}</>
+      );
+    }
     const citation = href ? parseAssistantCitationHref(href) : null;
     const before = node?.position?.start.offset;
     const after = node?.position?.end.offset;

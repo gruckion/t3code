@@ -4,6 +4,8 @@ import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { resolveLinkedThreadOpen } from "@t3tools/client-runtime/linked-thread";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
+import { emptyAssistantCitationReferencesAtom } from "@t3tools/client-runtime/state/threads";
+import { ASSISTANT_CITATION_REFERENCE_PREFIX } from "@t3tools/shared/assistantCitations";
 import { renderCodexInlineDirectivesAsMarkdown } from "@t3tools/shared/codexMarkdownDirectives";
 import { resolveMarkdownLinkPath, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
@@ -58,10 +60,15 @@ import {
   extractInlineMarkdownImageUrls,
   inlineVideoLinks,
   joinLinksJson,
+  markdownLinkPill,
   markdownLinkUrls,
   markdownParts,
   rewriteInlineMarkdownImageUrls,
 } from "../markdown/markdownDocument.ts";
+import {
+  citationReferenceLabel,
+  openAssistantCitationReferences,
+} from "./AssistantCitationSheet.tsx";
 import { useTimelineEmbedWidth } from "./embedWidth.ts";
 import { openThreadPullRequest } from "./git/threadGit.ts";
 import { hasMentionCandidates, type MentionLinkTarget, useMentionLinks } from "./mentionLinks.ts";
@@ -690,6 +697,30 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
   const { threadRef, directory = null, mentionTarget } = props;
   const navigation = useNavigation<Navigation>();
   const m = useMessages();
+  const theme = useTheme();
+  const citations = useAtomValue(
+    props.text.includes(ASSISTANT_CITATION_REFERENCE_PREFIX)
+      ? environmentThreadDetails.assistantCitationReferencesAtom(threadRef)
+      : emptyAssistantCitationReferencesAtom,
+  );
+  const linksJson = useMemo(() => {
+    if (citations.size === 0) return props.linksJson;
+    const links = [...markdownLinkUrls(props.text)].flatMap((url) => {
+      const citation = citations.get(url);
+      return citation
+        ? [
+            {
+              url,
+              color: theme.primary,
+              pill: markdownLinkPill(m(citationReferenceLabel(citation.number))),
+            },
+          ]
+        : [];
+    });
+    return links.length > 0
+      ? joinLinksJson(JSON.stringify(links), props.linksJson ?? "")
+      : props.linksJson;
+  }, [citations, m, props.linksJson, props.text, theme.primary]);
   const workspaceRoot = useThreadWorkspaceRoot(threadRef);
   const windowsDrivePaths = useAtomValue(
     serverEnvironment.configValueAtom(threadRef.environmentId),
@@ -770,6 +801,12 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
 
   const openInlineLink = useCallback(
     (href: string) => {
+      if (href.startsWith(ASSISTANT_CITATION_REFERENCE_PREFIX)) {
+        const citation = citations.get(href);
+        if (citation)
+          openAssistantCitationReferences([citation], m(citationReferenceLabel(citation.number)));
+        return;
+      }
       const target = videoLinks?.targets.get(href);
       const video = target?.video;
       if (video?.kind === "direct-video") {
@@ -782,7 +819,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
       }
       onLinkPress(target?.href ?? href);
     },
-    [navigation, onLinkPress, videoLinks],
+    [citations, m, navigation, onLinkPress, videoLinks],
   );
 
   const linkMenusJson = useMemo(() => {
@@ -870,7 +907,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
         onLinkPress={openInlineLink}
         linkMenusJson={linkMenusJson}
         onLinkMenuAction={onLinkMenuAction}
-        linksJson={props.linksJson}
+        linksJson={linksJson}
         variant={props.variant}
         windowsDrivePaths={windowsDrivePaths}
         onImagePress={onImagePress}
@@ -886,7 +923,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
       onLinkPress={openInlineLink}
       linkMenusJson={linkMenusJson}
       onLinkMenuAction={onLinkMenuAction}
-      linksJson={props.linksJson}
+      linksJson={linksJson}
       variant={props.variant}
       windowsDrivePaths={windowsDrivePaths}
       onImagePress={onImagePress}

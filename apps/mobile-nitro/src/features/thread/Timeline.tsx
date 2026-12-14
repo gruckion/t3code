@@ -57,9 +57,8 @@ import {
   type ThreadGuestMessage,
 } from "@t3tools/contracts";
 import {
-  assistantCitationLabel,
-  assistantCitationsToPlainText,
-  collectAssistantCitations,
+  splitAssistantCitations,
+  type AssistantCitationReference,
 } from "@t3tools/shared/assistantCitations";
 import {
   collectComposerContextReferences,
@@ -94,7 +93,8 @@ import { alert, prompt } from "../../ui/uikit.ts";
 import { AgentRequestCard, isAgentRequestActivityGroup } from "./AgentRequestCards.tsx";
 import {
   FileQuoteCard,
-  openAssistantCitationSheet,
+  citationCountLabel,
+  openAssistantCitationReferences,
   openQuoteAssistantMessageSheet,
 } from "./AssistantCitationSheet.tsx";
 import { ForkButton } from "./ForkButton.tsx";
@@ -471,9 +471,47 @@ export function isAutomationMessage(
   );
 }
 
+function UserMessageCitationList(props: {
+  readonly citations: ReadonlyArray<AssistantCitationReference>;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const citationLabel = m(citationCountLabel(props.citations.length));
+  return props.citations.length > 0 ? (
+    <View layout={{ flexDirection: "row", justifyContent: "flex-end" }}>
+      <Pressable
+        onPress={() => openAssistantCitationReferences(props.citations, citationLabel)}
+        layout={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 4,
+          paddingLeft: 8,
+          paddingRight: 8,
+          paddingTop: 4,
+          paddingBottom: 4,
+        }}
+        style={{
+          background: `${theme.foreground}20`,
+          cornerRadius: 10,
+        }}
+      >
+        <Icon name="text.bubble" size={11} color={theme.foreground} />
+        <Text
+          fontSize={12}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={1}
+          iosRenderer="label"
+        >
+          {citationLabel}
+        </Text>
+      </Pressable>
+    </View>
+  ) : null;
+}
+
 function UserMessageBubbleContent(props: {
   readonly threadRef: ScopedThreadRef;
-  readonly citations: ReturnType<typeof collectAssistantCitations>;
   readonly bubbleAttachments: ReadonlyArray<ChatAttachment>;
   readonly inlineAttachmentIds: ReadonlySet<string>;
   readonly bubbleViews: Map<string, NativeView>;
@@ -490,40 +528,6 @@ function UserMessageBubbleContent(props: {
   const bubbleImages = props.bubbleAttachments.filter(isImageAttachment);
   return (
     <>
-      {props.citations.length > 0 ? (
-        <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {props.citations.map((match) => (
-            <Pressable
-              key={`${match.start}:${match.end}`}
-              onPress={() => openAssistantCitationSheet({ citation: match.citation })}
-              layout={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                paddingLeft: 8,
-                paddingRight: 8,
-                paddingTop: 4,
-                paddingBottom: 4,
-              }}
-              style={{
-                background: `${theme.userBubbleForeground}20`,
-                cornerRadius: 10,
-              }}
-            >
-              <Icon name="text.bubble" size={11} color={theme.userBubbleForeground} />
-              <Text
-                fontSize={12}
-                fontWeight="medium"
-                color={theme.userBubbleForeground}
-                numberOfLines={1}
-                iosRenderer="label"
-              >
-                {assistantCitationLabel(match.citation)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
       {props.bubbleAttachments.map((attachment) =>
         isImageAttachment(attachment) ? (
           <AttachmentImage
@@ -585,14 +589,13 @@ const AutomationMessage = memo(function AutomationMessage(props: {
   const presentation = resolveUserMessagePresentation(message);
   const taskTitle = useScheduledTaskTitle(threadRef.environmentId, presentation.scheduledTaskId);
   const body = splitUserMessageFileQuotes(presentation.text, message.context?.records);
-  const citations = collectAssistantCitations(body.text);
-  const withoutRefs = replaceComposerContextReferences(
-    body.text,
+  const { text: prompt, citations } = splitAssistantCitations(body.text);
+  const shown = replaceComposerContextReferences(
+    prompt,
     (reference) => reference.label || reference.kind,
   );
-  const shown = citations.length > 0 ? assistantCitationsToPlainText(withoutRefs) : withoutRefs;
   const text = shown.trim();
-  const markdown = text.length > 0 ? userMessageMarkdown(body.text, shown) : null;
+  const markdown = text.length > 0 ? userMessageMarkdown(prompt, shown) : null;
   const attachments = message.attachments ?? [];
   const inlineAttachmentIds = inlineReferencedAttachmentIds(message);
   const summary = (taskTitle ?? text.split(/\r?\n/, 1)[0] ?? "").normalize("NFC");
@@ -645,9 +648,9 @@ const AutomationMessage = memo(function AutomationMessage(props: {
           </Pressable>
           {props.expanded && hasBody ? (
             <View layout={AUTOMATION_BODY_LAYOUT}>
+              <UserMessageCitationList citations={citations} />
               <UserMessageBubbleContent
                 threadRef={threadRef}
-                citations={citations}
                 bubbleAttachments={attachments}
                 inlineAttachmentIds={inlineAttachmentIds}
                 bubbleViews={bubbleViews}
@@ -711,16 +714,15 @@ const UserMessage = memo(function UserMessage(props: {
     withoutVoiceReferences(presentation.text, message.context, message.attachments ?? []),
     message.context?.records,
   );
-  const citations = collectAssistantCitations(body.text);
+  const { text: prompt, citations } = splitAssistantCitations(body.text);
   // Context chips, such as review comments, read as their labels.
-  const withoutRefs = replaceComposerContextReferences(
-    body.text,
+  const shown = replaceComposerContextReferences(
+    prompt,
     (reference) => reference.label || reference.kind,
   );
-  const shown = citations.length > 0 ? assistantCitationsToPlainText(withoutRefs) : withoutRefs;
   const text = shown.trim();
   // Null for text that markdown would draw the same, which keeps its plain text node.
-  const markdown = text.length > 0 ? userMessageMarkdown(body.text, shown) : null;
+  const markdown = text.length > 0 ? userMessageMarkdown(prompt, shown) : null;
   const attachments = message.attachments ?? [];
   // apps/mobile: media stands above the bubble, and a message of only files is file cards.
   const standaloneMedia =
@@ -778,11 +780,9 @@ const UserMessage = memo(function UserMessage(props: {
             download
           />
         ))}
+        <UserMessageCitationList citations={citations} />
         {fileCards === null &&
-        (text.length > 0 ||
-          bubbleAttachments.length > 0 ||
-          citations.length > 0 ||
-          body.quotes.length > 0) ? (
+        (text.length > 0 || bubbleAttachments.length > 0 || body.quotes.length > 0) ? (
           <View
             layout={voiceOnly ? { gap: 8 } : USER_BUBBLE_LAYOUT}
             style={voiceOnly ? undefined : styles.userBubble}
@@ -790,7 +790,6 @@ const UserMessage = memo(function UserMessage(props: {
             {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
             <UserMessageBubbleContent
               threadRef={threadRef}
-              citations={citations}
               bubbleAttachments={bubbleAttachments}
               inlineAttachmentIds={inlineAttachmentIds}
               bubbleViews={bubbleViews}

@@ -24700,5 +24700,31 @@
       "timeLeft"
     ],
     " % av fönstret kvar"
+  ],
+  "ab119723b91845a3": [
+    "Citat ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citat"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citat"
+        ]
+      }
+    ]
   ]
 }

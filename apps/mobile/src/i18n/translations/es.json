@@ -24746,5 +24746,31 @@
     [
       "resetsIn"
     ]
+  ],
+  "ab119723b91845a3": [
+    "Cita ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cita"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citas"
+        ]
+      }
+    ]
   ]
 }
