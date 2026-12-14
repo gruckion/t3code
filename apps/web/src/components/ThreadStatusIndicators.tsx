@@ -755,6 +755,7 @@ function LinkedItemsOverflow({
 export function ThreadLinkedIssueBadgeControl({
   render,
   environmentId,
+  text,
   threadRef,
   issues,
   liveStatus = true,
@@ -764,6 +765,7 @@ export function ThreadLinkedIssueBadgeControl({
 }: {
   render: ReactElement<{ render?: useRender.RenderProp }>;
   environmentId: EnvironmentId;
+  text?: string | undefined;
   threadRef: ScopedThreadRef;
   issues: ReadonlyArray<ThreadIssueLink>;
   /** When false, the badge renders from `issues` without the live state lookup. */
@@ -810,7 +812,9 @@ export function ThreadLinkedIssueBadgeControl({
       control={control}
       Icon={issueStatus?.Icon ?? IssueGlyph.issue}
       toneClassName={issueStatus?.toneClassName ?? "text-muted-foreground"}
-      text={issueCount === 1 ? firstIssue.displayKey.replace(/^#/, "") : `+${issueCount}`}
+      text={
+        text ?? (issueCount === 1 ? firstIssue.displayKey.replace(/^#/, "") : `+${issueCount}`)
+      }
       capText={false}
       side={side}
     >

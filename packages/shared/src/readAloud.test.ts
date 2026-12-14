@@ -76,7 +76,7 @@ it("reads file chips as they show, and bare addresses as a person would say them
       'See :codex-file-citation{path="/repo/src/app.ts" line_range_start=12}, then :codex-followup[run the tests]{prompt="Run the tests"}.',
       true,
     ),
-  ).toBe("See app.ts line 12, then run the tests.");
+  ).toBe("See app dot ts line 12, then run the tests.");
 });
 
 it("reads shortcut symbols as key names, leaving arrows in prose to the voice", () => {

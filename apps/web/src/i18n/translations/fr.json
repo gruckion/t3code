@@ -38900,5 +38900,52 @@
   "ac3e353b5810eb66": "Long hashes",
   "ac40ecf63bda42be": "Arrows",
   "7e6744d8b6db5d3b": "Choisissez le modèle vocal d'un environnement dans Réglages → Voix.",
-  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot."
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "7db402784658e936": "Enter a number",
+  "cdaf800cb6a5cd02": "Plugin status lines",
+  "b99a29f5b17c2379": "Mods",
+  "aeae9d7b223af7fd": "No mods installed",
+  "24f86d2583eb1d25": [
+    "At least ",
+    [
+      "min"
+    ]
+  ],
+  "edafaa5c95ede90b": "Install plugin",
+  "b848773fd942cc02": "Install",
+  "45cb3e35e8555473": [
+    "Turn on ",
+    [
+      "name"
+    ]
+  ],
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ],
+  "cb274898a9dd146a": "more plugin status lines",
+  "1fb3b4da8b52baac": [
+    "At most ",
+    [
+      "max"
+    ]
+  ],
+  "e7f0726d3c7fdfbe": "Plugin to install",
+  "bd80cbc022d1983b": "more plugin status line",
+  "fd8c7c8efccc6d9f": "Nothing to show yet",
+  "c1f57ac275e3cf3a": "Reading Claude's plugins…",
+  "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
+  "cf1e61138f3031d0": [
+    "Options for ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "7e1628e78b2e4870": "Options",
+  "a546303645b40421": "Marketplace source",
+  "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
+  "bcf71e4ca97f320e": "Add marketplace"
 }

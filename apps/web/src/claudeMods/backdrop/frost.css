@@ -1,0 +1,101 @@
+/* Desktop's GPU-frosted glass (desktop-ion c6ebbddfd-Dg75XsIL.css, 7.37095.0) on T3's parts: <html>
+   for .dframe-root, <body> for .dframe-content, the sidebar's glass for .dframe-sidebar:before, the
+   chat header for the title bar's toolbar ground, the chat workspace for .engine-veil-host. Rules
+   for parts T3 lacks (the session rail, the Windows strip, the docked column) stay as Desktop ships. */
+
+html:not([data-engine-backdrop-paused])[data-engine-glass][data-engine-frost][data-engine-frost]
+  [data-slot="sidebar"]:not([data-state="collapsed"])
+  [data-slot="sidebar-inner"]::before {
+  anchor-name: --engine-frost-sidebar;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:not([data-engine-backdrop-paused])[data-engine-glass][data-engine-frost]
+  :is(.dframe-pane-primary, [data-popout-ground])
+  .pane-ground[data-session-rail-flat]:before {
+  anchor-name: --engine-frost-rail;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:not([data-engine-backdrop-paused])[data-engine-glass][data-engine-frost] [data-chat-header] {
+  anchor-name: --engine-frost-title;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html:not(
+    [data-engine-backdrop-paused]
+  )[data-engine-glass][data-engine-frost][data-engine-frost][data-wco]
+  .dframe-chrome-bar:before {
+  anchor-name: --engine-frost-strip;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@container style(--engine-glass-blur:0px) {
+  html[data-engine-glass][data-engine-glass][data-engine-glass]
+    [data-chat-workspace-drop-target]::after {
+    content: none;
+  }
+}
+:is([data-docked-column-backing], [data-docked-column-edge])::part(frost) {
+  display: none;
+}
+html:not([data-engine-backdrop-paused])[data-engine-glass][data-engine-frost]
+  .engine-veil-host
+  > [data-epitaxy-transcript-region]
+  [data-autoscroll-container][data-engine-frost-covered] {
+  --fade-top: 0px;
+  mask-image: none;
+}
+html:not([data-engine-backdrop-paused])[data-engine-glass][data-engine-frost]
+  .engine-veil-host
+  > [data-epitaxy-transcript-region]
+  [data-autoscroll-container][data-engine-frost-covered]
+  [data-docked-column-backing] {
+  z-index: calc(infinity);
+}
+html:not([data-engine-backdrop-paused])[data-engine-glass][data-engine-frost]
+  .engine-veil-host
+  > [data-epitaxy-transcript-region]
+  [data-autoscroll-container][data-engine-frost-covered]
+  :is([data-docked-column-backing], [data-docked-column-edge])::part(frost) {
+  height: 100%;
+  display: block;
+  position: absolute;
+  bottom: 0;
+}
+html:not([data-engine-backdrop-paused])[data-engine-glass][data-engine-frost]
+  .engine-veil-host
+  > [data-epitaxy-transcript-region]
+  [data-autoscroll-container][data-engine-frost-covered]
+  [data-docked-column-edge]::part(frost) {
+  height: var(--epitaxy-bottom-fade-height);
+}
+[data-engine-frost] [data-engine-backdrop] {
+  anchor-name: --engine-frost-layer;
+}
+[data-engine-frost-pane] {
+  inset: anchor(top, -2px) anchor(right, 100%) anchor(bottom, 100%) anchor(left, -2px);
+  clip-path: inset(0);
+  position: fixed;
+}
+[data-engine-frost-pane] > canvas {
+  position-anchor: --engine-frost-layer;
+  top: anchor(top);
+  left: anchor(left);
+  width: anchor-size(width);
+  max-width: none;
+  height: anchor-size(height);
+  position: fixed;
+}
+[data-engine-frost] > body {
+  anchor-name: --engine-frost-page;
+}
+[data-engine-frost-pane="sidebar"] {
+  z-index: 1;
+}
+[data-engine-frost-pane="sidebar"] > canvas {
+  position-anchor: --engine-frost-page;
+}
+[data-engine-frost-layer] > div:first-child {
+  visibility: hidden;
+}

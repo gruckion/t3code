@@ -46457,5 +46457,52 @@
   "afaf5d1cdbbb7e0e": "Przygotowywanie modelu głosu na żywo…",
   "70c601990cc16cdc": "Głos na żywo wymaga lokalnej transkrypcji",
   "5479be0be707a237": "Uruchom głos na żywo",
-  "7e6744d8b6db5d3b": "Wybierz model mowy środowiska w Ustawienia → Głos."
+  "7e6744d8b6db5d3b": "Wybierz model mowy środowiska w Ustawienia → Głos.",
+  "45cb3e35e8555473": [
+    "Turn on ",
+    [
+      "name"
+    ]
+  ],
+  "e7f0726d3c7fdfbe": "Plugin to install",
+  "cb274898a9dd146a": "more plugin status lines",
+  "bcf71e4ca97f320e": "Add marketplace",
+  "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
+  "aeae9d7b223af7fd": "No mods installed",
+  "cf1e61138f3031d0": [
+    "Options for ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "1fb3b4da8b52baac": [
+    "At most ",
+    [
+      "max"
+    ]
+  ],
+  "edafaa5c95ede90b": "Install plugin",
+  "cdaf800cb6a5cd02": "Plugin status lines",
+  "a546303645b40421": "Marketplace source",
+  "24f86d2583eb1d25": [
+    "At least ",
+    [
+      "min"
+    ]
+  ],
+  "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
+  "b848773fd942cc02": "Install",
+  "b99a29f5b17c2379": "Mods",
+  "7db402784658e936": "Enter a number",
+  "7e1628e78b2e4870": "Options",
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ],
+  "bd80cbc022d1983b": "more plugin status line",
+  "c1f57ac275e3cf3a": "Reading Claude's plugins…",
+  "fd8c7c8efccc6d9f": "Nothing to show yet"
 }

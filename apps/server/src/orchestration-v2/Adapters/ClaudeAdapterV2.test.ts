@@ -33,6 +33,7 @@ import {
   ClaudeSettings,
   EnvironmentId,
   MessageId,
+  MOD_UI_CAPABILITY,
   type ModelSelection,
   NodeId,
   type OrchestrationV2AppThread,
@@ -1718,6 +1719,8 @@ describe("ClaudeAdapterV2 approvals, permissions, settings restrictions & plan m
                   multiSelect: true,
                 },
               ],
+              // Claude Code's own asks carry metadata it reads back from the answer.
+              metadata: { source: "mod_hot_reload" },
             },
             toolUseID: "tool-question-full-access",
           })
@@ -1741,6 +1744,7 @@ describe("ClaudeAdapterV2 approvals, permissions, settings restrictions & plan m
                 multiSelect: true,
               },
             ],
+            metadata: { source: "mod_hot_reload" },
             answers: { [longQuestion]: "Production, Staging" },
           },
           toolUseID: "tool-question-full-access",
@@ -6322,6 +6326,131 @@ describe("ClaudeAdapterV2 streaming, thinking, tool outputs, errors, usage & com
   );
 });
 
+describe("ClaudeAdapterV2 mod UI", () => {
+  it.effect("starts the CLI with no turn so it draws mods, and its first turn reuses it", () =>
+    Effect.gen(function* () {
+      const uiRequests: Array<string> = [];
+      const h = yield* makeClaudeHarness({
+        query: {
+          modUi: {
+            uiRequest: (request) =>
+              Effect.sync(() => {
+                uiRequests.push(request.subtype);
+                return request.subtype === "ui_panes" ? { panes: [] } : {};
+              }),
+            startupCapabilities: Effect.succeed(new Set([MOD_UI_CAPABILITY])),
+          },
+        },
+      });
+      const modUi = h.runtime.modUi;
+      assert.isDefined(modUi);
+      if (modUi === undefined) return;
+      const wake = {
+        appThread: h.thread.appThread,
+        providerThread: h.providerThread,
+        modelSelection: CLAUDE_TEST_MODEL_SELECTION,
+        runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
+      };
+      yield* modUi.wake(wake);
+      assert.equal(h.claude.processCount(), 1);
+      assert.deepEqual(h.claude.offers(), []);
+      assert.deepEqual(uiRequests, ["ui_attach", "ui_panes"]);
+      yield* h.harness.awaitMatchingEvent(
+        (event) => event.type === "mod_ui.pushed" && event.push.type === "serving",
+        "mod UI serving",
+      );
+      // A mod's toast between turns (its ui.fault hook) still reaches the page.
+      yield* h.claude.emitAndWait(
+        F.raw({ type: "system", subtype: "ui_toast", plugin: "p", text: "fault", timeout_ms: 4000 }),
+      );
+      yield* h.harness.awaitMatchingEvent(
+        (event) => event.type === "mod_ui.pushed" && event.push.type === "toast",
+        "mod UI toast",
+      );
+      // A second page, or a page that comes back, finds the process running.
+      yield* modUi.wake(wake);
+      yield* h.startTurn("hello", { nativeThreadHasTurns: true });
+      assert.equal(h.claude.processCount(), 1);
+      assert.equal(h.claude.offers().length, 1);
+      assert.deepEqual(uiRequests, ["ui_attach", "ui_panes"]);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("shows the CLI's ask that arrives after its turn ended in that turn", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Write a mod.");
+      yield* h.finishTurn("Done.");
+      // Claude Code asks to turn on the mods it wrote once the turn's result is out.
+      const question = "Turn on the mods Claude writes in this session?";
+      const ask = {
+        questions: [
+          {
+            header: "Mods",
+            question,
+            options: [
+              { label: "Turn on", description: "They'll load now." },
+              { label: "Not now", description: "Nothing new loads until the next session." },
+            ],
+            multiSelect: false,
+          },
+        ],
+        metadata: { source: "mod_hot_reload" },
+      };
+      const decision = yield* h.claude
+        .requestToolPermission({
+          toolName: "AskUserQuestion",
+          toolInput: ask,
+          toolUseID: "ask-after-turn",
+          requestId: "request-ask-after-turn",
+        })
+        .pipe(Effect.forkScoped);
+      const request = yield* h.harness.awaitRequest((r) => r.kind === "user_input");
+      yield* h.runtime.respondToRuntimeRequest({
+        requestId: request.id,
+        answers: { [question]: ["Turn on"] },
+      });
+      assert.deepEqual(yield* Fiber.join(decision), {
+        behavior: "allow",
+        updatedInput: { ...ask, answers: { [question]: "Turn on" } },
+        toolUseID: "ask-after-turn",
+      });
+      // Only asks reach the user then; a tool with no turn to run in is still refused.
+      const toolDecision = yield* h.claude.requestToolPermission({
+        toolName: "Read",
+        toolInput: { file_path: "README.md" },
+        toolUseID: "read-after-turn",
+        requestId: "request-read-after-turn",
+      });
+      assert.equal(toolDecision?.behavior, "deny");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("passes a mod's toast and status pushed between turns to the client", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness();
+      yield* h.startTurn("Hello.");
+      yield* h.finishTurn("Hi.");
+      // No turn runs now: a mod's timer fires a toast and sets its status line.
+      yield* h.claude.emitAll([
+        F.raw({ type: "system", subtype: "ui_toast", plugin: "p3b", text: "later", timeout_ms: 9000 }),
+        F.raw({ type: "system", subtype: "ui_status", plugin: "p3b", text: "idle status" }),
+      ]);
+      yield* h.harness.awaitMatchingEvent(
+        () => h.harness.eventsOf("mod_ui.pushed").length === 2,
+        "two mod UI pushes",
+      );
+      assert.deepEqual(
+        h.harness.eventsOf("mod_ui.pushed").map((event) => event.push),
+        [
+          { type: "toast", plugin: "p3b", text: "later", timeoutMs: 9000 },
+          { type: "status", plugin: "p3b", text: "idle status" },
+        ],
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+});
+
 describe("ClaudeAdapterV2 rollback", () => {
   it.effect.each([
     { kind: "fork with inherited head", fork: true, headMessageId: "remapped-inherited-head" },
@@ -7936,9 +8065,9 @@ describe("ClaudeAdapterV2 background tasks, wakes, ScheduleWakeup, Monitor, Stop
       }).pipe(Effect.provide(layerAdapterTest)),
   );
 
-  // regression: #17531 a mod holding a tool behind a focused pane fails the turn; passive pane keeps running
+  // regression: #17531 T3 hosts mod panes, so a pane that asks for focus no longer fails the turn
   it.effect.each([
-    { label: "fails a turn whose mod requests focus for a pane T3 cannot show", focus: true },
+    { label: "keeps a turn running when a mod pane asks for focus", focus: true },
     { label: "keeps a turn running beside a passive mod pane", focus: false },
   ] as const)("$label", ({ focus }) =>
     Effect.gen(function* () {
@@ -7968,14 +8097,8 @@ describe("ClaudeAdapterV2 background tasks, wakes, ScheduleWakeup, Monitor, Stop
           h.harness.eventsOf("turn_item.updated").some((e) => e.turnItem.type === "system_notice"),
       );
       const [terminal] = h.harness.terminals();
-      if (!focus) {
-        assert.isUndefined(terminal);
-        return;
-      }
-      assert.equal(terminal?.status, "failed");
-      if (terminal?.status !== "failed") return;
-      assert.include(terminal.failure.message, "blast-radius");
-      yield* Deferred.await(closed);
+      assert.isUndefined(terminal);
+      assert.isFalse(yield* Deferred.isDone(closed));
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 

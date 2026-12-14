@@ -4,7 +4,10 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
   isOrchestrationV2WorkActive,
+  EMPTY_MOD_UI_PANE_ROSTER,
   ModelSelection,
+  type ModUiPaneRoster,
+  type ModUiPush,
   type OrchestrationV2AppThread,
   OrchestrationV2DomainEvent,
   OrchestrationV2ProviderSession,
@@ -37,6 +40,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -356,6 +360,53 @@ export interface ProviderSessionManagerV2Shape {
   readonly subscribePromptSuggestion: (
     threadId: ThreadId,
   ) => Stream.Stream<OrchestrationV2PromptSuggestion>;
+  /** A Claude thread's mod UI: a snapshot, then every push and host ask. Live only. */
+  readonly subscribeModUi: (threadId: ThreadId) => Stream.Stream<ModUiPush>;
+}
+
+interface ModUiThreadState {
+  readonly serving: boolean;
+  readonly panes: ModUiPaneRoster;
+  readonly statuses: ReadonlyMap<string, string>;
+  /** The session's last slash command list, replayed to a client that subscribes later. */
+  readonly commands: Extract<ModUiPush, { type: "commands" }> | null;
+  /**
+   * The last log line and when it came. A `session.start` hook logs before the page subscribes,
+   * so a client that subscribes while the line still shows gets it too.
+   */
+  readonly log: { readonly push: Extract<ModUiPush, { type: "log" }>; readonly at: number } | null;
+}
+
+/** How long a mod's log line shows in the footer, as on Desktop. */
+const MOD_UI_LOG_LINE_MS = 10_000;
+
+const EMPTY_MOD_UI_STATE: ModUiThreadState = {
+  serving: false,
+  panes: EMPTY_MOD_UI_PANE_ROSTER,
+  statuses: new Map(),
+  commands: null,
+  log: null,
+};
+
+function nextModUiState(state: ModUiThreadState, push: ModUiPush, now: number): ModUiThreadState {
+  switch (push.type) {
+    case "serving":
+      return push.serving ? { ...state, serving: true } : EMPTY_MOD_UI_STATE;
+    case "panes":
+      return { ...state, panes: push.roster };
+    case "status": {
+      const statuses = new Map(state.statuses);
+      if (push.text === null) statuses.delete(push.plugin);
+      else statuses.set(push.plugin, push.text);
+      return { ...state, statuses };
+    }
+    case "commands":
+      return { ...state, commands: push };
+    case "log":
+      return { ...state, log: { push, at: now } };
+    default:
+      return state;
+  }
 }
 
 export class ProviderSessionManagerV2 extends Context.Service<
@@ -555,6 +606,22 @@ export const layerWithOptions = (
       const promptSuggestionStore = yield* SubscriptionRef.make<
         ReadonlyMap<ThreadId, NonNullable<OrchestrationV2PromptSuggestion>>
       >(new Map());
+      const modUiStates = yield* Ref.make<ReadonlyMap<ThreadId, ModUiThreadState>>(new Map());
+      const modUiPushes = yield* PubSub.unbounded<{
+        readonly threadId: ThreadId;
+        readonly push: ModUiPush;
+      }>();
+      // Pages drawing a thread's mod UI. Claude Desktop keeps a shown session's process, so its mods
+      // stay drawn between turns; a session with a viewed mod UI is not released for being idle.
+      const modUiViewers = yield* Ref.make<ReadonlyMap<ThreadId, number>>(new Map());
+      const viewModUi = (threadId: ThreadId, delta: 1 | -1) =>
+        Ref.update(modUiViewers, (current) => {
+          const count = (current.get(threadId) ?? 0) + delta;
+          const viewers = new Map(current);
+          if (count > 0) viewers.set(threadId, count);
+          else viewers.delete(threadId);
+          return viewers;
+        });
       const idAllocator = yield* IdAllocator.IdAllocatorV2;
       const providerEventIngestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
       const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
@@ -1983,9 +2050,15 @@ export const layerWithOptions = (
           const hasListeningAgentServer = runtimeProcessBound
             ? false
             : yield* hasListeningAgentServerFor(entry.attachedThreadIds);
+          const viewers = yield* Ref.get(modUiViewers);
+          const states = yield* Ref.get(modUiStates);
+          const hasViewedModUi = [...entry.attachedThreadIds].some(
+            (threadId) => viewers.has(threadId) && states.get(threadId)?.serving === true,
+          );
           const hasPendingWork =
             hasPendingRuntimeWork ||
             hasListeningAgentServer ||
+            hasViewedModUi ||
             // Closing now would skip the archive of a child whose parent has not taken its result.
             Option.isSome(
               yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
@@ -1998,7 +2071,7 @@ export const layerWithOptions = (
             const now = yield* Clock.currentTimeMillis;
             const pinnedSinceMs = entry.pinnedSinceMs ?? now;
             // Closing the process would kill work that ends with it, so only cap pins it would survive.
-            const processBound = runtimeProcessBound || hasListeningAgentServer;
+            const processBound = runtimeProcessBound || hasListeningAgentServer || hasViewedModUi;
             if (processBound || now - pinnedSinceMs < maxIdlePinMs) {
               const shouldContinuePin = yield* Ref.modify(sessions, (latest) => {
                 const latestEntry = latest.get(key);
@@ -2021,6 +2094,7 @@ export const layerWithOptions = (
                 providerSessionId: input.providerSessionId,
                 pinnedForMs: now - pinnedSinceMs,
                 ...(hasListeningAgentServer ? { listeningAgentServer: true } : {}),
+                ...(hasViewedModUi ? { viewedModUi: true } : {}),
               });
               return "retry";
             }
@@ -3311,6 +3385,25 @@ export const layerWithOptions = (
                 Effect.andThen(commandOutput.append(nativeEvent)),
               );
             }
+            if (nativeEvent.type === "mod_ui.pushed") {
+              const { threadId, push } = nativeEvent;
+              return Clock.currentTimeMillis.pipe(
+                Effect.flatMap((now) =>
+                  Ref.update(modUiStates, (current) => {
+                    const next = nextModUiState(
+                      current.get(threadId) ?? EMPTY_MOD_UI_STATE,
+                      push,
+                      now,
+                    );
+                    const states = new Map(current);
+                    if (next === EMPTY_MOD_UI_STATE) states.delete(threadId);
+                    else states.set(threadId, next);
+                    return states;
+                  }),
+                ),
+                Effect.andThen(PubSub.publish(modUiPushes, { threadId, push })),
+              );
+            }
             // A query process can exit under a live session, after the run's last event.
             if (nativeEvent.type === "background_work.lost") {
               return writeReleasedWorkNote({
@@ -4144,6 +4237,36 @@ export const layerWithOptions = (
             loadedProviderThreadKeyByThread.delete(input.threadId);
             return new Map(current).set(key, { ...entry, loadedProviderThreadKeyByThread });
           }),
+        subscribeModUi: (threadId) =>
+          Stream.unwrap(
+            Effect.gen(function* () {
+              const subscription = yield* PubSub.subscribe(modUiPushes);
+              yield* viewModUi(threadId, 1);
+              const state = (yield* Ref.get(modUiStates)).get(threadId) ?? EMPTY_MOD_UI_STATE;
+              const snapshot: ModUiPush = {
+                type: "snapshot",
+                serving: state.serving,
+                panes: state.panes,
+                statuses: [...state.statuses].map(([plugin, text]) => ({ plugin, text })),
+              };
+              const now = yield* Clock.currentTimeMillis;
+              const log =
+                state.log !== null && now - state.log.at < MOD_UI_LOG_LINE_MS
+                  ? [state.log.push]
+                  : [];
+              return Stream.concat(
+                Stream.fromIterable([
+                  snapshot,
+                  ...(state.commands === null ? [] : [state.commands]),
+                  ...log,
+                ]),
+                Stream.fromSubscription(subscription).pipe(
+                  Stream.filter((entry) => entry.threadId === threadId),
+                  Stream.map((entry) => entry.push),
+                ),
+              ).pipe(Stream.ensuring(viewModUi(threadId, -1)));
+            }),
+          ),
         // Stored suggestions can outlive a deleted thread, so check the thread before serving one.
         subscribePromptSuggestion: (threadId) =>
           SubscriptionRef.changes(promptSuggestionStore).pipe(

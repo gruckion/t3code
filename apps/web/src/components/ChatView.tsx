@@ -3,6 +3,10 @@ import { LiveVoiceThreadSync } from "./chat/LiveVoiceThreadSync";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
+import { ModBesidePrompt } from "~/claudeMods/ModBesidePrompt";
+import { ModUiHost } from "~/claudeMods/ModUiHost";
+import { ModPaneRosterSync } from "~/claudeMods/ModPaneSurface";
+import { ModUiThreadProvider } from "~/claudeMods/ModUiThread";
 import {
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
@@ -4311,7 +4315,17 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
+                    {activeThreadRef !== null && isServerThread ? (
+                      <ModUiHost
+                        threadRef={activeThreadRef}
+                        isWorking={isWorking}
+                        cwd={gitCwd === null ? undefined : gitCwd}
+                      />
+                    ) : null}
                     <div className="relative">
+                      {activeThreadRef !== null && isServerThread ? (
+                        <ModBesidePrompt isWorking={isWorking} />
+                      ) : null}
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
@@ -4839,7 +4853,15 @@ export default function ChatView(props: ChatViewProps) {
       checkpoints={serverProjection?.checkpoints}
       checkpointScopes={serverProjection?.checkpointScopes}
     >
-      {content}
+      <ModUiThreadProvider
+        threadRef={isServerThread ? activeThreadRef : null}
+        cwd={gitCwd === null ? undefined : gitCwd}
+      >
+        {activeThreadRef !== null && isServerThread && !embedded ? (
+          <ModPaneRosterSync threadRef={activeThreadRef} />
+        ) : null}
+        {content}
+      </ModUiThreadProvider>
     </FileMetadataThreadProvider>
   );
 }

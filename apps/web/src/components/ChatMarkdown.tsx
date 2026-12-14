@@ -1,4 +1,5 @@
 import { m } from "../i18n/messages";
+import { useModMenu } from "~/claudeMods/useModContextMenu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
@@ -1427,6 +1428,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
   },
   a: function MarkdownAnchor({ node, href, children, title: _title, ...props }) {
     const gt = useGT();
+    const modMenu = useModMenu();
     const {
       canOperateHost,
       canOperatePreview,
@@ -1685,6 +1687,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
             const api = readLocalApi();
             if (!api) return;
             const source = contextMenuSourceOf(event);
+            const withModRows = modMenu === null ? null : modMenu(event.target);
             const threadLinkAction = !canOperateHost
               ? undefined
               : linkedThreadPullRequestFor(href) !== null
@@ -1697,7 +1700,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
               canOpenInPreview,
               threadLinkAction,
               position: { x: event.clientX, y: event.clientY },
-              showContextMenu: (items, position) => api.contextMenu.show(items, position, source),
+              showContextMenu: (items, position) =>
+                withModRows === null
+                  ? api.contextMenu.show(items, position, source)
+                  : withModRows(items, (all) => api.contextMenu.show(all, position, source)),
               openInPreview: async (target) => {
                 const result = await openExternalLinkInPreview(target);
                 if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
