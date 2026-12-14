@@ -1,4 +1,5 @@
 import {
+  ClaudeModsCommandError,
   AgentToolsListError,
   GitCommandError,
   OrchestrationDispatchCommandError,
@@ -38,6 +39,13 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
+import {
+  addClaudeModMarketplace,
+  configureClaudeMod,
+  installClaudeMod,
+  listClaudeMods,
+  setClaudeModEnabled,
+} from "./claudeMods/ClaudeModsSettings.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
 import {
   AcpRegistryOperationError,
@@ -157,6 +165,7 @@ import * as ThreadManagementService from "./orchestration-v2/ThreadManagementSer
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
+import * as ModUiRequests from "./modUi/ModUiRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
@@ -2076,6 +2085,7 @@ export const layerWsRpc = (
 
       const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
+      const modUiRequests = yield* ModUiRequests.ModUiRequests;
       const mcpSignIn = yield* McpSignIn.McpSignIn;
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
       const canManageProviders = currentSession.scopes.includes(AuthProvidersManageScope);
@@ -2197,6 +2207,12 @@ export const layerWsRpc = (
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
+      const claudeModsSettings = serverSettings.getSettings.pipe(
+        Effect.mapError(
+          (cause) =>
+            new ClaudeModsCommandError({ reason: "The server settings could not be read.", cause }),
+        ),
+      );
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
       const peerLinks = yield* PeerLinks.PeerLinks;
@@ -3540,6 +3556,12 @@ export const layerWsRpc = (
         [WS_METHODS.mcpAppsToolInfo]: (input) => mcpAppRequests.toolInfo(input),
         [WS_METHODS.mcpAppsUpdateModelContext]: (input) => mcpAppRequests.updateModelContext(input),
         [WS_METHODS.mcpAppsReadResource]: (input) => mcpAppRequests.readResource(input),
+        [WS_METHODS.modUiSubscribe]: (input) => modUiRequests.subscribe(input.threadId),
+        [WS_METHODS.modUiRender]: (input) => modUiRequests.render(input),
+        [WS_METHODS.modUiAct]: (input) => modUiRequests.act(input),
+        [WS_METHODS.modUiClientModule]: (input) => modUiRequests.clientModule(input),
+        [WS_METHODS.modUiPanes]: (input) => modUiRequests.panes(input.threadId),
+        [WS_METHODS.modUiAnswer]: (input) => modUiRequests.answer(input),
         [WS_METHODS.providerMcpSignInStart]: (input) => mcpSignIn.start(input),
         [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
         [WS_METHODS.mcpGatewayServers]: () => mcpSignIn.gatewayServers,
@@ -3693,6 +3715,24 @@ export const layerWsRpc = (
             Effect.andThen(peerLinkRequests.answer(input)),
           ),
         [WS_METHODS.toolsAgentMcpServers]: () => agentMcpServers.list,
+        [WS_METHODS.claudeModsList]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => listClaudeMods(settings, input.instanceId)),
+          ),
+        [WS_METHODS.claudeModsSetEnabled]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => setClaudeModEnabled(settings, input)),
+          ),
+        [WS_METHODS.claudeModsConfigure]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => configureClaudeMod(settings, input)),
+          ),
+        [WS_METHODS.claudeModsInstall]: (input) =>
+          claudeModsSettings.pipe(Effect.flatMap((settings) => installClaudeMod(settings, input))),
+        [WS_METHODS.claudeModsAddMarketplace]: (input) =>
+          claudeModsSettings.pipe(
+            Effect.flatMap((settings) => addClaudeModMarketplace(settings, input)),
+          ),
         [WS_METHODS.toolsList]: Effect.fnUntraced(function* (input) {
           const thread =
             input.threadId === undefined

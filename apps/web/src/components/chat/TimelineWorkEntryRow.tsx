@@ -1,4 +1,10 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
+import { ModSite } from "../../claudeMods/ModSite";
+import {
+  useHookedFor,
+  useInstanceInvalidation,
+  useModUiThread,
+} from "../../claudeMods/ModUiThread";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog";
 import {
   getQuestionAnswerHistory,
@@ -343,12 +349,65 @@ type WorkEntryRowProps = {
   groupAnchorKey?: string;
 };
 
+type TurnItem = NonNullable<TimelineWorkEntry["projectedItem"]>["item"];
+
+/** Desktop's ToolUse props for a Claude tool call, named as the CLI names the tool. */
+export function claudeToolUse(item: TurnItem) {
+  const id = item.nativeItemRef?.nativeId;
+  if (id === undefined || id === null) return null;
+  const call = claudeToolCall(item);
+  if (call === null) return null;
+  return {
+    tool_use_id: id,
+    tool: call.tool,
+    input: withoutUndefined(call.input),
+    isRunning: item.status === "running" || item.status === "pending" || item.status === "waiting",
+    isErrored: item.status === "failed",
+    isInterrupted: item.status === "interrupted" || item.status === "cancelled",
+    // JSON has no undefined; a call with no output yet sends none, as the CLI's own props do.
+    ...(call.output === undefined ? {} : { output: call.output }),
+  };
+}
+
+/** The input object without its unset fields, which JSON cannot carry. */
+function withoutUndefined(input: unknown): unknown {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) return input;
+  return Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+}
+
+function claudeToolCall(item: TurnItem): { tool: string; input: unknown; output: unknown } | null {
+  switch (item.type) {
+    case "command_execution":
+      return { tool: "Bash", input: { command: item.input }, output: item.output };
+    case "file_change":
+      return item.oldStr === undefined
+        ? { tool: "Write", input: { file_path: item.fileName, content: item.newStr }, output: null }
+        : {
+            tool: "Edit",
+            input: { file_path: item.fileName, old_string: item.oldStr, new_string: item.newStr },
+            output: null,
+          };
+    case "file_search":
+      return { tool: "Grep", input: { pattern: item.pattern }, output: null };
+    case "web_search":
+      return { tool: "WebSearch", input: { query: item.patterns?.[0] }, output: null };
+    case "dynamic_tool":
+      return item.toolName === null
+        ? null
+        : { tool: item.toolName, input: item.input, output: item.output };
+    default:
+      return null;
+  }
+}
+
 export const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const item = props.workEntry.projectedItem?.item;
   const childThreadId =
     item?.type === "notification" ? notificationChildThreadId(item.source) : undefined;
   if (item?.type !== "notification" || childThreadId === undefined) {
-    return <WorkEntryLogRow {...props} />;
+    const toolUse = item === undefined ? null : claudeToolUse(item);
+    if (toolUse === null) return <WorkEntryLogRow {...props} />;
+    return <ModToolRows {...props} toolUse={toolUse} />;
   }
   const ctx = use(TimelineRowCtx);
   return (
@@ -394,6 +453,109 @@ export function ViewedImagesTimelineRow({
         ) : null;
       })}
     </div>
+  );
+}
+
+type ClaudeToolUse = NonNullable<ReturnType<typeof claudeToolUse>>;
+
+/**
+ * A Claude tool row as Desktop draws it for mods: the ToolUse site, then the ToolResult block.
+ * Desktop sends a finished call's output with both, so a mod such as easel can draw from it.
+ */
+function ModToolRows(props: WorkEntryRowProps & { readonly toolUse: ClaudeToolUse }) {
+  const { toolUse, ...rowProps } = props;
+  const groupView = use(WorkGroupViewCtx);
+  const thread = useModUiThread();
+  const view = thread === null ? null : thread.view;
+  const useSeq = useInstanceInvalidation(view, { component: "ToolUse" });
+  const resultSeq = useInstanceInvalidation(view, { component: "ToolResult" });
+  const isUseHooked = useHookedFor(thread, "ToolUse", useSeq) !== false;
+  const isResultHooked = useHookedFor(thread, "ToolResult", resultSeq) !== false;
+  // Desktop asks ToolResult for a finished call that stands alone, never one inside a tool group.
+  const asksResult = thread !== null && isResultHooked && groupView === null && !toolUse.isRunning;
+  const { output, isFetching } = useFullToolOutput(
+    props.workEntry,
+    toolUse,
+    thread !== null && !toolUse.isRunning && (isUseHooked || asksResult),
+  );
+  // The mods are asked once the left-out output is here, as Desktop sends it with the call.
+  if (isFetching) return <WorkEntryLogRow {...rowProps} />;
+  const sent = output === undefined ? toolUse : { ...toolUse, output };
+  return (
+    <>
+      <ModSite
+        component="ToolUse"
+        instanceId={toolUse.tool_use_id}
+        props={sent}
+        renderStock={() => <WorkEntryLogRow {...rowProps} />}
+      />
+      {asksResult && output !== undefined && output !== null ? (
+        <ModToolResult toolUse={toolUse} output={output} />
+      ) : null}
+    </>
+  );
+}
+
+/** A finished call's output: as the transcript holds it, or from its full item when left out. */
+function useFullToolOutput(
+  workEntry: TimelineWorkEntry,
+  toolUse: ClaudeToolUse,
+  isWanted: boolean,
+): { readonly output: unknown; readonly isFetching: boolean } {
+  const ctx = use(TimelineRowCtx);
+  const projected = workEntry.projectedItem;
+  // The transcript leaves out long output; the call's full item carries it.
+  const fetches =
+    isWanted &&
+    toolUse.output === undefined &&
+    projected !== undefined &&
+    turnItemNeedsDetailFetch(projected.item);
+  const detail = useTurnItemDetail(
+    fetches && projected !== undefined
+      ? {
+          environmentId: ctx.activeThreadEnvironmentId,
+          threadId: projected.sourceThreadId,
+          itemId: projected.sourceItemId,
+          revision: turnItemDetailRevision(projected.item),
+        }
+      : null,
+    ctx.turnItemSource?.detail,
+  );
+  const fetched = detail.data?.item;
+  const fetchedToolUse = fetched === undefined || fetched === null ? null : claudeToolUse(fetched);
+  if (toolUse.output !== undefined) return { output: toolUse.output, isFetching: false };
+  if (!fetches) return { output: undefined, isFetching: false };
+  return fetchedToolUse === null
+    ? { output: undefined, isFetching: detail.data === null && detail.error === null }
+    : { output: fetchedToolUse.output, isFetching: false };
+}
+
+/**
+ * The result block Desktop asks a mod about under a standalone, finished tool row
+ * (c95e4d2cf `is`, `vs`): a mod may rewrite its `output`, or draw a tree with ink under the row.
+ * T3 keeps a tool's output inside its row, so the block shows only a rewritten output.
+ */
+function ModToolResult({ toolUse, output }: { toolUse: ClaudeToolUse; output: unknown }) {
+  return (
+    <ModSite
+      component="ToolResult"
+      instanceId={toolUse.tool_use_id}
+      props={{
+        tool_use_id: toolUse.tool_use_id,
+        tool: toolUse.tool,
+        output,
+        isErrored: toolUse.isErrored,
+      }}
+      placement="inkOnly"
+      renderStock={(props) => {
+        const shown = props["output"];
+        return typeof shown === "string" && shown !== output ? (
+          <WorkLogDetails>
+            <pre className={toolCallExpandedBodyClassName}>{shown}</pre>
+          </WorkLogDetails>
+        ) : null;
+      }}
+    />
   );
 }
 

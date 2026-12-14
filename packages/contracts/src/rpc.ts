@@ -23,6 +23,20 @@ import {
   McpAppUpdateModelContextInput,
 } from "./mcpApps.ts";
 import {
+  ModUiActInput,
+  ModUiActionAnswer,
+  ModUiAnswerInput,
+  ModUiClientModule,
+  ModUiClientModuleInput,
+  ModUiPaneRoster,
+  ModUiPanesInput,
+  ModUiPush,
+  ModUiRenderAnswer,
+  ModUiRenderInput,
+  ModUiRequestError,
+  ModUiSubscribeInput,
+} from "./modUi.ts";
+import {
   PeerLink,
   PeerLinkClientPairingInput,
   PeerLinkLinkPairingInput,
@@ -61,6 +75,15 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.ts";
+import {
+  ClaudeModsAddMarketplaceInput,
+  ClaudeModsCommandError,
+  ClaudeModsConfigureInput,
+  ClaudeModsInstallInput,
+  ClaudeModsInstanceInput,
+  ClaudeModsList,
+  ClaudeModsSetEnabledInput,
+} from "./claudeMods.ts";
 import { SecretSourceCheckResult } from "./settingsSecretValue.ts";
 import { SecretReference } from "./secretReference.ts";
 import {
@@ -552,6 +575,12 @@ export const WS_METHODS = {
   mcpAppsCallTool: "mcpApps.callTool",
   mcpAppsToolInfo: "mcpApps.toolInfo",
   mcpAppsReadResource: "mcpApps.readResource",
+  modUiSubscribe: "modUi.subscribe",
+  modUiRender: "modUi.render",
+  modUiAct: "modUi.act",
+  modUiClientModule: "modUi.clientModule",
+  modUiPanes: "modUi.panes",
+  modUiAnswer: "modUi.answer",
   mcpAppsUpdateModelContext: "mcpApps.updateModelContext",
 
   providerUploadFeedback: "provider.uploadFeedback",
@@ -630,6 +659,11 @@ export const WS_METHODS = {
   serverRefreshProviders: "server.refreshProviders",
   toolsList: "tools.list",
   toolsAgentMcpServers: "tools.agentMcpServers",
+  claudeModsList: "claudeMods.list",
+  claudeModsSetEnabled: "claudeMods.setEnabled",
+  claudeModsConfigure: "claudeMods.configure",
+  claudeModsInstall: "claudeMods.install",
+  claudeModsAddMarketplace: "claudeMods.addMarketplace",
   serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
@@ -1009,6 +1043,35 @@ const WsToolsAgentMcpServersRpc = Rpc.make(WS_METHODS.toolsAgentMcpServers, {
   payload: Schema.Struct({}),
   success: AgentMcpServers,
   error: EnvironmentAuthorizationError,
+});
+
+const ClaudeModsRpcError = Schema.Union([ClaudeModsCommandError, EnvironmentAuthorizationError]);
+
+/** The mods a Claude instance's Claude Code has installed, with their options. */
+const WsClaudeModsListRpc = Rpc.make(WS_METHODS.claudeModsList, {
+  payload: ClaudeModsInstanceInput,
+  success: ClaudeModsList,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsSetEnabledRpc = Rpc.make(WS_METHODS.claudeModsSetEnabled, {
+  payload: ClaudeModsSetEnabledInput,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsConfigureRpc = Rpc.make(WS_METHODS.claudeModsConfigure, {
+  payload: ClaudeModsConfigureInput,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsInstallRpc = Rpc.make(WS_METHODS.claudeModsInstall, {
+  payload: ClaudeModsInstallInput,
+  error: ClaudeModsRpcError,
+});
+
+const WsClaudeModsAddMarketplaceRpc = Rpc.make(WS_METHODS.claudeModsAddMarketplace, {
+  payload: ClaudeModsAddMarketplaceInput,
+  error: ClaudeModsRpcError,
 });
 
 const WsServerRunStorageCleanupRpc = Rpc.make(WS_METHODS.serverRunStorageCleanup, {
@@ -1946,6 +2009,40 @@ const WsAttachmentsDeleteRpc = Rpc.make(WS_METHODS.attachmentsDelete, {
   error: EnvironmentAuthorizationError,
 });
 
+const ModUiRpcError = Schema.Union([ModUiRequestError, EnvironmentAuthorizationError]);
+/** A Claude thread's live mod UI: a snapshot, then pushes and asks. Never persisted. */
+const WsModUiSubscribeRpc = Rpc.make(WS_METHODS.modUiSubscribe, {
+  payload: ModUiSubscribeInput,
+  success: ModUiPush,
+  error: ModUiRpcError,
+  stream: true,
+});
+const WsModUiRenderRpc = Rpc.make(WS_METHODS.modUiRender, {
+  payload: ModUiRenderInput,
+  success: ModUiRenderAnswer,
+  error: ModUiRpcError,
+});
+const WsModUiActRpc = Rpc.make(WS_METHODS.modUiAct, {
+  payload: ModUiActInput,
+  success: ModUiActionAnswer,
+  error: ModUiRpcError,
+});
+const WsModUiClientModuleRpc = Rpc.make(WS_METHODS.modUiClientModule, {
+  payload: ModUiClientModuleInput,
+  success: ModUiClientModule,
+  error: ModUiRpcError,
+});
+const WsModUiPanesRpc = Rpc.make(WS_METHODS.modUiPanes, {
+  payload: ModUiPanesInput,
+  success: ModUiPaneRoster,
+  error: ModUiRpcError,
+});
+const WsModUiAnswerRpc = Rpc.make(WS_METHODS.modUiAnswer, {
+  payload: ModUiAnswerInput,
+  success: Schema.Void,
+  error: ModUiRpcError,
+});
+
 const WsMcpAppsCallToolRpc = Rpc.make(WS_METHODS.mcpAppsCallTool, {
   payload: McpAppCallToolInput,
   success: McpAppCallToolResult,
@@ -2727,6 +2824,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerRefreshProvidersRpc,
   WsToolsListRpc,
   WsToolsAgentMcpServersRpc,
+  WsClaudeModsListRpc,
+  WsClaudeModsSetEnabledRpc,
+  WsClaudeModsConfigureRpc,
+  WsClaudeModsInstallRpc,
+  WsClaudeModsAddMarketplaceRpc,
   WsServerUpdateProviderRpc,
   WsProviderConsumeResetCreditRpc,
   WsProviderAuthStartRpc,
@@ -2893,6 +2995,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsAttachmentsCreateUploadUrlRpc,
   WsAttachmentsDeleteRpc,
   WsMcpAppsCallToolRpc,
+  WsModUiSubscribeRpc,
+  WsModUiRenderRpc,
+  WsModUiActRpc,
+  WsModUiClientModuleRpc,
+  WsModUiPanesRpc,
+  WsModUiAnswerRpc,
   WsMcpAppsToolInfoRpc,
   WsMcpAppsReadResourceRpc,
   WsMcpAppsUpdateModelContextRpc,

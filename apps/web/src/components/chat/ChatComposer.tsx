@@ -1,6 +1,7 @@
 import { copySnapshot } from "./copySnapshot";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
+import { useModUiThread } from "../../claudeMods/ModUiThread";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -267,6 +268,9 @@ import {
 } from "./ComposerAttachmentStrip";
 import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
+import { ModComposerFooter } from "~/claudeMods/ModComposerFooter";
+import { ModQuestionCard } from "~/claudeMods/ModQuestionCard";
+import { clearModPromptSuggestion, useModPromptSuggestion } from "~/claudeMods/modPromptSuggestion";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";
@@ -1256,9 +1260,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProviderSkills = selectedProviderStatus
     ? resolveProviderSkillsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SKILLS;
-  const selectedProviderSlashCommands = selectedProviderStatus
+  const providerSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
+  // A live Claude session lists the commands its mods register as they change.
+  const modCommands = useModUiThread()?.view.commands;
+  const selectedProviderSlashCommands =
+    modCommands === undefined || modCommands === null
+      ? providerSlashCommands
+      : [
+          ...modCommands,
+          ...providerSlashCommands.filter(
+            (command) => !modCommands.some((modCommand) => modCommand.name === command.name),
+          ),
+        ];
   const { refresh: refreshWorkspaceSnapshotOnTyping, scanning: workspaceSkillsScanning } =
     useProviderWorkspaceSnapshotRefresh({
       environmentId,
@@ -3025,11 +3040,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const expandMobileComposerStable = useStableCallback(expandMobileComposer);
 
   // Escape dismisses the suggestion so Tab moves focus again.
-  const { suggestion: promptSuggestion, dismiss: dismissPromptSuggestion } = usePromptSuggestion(
-    environmentId,
-    activeThread,
-    activeThreadRuns,
-  );
+  const { suggestion: cliPromptSuggestion, dismiss: dismissCliPromptSuggestion } =
+    usePromptSuggestion(environmentId, activeThread, activeThreadRuns);
+  // A mod's `$.prompt.suggest` takes the CLI suggestion's place, as on Claude Desktop.
+  const modPromptSuggestion = useModPromptSuggestion(routeThreadRef);
+  const promptSuggestion = modPromptSuggestion === null ? cliPromptSuggestion : modPromptSuggestion;
+  const dismissPromptSuggestion = () => {
+    clearModPromptSuggestion(routeThreadRef);
+    dismissCliPromptSuggestion();
+  };
   // After /clear the next message starts a fresh session that cannot see what the suggestion refers to.
   const freshSessionArmed = useFreshSessionArmed(scopedThreadKey(routeThreadRef));
   // Offered only where the default placeholder would show, so it never hides a pending question.
@@ -4566,22 +4585,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
-                {pendingUserInputs.length > 0 ? (
-                  <ComposerPendingUserInputPanel
-                    pendingUserInputs={pendingUserInputs}
-                    cwd={gitCwd ?? undefined}
-                    threadRef={routeThreadRef}
-                    disabled={!canOperateThread}
-                    respondingRequestIds={
-                      activePendingIsResponding && activePendingUserInput
-                        ? [...respondingRequestIds, activePendingUserInput.requestId]
-                        : respondingRequestIds
-                    }
-                    answers={activePendingDraftAnswers}
-                    questionIndex={activePendingQuestionIndex}
-                    onToggleOption={onSelectActivePendingUserInputOption}
-                    onAdvance={onAdvanceActivePendingUserInput}
-                    onDismiss={onDismissActivePendingUserInput}
+                {activePendingUserInput !== null ? (
+                  <ModQuestionCard
+                    prompt={activePendingUserInput}
+                    renderCard={(prompt) => (
+                      <ComposerPendingUserInputPanel
+                        pendingUserInputs={[prompt, ...pendingUserInputs.slice(1)]}
+                        cwd={gitCwd ?? undefined}
+                        threadRef={routeThreadRef}
+                        disabled={!canOperateThread}
+                        respondingRequestIds={
+                          activePendingIsResponding
+                            ? [...respondingRequestIds, prompt.requestId]
+                            : respondingRequestIds
+                        }
+                        answers={activePendingDraftAnswers}
+                        questionIndex={activePendingQuestionIndex}
+                        onToggleOption={onSelectActivePendingUserInputOption}
+                        onAdvance={onAdvanceActivePendingUserInput}
+                        onDismiss={onDismissActivePendingUserInput}
+                      />
+                    )}
                   />
                 ) : null}
               </ComposerBanner.Root>
@@ -4967,6 +4991,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     data-chat-composer-footer-controls="true"
                     className={cn("relative flex min-w-0 flex-1 items-center justify-end gap-0.5")}
                   >
+                    {routeKind === "server" ? (
+                      <ModComposerFooter
+                        threadRef={routeThreadRef}
+                        cwd={gitCwd === null ? undefined : gitCwd}
+                      />
+                    ) : null}
                     {composerControls}
                   </div>
                   <ComposerFooterPrimaryActions
