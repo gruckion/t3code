@@ -248,7 +248,7 @@ describe("markdownLinksJson", () => {
     );
     expect(
       entries.map((entry: { url: string; pill: { label: string } }) => entry.pill.label),
-    ).toEqual(["View.tsx · L12", "report.md · L7", "path.ts"]);
+    ).toEqual(["src/View.tsx · L12", "test/report.md · L7", "src/path.ts"]);
     expect(entries[0].icon).toBe("file-icons/pierre_react.png");
     expect(entries[1].icon).toBe("file-icons/pierre_markdown.png");
   });
@@ -264,6 +264,12 @@ describe("markdownLinksJson", () => {
       "file-icons/pierre_default.png",
       "file-icons/pierre_default.png",
     ]);
+  });
+
+  it("leaves split drive paths as code on a host that cannot open them", () => {
+    const markdown = "Open `C:\\Program\nFiles\\app\\a.exe` now";
+    expect(markdownWithMultilineFileLinks(markdown, false)).toBe(markdown);
+    expect(markdownWithMultilineFileLinks(markdown)).toContain("](<C:");
   });
 
   it("links file paths split across lines inside inline code spans and blockquotes", () => {
@@ -287,8 +293,8 @@ describe("markdownLinksJson", () => {
     expect(prepared).toContain("`/Users/me/Fenced\nCode/ignored.md`");
     const entries = JSON.parse(markdownLinksJson(prepared, "#0096af"));
     expect(entries.map((entry: { pill: { label: string } }) => entry.pill.label)).toEqual([
-      "spec.md",
-      "notes.md · L10",
+      "Mobile Documents/spec.md",
+      "My Folder/notes.md · L10",
     ]);
   });
 });
