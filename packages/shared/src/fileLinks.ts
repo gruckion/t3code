@@ -187,7 +187,7 @@ function fileLinkPathKey(path: string): string {
 }
 
 function pathParentSegments(pathKey: string): string[] {
-  const segments = pathKey.split("/").filter((segment) => segment.length > 0);
+  const segments = pathKey.split("/").filter((segment) => segment.length > 0 && segment !== ".");
   return segments.slice(0, -1);
 }
 
@@ -234,23 +234,27 @@ export function buildFileLinkParentSuffixByPath(
         }
       }
       if (segments.length === 0) continue;
-      const suffixDepth = Math.min(segments.length, Math.max(resolvedDepth, 2));
-      suffixByPath.set(filePath, segments.slice(-suffixDepth).join("/"));
+      suffixByPath.set(filePath, segments.slice(-resolvedDepth).join("/"));
     }
   }
 
   return suffixByPath;
 }
 
+/**
+ * Labels a file by its parent folder and name, such as `account/models.py · L12`. Files that share
+ * a name and parent get as many folders from `parentSuffixByPath` as tell them apart.
+ */
 export function fileLinkLabel(
   file: FilePathPosition,
   parentSuffixByPath: ReadonlyMap<string, string>,
 ): string {
-  const suffix = parentSuffixByPath.get(fileLinkPathKey(file.path));
+  const pathKey = fileLinkPathKey(file.path);
+  const folder = parentSuffixByPath.get(pathKey) ?? pathParentSegments(pathKey).at(-1);
+  const name = fileBasename(file.path);
   return (
     [
-      fileBasename(file.path),
-      suffix,
+      folder ? `${folder}/${name}` : name,
       file.line
         ? `L${file.line}${file.endLine ? `–${file.endLine}` : file.column ? `:C${file.column}` : ""}`
         : undefined,
@@ -269,8 +273,7 @@ export function fileLinkLabel(
 export function fileLinkLabelParts(label: string): Array<{ start: number; end: number }> {
   const lines = / · L(\d+)(?:–(\d+)|:C\d+)?$/.exec(label);
   const head = lines ? label.slice(0, lines.index) : label;
-  const folder = head.indexOf(" · ");
-  const parts = [{ start: 0, end: folder === -1 ? head.length : folder }];
+  const parts = [{ start: head.lastIndexOf("/") + 1, end: head.length }];
   let at = (lines?.index ?? 0) + " · L".length;
   for (const line of lines?.slice(1) ?? []) {
     if (!line) continue;
