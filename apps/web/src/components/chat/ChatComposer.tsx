@@ -189,6 +189,8 @@ import {
   ComposerSpeechControls,
   ComposerSpeechNotice,
 } from "./ComposerSpeechButton";
+import { LiveVoiceBar, useComposerLiveVoice } from "./ComposerLiveVoice";
+import { stopLiveVoice } from "../../speech/liveVoice";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
 import {
@@ -2365,6 +2367,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       questionAttachmentTarget && questionVoicePersistentDraft
         ? { draftKey: `${composerDraftTargetKey}\u0000answer`, draft: questionVoicePersistentDraft }
         : null;
+  });
+  const liveVoice = useComposerLiveVoice({
+    threadRef: routeThreadRef,
+    enabled: routeKind === "server" && !dictationDisabled && !questionAttachmentTarget,
+    runtimeMode,
+    projectName,
   });
   const submissionTarget = activePendingProgress ? "pending-user-input" : "provider-turn";
   const submissionBlocked = isComposerSubmissionBlocked({
@@ -4771,10 +4779,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
               {composerAttachmentFileList}
 
+              {liveVoice.active ? (
+                <LiveVoiceBar snapshot={liveVoice.snapshot} onEnd={stopLiveVoice} />
+              ) : null}
               <div
                 className={cn(
                   "relative transition-opacity duration-150",
                   composerSendHeld && "opacity-65",
+                  liveVoice.active && "hidden",
                 )}
               >
                 {previewFile ? (
@@ -4989,7 +5001,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechControls}
+                    {liveVoice.active ? null : speechControls}
                     <VoiceInputSetup
                       environmentId={speechInput.transcriptionEnvironmentId}
                       open={speechInput.setup.open}

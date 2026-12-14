@@ -55,6 +55,7 @@ export const runSpeechSocket = Effect.fn("speech.runSocket")(function* (
             .startStream(command.options, {
               audioEncoding: command.audioEncoding,
               partialText: command.partialText,
+              voiceActivity: command.voiceActivity === true,
             })
             .pipe(Scope.provide(scope));
           yield* send({ type: "ready" });
@@ -69,8 +70,9 @@ export const runSpeechSocket = Effect.fn("speech.runSocket")(function* (
         if (data.byteLength > SPEECH_STREAM_MAX_CHUNK_BYTES)
           return yield* fail("Speech audio chunk is too large.");
         if (!stream) return yield* fail("Start speech transcription before sending audio.");
-        const update = yield* stream.feed(data);
-        yield* send({ type: "update", ...update });
+        const { vad, revision, text } = yield* stream.feed(data);
+        if (vad) for (const state of vad) yield* send({ type: "vad", state });
+        yield* send({ type: "update", revision, text });
       }
     }).pipe(
       Effect.catch((cause) =>

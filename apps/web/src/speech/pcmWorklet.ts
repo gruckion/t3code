@@ -8,8 +8,7 @@ declare function registerProcessor(name: string, processor: typeof AudioWorkletP
 
 class PcmCaptureProcessor extends AudioWorkletProcessor {
   private readonly resampler = new PcmResampler(sampleRate);
-  // 100 ms at 16 kHz: a shorter chunk reaches the recognizer sooner.
-  private chunk = new Float32Array(1_600);
+  private chunk: Float32Array;
   private length = 0;
   private recording = false;
   private flushed = false;
@@ -18,9 +17,17 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
   private level = 0;
   private readonly meterOnly: boolean;
 
-  constructor(options?: { readonly processorOptions?: { readonly meterOnly?: boolean } }) {
+  /** Live voice picks its own chunk size. */
+  constructor(options?: {
+    readonly processorOptions?: {
+      readonly meterOnly?: boolean;
+      readonly chunkSamples?: number;
+    };
+  }) {
     super();
     this.meterOnly = options?.processorOptions?.meterOnly === true;
+    // 100 ms at 16 kHz: a shorter chunk reaches the recognizer sooner.
+    this.chunk = new Float32Array(options?.processorOptions?.chunkSamples ?? 1_600);
     this.port.onmessage = ({ data }) => {
       if (data === "start") this.recording = true;
       if (data === "stop") {

@@ -6,7 +6,9 @@ import {
   type SpeechAcceleration,
   type SpeechAudioEncoding,
   type SpeechModelUnloadTimeout,
+  type SpeechStreamText,
   type SpeechTranscriptionOptions,
+  type SpeechVoiceActivity,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { speechPcm16ToFloat32 } from "@t3tools/shared/speech";
@@ -139,13 +141,19 @@ type LoadedModel = Awaited<ReturnType<typeof loadNativeSpeechModel>>;
 type SpeechModels = { readonly models: ReadonlyArray<EnvironmentSpeechModel> };
 
 export type SpeechStream = {
-  readonly feed: (
-    pcm: Uint8Array,
-  ) => Effect.Effect<Awaited<ReturnType<LoadedModel["feed"]>>, SpeechError>;
+  readonly feed: (pcm: Uint8Array) => Effect.Effect<
+    {
+      readonly revision: number;
+      readonly text: SpeechStreamText | null;
+      readonly vad?: ReadonlyArray<SpeechVoiceActivity>;
+    },
+    SpeechError
+  >;
   readonly finish: Effect.Effect<string, SpeechError>;
 };
 
 export type SpeechStreamWire = {
+  readonly voiceActivity?: boolean;
   readonly audioEncoding: SpeechAudioEncoding;
   readonly partialText: boolean;
 };
@@ -170,6 +178,7 @@ export class SpeechService extends Context.Service<
       pcmBytes: Uint8Array,
       options: SpeechTranscriptionOptions,
     ) => Effect.Effect<string, SpeechError>;
+    /** With `voiceActivity`, Silero runs on the stream and each feed reports its `vad` changes. */
     readonly startStream: (
       options: SpeechTranscriptionOptions,
       wire?: SpeechStreamWire,
@@ -320,6 +329,10 @@ const make = Effect.gen(function* () {
     getSpeechModel(settings.speechModelId) ?? getSpeechModel(DEFAULT_SPEECH_MODEL_ID)!;
 
   let silenceRetryAt = 0;
+  const recordingModel = (settings: SettingsSnapshot, options: SpeechTranscriptionOptions) =>
+    (options.speechModelId ? getSpeechModel(options.speechModelId) : undefined) ??
+    selectedModel(settings);
+
   const acquireSilenceModel = Effect.fn("SpeechService.acquireSilenceModel")(function* (
     purpose: "installation" | "recording",
   ) {
@@ -688,8 +701,13 @@ const make = Effect.gen(function* () {
     loaded: LoadedModel,
     options: SpeechTranscriptionOptions,
     nativeStreaming: boolean,
+    voiceActivity = false,
   ) {
-    if (!options.speechSilenceFiltering && (nativeStreaming || loaded.supportsLongForm))
+    if (
+      !voiceActivity &&
+      !options.speechSilenceFiltering &&
+      (nativeStreaming || loaded.supportsLongForm)
+    )
       return undefined;
     return yield* acquireSilenceModel("recording");
   });
@@ -708,7 +726,7 @@ const make = Effect.gen(function* () {
           if (pcm.length === 0) return "";
           activeTranscriptions += 1;
           return yield* Effect.gen(function* () {
-            const definition = selectedModel(settings);
+            const definition = recordingModel(settings, options);
             const language = effectiveSpeechLanguage(definition, options.speechLanguage);
             const translateToEnglish =
               options.speechTranslateToEnglish &&
@@ -859,7 +877,7 @@ const make = Effect.gen(function* () {
       }),
     );
     const settings = yield* readSettings(operation);
-    const definition = selectedModel(settings);
+    const definition = recordingModel(settings, options);
     if (downloading?.modelId === definition.id) return yield* new SpeechBusyError({ operation });
     const language = effectiveSpeechLanguage(definition, options.speechLanguage);
     const dictionary = normalizeSpeechCustomWords(options.speechCustomWords);
@@ -867,12 +885,18 @@ const make = Effect.gen(function* () {
     const recognitionWords = speechRecognitionWords(options.speechHints, customWords);
     let correct = makeSpeechTextCorrector(customWords, dictionary);
     const modelPath = yield* installedModelPath(definition);
+    const voiceActivity = wire.voiceActivity === true;
     const installedVadPath = yield* store.installedPath(SILERO_VAD);
     let streamModel = yield* attempt(operation, () =>
       loadModel(modelPath, definition, signal, settings.speechAcceleration, installedVadPath),
     );
     loaded = streamModel;
-    const vadPath = yield* silenceModelPath(streamModel, options, streamModel.supportsStreaming);
+    const vadPath = yield* silenceModelPath(
+      streamModel,
+      options,
+      streamModel.supportsStreaming,
+      voiceActivity,
+    );
     let translateToEnglish = false;
     const beginStream = async () => {
       translateToEnglish =
@@ -894,6 +918,7 @@ const make = Effect.gen(function* () {
         },
         options.speechSilenceFiltering,
         vadPath,
+        voiceActivity,
       );
       correct = makeSpeechTextCorrector(vocabulary ? [] : customWords, dictionary);
       started = true;
@@ -962,6 +987,7 @@ const make = Effect.gen(function* () {
           }
           if (update) lastNativeRevision = update.revision;
           return {
+            ...(update?.vad ? { vad: update.vad } : {}),
             revision: revisionBase + (update?.revision ?? lastNativeRevision),
             text:
               wire.partialText && update?.text
