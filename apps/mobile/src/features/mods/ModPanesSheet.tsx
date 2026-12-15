@@ -91,7 +91,11 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
 
   const title = pane === undefined ? gt`Panes` : pane.title === "" ? pane.id : pane.title;
   return (
-    <View collapsable={false} className="flex-1 bg-sheet">
+    // Android's sheet header paints bg-header; the pane under it takes the same surface.
+    <View
+      collapsable={false}
+      className={Platform.OS === "android" ? "flex-1 bg-header" : "flex-1 bg-sheet"}
+    >
       <SheetHeader title={title} onClose={() => navigation.goBack()} />
       {/* No ScreenContent card: a mod pane is one surface with the sheet, as on web. */}
       <ScrollView

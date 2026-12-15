@@ -237,10 +237,22 @@ function TextNode(props: { readonly node: ModUiTaggedNode; readonly isGrid: bool
   const draw = useDraw();
   const shown = shownProps(node.props, node.hover, draw.isHovered);
   const mono = props.isGrid || isMultilineGrid(node);
-  const wrap = textWrap(shown);
+  const [isExpanded, setExpanded] = useState(false);
+  const cut = textWrap(shown);
+  const isCut = cut.numberOfLines !== undefined;
+  const wrap = isExpanded ? {} : cut;
   return (
     <Text
       {...wrap}
+      // Nothing stays cut on a phone: a long press shows a cut line whole, and another cuts it again.
+      onLongPress={
+        isCut
+          ? () => {
+              void Haptics.selectionAsync();
+              setExpanded((expanded) => !expanded);
+            }
+          : undefined
+      }
       style={[
         baseText(draw.tokens),
         draw.cell === MOD_MONO_CELL
@@ -251,7 +263,7 @@ function TextNode(props: { readonly node: ModUiTaggedNode; readonly isGrid: bool
             }
           : null,
         // CSS never squeezes a word below its width; Yoga would, so a short label holds its size.
-        { flexShrink: wrap.numberOfLines === undefined && isShortLabel(node) ? 0 : 1 },
+        { flexShrink: !isCut && isShortLabel(node) ? 0 : 1 },
         textStyle(shown, draw.tokens),
         mono ? { fontFamily: draw.tokens.mono } : null,
       ]}
@@ -308,7 +320,11 @@ function BoxNode(props: { readonly node: ModUiTaggedNode }) {
       <Pressable
         style={[style, rowAlign]}
         onPress={() => setTapped((tapped) => !tapped)}
-        // A tap stands in for the mouse's hover; its buttons stay their own elements.
+        onLongPress={() => {
+          void Haptics.selectionAsync();
+          setTapped((tapped) => !tapped);
+        }}
+        // A tap or a long press stands in for the mouse's hover; its buttons stay their own elements.
         accessible={false}
       >
         {children}
