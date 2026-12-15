@@ -15,12 +15,11 @@ import {
   type EnvironmentId,
   type ReadAloudSettings,
 } from "@t3tools/contracts";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { makeMutable } from "react-native-reanimated";
 
-import { m } from "../../i18n/messages";
 import { environmentReadAloud, readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
 import {
@@ -78,7 +77,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   const permission = createVoiceRecordingPermission(() => {});
   try {
     if (!(await permission.requestPermission()).granted) {
-      input.onError(m(msg("Allow microphone access to use Live voice.")));
+      input.onError(mSource(msg("Allow microphone access to use Live voice.")));
       return;
     }
   } finally {

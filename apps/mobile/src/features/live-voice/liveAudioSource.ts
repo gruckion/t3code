@@ -1,7 +1,6 @@
 import type { LiveVoiceAudioSource } from "@t3tools/client-runtime/live-voice";
 import { NativeModule, requireOptionalNativeModule, type EventSubscription } from "expo";
-import { msg } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { mSource, msg } from "gt-react-native";
 import {
   acquireAudioSession,
   activateAudioSession,
@@ -54,7 +53,7 @@ export function createLiveAudioSource(options: {
   return {
     async start(onPcm16k) {
       stopCurrent?.();
-      if (!native?.startLivePcm) throw new Error(m(msg("Live voice is not available here.")));
+      if (!native?.startLivePcm) throw new Error(mSource(msg("Live voice is not available here.")));
       const module = native;
       let subscriptions: EventSubscription[] = [];
       let stopped = false;
@@ -64,7 +63,7 @@ export function createLiveAudioSource(options: {
         options.onInterrupted(error);
       };
       const token = acquireAudioSession("live", () =>
-        interrupt(new Error(m(msg("Another app or recording took the microphone.")))),
+        interrupt(new Error(mSource(msg("Another app or recording took the microphone.")))),
       );
       const stop = () => {
         if (stopped) return;
@@ -85,7 +84,7 @@ export function createLiveAudioSource(options: {
         stopped
       ) {
         stop();
-        throw new Error(m(msg("Another app or recording took the microphone.")));
+        throw new Error(mSource(msg("Another app or recording took the microphone.")));
       }
       subscriptions = [
         module.addListener("onLivePcm", (event) => {
@@ -95,7 +94,7 @@ export function createLiveAudioSource(options: {
           onPcm16k(pcm);
         }),
         module.addListener("onLivePcmError", ({ message }) =>
-          interrupt(new Error(message ?? m(msg("The microphone stopped.")))),
+          interrupt(new Error(message ?? mSource(msg("The microphone stopped.")))),
         ),
       ];
       try {
