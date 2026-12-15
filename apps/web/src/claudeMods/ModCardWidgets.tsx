@@ -15,10 +15,7 @@ export function ModCardWidgets() {
   const widgets = thread.view.panes.panes.filter(isWidgetPane);
   if (widgets.length === 0) return null;
   return (
-    <div
-      data-thread-details-mod-widgets
-      className="flex max-h-[min(24rem,45dvh)] flex-col gap-2 overflow-y-auto overscroll-contain px-3 py-2"
-    >
+    <div data-thread-details-mod-widgets className="flex flex-col gap-2 px-4.5 py-2">
       {widgets.map((pane) => (
         <ModCardWidget key={pane.id} thread={thread} pane={pane} />
       ))}
@@ -50,7 +47,7 @@ function ModCardWidget(props: { readonly thread: ModUiThread; readonly pane: Mod
       surfaceCss=""
       invalidation={invalidation}
       cwd={thread.cwd}
-      className="w-full min-w-0 text-sm [contain:paint]"
+      className="w-full min-w-0 text-xs [contain:paint]"
     />
   );
 }
