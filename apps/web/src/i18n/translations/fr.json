@@ -15701,7 +15701,6 @@
     ]
   ],
   "b17960a16cc445b4": "L’enregistrement a échoué. Essayez de vous reconnecter puis d’enregistrer à nouveau.",
-  "917a4fde1c0f4874": "Mettez à jour les anciens serveurs pour enregistrer ce paramètre.",
   "80d6f348b2263cd0": "Paramètre enregistré sur certains environnements",
   "e75521c17d51ef09": [
     "Enregistré sur ",
@@ -38902,5 +38901,298 @@
   "9f218771174cc38d": "Monogramme",
   "a3a314ba1c5a1eb1": "Statut",
   "1c882890d60a10ff": "Restaure",
-  "8e36744e6d4d7f62": "Relâchez pour ouvrir"
+  "8e36744e6d4d7f62": "Relâchez pour ouvrir",
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentative de rédaction de ",
+          [
+            "count"
+          ],
+          " rapport de retour T3"
+        ],
+        "other": [
+          "Tentative de rédaction de ",
+          [
+            "count"
+          ],
+          " rapports de retour T3"
+        ]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Widget de l’écran d’accueil supprimé ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Widgets de l’écran d’accueil supprimés ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "806f44c2bf6a1aa6": "Outils T3 Code",
+  "f1dda22dd1fee9bf": "Installer les CLI des fournisseurs plus récentes lorsqu'aucun agent ne travaille. Nécessite la vérification des mises à jour des fournisseurs ; les CLI épinglées ou installées manuellement ne sont pas modifiées.",
+  "414c9ade40857df8": "Numéro",
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentative de définir un widget de l’écran d’accueil ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Tentative de définir des widgets de l’écran d’accueil ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentative de lister les widgets de l’écran d’accueil ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Tentative de lister les widgets de l’écran d’accueil ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Outils T3 recherchés",
+        "declined": "Refus de rechercher des outils T3",
+        "failed": "Impossible de rechercher des outils T3",
+        "inProgress": "Recherche d’outils T3",
+        "other": "Recherche d’outils T3",
+        "stopped": "Arrêt de la recherche d’outils T3"
+      }
+    ]
+  ],
+  "f50e3d0a2b067ba7": "Les widgets de l’écran d’accueil ne sont pas pris en charge sur cette plateforme. La prochaine version de l’app T3 Code pour téléphone pourra ajouter ce widget.",
+  "c28f422543af48ca": "Toujours autoriser dans ce projet",
+  "a0a40e4f3b7652dd": [
+    "Entrées du ",
+    [
+      "label"
+    ]
+  ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Retour T3 rédigé",
+        "declined": "Refus de rédiger un retour T3",
+        "failed": "Impossible de rédiger un retour T3",
+        "inProgress": "Rédaction d’un retour T3",
+        "other": "Rédaction d’un retour T3",
+        "stopped": "Arrêt de la rédaction d’un retour T3"
+      }
+    ]
+  ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " rapport de retour T3 rédigé"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " rapports de retour T3 rédigés"
+        ]
+      }
+    ]
+  ],
+  "73b77a70fe8f8de2": "Quand la minicarte est visible, elle suit automatiquement tous les sons de cet appareil, y compris les appels et les alertes. L’accès à l’écran est requis au démarrage. La vidéo s’arrête immédiatement. Le son reste sur cet appareil et n’est jamais enregistré.",
+  "4794fd5ae2302a97": [
+    "Toujours autorisés : ",
+    [
+      "count"
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Outils T3 recherchés ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Outils T3 recherchés ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "87fb3f6be3f8e816": [
+    "Révoquer l’autorisation de ",
+    [
+      "tool"
+    ]
+  ],
+  "c9dfe145a351c5d0": "Widget de l’écran d’accueil",
+  "6bfbb7478e35f0f6": "dictionnaire",
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Widgets de l’écran d’accueil listés ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Widgets de l’écran d’accueil listés ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "4e3942af3dfcf2dc": "Synchroniser la minicarte avec le son du système",
+  "30d79ff11cedf981": "Fil : Basculer entre lu et non lu",
+  "43ce31475247915b": "Mettre à jour automatiquement les CLI des fournisseurs",
+  "823d3d690f50920d": "Impossible de démarrer la synchronisation avec l’audio du système. Vérifiez les autorisations d’accès à l’écran et à l’audio du système.",
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentative de recherche d’outils T3 ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Tentative de recherche d’outils T3 ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentative de supprimer un widget de l’écran d’accueil ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Tentative de supprimer des widgets de l’écran d’accueil ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Widget de l’écran d’accueil défini ",
+          [
+            "count"
+          ],
+          " fois"
+        ],
+        "other": [
+          "Widgets de l’écran d’accueil définis ",
+          [
+            "count"
+          ],
+          " fois"
+        ]
+      }
+    ]
+  ],
+  "08af79b31299d04c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " via ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ]
 }

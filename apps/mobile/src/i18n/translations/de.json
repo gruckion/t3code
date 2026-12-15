@@ -5716,7 +5716,6 @@
   "63fb55da2b0d1aa9": "Eingereihte Nachricht wird bearbeitet",
   "13f7bdd4cffdd47c": "Modell nicht verfügbar. Modelleinstellungen öffnen.",
   "d718fdf33b5ef28a": "Deine nächste Nachricht startet eine neue Sitzung. Der Agent sieht frühere Nachrichten in diesem Thread nicht.",
-  "4fd2650e76e97386": "Wird transkribiert",
   "771962ef67527f6f": "Leertaste zum Übernehmen",
   "59d08d0655f9c685": "Diese Verbindung kann diese Aufgabe nicht steuern. Du kannst deinen Entwurf weiterhin bearbeiten.",
   "0fd616f271df36e3": "offen",
@@ -24658,5 +24657,340 @@
       "plugin"
     ]
   ],
-  "ddc0e9e9ac4017ec": "Open mod panes"
+  "ddc0e9e9ac4017ec": "Open mod panes",
+  "4db0f99622091c2c": "Dieses Widget konnte nicht geladen werden. Prüfe, ob seine Umgebung verbunden ist.",
+  "90edb9eecfedfd91": "Home-Bildschirm-Widgets",
+  "443675ffe9650859": [
+    "Halte eine freie Stelle auf deinem Startbildschirm gedrückt, tippe auf „Widgets“ und füge „Custom Widget“ von T3 Code hinzu. Wähle dann „",
+    [
+      "title"
+    ],
+    "“."
+  ],
+  "6759f4c70136add9": "Zum Home-Bildschirm",
+  "159da61a487ae4d0": [
+    "An ",
+    [
+      "title"
+    ],
+    " gesendet."
+  ],
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, ein Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal festzulegen"
+        ],
+        "other": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal festzulegen"
+        ]
+      }
+    ]
+  ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " T3-Feedbackbericht verfasst"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " T3-Feedbackberichte verfasst"
+        ]
+      }
+    ]
+  ],
+  "fffe0c4762768026": "Alle zurücksetzen",
+  "96443cf98fb8d972": "T3 Code konnte das nicht ausführen.",
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, ein Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal zu löschen"
+        ],
+        "other": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal zu löschen"
+        ]
+      }
+    ]
+  ],
+  "62fbb03140bb2a52": "T3 Code konnte die Branches des Projekts nicht lesen. Versuch es noch einmal.",
+  "4794fd5ae2302a97": [
+    [
+      "count"
+    ],
+    " immer erlaubt"
+  ],
+  "806f44c2bf6a1aa6": "T3 Code-Tools",
+  "3191668c53a48a74": "Videoaufnahme beenden",
+  "87fb3f6be3f8e816": [
+    "Genehmigung für ",
+    [
+      "tool"
+    ],
+    " widerrufen"
+  ],
+  "2c8c9a369371dbc7": "Home-Bildschirm-Widgets werden in dieser App nicht unterstützt.",
+  "551ac50634a4b00e": "Video aufnehmen",
+  "5743338afcf5b9ca": "Bitte einen Agenten in T3 Code, ein Widget zu erstellen",
+  "4d7489f5c0d58939": "Der Server dieser Umgebung unterstützt noch keine Home-Bildschirm-Widgets.",
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal festgelegt"
+        ],
+        "other": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal festgelegt"
+        ]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal gelöscht"
+        ],
+        "other": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal gelöscht"
+        ]
+      }
+    ]
+  ],
+  "140118abcfb24271": "Videoaufnahme läuft",
+  "c3634a39f8c033a6": "Widerrufen",
+  "f4b11cba3f95acdb": "Home-Bildschirm-Widget",
+  "ddec2a75ea2105f3": "Noch keine Widgets.",
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Feedback verfasst",
+        "declined": "Verfassen von T3-Feedback abgelehnt",
+        "failed": "T3-Feedback konnte nicht verfasst werden",
+        "inProgress": "T3-Feedback wird verfasst",
+        "other": "T3-Feedback wird verfasst",
+        "stopped": "Verfassen von T3-Feedback abgebrochen"
+      }
+    ]
+  ],
+  "25bccb6a4e3571f5": "Dieser Thread wurde nicht geladen. Prüfe, ob seine Umgebung verbunden ist.",
+  "48a6fa34da982072": "Erlaube in den Einstellungen den Mikrofonzugriff, um Videos mit Ton aufzunehmen.",
+  "79660b93d914e497": "Dieses Widget wurde gelöscht.",
+  "24efeff49e81ac53": [
+    "Halte eine freie Stelle auf deinem Home-Bildschirm gedrückt, tippe auf „Bearbeiten“ und dann auf „Widget hinzufügen“. Suche nach T3 Code und füge „Custom Widget“ hinzu. Halte es dann gedrückt, tippe auf „Widget bearbeiten“ und wähle „",
+    [
+      "title"
+    ],
+    "“."
+  ],
+  "78ec8705c8d14b46": "Aktualisiert {time}",
+  "d1ff4e050cceab22": "Das hat zu lange gedauert, daher hat T3 Code es nicht ausgeführt. Versuch es noch einmal.",
+  "af14d98ea14638ce": [
+    [
+      "title"
+    ],
+    " gestartet."
+  ],
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufgelistet"
+        ],
+        "other": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufgelistet"
+        ]
+      }
+    ]
+  ],
+  "6310de4b0aa9e385": [
+    "Chat in ",
+    [
+      "project"
+    ],
+    " gestartet."
+  ],
+  "c543325e531ea56f": "Die Verbindung wurde getrennt, bevor die Widgets geladen wurden.",
+  "872dfeaefa15511e": "Widget löschen?",
+  "e4d992a3791defa9": "widget",
+  "d0851f9b44862d3e": "Widget konnte nicht gelöscht werden",
+  "d6515e16e908a762": "Foto oder Video aufnehmen",
+  "200b4b8a0e780bff": "Dieses Projekt wurde nicht geladen. Prüfe, ob seine Umgebung verbunden ist.",
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal zu durchsuchen"
+        ],
+        "other": [
+          "Versucht, T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal zu durchsuchen"
+        ]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, ",
+          [
+            "count"
+          ],
+          " T3-Feedbackbericht zu verfassen"
+        ],
+        "other": [
+          "Versucht, ",
+          [
+            "count"
+          ],
+          " T3-Feedbackberichte zu verfassen"
+        ]
+      }
+    ]
+  ],
+  "bde35a67a94a3e42": [
+    "Chat in ",
+    [
+      "project"
+    ],
+    " gespeichert. Er startet, sobald die Umgebung verbunden ist."
+  ],
+  "ae51556a21bc11d2": "Bitte einen Agenten um ein Widget, etwa „ein Widget mit meinen offenen PRs“. Füge dann das T3 Code-Widget zu deinem Home-Bildschirm hinzu und wähle es aus.",
+  "c28f422543af48ca": "In diesem Projekt immer erlauben",
+  "c2b9464a71145c2c": "Widget auswählen",
+  "c9dfe145a351c5d0": "Home-Bildschirm-Widget",
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal durchsucht"
+        ],
+        "other": [
+          "T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal durchsucht"
+        ]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Tools durchsucht",
+        "declined": "Durchsuchen von T3-Tools abgelehnt",
+        "failed": "T3-Tools konnten nicht durchsucht werden",
+        "inProgress": "T3-Tools werden durchsucht",
+        "other": "T3-Tools werden durchsucht",
+        "stopped": "Durchsuchen von T3-Tools abgebrochen"
+      }
+    ]
+  ],
+  "1a6d5148c6afc7b2": "Widgets werden geladen…",
+  "16c8e9fab922a117": "Dieses Widget wurde gelöscht",
+  "f18e7c514079a1a3": "Für ein Foto tippen oder für ein Video mit Ton gedrückt halten",
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufzulisten"
+        ],
+        "other": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufzulisten"
+        ]
+      }
+    ]
+  ],
+  "3de27c47288a73e8": "Widget wird geladen…"
 }

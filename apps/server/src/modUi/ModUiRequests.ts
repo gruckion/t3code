@@ -19,7 +19,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 
-import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import { CLAUDE_PROVIDER } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import { RuntimePolicyV2 } from "../orchestration-v2/RuntimePolicy.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -81,7 +81,7 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(() => fail(threadId, "request-failed"))),
     );
     if (runtime === undefined) return yield* fail(threadId, "session-stopped");
-    const modUi: ProviderAdapter.ProviderAdapterV2ModUi | undefined = runtime.modUi;
+    const modUi: ProviderAdapter.ProviderAdapterModUi | undefined = runtime.modUi;
     if (modUi === undefined) return yield* fail(threadId, "not-serving");
     return { providerThread, modUi };
   });

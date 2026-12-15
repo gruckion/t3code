@@ -5745,7 +5745,6 @@
   "63fb55da2b0d1aa9": "Editando mensagem da fila",
   "13f7bdd4cffdd47c": "Modelo indisponível. Abra as configurações de modelo.",
   "d718fdf33b5ef28a": "Sua próxima mensagem inicia uma sessão nova. O agente não verá as mensagens anteriores desta thread.",
-  "4fd2650e76e97386": "Transcrevendo",
   "771962ef67527f6f": "Espaço para usar",
   "59d08d0655f9c685": "Esta conexão não pode controlar esta tarefa. Você ainda pode editar seu rascunho.",
   "0fd616f271df36e3": "aberto",
@@ -24748,5 +24747,341 @@
       "plugin"
     ]
   ],
-  "ddc0e9e9ac4017ec": "Open mod panes"
+  "ddc0e9e9ac4017ec": "Open mod panes",
+  "48a6fa34da982072": "Permita o acesso ao microfone nos ajustes para gravar vídeos com som.",
+  "159da61a487ae4d0": [
+    "Enviado para ",
+    [
+      "title"
+    ],
+    "."
+  ],
+  "f4b11cba3f95acdb": "Widget da Tela de Início",
+  "c2b9464a71145c2c": "Escolha um widget",
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentou definir um widget da Tela de Início ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Tentou definir widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "e4d992a3791defa9": "widget",
+  "872dfeaefa15511e": "Excluir widget?",
+  "6759f4c70136add9": "Adicionar à Tela de Início",
+  "2c8c9a369371dbc7": "Widgets da Tela de Início não são compatíveis com este app.",
+  "78ec8705c8d14b46": "Atualizado {time}",
+  "c3634a39f8c033a6": "Revogar",
+  "d0851f9b44862d3e": "Não foi possível excluir o widget",
+  "c543325e531ea56f": "A conexão caiu antes de os widgets carregarem.",
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Excluiu um widget da Tela de Início ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Excluiu widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "140118abcfb24271": "Gravando vídeo",
+  "6310de4b0aa9e385": [
+    "Chat iniciado em ",
+    [
+      "project"
+    ],
+    "."
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Pesquisou ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Pesquisou ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "4d7489f5c0d58939": "O servidor deste ambiente ainda não oferece suporte a widgets da Tela de Início.",
+  "4db0f99622091c2c": "Não foi possível carregar este widget. Verifique se o ambiente dele está conectado.",
+  "ddec2a75ea2105f3": "Nenhum widget ainda.",
+  "3de27c47288a73e8": "Carregando widget…",
+  "24efeff49e81ac53": [
+    "Toque e segure um espaço vazio da Tela de Início, toque em Editar e depois em Adicionar Widget. Busque T3 Code e adicione Custom Widget. Depois, toque e segure o widget, toque em Editar Widget e escolha “",
+    [
+      "title"
+    ],
+    "”."
+  ],
+  "1a6d5148c6afc7b2": "Carregando widgets…",
+  "79660b93d914e497": "Este widget foi excluído.",
+  "3191668c53a48a74": "Parar de gravar vídeo",
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentou excluir um widget da Tela de Início ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Tentou excluir widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "200b4b8a0e780bff": "Esse projeto não carregou. Verifique se o ambiente dele está conectado.",
+  "4794fd5ae2302a97": [
+    "Sempre permitidas: ",
+    [
+      "count"
+    ]
+  ],
+  "fffe0c4762768026": "Redefinir tudo",
+  "806f44c2bf6a1aa6": "Ferramentas do T3 Code",
+  "af14d98ea14638ce": [
+    [
+      "title"
+    ],
+    " iniciado."
+  ],
+  "96443cf98fb8d972": "O T3 Code não conseguiu fazer isso.",
+  "62fbb03140bb2a52": "O T3 Code não conseguiu ler as branches do projeto. Tente de novo.",
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Definiu um widget da Tela de Início ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Definiu widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "ae51556a21bc11d2": "Peça um widget a um agente, como “um widget com meus PRs abertos”. Depois, adicione o widget do T3 Code à sua Tela de Início e selecione-o.",
+  "c9dfe145a351c5d0": "Widget da Tela de Início",
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentou pesquisar ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Tentou pesquisar ferramentas do T3 ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "d6515e16e908a762": "Tirar foto ou gravar vídeo",
+  "90edb9eecfedfd91": "Widgets da Tela de Início",
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentou escrever ",
+          [
+            "count"
+          ],
+          " relatório de feedback do T3"
+        ],
+        "other": [
+          "Tentou escrever ",
+          [
+            "count"
+          ],
+          " relatórios de feedback do T3"
+        ]
+      }
+    ]
+  ],
+  "443675ffe9650859": [
+    "Toque e segure um espaço vazio da tela inicial, toque em Widgets e adicione o Custom Widget do T3 Code. Depois, escolha “",
+    [
+      "title"
+    ],
+    "”."
+  ],
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tentou listar os widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Tentou listar os widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Pesquisou ferramentas do T3",
+        "declined": "Recusou-se a pesquisar ferramentas do T3",
+        "failed": "Falha ao pesquisar ferramentas do T3",
+        "inProgress": "Pesquisando ferramentas do T3",
+        "other": "Pesquisando ferramentas do T3",
+        "stopped": "Parou de pesquisar ferramentas do T3"
+      }
+    ]
+  ],
+  "25bccb6a4e3571f5": "Essa conversa não carregou. Verifique se o ambiente dela está conectado.",
+  "f18e7c514079a1a3": "Toque para tirar uma foto ou mantenha pressionado para gravar um vídeo com som",
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Escreveu ",
+          [
+            "count"
+          ],
+          " relatório de feedback do T3"
+        ],
+        "other": [
+          "Escreveu ",
+          [
+            "count"
+          ],
+          " relatórios de feedback do T3"
+        ]
+      }
+    ]
+  ],
+  "551ac50634a4b00e": "Gravar vídeo",
+  "bde35a67a94a3e42": [
+    "Chat salvo em ",
+    [
+      "project"
+    ],
+    ". Ele começa quando o ambiente se conectar."
+  ],
+  "87fb3f6be3f8e816": [
+    "Revogar a aprovação de ",
+    [
+      "tool"
+    ]
+  ],
+  "c28f422543af48ca": "Sempre permitir neste projeto",
+  "16c8e9fab922a117": "Este widget foi excluído",
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Listou os widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vez"
+        ],
+        "other": [
+          "Listou os widgets da Tela de Início ",
+          [
+            "count"
+          ],
+          " vezes"
+        ]
+      }
+    ]
+  ],
+  "5743338afcf5b9ca": "Peça a um agente no T3 Code para criar um widget",
+  "d1ff4e050cceab22": "Demorou demais, então o T3 Code não fez isso. Tente de novo.",
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Escreveu feedback do T3",
+        "declined": "Recusou-se a escrever feedback do T3",
+        "failed": "Falha ao escrever feedback do T3",
+        "inProgress": "Escrevendo feedback do T3",
+        "other": "Escrevendo feedback do T3",
+        "stopped": "Parou de escrever feedback do T3"
+      }
+    ]
+  ]
 }

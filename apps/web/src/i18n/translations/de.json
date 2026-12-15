@@ -15830,7 +15830,6 @@
     ]
   ],
   "b17960a16cc445b4": "Das Speichern ist fehlgeschlagen. Verbinde dich neu und speichere erneut.",
-  "917a4fde1c0f4874": "Aktualisiere ältere Server, um diese Einstellung zu speichern.",
   "80d6f348b2263cd0": "Einstellung in einigen Umgebungen gespeichert",
   "e75521c17d51ef09": [
     "Gespeichert auf ",
@@ -39090,5 +39089,299 @@
   ],
   "ef680014dbe0b225": "Objekte",
   "f52752fa2ecef485": "Aktuell",
-  "09836b4f20f745f2": "Orte"
+  "09836b4f20f745f2": "Orte",
+  "c9dfe145a351c5d0": "Home-Bildschirm-Widget",
+  "73b77a70fe8f8de2": "Die sichtbare Minikarte reagiert automatisch auf alle Töne dieses Geräts, einschließlich Anrufen und Hinweisen. Zum Start ist Bildschirmzugriff erforderlich. Die Videoaufnahme stoppt sofort. Audio bleibt auf diesem Gerät und wird nie gespeichert.",
+  "30d79ff11cedf981": "Thread: Zwischen gelesen und ungelesen wechseln",
+  "b4ed5e8267765416": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal festgelegt"
+        ],
+        "other": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal festgelegt"
+        ]
+      }
+    ]
+  ],
+  "87fb3f6be3f8e816": [
+    "Genehmigung für ",
+    [
+      "tool"
+    ],
+    " widerrufen"
+  ],
+  "414c9ade40857df8": "Nummer",
+  "f1dda22dd1fee9bf": "Neuere Anbieter-CLIs installieren, wenn kein Agent arbeitet. Erfordert Anbieter-Updateprüfungen; fixierte oder manuell installierte CLIs bleiben unverändert.",
+  "b987a78de71290c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufgelistet"
+        ],
+        "other": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufgelistet"
+        ]
+      }
+    ]
+  ],
+  "08af79b31299d04c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " über ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
+  ],
+  "43ce31475247915b": "Anbieter-CLIs automatisch aktualisieren",
+  "4794fd5ae2302a97": [
+    [
+      "count"
+    ],
+    " immer erlaubt"
+  ],
+  "99d5c1ebf7b55fa5": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Feedback verfasst",
+        "declined": "Verfassen von T3-Feedback abgelehnt",
+        "failed": "T3-Feedback konnte nicht verfasst werden",
+        "inProgress": "T3-Feedback wird verfasst",
+        "other": "T3-Feedback wird verfasst",
+        "stopped": "Verfassen von T3-Feedback abgebrochen"
+      }
+    ]
+  ],
+  "e80093ecda79faa5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, ein Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal zu löschen"
+        ],
+        "other": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal zu löschen"
+        ]
+      }
+    ]
+  ],
+  "823d3d690f50920d": "Die Synchronisierung mit Systemaudio konnte nicht gestartet werden. Überprüfe die Zugriffsrechte für Bildschirm und Systemaudio.",
+  "806f44c2bf6a1aa6": "T3 Code-Tools",
+  "47aa325158f38dbc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, ein Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal festzulegen"
+        ],
+        "other": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal festzulegen"
+        ]
+      }
+    ]
+  ],
+  "c28f422543af48ca": "In diesem Projekt immer erlauben",
+  "f50e3d0a2b067ba7": "Home-Bildschirm-Widgets werden auf dieser Plattform nicht unterstützt. Die nächste Version der T3 Code-App für Handys kann dieses Widget hinzufügen.",
+  "4e3942af3dfcf2dc": "Minikarte mit Systemaudio synchronisieren",
+  "8da6d26f2524bdc3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal zu durchsuchen"
+        ],
+        "other": [
+          "Versucht, T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal zu durchsuchen"
+        ]
+      }
+    ]
+  ],
+  "a0a40e4f3b7652dd": [
+    [
+      "label"
+    ],
+    ": Einträge"
+  ],
+  "6bfbb7478e35f0f6": "Wörterbuch",
+  "a08fea400d088350": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufzulisten"
+        ],
+        "other": [
+          "Versucht, Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal aufzulisten"
+        ]
+      }
+    ]
+  ],
+  "e7c9da1231bedb7a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Versucht, ",
+          [
+            "count"
+          ],
+          " T3-Feedbackbericht zu verfassen"
+        ],
+        "other": [
+          "Versucht, ",
+          [
+            "count"
+          ],
+          " T3-Feedbackberichte zu verfassen"
+        ]
+      }
+    ]
+  ],
+  "d181b3bad4079daa": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " T3-Feedbackbericht verfasst"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " T3-Feedbackberichte verfasst"
+        ]
+      }
+    ]
+  ],
+  "08021c171417a26b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Home-Bildschirm-Widget ",
+          [
+            "count"
+          ],
+          "-mal gelöscht"
+        ],
+        "other": [
+          "Home-Bildschirm-Widgets ",
+          [
+            "count"
+          ],
+          "-mal gelöscht"
+        ]
+      }
+    ]
+  ],
+  "0bbbf11cb77ddc50": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Tools durchsucht",
+        "declined": "Durchsuchen von T3-Tools abgelehnt",
+        "failed": "T3-Tools konnten nicht durchsucht werden",
+        "inProgress": "T3-Tools werden durchsucht",
+        "other": "T3-Tools werden durchsucht",
+        "stopped": "Durchsuchen von T3-Tools abgebrochen"
+      }
+    ]
+  ],
+  "7691b8f075264bbf": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal durchsucht"
+        ],
+        "other": [
+          "T3-Tools ",
+          [
+            "count"
+          ],
+          "-mal durchsucht"
+        ]
+      }
+    ]
+  ]
 }
