@@ -21,6 +21,7 @@ import { modUiEnvironment } from "../../state/modUi";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ModSurface } from "./ModSurface";
 import { ModUiThreadProvider, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
+import { isWidgetPane } from "./useModPanesEntry";
 
 type ModPanesTarget = {
   readonly environmentId: EnvironmentId;
@@ -121,10 +122,11 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
                       void Haptics.selectionAsync();
                       setChosenId(entry.id);
                     }}
+                    hitSlop={{ top: 4, bottom: 4 }}
                     className={
                       isActive
-                        ? "h-8 flex-row items-center rounded-full bg-secondary px-3"
-                        : "h-8 flex-row items-center rounded-full px-3 active:opacity-60"
+                        ? "h-9 flex-row items-center rounded-full border border-border bg-subtle px-3.5"
+                        : "h-9 flex-row items-center rounded-full border border-transparent px-3.5 active:opacity-60"
                     }
                   >
                     <Text
@@ -158,12 +160,16 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
                 threadId={thread.threadId}
                 component="Pane"
                 instanceId={pane.id}
-                propsOf={(metrics) =>
-                  MOD_SURFACE_PROPS.Pane(metrics, {
+                propsOf={(metrics) => ({
+                  ...MOD_SURFACE_PROPS.Pane(metrics, {
                     title: pane.title,
                     isFocused: thread.view.panes.focusedId === pane.id,
-                  })
-                }
+                  }),
+                  // A widget reads its placement as web's card gives it, so it draws the same.
+                  ...(isWidgetPane(pane)
+                    ? { placement: "widget", anchoredEdges: ["top", "right"] }
+                    : {}),
+                })}
                 invalidation={invalidation}
                 onDrawnChange={setPainted}
               />

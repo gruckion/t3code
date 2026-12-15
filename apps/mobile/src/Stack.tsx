@@ -831,7 +831,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     ThreadModPanes: createNativeStackScreen({
       screen: ModPanesSheet,
-      options: sheetRoute({ detent: 0.82, androidMaxDetent: 0.95 }),
+      options: sheetRoute({ detent: 0.6, androidMaxDetent: 0.95 }),
     }),
     ThreadAgents: createNativeStackScreen({
       screen: ThreadAgentsSheet,

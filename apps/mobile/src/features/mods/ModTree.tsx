@@ -30,7 +30,7 @@ import {
   type ViewStyle,
 } from "react-native";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
@@ -311,6 +311,28 @@ function BoxNode(props: { readonly node: ModUiTaggedNode }) {
   return inner === draw ? body : <DrawContext value={inner}>{body}</DrawContext>;
 }
 
+const TOUCH_TARGET = 44;
+// A plain button is one text line tall; the slop takes its touch area to 44pt.
+const PLAIN_HIT_SLOP = {
+  top: (TOUCH_TARGET - MOD_TYPE.body.lineHeight) / 2,
+  bottom: (TOUCH_TARGET - MOD_TYPE.body.lineHeight) / 2,
+  left: 8,
+  right: 8,
+};
+// A one- or two-character symbol such as ▾ or ×: given a square touch area of its own.
+const GLYPH = /^[^\p{L}\p{N}]{1,2}$/u;
+// Terminal disclosure triangles are tiny in a proportional font; a phone draws its chevrons.
+const CHEVRONS: Readonly<Record<string, AppSymbolName>> = {
+  "▾": "chevron.down",
+  "▼": "chevron.down",
+  "▴": "chevron.up",
+  "▲": "chevron.up",
+  "▸": "chevron.right",
+  "▶": "chevron.right",
+  "◂": "chevron.left",
+  "◀": "chevron.left",
+};
+
 function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: () => void }) {
   const { node } = props;
   const draw = useDraw();
@@ -332,11 +354,13 @@ function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: 
           ? dimInk(null, tokens)
           : tokens.textPrimary;
   const label = node.split === undefined ? node.props.label : node.split.label;
+  const isGlyph = plain === true && GLYPH.test(label);
+  const chevron = isGlyph && node.split === undefined ? CHEVRONS[label] : undefined;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={node.split === undefined ? label : `${label}, ${node.split.detail}`}
-      hitSlop={plain === true ? 6 : 2}
+      hitSlop={plain === true ? PLAIN_HIT_SLOP : (TOUCH_TARGET - MOD_CONTROL_HEIGHT) / 2}
       onPress={() => {
         void Haptics.selectionAsync();
         if (props.onPress !== undefined) return props.onPress();
@@ -359,6 +383,7 @@ function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: 
         plain === true
           ? {
               minHeight: MOD_TYPE.body.lineHeight,
+              minWidth: isGlyph ? 28 : undefined,
               paddingHorizontal: 6,
               borderRadius: MOD_RADIUS - 2,
               backgroundColor: pressed ? tokens.fillGhostPressed : "transparent",
@@ -378,19 +403,22 @@ function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: 
             },
       ]}
     >
-      <Text
-        numberOfLines={1}
-        style={{
-          color: ink,
-          fontSize: MOD_TYPE.body.fontSize,
-          lineHeight: MOD_TYPE.body.lineHeight,
-          fontFamily: isPrimary ? tokens.fonts.medium : tokens.fonts.regular,
-          fontWeight: isPrimary ? "500" : "400",
-          flexShrink: 1,
-        }}
-      >
-        {label}
-      </Text>
+      {chevron === undefined ? null : <SymbolView name={chevron} size={14} tintColor={ink} />}
+      {chevron !== undefined ? null : (
+        <Text
+          numberOfLines={1}
+          style={{
+            color: ink,
+            fontSize: MOD_TYPE.body.fontSize,
+            lineHeight: MOD_TYPE.body.lineHeight,
+            fontFamily: isPrimary ? tokens.fonts.medium : tokens.fonts.regular,
+            fontWeight: isPrimary ? "500" : "400",
+            flexShrink: 1,
+          }}
+        >
+          {label}
+        </Text>
+      )}
       {node.split === undefined ? null : (
         <Text
           numberOfLines={1}

@@ -21681,5 +21681,15 @@
   "3a6bc55ec74b8aab": "Nothing to show yet",
   "83d2120a7dbf7e78": "Shows every mod status line",
   "20f2f6bf5c95da65": "Mod status",
+  "40697f7294a04283": [
+    "Open ",
+    [
+      "title"
+    ],
+    " from ",
+    [
+      "plugin"
+    ]
+  ],
   "ddc0e9e9ac4017ec": "Open mod panes"
 }

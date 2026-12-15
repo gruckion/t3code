@@ -176,6 +176,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { ModStatusStrip } from "../mods/ModStatusStrip";
 import { ModBand, ModToasts, ModUiEffects, useModPromptSuggestion } from "../mods/ModUiHost";
 import { ModUiThreadProvider } from "../mods/ModUiThread";
+import { ModWidgetRow } from "../mods/ModWidgetRow";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
@@ -2018,6 +2019,7 @@ function ThreadDetailBody(
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}
                     />
+                    <ModWidgetRow />
                     <ModBand isWorking={props.activeThreadBusy} />
                     <ModStatusStrip />
                     {props.activePendingApproval || props.activePendingUserInput ? (
