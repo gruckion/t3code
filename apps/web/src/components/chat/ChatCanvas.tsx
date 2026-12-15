@@ -169,6 +169,7 @@ export function ChatCanvas({
     previewKey: preview?.key ?? null,
     measureDetailsCard: store.getState().measureDetailsCard,
     detailsCardTopInset: model.detailsCardTopInset,
+    composerHeight: measurements.composerHeight,
     preferredDetailsCard: model.preferredDetailsCard,
     detailsCardPlacement: model.detailsCardPlacement,
   };

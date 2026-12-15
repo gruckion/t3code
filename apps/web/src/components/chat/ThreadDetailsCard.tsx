@@ -58,7 +58,15 @@ export function ThreadDetailsCard({
   });
   const contentHeights =
     measurements.key === measurementKey ? measurements.heights : { full: 0, compact: 0 };
-  const height = placement?.height ?? Math.max(0, (canvas?.container.height ?? 0) - 52);
+  // A popover overlaps the chat lane, so it stops above the composer instead of covering it.
+  const popoverHeight = Math.max(
+    0,
+    (canvas?.container.height ?? 0) -
+      (canvas?.composerHeight ?? 0) -
+      THREAD_DETAILS_CARD_GAP * 2 -
+      topInset,
+  );
+  const height = placement?.height ?? popoverHeight;
   const density = resolveThreadDetailsCardDensity(height, contentHeights);
   const measureDetailsCard = canvas?.measureDetailsCard;
   const cardWidth = preferredPlacement?.width;
@@ -126,7 +134,7 @@ export function ThreadDetailsCard({
         mode === "popover" &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
-      style={placement ? { maxHeight: height } : undefined}
+      style={placement || canvas ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
