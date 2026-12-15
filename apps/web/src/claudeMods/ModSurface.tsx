@@ -19,6 +19,13 @@ import ChatMarkdown from "~/components/ChatMarkdown";
 import { modUiEnvironment } from "~/state/modUi";
 import { useAtomCommand } from "~/state/use-atom-command";
 
+import {
+  isDrawable,
+  type ModStockPlacement,
+  modStockLayout,
+  type SurfaceMetrics,
+} from "@t3tools/client-runtime/state/mod-ui-tree";
+
 import { notePress } from "./activation";
 import { ModClientFrame } from "./client/ModClientFrame";
 import desktopShadowCss from "./engine/desktopShadow.css?inline";
@@ -26,7 +33,6 @@ import desktopTokensCss from "./engine/desktopTokens.css?inline";
 import { drawTree, type EngineDrawing, type EngineHandlers } from "./engine/render";
 import { ModShader } from "./shader/ModShader";
 import { observeResize } from "~/lib/observeResize";
-import { isDrawable, type SurfaceMetrics } from "./surfaces";
 import { paletteShadowSheet } from "./theme/themeState";
 
 let engineSheets: ReadonlyArray<CSSStyleSheet> | null = null;
@@ -53,31 +59,6 @@ function shaderValues(values: unknown): { readonly values?: ReadonlyArray<number
 
 const sameMetrics = (a: SurfaceMetrics, b: SurfaceMetrics) =>
   a.bodyColumns === b.bodyColumns && a.bodyRows === b.bodyRows && a.offset === b.offset;
-
-/** A tree that is only the engine's slot keeps the stock row, with the mod's props. */
-const isLoneEngine = (tree: ModUiNode): boolean =>
-  typeof tree !== "string" &&
-  (tree.type === "engine" ||
-    (tree.type === "fragment" &&
-      tree.shader === undefined &&
-      tree.children?.length === 1 &&
-      tree.children[0] !== undefined &&
-      isLoneEngine(tree.children[0])));
-
-/** Whether the tree holds one of the engine's slots anywhere (Desktop's `Qn`). */
-export const hasEngine = (tree: ModUiNode): boolean =>
-  typeof tree !== "string" &&
-  (tree.type === "engine" ||
-    ((tree.type === "Box" || tree.type === "Text" || tree.type === "fragment") &&
-      (tree.children ?? []).some(hasEngine)));
-
-/**
- * Where the stock UI goes beside a mod's tree (Desktop's `withEngineMessageRow` options): in the
- * tree's engine slots; alone when the tree has no ink (`inkOnly`); after the tree, which must
- * hold an engine slot or is refused (`keepsPlace`); or alone always, taking only the mod's props
- * (`onlyRewrites`).
- */
-export type ModStockPlacement = "slot" | "inkOnly" | "keepsPlace" | "onlyRewrites";
 
 /** Desktop's frame around a drawn transcript row (`Xy` in c2719cf1b). */
 const ROW_FRAME: CSSProperties = {
@@ -322,19 +303,11 @@ export function ModSurface(props: ModSurfaceProps) {
 
   const shown = answer === null ? null : answer.value;
   const placement = props.placement ?? "slot";
-  // keepsPlace refuses a tree with no engine slot: the stock UI draws as sent.
-  const isRefused =
-    shown !== null && shown.hooked && placement === "keepsPlace" && !hasEngine(shown.tree);
-  const keepsStock =
-    stock !== undefined &&
-    (shown === null ||
-      !shown.hooked ||
-      placement === "onlyRewrites" ||
-      isRefused ||
-      isLoneEngine(shown.tree) ||
-      (placement === "inkOnly" && hasEngine(shown.tree) && !isDrawable(shown.tree)));
+  const layout = modStockLayout(shown, placement);
+  const isRefused = layout.isRefused;
+  const keepsStock = stock !== undefined && layout.keepsStock;
   // The stock UI draws after the tree rather than in its slots.
-  const stockBeside = stock !== undefined && !keepsStock && placement === "keepsPlace";
+  const stockBeside = stock !== undefined && layout.stockBeside;
 
   const drawAnswer = useEffectEvent((value: ModUiRenderAnswer | null) => {
     const host = hostRef.current;

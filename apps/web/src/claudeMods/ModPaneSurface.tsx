@@ -3,6 +3,7 @@
  * for the pane host, `uh` for its placeholder, `_r`/`vr` for the roster calls, `Mr`/`Nr` for a
  * pane that asks for focus, and c95e4d2cf-BIj2DkPt.js `nl` for Escape).
  */
+import { MOD_SURFACE_PROPS } from "@t3tools/client-runtime/state/mod-ui-tree";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -181,15 +182,7 @@ export function ModPanePanel(props: { readonly surface: ModPaneSurface }) {
         threadId={threadId}
         component="Pane"
         instanceId={pane.id}
-        propsOf={(metrics) => ({
-          title: pane.title,
-          isFocused,
-          bodyColumns: metrics.bodyColumns,
-          // Desktop draws roster panes in its side dock (`placement:"dock"`); T3 has no rail.
-          placement: "dock",
-          scroll: { offset: metrics.offset, bodyRows: metrics.bodyRows },
-          view: {},
-        })}
+        propsOf={(metrics) => MOD_SURFACE_PROPS.Pane(metrics, { title: pane.title, isFocused })}
         surfaceCss=""
         invalidation={invalidation}
         cwd={thread.cwd}

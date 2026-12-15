@@ -1,3 +1,4 @@
+import { modToastTimeout } from "@t3tools/client-runtime/state/mod-ui-tree";
 import type { ModUiAsk, ModUiAskAnswer, ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -12,15 +13,6 @@ import { clearModPromptSuggestion, suggestModPrompt } from "./modPromptSuggestio
 import { ModSurface } from "./ModSurface";
 import { MOD_SURFACES } from "./surfaces";
 import { useInstanceInvalidation } from "./ModUiThread";
-
-const DEFAULT_TOAST_MS = 4_000;
-
-/** Desktop shows a mod toast for its asked time, capped at a minute, and never under 6 s. */
-const toastTimeout = (timeoutMs: number | undefined) =>
-  Math.max(
-    timeoutMs === undefined || timeoutMs <= 0 ? DEFAULT_TOAST_MS : Math.min(timeoutMs, 60_000),
-    6_000,
-  );
 
 function answerAsk(
   threadRef: ScopedThreadRef,
@@ -94,7 +86,7 @@ export function ModUiHost({ threadRef, isWorking, cwd }: ModUiHostProps) {
       toastManager.add({
         type: "info",
         title: `${toast.plugin}: ${toast.text}`,
-        timeout: toastTimeout(toast.timeoutMs),
+        timeout: modToastTimeout(toast.timeoutMs),
       });
     }
   });

@@ -5,12 +5,12 @@
  * a new component is one `ModSurface` line.
  */
 import type { ModUiNode } from "@t3tools/contracts";
-
-export interface SurfaceMetrics {
-  readonly bodyColumns: number;
-  readonly bodyRows: number;
-  readonly offset: number;
-}
+import {
+  besidePromptShape,
+  MOD_SURFACE_PROPS,
+  sessionModeShape,
+  type SurfaceMetrics,
+} from "@t3tools/client-runtime/state/mod-ui-tree";
 
 export interface SurfaceHostState {
   readonly isWorking: boolean;
@@ -115,245 +115,21 @@ export const SESSION_MODE_CSS = [
   "box-shadow:inset 0 0 0 1px var(--cds-fill-accent) !important}",
 ].join("");
 
-type Flat = ReadonlyArray<ModUiNode>;
-const squash = (text: string) => text.replace(/\s+/g, " ");
-const firstLine = (text: string) =>
-  squash(
-    text
-      .split("\n")
-      .map((line) => line.replace(/^#+\s*/, "").trim())
-      .find((line) => line !== "") ?? "",
-  );
-const MARKDOWN_LEAD = /^(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+|\[[ xX]\]\s+)+/;
-const MARKDOWN_RULE = /^(?:[-*_=]{3,}|`{3,}.*|~{3,}.*)$/;
-const plainMarkdown = (text: string) =>
-  text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
-    .replace(/<((?:https?|mailto):[^>\s]+)>/g, "$1")
-    .replace(/<\/?[A-Za-z][^>]*>/g, "")
-    .replace(/(`+)([^`]+)\1/g, "$2")
-    .replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
-    .replace(/\*([^*\s][^*]*)\*/g, "$1")
-    .replace(/(^|[^\w])_([^_\s][^_]*)_(?=[^\w]|$)/g, "$1$2")
-    .replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1");
-const markdownLine = (text: string) => {
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (line === "" || MARKDOWN_RULE.test(line)) continue;
-    const plain = plainMarkdown(line.replace(MARKDOWN_LEAD, "")).replace(/\s+/g, " ").trim();
-    if (plain !== "") return plain;
-  }
-  return "";
-};
-/** A node's words on one line, as the chip shows a tree it cannot lay out. */
-const wordsOf = (node: ModUiNode): string => {
-  if (typeof node === "string") return node;
-  switch (node.type) {
-    case "Svg":
-    case "Client":
-    case "engine":
-    case "Input":
-    case "Select":
-      return "";
-    case "Markdown":
-      return markdownLine(node.props.text);
-    case "Box":
-    case "Text":
-    case "Link":
-    case "fragment": {
-      if (node.type === "Link" && (node.children === undefined || node.children.length === 0))
-        return node.props.label === undefined ? "" : firstLine(node.props.label);
-      const parts = (node.children ?? []).map(wordsOf);
-      return node.type === "Text" || node.type === "Link"
-        ? parts.join("")
-        : parts
-            .map((part) => part.trim())
-            .filter((part) => part !== "")
-            .join("\n");
-    }
-    case "Button":
-      return firstLine(node.props.label);
-    case "Code":
-      return firstLine(node.props.source);
-    case "Progress":
-      return firstLine(node.props.label);
-    case "Image":
-      return "";
-  }
-};
-const lineOf = (node: ModUiNode) => squash(wordsOf(node));
-/** Joins non-empty runs with a space between them. */
-const spaced = (runs: ReadonlyArray<Flat>): Flat => {
-  const joined: Array<ModUiNode> = [];
-  for (const run of runs) {
-    if (run.length === 0) continue;
-    if (joined.length > 0) joined.push(" ");
-    joined.push(...run);
-  }
-  return joined;
-};
-const buttonsOf = (node: ModUiNode): Flat => {
-  if (typeof node === "string") return [];
-  if (node.type === "Button") return [node];
-  return node.type === "Box" || node.type === "Text"
-    ? (node.children ?? []).flatMap(buttonsOf)
-    : [];
-};
-const textOf = (node: ModUiNode): Flat => {
-  if (typeof node === "string") {
-    const line = lineOf(node);
-    return line === "" ? [] : [line];
-  }
-  if (node.type === "Button") return [];
-  if (node.type === "Text")
-    return [
-      {
-        type: "Text",
-        ...(node.props === undefined ? {} : { props: node.props }),
-        children: (node.children ?? []).flatMap(textOf),
-      },
-    ];
-  if (node.type === "Box") return spaced((node.children ?? []).map(textOf));
-  const line = lineOf(node);
-  return line === "" ? [] : [line];
-};
-/** Desktop's chip: the mod's buttons first, then the rest of its tree as one line of text. */
-const sessionModeShape = (tree: ModUiNode): ModUiNode => ({
-  type: "Box",
-  children: spaced([...buttonsOf(tree).map((button) => [button]), textOf(tree)]),
-});
-
-/**
- * Desktop's agent row drawing (c95e4d2cf `Ka`): the engine slot becomes the row's words, a
- * Button drops out and a Link draws as plain text, all on the row's one line.
- */
-const agentRowWords = (node: ModUiNode, words: string): ModUiNode => {
-  if (typeof node === "string") return node;
-  if (node.type === "engine") return words;
-  if (node.type === "Button") return "";
-  if (
-    (node.type !== "Box" &&
-      node.type !== "Text" &&
-      node.type !== "Link" &&
-      node.type !== "fragment") ||
-    node.children === undefined ||
-    node.children.length === 0
-  )
-    return node;
-  const children = node.children.map((child) => agentRowWords(child, words));
-  return node.type === "Link" ? { type: "Text", children } : { ...node, children };
-};
-export const agentRowShape =
-  (words: string) =>
-  (tree: ModUiNode): ModUiNode => ({ type: "Text", children: [agentRowWords(tree, words)] });
-/** Whether the mod's row says anything beyond the engine's words (Desktop's `isDrawn`). */
-export const agentRowIsDrawn = (tree: ModUiNode): boolean =>
-  wordsOf(agentRowWords(tree, "")).trim() !== "";
-const hasWords = (node: ModUiNode): boolean =>
-  typeof node === "string"
-    ? node.trim() !== ""
-    : node.type === "Text" && (node.children ?? []).some(hasWords);
-/** Desktop's `Io`: whether a tree draws anything a person sees, so its site shows. */
-export const isDrawable = (node: ModUiNode): boolean => {
-  if (typeof node === "string") return node.trim() !== "";
-  switch (node.type) {
-    case "Button":
-    case "Input":
-    case "Select":
-    case "Svg":
-    case "Client":
-    case "Code":
-      return true;
-    case "Markdown":
-      return node.props.text.trim() !== "";
-    case "engine":
-      return false;
-    case "Link":
-      return node.children === undefined || node.children.length === 0
-        ? (node.props.label ?? node.props.href).trim() !== ""
-        : node.children.some(hasWords);
-    case "fragment":
-      return (node.children ?? []).some(isDrawable);
-    case "Box":
-    case "Text": {
-      const props = node.props ?? {};
-      const isPainted =
-        typeof props.backgroundColor === "string" ||
-        (node.type === "Box"
-          ? typeof props.borderStyle === "string" && props.borderStyle !== ""
-          : props.inverse === true);
-      return isPainted || (node.children ?? []).some(isDrawable);
-    }
-    case "Progress":
-    case "Image":
-      return true;
-  }
-};
-
-const FLOAT_PROPS = new Set(["position", "top", "bottom", "left", "right", "anchor"]);
-/** A float (an absolute Box) drawn in its cell's flow, as Desktop anchors it to the cell. */
-const unfloat = (node: ModUiNode): ModUiNode => {
-  if (typeof node === "string" || (node.type !== "Box" && node.type !== "Text")) return node;
-  const props =
-    node.type === "Box" && node.props !== undefined
-      ? Object.fromEntries(Object.entries(node.props).filter(([key]) => !FLOAT_PROPS.has(key)))
-      : node.props;
-  return {
-    ...node,
-    ...(props === undefined ? {} : { props }),
-    ...(node.children === undefined ? {} : { children: node.children.map(unfloat) }),
-  };
-};
-/**
- * Desktop's BesidePrompt cells (c95e4d2cf `Cc`): each Box child of the tree is a cell, laid
- * left to right along the gutter's foot, its floats drawn above it.
- */
-const besidePromptShape = (tree: ModUiNode): ModUiNode => ({
-  type: "Box",
-  props: { flexDirection: "row", alignItems: "flex-end", columnGap: 1, height: "100%" },
-  children:
-    typeof tree !== "string" && tree.type === "Box"
-      ? (tree.children ?? []).flatMap((cell) =>
-          typeof cell !== "string" && cell.type === "Box" ? [unfloat(cell)] : [],
-        )
-      : [],
-});
-
-const scrollOf = (metrics: SurfaceMetrics) => ({
-  offset: metrics.offset,
-  bodyRows: metrics.bodyRows,
-});
-
 export const MOD_SURFACES = {
   AbovePrompt: {
-    propsOf: (metrics, host) => ({
-      hasSurvey: false,
-      isWorking: host.isWorking,
-      maxRows: 12,
-      bodyColumns: metrics.bodyColumns,
-      scroll: scrollOf(metrics),
-      view: {},
-    }),
+    propsOf: MOD_SURFACE_PROPS.AbovePrompt,
     surfaceCss: BAND_CSS,
     reservedInline: bandCloseWidth,
   },
   BesidePrompt: {
-    propsOf: (metrics, host) => ({
-      maxColumns: metrics.bodyColumns,
-      floatRows: Math.min(14, metrics.bodyRows),
-      floatColumns: metrics.bodyColumns,
-      isWorking: host.isWorking,
-      view: {},
-    }),
+    propsOf: MOD_SURFACE_PROPS.BesidePrompt,
     // Only what a mod inks takes the pointer (Desktop's `Zc`).
     surfaceCss:
       ":host{pointer-events:none}*{pointer-events:none}[data-ink],[data-solid],button,a,input,select,textarea{pointer-events:auto}",
     shapeTree: besidePromptShape,
   },
   SessionMode: {
-    propsOf: () => ({ modes: [] }),
+    propsOf: MOD_SURFACE_PROPS.SessionMode,
     surfaceCss: SESSION_MODE_CSS,
     shapeTree: sessionModeShape,
   },

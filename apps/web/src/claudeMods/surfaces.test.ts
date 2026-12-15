@@ -1,8 +1,13 @@
 import type { ModUiNode } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { hasEngine } from "./ModSurface";
-import { agentRowIsDrawn, agentRowShape, MOD_SURFACES } from "./surfaces";
+import {
+  agentRowIsDrawn,
+  agentRowShape,
+  hasEngine,
+} from "@t3tools/client-runtime/state/mod-ui-tree";
+
+import { MOD_SURFACES } from "./surfaces";
 
 describe("BesidePrompt surface", () => {
   it("lays the answer's Box cells along the gutter foot and draws floats in their cell", () => {

@@ -2,31 +2,23 @@
  * Ported from Claude Desktop 7.37095.0 (ion-dist.asar c95e4d2cf-BIj2DkPt.js `Xa`, `$a`, `to`,
  * cf74bc599 `ZG`, `QG`): the AgentRow site on each agent row of the session's background work.
  */
+import {
+  agentRowIsDrawn,
+  agentRowLabel,
+  agentRowShape,
+} from "@t3tools/client-runtime/state/mod-ui-tree";
 import type { ModUiRenderAnswer, ThreadId } from "@t3tools/contracts";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { ModSurface } from "./ModSurface";
 import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
-import { agentRowIsDrawn, agentRowShape, SESSION_MODE_CSS } from "./surfaces";
+import { SESSION_MODE_CSS } from "./surfaces";
 
 /** A new row waits this long for its mod's answer before it shows as it is. */
 const HOLD_MS = 300;
 /** Desktop re-asks a live agent's row this often while the page is visible. */
 const REFRESH_MS = 5_000;
 const SETTLED = new Set(["completed", "failed", "killed"]);
-const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
-const isPrintable = (char: string) => {
-  const code = char.charCodeAt(0);
-  return code >= 32 && code !== 127;
-};
-
-const labelOf = (answer: ModUiRenderAnswer): string | undefined => {
-  const label = answer.props.label;
-  if (typeof label !== "string") return undefined;
-  // A mod's label may carry ANSI codes and controls; the row shows plain text.
-  const plain = Array.from(label.replace(ANSI, "")).filter(isPrintable).join("").trim();
-  return plain === "" ? undefined : plain.slice(0, 512);
-};
 
 export interface ModAgentRowFace {
   /** The mod hides this agent from the list, or its answer is still on its way. */
@@ -80,7 +72,7 @@ export function useModAgentRow(
   if (!asking) return { isHidden: false, title: null };
   const shown = answer !== null && answer.hooked ? answer : null;
   const isDrawn = shown !== null && agentRowIsDrawn(shown.tree);
-  const label = shown === null ? undefined : labelOf(shown);
+  const label = shown === null ? undefined : agentRowLabel(shown);
   const surface = (
     <ModSurface
       environmentId={thread.environmentId}
