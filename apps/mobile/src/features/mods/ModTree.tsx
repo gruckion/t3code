@@ -6,6 +6,7 @@
  */
 import type {
   ModUiButtonNode,
+  ModUiClientNode,
   ModUiCodeNode,
   ModUiImageNode,
   ModUiInputNode,
@@ -14,6 +15,7 @@ import type {
   ModUiProgressNode,
   ModUiSelectNode,
   ModUiStyleProps,
+  ModUiSvgNode,
   ModUiTaggedNode,
 } from "@t3tools/contracts";
 import { safeModHref } from "@t3tools/client-runtime/state/mod-ui-tree";
@@ -52,6 +54,7 @@ import {
   textStyle,
   textWrap,
 } from "./modStyles";
+import { ModShader } from "./ModShader";
 import { ModSvg } from "./ModSvg";
 
 /** A mod tree has no ids: the CLI redraws it whole, so a child is its place among siblings. */
@@ -81,6 +84,8 @@ interface DrawContext {
   readonly isHovered: boolean;
   /** The column width of the nearest mono grid, else the body font's. */
   readonly cell: number;
+  /** Draws a `Client` element; only a surface that knows its own address can. */
+  readonly drawClient: (node: ModUiClientNode, cell: number) => ReactNode;
 }
 
 const DrawContext = createContext<DrawContext | null>(null);
@@ -136,6 +141,9 @@ const isMultilineGrid = (node: ModUiTaggedNode) => {
   const text = node.type === "Text" ? plainText(node) : undefined;
   return text !== undefined && text.includes("\n") && text.split("\n").some(isGridLine);
 };
+
+const isSvgNode = (node: ModUiNode): node is ModUiSvgNode =>
+  typeof node !== "string" && node.type === "Svg";
 
 const hasHover = (node: ModUiNode): boolean =>
   typeof node !== "string" &&
@@ -314,7 +322,8 @@ function BoxNode(props: { readonly node: ModUiTaggedNode }) {
 // Plain buttons stack as 20pt rows (decision options, list toggles), so their slop stays
 // inside the row; a lone symbol such as ▾ gets the full 44pt square.
 const PLAIN_HIT_SLOP = { top: 4, bottom: 4, left: 8, right: 8 };
-const GLYPH_HIT_SLOP = 8;
+// A 20pt glyph keeps a 44pt target through its slop.
+const GLYPH_HIT_SLOP = { top: 8, bottom: 8, left: 12, right: 12 };
 // A one- or two-character symbol such as ▾ or ×: given a square touch area of its own.
 const GLYPH = /^[^\p{L}\p{N}]{1,2}$/u;
 // Terminal disclosure triangles are tiny in a proportional font; a phone draws its chevrons.
@@ -378,7 +387,7 @@ function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: 
         },
         plain === true
           ? {
-              minWidth: isGlyph ? 28 : undefined,
+              minWidth: isGlyph ? 20 : undefined,
               minHeight: isGlyph ? 28 : MOD_TYPE.body.lineHeight,
               paddingHorizontal: 6,
               borderRadius: MOD_RADIUS - 2,
@@ -825,12 +834,15 @@ function ModNode(props: { readonly node: ModUiNode }) {
     case "Image":
       return <ImageNode node={node} />;
     case "Client":
-      // A Client module runs mod code in a browser frame; the app has no frame for it.
-      return null;
-    case "fragment":
-      return (node.children ?? []).map((child, index) => (
-        <ModNode key={slotKey(index)} node={child} />
-      ));
+      return draw.drawClient(node, draw.cell);
+    case "fragment": {
+      const children = node.children ?? [];
+      const svg = node.shader === undefined ? undefined : children.find(isSvgNode);
+      if (node.shader !== undefined && svg !== undefined) {
+        return <ModShader shader={node.shader} svg={svg.props} reduceMotion={draw.reduceMotion} />;
+      }
+      return children.map((child, index) => <ModNode key={slotKey(index)} node={child} />);
+    }
   }
 }
 
@@ -840,9 +852,11 @@ export interface ModTreeProps {
   readonly handlers: ModTreeHandlers;
   readonly reduceMotion: boolean;
   readonly engine?: (ref: number) => ReactNode;
+  readonly drawClient?: (node: ModUiClientNode, cell: number) => ReactNode;
 }
 
 const noEngine = () => null;
+const noClient = () => null;
 
 /** A mod's tree in native views. */
 export function ModTree(props: ModTreeProps) {
@@ -855,6 +869,7 @@ export function ModTree(props: ModTreeProps) {
         engine: props.engine ?? noEngine,
         isHovered: false,
         cell: MOD_CELL,
+        drawClient: props.drawClient ?? noClient,
       }}
     >
       <ModNode node={props.tree} />

@@ -1,5 +1,5 @@
 import type { ModUiSvgNode } from "@t3tools/contracts";
-import { Platform, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { SvgCss } from "react-native-svg/css";
 import { WebView } from "react-native-webview";
 
@@ -33,7 +33,7 @@ const side = (value: number | undefined) =>
   value !== undefined && Number.isFinite(value) && value > 0 ? Math.min(value, 4_096) : undefined;
 
 /** Desktop's scrub, short of a DOM: no scripts, foreign content, frames or outside links. */
-function scrubbed(source: string): string | null {
+export function scrubbedSvg(source: string): string | null {
   if (source.length > 131_072 || !/^\s*(?:<\?xml[^>]*>\s*)?<svg\b/i.test(source)) return null;
   return source
     .replace(/<(script|foreignObject|iframe|a)\b[\s\S]*?<\/\1\s*>/gi, "")
@@ -54,9 +54,14 @@ const STILL =
  * Desktop draws in a frame (`isInteractive`), plays in a script-free web view, as Desktop's
  * `<img>` and sandboxed iframe do.
  */
-export function ModSvg(props: { readonly svg: SvgProps; readonly reduceMotion: boolean }) {
+export function ModSvg(props: {
+  readonly svg: SvgProps;
+  readonly reduceMotion: boolean;
+  /** Fills its parent, as a backdrop does, instead of taking the picture's own size. */
+  readonly fill?: boolean;
+}) {
   const { source, alt } = props.svg;
-  const clean = scrubbed(source);
+  const clean = scrubbedSvg(source);
   const own = intrinsicSize(source);
   const width = side(props.svg.width) ?? own?.width;
   const height = side(props.svg.height) ?? own?.height;
@@ -67,7 +72,10 @@ export function ModSvg(props: { readonly svg: SvgProps; readonly reduceMotion: b
       </Text>
     );
   }
-  const box = { width, maxWidth: "100%" as const, aspectRatio: width / height };
+  const box =
+    props.fill === true
+      ? StyleSheet.absoluteFill
+      : { width, maxWidth: "100%" as const, aspectRatio: width / height };
   const isFramed = props.svg.isInteractive === true || ANIMATES.test(clean);
   if (!isFramed) {
     return (

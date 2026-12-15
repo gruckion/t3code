@@ -174,7 +174,15 @@ import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { ModStatusStrip } from "../mods/ModStatusStrip";
-import { ModBand, ModToasts, ModUiEffects, useModPromptSuggestion } from "../mods/ModUiHost";
+import {
+  ModBand,
+  ModBesidePrompt,
+  ModToasts,
+  ModUiEffects,
+  useModPromptSuggestion,
+} from "../mods/ModUiHost";
+import { ModBackdrop } from "../mods/ModBackdrop";
+import { ModTheme } from "../mods/ModTheme";
 import { ModUiThreadProvider } from "../mods/ModUiThread";
 import { ModWidgetRow } from "../mods/ModWidgetRow";
 import {
@@ -475,6 +483,7 @@ export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
             isWorking={props.activeThreadBusy}
           />
           <ModToasts />
+          <ModTheme />
         </>
       )}
     </ModUiThreadProvider>
@@ -1677,6 +1686,7 @@ function ThreadDetailBody(
                 : "absolute inset-0 bg-screen"
             }
           />
+          <ModBackdrop />
           <RenderErrorBoundary
             key={selectedThreadKey}
             resetKeys={[props.threadCwd]}
@@ -2021,6 +2031,7 @@ function ThreadDetailBody(
                     />
                     <ModWidgetRow />
                     <ModBand isWorking={props.activeThreadBusy} />
+                    <ModBesidePrompt isWorking={props.activeThreadBusy} />
                     <ModStatusStrip />
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View

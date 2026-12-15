@@ -1,5 +1,6 @@
 import type { ModUiThreadView } from "@t3tools/client-runtime/state/mod-ui";
 import {
+  besidePromptShape,
   clearModPromptSuggestion,
   MOD_SURFACE_PROPS,
   modNoticeWaitMs,
@@ -8,7 +9,7 @@ import {
   subscribeModPromptSuggestions,
   suggestModPrompt,
 } from "@t3tools/client-runtime/state/mod-ui-tree";
-import type { ModUiAsk, ModUiAskAnswer, ScopedThreadRef } from "@t3tools/contracts";
+import type { ModUiAsk, ModUiAskAnswer, ModUiNode, ScopedThreadRef } from "@t3tools/contracts";
 import * as Clipboard from "expo-clipboard";
 import * as Notifications from "expo-notifications";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
@@ -19,8 +20,13 @@ import { Toast } from "../../components/ui/Toast";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { modUiEnvironment } from "../../state/modUi";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { getComposerDraftSnapshot, setComposerDraftText } from "../../state/use-composer-drafts";
+import {
+  captureComposerDraftInsertion,
+  getComposerDraftSnapshot,
+  setComposerDraftText,
+} from "../../state/use-composer-drafts";
 import { pressedRecently } from "./modActivation";
+import { MOD_ROW } from "./modStyles";
 import { ModSurface } from "./ModSurface";
 import { useInstanceInvalidation, useModUiThread } from "./ModUiThread";
 
@@ -41,8 +47,11 @@ function answerAsk(
         (copied) => ({ kind: "ui_copy", copied }),
         () => ({ kind: "ui_copy", copied: false }),
       );
-    case "ui_prompt_read":
-      return Promise.resolve({ kind: "ui_prompt_read", text: prompt, cursor: prompt.length });
+    case "ui_prompt_read": {
+      const cursor =
+        draftKey === null ? prompt.length : captureComposerDraftInsertion(draftKey).end;
+      return Promise.resolve({ kind: "ui_prompt_read", text: prompt, cursor });
+    }
     case "ui_prompt_fill":
       if (draftKey === null) return Promise.resolve({ kind: "ui_prompt_fill", filled: false });
       setComposerDraftText(draftKey, ask.mode === "replace" ? ask.text : prompt + ask.text);
@@ -53,9 +62,17 @@ function answerAsk(
       if (shown) suggestModPrompt(threadRef, ask.text);
       return Promise.resolve({ kind: "ui_prompt_suggest", shown });
     }
-    case "ui_read_selection":
-      // Text selected in a native view is not readable from here.
-      return Promise.resolve({ kind: "ui_read_selection" });
+    case "ui_read_selection": {
+      // The composer's selection is the one a native screen can read; message text is not.
+      if (draftKey === null) return Promise.resolve({ kind: "ui_read_selection" });
+      const { text, start, end } = captureComposerDraftInsertion(draftKey);
+      const selected = text.slice(Math.min(start, end), Math.max(start, end));
+      return Promise.resolve(
+        selected === ""
+          ? { kind: "ui_read_selection" }
+          : { kind: "ui_read_selection", text: selected },
+      );
+    }
   }
 }
 
@@ -200,14 +217,14 @@ export function ModBand(props: { readonly isWorking: boolean }) {
   const { isWorking } = props;
   return (
     <Animated.View
-      className="shrink-0 px-4"
+      className="shrink-0 px-3"
       style={isDrawn ? { paddingBottom: 8 } : { height: 0, overflow: "hidden" }}
       entering={FadeInDown.duration(180)}
       exiting={FadeOut.duration(120)}
     >
       <ScrollView
         style={{ maxHeight: BAND_MAX_HEIGHT, borderRadius: 12 }}
-        contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 10 }}
+        contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 8 }}
         className="bg-adaptive-black-a2p5-white-a2p5"
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
@@ -225,6 +242,51 @@ export function ModBand(props: { readonly isWorking: boolean }) {
         />
       </ScrollView>
     </Animated.View>
+  );
+}
+
+/** Desktop's gutter is 14 rows tall; a phone row above the composer holds as much at most. */
+const BESIDE_MAX_HEIGHT = 14 * MOD_ROW;
+
+/** The cells laid along the row's foot, at the height they draw rather than the gutter's. */
+const besideRowShape = (tree: ModUiNode): ModUiNode => {
+  const shaped = besidePromptShape(tree);
+  return typeof shaped === "string" || shaped.type !== "Box"
+    ? shaped
+    : { ...shaped, props: { flexDirection: "row", alignItems: "flex-end", columnGap: 1 } };
+};
+
+/**
+ * Desktop's BesidePrompt site: the free gutter right of the message box. A phone has no gutter,
+ * so the cells sit at the right end of a row above the composer, taking no width from it.
+ */
+export function ModBesidePrompt(props: { readonly isWorking: boolean }) {
+  const thread = useModUiThread();
+  const invalidation = useInstanceInvalidation(thread === null ? null : thread.view, {
+    component: "BesidePrompt",
+    instanceId: "site:beside-prompt",
+  });
+  const [isDrawn, setDrawn] = useState(false);
+  if (thread === null) return null;
+  const { isWorking } = props;
+  return (
+    <View
+      className="shrink-0 items-end px-3"
+      style={isDrawn ? { paddingBottom: 8 } : { height: 0, overflow: "hidden" }}
+    >
+      <ModSurface
+        environmentId={thread.environmentId}
+        threadId={thread.threadId}
+        component="BesidePrompt"
+        instanceId="site:beside-prompt"
+        propsOf={(metrics) => MOD_SURFACE_PROPS.BesidePrompt(metrics, { isWorking })}
+        shapeTree={besideRowShape}
+        invalidation={invalidation}
+        maxHeight={BESIDE_MAX_HEIGHT}
+        style={{ alignSelf: "stretch", alignItems: "flex-end", maxHeight: BESIDE_MAX_HEIGHT }}
+        onDrawnChange={setDrawn}
+      />
+    </View>
   );
 }
 

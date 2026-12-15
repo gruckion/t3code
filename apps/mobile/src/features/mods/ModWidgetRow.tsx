@@ -24,7 +24,7 @@ export function ModWidgetRow() {
       horizontal
       showsHorizontalScrollIndicator={false}
       className="shrink-0 grow-0"
-      contentContainerClassName="gap-2 px-4 pb-2"
+      contentContainerClassName="gap-2 px-3 pb-2"
     >
       {widgets.map((pane) => {
         const title = pane.title === "" ? pane.id : pane.title;

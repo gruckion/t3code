@@ -7,6 +7,7 @@ import {
 import type {
   EnvironmentId,
   ModUiAction,
+  ModUiClientNode,
   ModUiNode,
   ModUiRenderAnswer,
   ThreadId,
@@ -19,8 +20,24 @@ import { modUiEnvironment } from "../../state/modUi";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { notePress } from "./modActivation";
 import { MOD_CELL, MOD_ROW } from "./modStyles";
+import { ModClient } from "./ModClient";
 import { ModTree, type ModTreeHandlers } from "./ModTree";
 import { useModTokens } from "./ModUiThread";
+
+/** Draws a surface's `Client` elements, each in its plugin's module frame. */
+const clientOf =
+  (environmentId: EnvironmentId, threadId: ThreadId, component: string, instanceId: string) =>
+  (node: ModUiClientNode, cell: number) => (
+    <ModClient
+      key={`${node.owner.plugin}:${node.props.key}`}
+      environmentId={environmentId}
+      threadId={threadId}
+      component={component}
+      instanceId={instanceId}
+      node={node}
+      cell={cell}
+    />
+  );
 
 /** A hooked row waits for its answer this long before the stock row shows `…`. */
 const WITHHELD_MS = 5_000;
@@ -169,6 +186,7 @@ export function ModSurface(props: ModSurfaceProps) {
           engine={
             renderStock === undefined || stockBeside ? undefined : () => renderStock(stockProps)
           }
+          drawClient={clientOf(environmentId, threadId, component, instanceId)}
         />
       )}
     </View>
