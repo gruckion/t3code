@@ -6,8 +6,7 @@ import { modUiEnvironment } from "../../state/modUi";
 import { useEnvironmentQuery } from "../../state/query";
 
 /**
- * The thread header's way into its mod panes: how many are open, and a sheet that opens itself
- * when a mod asks for one to take focus (desktop reveals that pane beside the chat).
+ * The thread header's way into its mod panes: how many are open, and the sheet that shows them.
  */
 export function useModPanesEntry(threadRef: ScopedThreadRef | null) {
   const navigation = useNavigation();
@@ -30,17 +29,28 @@ export function useModPanesEntry(threadRef: ScopedThreadRef | null) {
     });
   };
 
-  // `undefined` until the first roster: a request already standing when the thread opens is old.
-  const seenRequest = useRef<string | null | undefined>(undefined);
-  const requested = roster === null ? undefined : roster.focusRequestedId;
-  const reveal = useEffectEvent((id: string | null | undefined) => {
-    if (id === undefined) return;
-    const isNew = id !== null && seenRequest.current !== undefined && id !== seenRequest.current;
-    seenRequest.current = id;
-    if (isNew) open(id);
+  // Desktop reveals a pane when it opens or asks for focus; a phone presents the sheet then.
+  // Nothing is seen until the first roster: what stands when the thread opens is old.
+  const seen = useRef<{
+    readonly ids: ReadonlySet<string>;
+    readonly request: string | null;
+  } | null>(null);
+  const reveal = useEffectEvent((_rosterKey: string) => {
+    if (roster === null) return;
+    const before = seen.current;
+    seen.current = {
+      ids: new Set(roster.panes.map((pane) => pane.id)),
+      request: roster.focusRequestedId,
+    };
+    if (before === null) return;
+    const requested = roster.focusRequestedId;
+    if (requested !== null && requested !== before.request) return open(requested);
+    const opened = roster.panes.find((pane) => !before.ids.has(pane.id));
+    if (opened !== undefined) open(opened.id);
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Presents the pane sheet when the CLI pushes a new focus request.
-  useEffect(() => reveal(requested), [requested]);
+  const rosterKey = roster === null ? "" : JSON.stringify(roster);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Presents the pane sheet when the CLI opens a pane or asks for one's focus.
+  useEffect(() => reveal(rosterKey), [rosterKey]);
 
   return { count, open };
 }

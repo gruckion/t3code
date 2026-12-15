@@ -5,11 +5,12 @@
 import { MOD_SURFACE_PROPS } from "@t3tools/client-runtime/state/mod-ui-tree";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { HeaderHeightContext } from "@react-navigation/elements";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { T, useGT } from "gt-react-native";
-import { useEffect, useEffectEvent, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { use, useEffect, useEffectEvent, useState } from "react";
+import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -32,7 +33,7 @@ export function ModPanesSheet({ route }: StaticScreenProps<ModPanesTarget>) {
   const { environmentId, threadId } = route.params;
   return (
     <ModUiThreadProvider threadRef={scopeThreadRef(environmentId, threadId)} cwd={null}>
-      <PanesBody initialPaneId={route.params.paneId} />
+      <PanesBody key={route.params.paneId} initialPaneId={route.params.paneId} />
     </ModUiThreadProvider>
   );
 }
@@ -41,6 +42,7 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
   const gt = useGT();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const headerHeight = use(HeaderHeightContext) ?? 0;
   const thread = useModUiThread();
   const act = useAtomCommand(modUiEnvironment.act, { reportFailure: false });
   const [chosenId, setChosenId] = useState<string | undefined>(props.initialPaneId);
@@ -91,97 +93,101 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader title={title} onClose={() => navigation.goBack()} />
       <ScreenContent>
-        {panes.length > 1 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            className="shrink-0 grow-0"
-            contentContainerClassName="gap-2 px-4 pb-2"
-          >
-            {panes.map((entry) => {
-              const isActive = entry.id === paneId;
-              return (
-                <Pressable
-                  key={entry.id}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: isActive }}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    setChosenId(entry.id);
-                  }}
-                  className={
-                    isActive
-                      ? "h-8 flex-row items-center gap-1.5 rounded-full bg-secondary px-3"
-                      : "h-8 flex-row items-center rounded-full px-3 active:opacity-60"
-                  }
-                >
-                  <Text
-                    numberOfLines={1}
+        <ScrollView
+          nestedScrollEnabled
+          className="flex-1"
+          // UIKit leaves this sheet's scroll view under its header, so pad by the header's height.
+          contentInsetAdjustmentBehavior="never"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            paddingTop: (Platform.OS === "ios" ? headerHeight : 0) + 8,
+            paddingBottom: Math.max(insets.bottom, 16) + 8,
+          }}
+        >
+          {panes.length > 1 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="gap-2 px-4 pb-3"
+            >
+              {panes.map((entry) => {
+                const isActive = entry.id === paneId;
+                return (
+                  <Pressable
+                    key={entry.id}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: isActive }}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      setChosenId(entry.id);
+                    }}
                     className={
                       isActive
-                        ? "font-t3-medium text-sm text-foreground"
-                        : "text-sm text-foreground-muted"
+                        ? "h-8 flex-row items-center rounded-full bg-secondary px-3"
+                        : "h-8 flex-row items-center rounded-full px-3 active:opacity-60"
                     }
                   >
-                    {entry.title === "" ? entry.id : entry.title}
+                    <Text
+                      numberOfLines={1}
+                      className={
+                        isActive
+                          ? "font-t3-medium text-sm text-foreground"
+                          : "text-sm text-foreground-muted"
+                      }
+                    >
+                      {entry.title === "" ? entry.id : entry.title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : null}
+          {thread === null || pane === undefined ? (
+            <View className="items-center gap-1 px-8 py-16">
+              <Text className="text-center text-sm">
+                <T>No panes open</T>
+              </Text>
+              <Text className="text-center text-xs text-foreground-muted">
+                <T>A mod opens a pane here when it has something to show.</T>
+              </Text>
+            </View>
+          ) : (
+            <View key={pane.id} className="px-4">
+              <ModSurface
+                environmentId={thread.environmentId}
+                threadId={thread.threadId}
+                component="Pane"
+                instanceId={pane.id}
+                propsOf={(metrics) =>
+                  MOD_SURFACE_PROPS.Pane(metrics, {
+                    title: pane.title,
+                    isFocused: thread.view.panes.focusedId === pane.id,
+                  })
+                }
+                invalidation={invalidation}
+                onDrawnChange={setPainted}
+              />
+              {isPainted ? null : (
+                <View accessibilityRole="text" className="items-center gap-1 py-16">
+                  <Text className="text-sm">
+                    <T>Nothing to show yet</T>
                   </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        ) : null}
-        {thread === null || pane === undefined ? (
-          <View className="flex-1 items-center justify-center gap-1 px-8">
-            <Text className="text-center text-sm">
-              <T>No panes open</T>
-            </Text>
-            <Text className="text-center text-xs text-foreground-muted">
-              <T>A mod opens a pane here when it has something to show.</T>
-            </Text>
-          </View>
-        ) : (
-          <ScrollView
-            key={pane.id}
-            nestedScrollEnabled
-            className="flex-1"
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="px-4 pt-2"
-            contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
-          >
-            <ModSurface
-              environmentId={thread.environmentId}
-              threadId={thread.threadId}
-              component="Pane"
-              instanceId={pane.id}
-              propsOf={(metrics) =>
-                MOD_SURFACE_PROPS.Pane(metrics, {
-                  title: pane.title,
-                  isFocused: thread.view.panes.focusedId === pane.id,
-                })
-              }
-              invalidation={invalidation}
-              onDrawnChange={setPainted}
-            />
-            {isPainted ? null : (
-              <View accessibilityRole="text" className="items-center gap-1 py-16">
-                <Text className="text-sm">
-                  <T>Nothing to show yet</T>
-                </Text>
-                <Text className="text-xs text-foreground-muted">
-                  {gt`${{ plugin: pane.plugin }} has not drawn in this pane`}
-                </Text>
-              </View>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => closePane(pane.id)}
-              className="mt-6 flex-row items-center justify-center gap-1.5 self-center rounded-full px-4 py-2 active:opacity-60"
-            >
-              <SymbolView name="xmark" size={12} tintColorClassName="accent-icon-muted" />
-              <Text className="text-sm text-foreground-muted">{gt`Close pane`}</Text>
-            </Pressable>
-          </ScrollView>
-        )}
+                  <Text className="text-xs text-foreground-muted">
+                    {gt`${{ plugin: pane.plugin }} has not drawn in this pane`}
+                  </Text>
+                </View>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => closePane(pane.id)}
+                className="mt-6 flex-row items-center justify-center gap-1.5 self-center rounded-full px-4 py-2 active:opacity-60"
+              >
+                <SymbolView name="xmark" size={12} tintColorClassName="accent-icon-muted" />
+                <Text className="text-sm text-foreground-muted">{gt`Close pane`}</Text>
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
       </ScreenContent>
     </View>
   );

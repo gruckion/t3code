@@ -1,6 +1,5 @@
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
-import { useModUiThread } from "../mods/ModUiThread";
 import type {
   EnvironmentId,
   ProjectId,
@@ -174,8 +173,10 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Start a fresh session")),
     });
   }
+  const providerItems: Array<{ readonly rank: number; readonly item: ComposerCommandItem }> = [];
   for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
-    if (!command.name.toLowerCase().includes(query)) continue;
+    const name = command.name.toLowerCase();
+    if (!name.includes(query)) continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
@@ -188,15 +189,20 @@ export function buildComposerSlashCommandItems(
     ) {
       continue;
     }
-    items.push({
-      id: `pcmd:${command.name}`,
-      type: "provider-slash-command",
-      command,
-      label: `/${command.name}`,
-      description: command.description ?? "",
+    providerItems.push({
+      // A live session lists hundreds of commands: `/work` must not sink below `/tdd-workflows`.
+      rank: name === query ? 0 : name.startsWith(query) ? 1 : 2,
+      item: {
+        id: `pcmd:${command.name}`,
+        type: "provider-slash-command",
+        command,
+        label: `/${command.name}`,
+        description: command.description ?? "",
+      },
     });
   }
-  return items;
+  providerItems.sort((left, right) => left.rank - right.rank);
+  return [...items, ...providerItems.map(({ item }) => item)];
 }
 
 /** A live Claude session's mod commands first; a provider command they rename drops out. */
@@ -288,6 +294,7 @@ export function useComposerCommandMenu({
   pullRequestRepository = null,
   threadPullRequests,
   selectedProviderStatus,
+  modCommands,
   hasThread,
   hasCompactableConversation,
   offersUsageLimits = false,
@@ -314,6 +321,8 @@ export function useComposerCommandMenu({
   readonly pullRequestRepository?: string | null;
   readonly threadPullRequests?: ReadonlyArray<ThreadPullRequestLink>;
   readonly selectedProviderStatus: ServerProvider | null;
+  /** A live Claude session's commands, mods' included; null until it lists them. */
+  readonly modCommands: ReadonlyArray<ServerProviderSlashCommand> | null;
   readonly hasThread: boolean;
   readonly hasCompactableConversation: boolean;
   readonly offersUsageLimits?: boolean;
@@ -330,8 +339,6 @@ export function useComposerCommandMenu({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const modThread = useModUiThread();
-  const modCommands = modThread === null ? null : modThread.view.commands;
   const [localSelection, setLocalSelection] = useState(() => ({
     ownerKey,
     ...composerSelectionAtEnd(draftMessage),

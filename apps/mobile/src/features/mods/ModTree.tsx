@@ -216,14 +216,23 @@ function LinkText(props: { readonly node: Extract<ModUiNode, { type: "Link" }> }
   );
 }
 
+const SHORT_LABEL = 24;
+const isShortLabel = (node: ModUiTaggedNode) => {
+  const children = node.children ?? [];
+  return (
+    children.every((child) => typeof child === "string") && children.join("").length <= SHORT_LABEL
+  );
+};
+
 function TextNode(props: { readonly node: ModUiTaggedNode; readonly isGrid: boolean }) {
   const { node } = props;
   const draw = useDraw();
   const shown = shownProps(node.props, node.hover, draw.isHovered);
   const mono = props.isGrid || isMultilineGrid(node);
+  const wrap = textWrap(shown);
   return (
     <Text
-      {...textWrap(shown)}
+      {...wrap}
       style={[
         baseText(draw.tokens),
         draw.cell === MOD_MONO_CELL
@@ -233,7 +242,8 @@ function TextNode(props: { readonly node: ModUiTaggedNode; readonly isGrid: bool
               lineHeight: MOD_TYPE.code.lineHeight,
             }
           : null,
-        { flexShrink: 1 },
+        // CSS never squeezes a word below its width; Yoga would, so a short label holds its size.
+        { flexShrink: wrap.numberOfLines === undefined && isShortLabel(node) ? 0 : 1 },
         textStyle(shown, draw.tokens),
         mono ? { fontFamily: draw.tokens.mono } : null,
       ]}
@@ -290,7 +300,8 @@ function BoxNode(props: { readonly node: ModUiTaggedNode }) {
       <Pressable
         style={[style, rowAlign]}
         onPress={() => setTapped((tapped) => !tapped)}
-        accessibilityState={{ expanded: isTapped }}
+        // A tap stands in for the mouse's hover; its buttons stay their own elements.
+        accessible={false}
       >
         {children}
       </Pressable>
