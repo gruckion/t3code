@@ -403,6 +403,8 @@ function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: 
       {chevron !== undefined ? null : (
         <Text
           numberOfLines={1}
+          // A symbol never shows an ellipsis in place of itself.
+          ellipsizeMode={isGlyph ? "clip" : "tail"}
           style={{
             color: ink,
             fontSize: MOD_TYPE.body.fontSize,
