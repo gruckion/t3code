@@ -23,6 +23,9 @@ export function ModCardWidgets() {
   );
 }
 
+// The card's rows are small type; a plain button (a mod's link-like press) takes the row's size, not the control size.
+const CARD_CSS = "button[data-press-plain]{font-size:inherit;line-height:inherit}";
+
 function ModCardWidget(props: { readonly thread: ModUiThread; readonly pane: ModUiPane }) {
   const { thread, pane } = props;
   const invalidation = useInstanceInvalidation(thread.view, {
@@ -44,7 +47,7 @@ function ModCardWidget(props: { readonly thread: ModUiThread; readonly pane: Mod
         scroll: { offset: metrics.offset, bodyRows: metrics.bodyRows },
         view: {},
       })}
-      surfaceCss=""
+      surfaceCss={CARD_CSS}
       invalidation={invalidation}
       cwd={thread.cwd}
       className="w-full min-w-0 text-xs [contain:paint]"
