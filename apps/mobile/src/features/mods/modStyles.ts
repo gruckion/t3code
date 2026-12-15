@@ -20,8 +20,11 @@ export const MOD_TYPE = {
   code: { fontSize: 13, lineHeight: 19 },
 } as const;
 
-/** One column of the body font; the mod lays out in these. */
-export const MOD_CELL = 8;
+/**
+ * One column of the body font; the mod lays out in these. Web's cell is 7.7px for its 13px text;
+ * DM Sans at 14px runs wider, so a box a mod sizes in cells for a label (a ticket id) fits it.
+ */
+export const MOD_CELL = 8.8;
 /** One column of the mono grid. */
 export const MOD_MONO_CELL = 7.8;
 /** `--engine-row-unit`: half a body line. */

@@ -311,14 +311,10 @@ function BoxNode(props: { readonly node: ModUiTaggedNode }) {
   return inner === draw ? body : <DrawContext value={inner}>{body}</DrawContext>;
 }
 
-const TOUCH_TARGET = 44;
-// A plain button is one text line tall; the slop takes its touch area to 44pt.
-const PLAIN_HIT_SLOP = {
-  top: (TOUCH_TARGET - MOD_TYPE.body.lineHeight) / 2,
-  bottom: (TOUCH_TARGET - MOD_TYPE.body.lineHeight) / 2,
-  left: 8,
-  right: 8,
-};
+// Plain buttons stack as 20pt rows (decision options, list toggles), so their slop stays
+// inside the row; a lone symbol such as ▾ gets the full 44pt square.
+const PLAIN_HIT_SLOP = { top: 4, bottom: 4, left: 8, right: 8 };
+const GLYPH_HIT_SLOP = 8;
 // A one- or two-character symbol such as ▾ or ×: given a square touch area of its own.
 const GLYPH = /^[^\p{L}\p{N}]{1,2}$/u;
 // Terminal disclosure triangles are tiny in a proportional font; a phone draws its chevrons.
@@ -360,7 +356,7 @@ function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: 
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={node.split === undefined ? label : `${label}, ${node.split.detail}`}
-      hitSlop={plain === true ? PLAIN_HIT_SLOP : (TOUCH_TARGET - MOD_CONTROL_HEIGHT) / 2}
+      hitSlop={isGlyph ? GLYPH_HIT_SLOP : plain === true ? PLAIN_HIT_SLOP : 6}
       onPress={() => {
         void Haptics.selectionAsync();
         if (props.onPress !== undefined) return props.onPress();
@@ -382,8 +378,8 @@ function ButtonNode(props: { readonly node: ModUiButtonNode; readonly onPress?: 
         },
         plain === true
           ? {
-              minHeight: MOD_TYPE.body.lineHeight,
               minWidth: isGlyph ? 28 : undefined,
+              minHeight: isGlyph ? 28 : MOD_TYPE.body.lineHeight,
               paddingHorizontal: 6,
               borderRadius: MOD_RADIUS - 2,
               backgroundColor: pressed ? tokens.fillGhostPressed : "transparent",
