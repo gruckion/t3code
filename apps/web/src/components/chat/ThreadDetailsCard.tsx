@@ -138,7 +138,8 @@ export function ThreadDetailsCard({
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
-      <ScrollArea scrollFade className="min-h-0">
+      {/* Cut short above the composer, the card keeps its scrollbar shown: the fade alone does not say that more is below. */}
+      <ScrollArea scrollFade keepScrollbarShown className="min-h-0">
         <div ref={setContentElement}>{children(density)}</div>
       </ScrollArea>
     </div>

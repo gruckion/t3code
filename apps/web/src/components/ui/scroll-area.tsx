@@ -26,6 +26,7 @@ function ScrollArea({
   scrollFadePadding = true,
   scrollbarGutter = false,
   hideScrollbars = false,
+  keepScrollbarShown = false,
   chainVerticalScroll = false,
   observeContent = false,
   radius = "inherit",
@@ -37,6 +38,8 @@ function ScrollArea({
   scrollFadePadding?: boolean;
   scrollbarGutter?: boolean;
   hideScrollbars?: boolean;
+  /** Shows the vertical bar while the content overflows, not only on hover or scroll. */
+  keepScrollbarShown?: boolean;
   chainVerticalScroll?: boolean;
   observeContent?: boolean;
   radius?: "inherit" | "none";
@@ -89,7 +92,10 @@ function ScrollArea({
       </ScrollAreaPrimitive.Viewport>
       {!hideScrollbars && (
         <>
-          <ScrollBar orientation="vertical" />
+          <ScrollBar
+            orientation="vertical"
+            {...(keepScrollbarShown ? { className: "opacity-100" } : {})}
+          />
           <ScrollBar orientation="horizontal" />
           <ScrollAreaPrimitive.Corner data-slot="scroll-area-corner" />
         </>
