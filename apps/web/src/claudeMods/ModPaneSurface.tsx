@@ -3,7 +3,7 @@
  * for the pane host, `uh` for its placeholder, `_r`/`vr` for the roster calls, `Mr`/`Nr` for a
  * pane that asks for focus, and c95e4d2cf-BIj2DkPt.js `nl` for Escape).
  */
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ModUiPane, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -40,6 +40,12 @@ function mayTakeFocus(plugin: string): boolean {
 }
 
 /**
+ * A pane opened `placement: "widget"` sits in the thread details card instead of a tab, as
+ * Desktop seats a widget beside the chat rather than in its dock.
+ */
+export const isWidgetPane = (pane: ModUiPane) => pane.placement === "widget";
+
+/**
  * Keeps a Claude thread's mod pane tabs in step with the CLI's pane roster, as Desktop's pane
  * tile does: a pane a mod opens appears as a tab and shows, one it closes goes away, and one
  * that asks for focus is shown and focused. Choosing a tab tells the CLI which pane shows
@@ -58,14 +64,17 @@ export function ModPaneRosterSync(props: { readonly threadRef: ScopedThreadRef }
   const [refused, setRefused] = useState(0);
 
   const sync = useEffectEvent((_rosterKey: string, _refused: number) => {
-    const panes = roster === null ? [] : roster.panes;
+    const panes = roster === null ? [] : roster.panes.filter((pane) => !isWidgetPane(pane));
     const requested = roster === null ? null : roster.focusRequestedId;
     const opened = panes.find((pane) => !seenPanes.current.has(pane.id));
     seenPanes.current = new Set(panes.map((pane) => pane.id));
     for (const id of closing.current) {
       if (!seenPanes.current.has(id)) closing.current.delete(id);
     }
-    const isNewRequest = requested !== null && requested !== seenFocusRequest.current;
+    const isNewRequest =
+      requested !== null &&
+      requested !== seenFocusRequest.current &&
+      panes.some((pane) => pane.id === requested);
     seenFocusRequest.current = requested;
     const reveal = isNewRequest ? requested : (opened?.id ?? null);
     const shown = panes.filter((pane) => !closing.current.has(pane.id));
