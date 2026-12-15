@@ -10,12 +10,20 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import * as Haptics from "expo-haptics";
 import { T, useGT } from "gt-react-native";
 import { use, useEffect, useEffectEvent, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, ScrollView, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SheetHeader } from "../../components/ui/SheetHeader";
+import { NativeStackScreenOptions } from "../../native/StackHeader";
 import { modUiEnvironment } from "../../state/modUi";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { ModSurface } from "./ModSurface";
@@ -90,6 +98,14 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
   };
 
   const title = pane === undefined ? gt`Panes` : pane.title === "" ? pane.id : pane.title;
+  // iOS opens the sheet as tall as the pane, so a folded card is not a tall empty panel.
+  const window = useWindowDimensions();
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const fit =
+    contentHeight === null
+      ? null
+      : Math.min(1, Math.max(0.25, (contentHeight + 12) / window.height));
+  const fitDetent = fit === null ? null : Math.round(fit * 20) / 20;
   return (
     // Android's sheet header paints bg-header; the pane under it takes the same surface.
     <View
@@ -97,6 +113,14 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
       className={Platform.OS === "android" ? "flex-1 bg-header" : "flex-1 bg-sheet"}
     >
       <SheetHeader title={title} onClose={() => navigation.goBack()} />
+      {Platform.OS === "ios" && fitDetent !== null ? (
+        <NativeStackScreenOptions
+          options={{
+            sheetAllowedDetents: fitDetent < 1 ? [fitDetent, 1] : [1],
+            sheetInitialDetentIndex: 0,
+          }}
+        />
+      ) : null}
       {/* No ScreenContent card: a mod pane is one surface with the sheet, as on web. */}
       <ScrollView
         nestedScrollEnabled
@@ -104,6 +128,7 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
         // UIKit leaves this sheet's scroll view under its header, so pad by the header's height.
         contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
+        onContentSizeChange={(_width, height) => setContentHeight(height)}
         contentContainerStyle={{
           paddingTop: (Platform.OS === "ios" ? headerHeight : 0) + 8,
           paddingBottom: Math.max(insets.bottom, 16) + 8,

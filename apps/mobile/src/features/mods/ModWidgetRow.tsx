@@ -42,7 +42,7 @@ export function ModWidgetRow() {
                 paneId: pane.id,
               });
             }}
-            className="h-9 max-w-72 flex-row items-center gap-2 rounded-full border border-border bg-subtle pl-3 pr-2.5 active:opacity-70"
+            className="h-9 max-w-72 flex-row items-center gap-2 rounded-full border border-border bg-adaptive-black-a2p5-white-a2p5 pl-3 pr-2.5 active:opacity-70"
           >
             <SymbolView name="sidebar.right" size={13} tintColorClassName="accent-icon-muted" />
             <Text numberOfLines={1} className="shrink font-t3-medium text-sm text-foreground">
