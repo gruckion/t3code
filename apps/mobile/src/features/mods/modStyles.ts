@@ -22,9 +22,9 @@ export const MOD_TYPE = {
 
 /**
  * One column of the body font; the mod lays out in these. Web's cell is 7.7px for its 13px text;
- * DM Sans at 14px runs wider, so a box a mod sizes in cells for a label (a ticket id) fits it.
+ * DM Sans at 14px runs wider (most on Android), so a box sized in cells for a label still fits it.
  */
-export const MOD_CELL = 8.8;
+export const MOD_CELL = 9.2;
 /** One column of the mono grid. */
 export const MOD_MONO_CELL = 7.8;
 /** `--engine-row-unit`: half a body line. */
