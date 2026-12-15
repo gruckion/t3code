@@ -1,8 +1,7 @@
 import type { ContextMenuItem } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import type { MouseEvent } from "react";
 
-import { m } from "~/i18n/messages";
 import { randomUUID } from "~/lib/utils";
 import { readLocalApi } from "~/localApi";
 import { modUiEnvironment } from "~/state/modUi";
@@ -156,6 +155,7 @@ export function useModRowMenu(): (
   readonly onContextMenu?: (event: MouseEvent) => void;
 } {
   const open = useModMenu();
+  const m = useMessages();
   if (open === null) return () => ({});
   return (row, rowText) => ({
     [ROW_COMPONENT]: row.component,

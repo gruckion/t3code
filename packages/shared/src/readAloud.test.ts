@@ -52,7 +52,9 @@ it("reads file chips as they show, and bare addresses as a person would say them
       "Open `apps/server/src/SpeechAligner.ts:120`, [`a.ts:4`](/repo/a.ts#L4), `b.ts:10-20`, and [the reader](src/reader.ts).",
       true,
     ),
-  ).toBe("Open SpeechAligner dot ts line 120, a dot ts line 4, b dot ts lines 10 to 20, and the reader.");
+  ).toBe(
+    "Open SpeechAligner dot ts line 120, a dot ts line 4, b dot ts lines 10 to 20, and the reader.",
+  );
   expect(
     readAloudText(
       [
@@ -449,6 +451,16 @@ it("splits long replies without losing content or cutting surrogate pairs", () =
     "我修复了这个错误。测试全部通过。",
     "现在可以合并了。",
   ]);
+  expect(splitReadAloudText("「『成功！』」次に進みます。", 10)).toEqual([
+    "「『成功！』」",
+    "次に進みます。",
+  ]);
+  expect(splitReadAloudText('"成功！""次に進みます。"', 10)).toEqual([
+    '"成功！"',
+    '"次に進みます。"',
+  ]);
+  const bn = readAloudText("টেস্ট শেষ। এবার কোড দেখো।", true);
+  expect(splitReadAloudText(bn, 18)).toEqual(["টেস্ট শেষ।", "এবার কোড দেখো।"]);
   const ar = "هل فشل الاختبار؟ هل كان المنفذ مشغولا الآن؟";
   expect(splitReadAloudText(ar, 30)).toEqual(["هل فشل الاختبار؟", "هل كان المنفذ مشغولا الآن؟"]);
 });
@@ -459,8 +471,12 @@ it("picks speech up from the start of a word's sentence, unless that runs too lo
   expect(readAloudSentenceStart(text, text.indexOf("manifest"))).toBe(text.indexOf("Reads"));
   expect(readAloudSentenceStart(text, 2)).toBe(0);
   for (const [spoken, word, sentence] of [
+    ["测试通过了。现在可以合并。", "合并", "现在"],
+    ["「成功！」次に進みます。", "進み", "次に"],
     ["هل فشل الاختبار؟ نعم، كان المنفذ مشغولا.", "المنفذ", "نعم"],
     ["ٹیسٹ ناکام ہوا۔ سرور دوبارہ شروع کریں۔", "دوبارہ", "سرور"],
+    ["টেস্ট শেষ। এবার কোড দেখো।", "কোড", "এবার"],
+    ["श्लोक समाप्त॥ अब आगे पढ़ें॥", "आगे", "अब"],
   ] as const)
     expect(readAloudSentenceStart(spoken, spoken.indexOf(word))).toBe(spoken.indexOf(sentence));
   const long = `${"word ".repeat(100)}end`;
