@@ -39123,5 +39123,33 @@
     "% used by now"
   ],
   "a8a79aa2f38c0d46": "Segment",
-  "6a1b4100eb1d93cb": "Reaches every repository your Atlassian account can."
+  "6a1b4100eb1d93cb": "Reaches every repository your Atlassian account can.",
+  "ab119723b91845a3": [
+    "Citation ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "Go to message",
+  "2b9c5e85ef930e1e": "Comment",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citations"
+        ]
+      }
+    ]
+  ]
 }

@@ -1,4 +1,6 @@
-// @effect-diagnostics globalDate:off -- Date groups and the heatmap are calendar days in the viewer's zone.
+// oxlint-disable effecttsgo/global-date -- Date groups and the heatmap use calendar days in the viewer's zone.
+import { resolveThreadActivityTimestamp } from "./state/threadSort.ts";
+
 /** Weekday index as `Date.getDay()` counts it: 0 is Sunday. */
 export type WeekdayIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -104,6 +106,53 @@ export interface ActivityHeatmap {
   /** One column per week, oldest first; each holds seven days from `weekStartsOn`. Days after today are null. */
   readonly columns: ReadonlyArray<ReadonlyArray<ActivityHeatmapCell | null>>;
   readonly maxCount: number;
+}
+
+export function activityDaysByMonth(heatmap: ActivityHeatmap): ReadonlyArray<{
+  readonly monthStartMs: number;
+  readonly days: ReadonlyArray<ActivityHeatmapCell>;
+}> {
+  const months = new Map<number, ActivityHeatmapCell[]>();
+  const newestFirst = heatmap.columns.flatMap((week) => week).reverse();
+  for (const cell of newestFirst) {
+    if (cell === null || cell.count === 0) continue;
+    const day = new Date(cell.dayStartMs);
+    const monthStartMs = new Date(day.getFullYear(), day.getMonth(), 1).getTime();
+    const month = months.get(monthStartMs);
+    if (month === undefined) months.set(monthStartMs, [cell]);
+    else month.push(cell);
+  }
+  return [...months].map(([monthStartMs, days]) => ({ monthStartMs, days }));
+}
+
+export function threadActivityTimestampMs(
+  thread: Parameters<typeof resolveThreadActivityTimestamp>[0] & { readonly createdAt: string },
+): number | null {
+  const timestamp = Date.parse(resolveThreadActivityTimestamp(thread) ?? thread.createdAt);
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+export function threadWasActiveOnDay(
+  thread: Parameters<typeof threadActivityTimestampMs>[0],
+  dayStartMs: number,
+): boolean {
+  const timestamp = threadActivityTimestampMs(thread);
+  return timestamp !== null && startOfLocalDay(timestamp) === dayStartMs;
+}
+
+export function activityHeatmapsEqual(left: ActivityHeatmap, right: ActivityHeatmap): boolean {
+  if (left === right) return true;
+  if (left.maxCount !== right.maxCount || left.columns.length !== right.columns.length) {
+    return false;
+  }
+  return left.columns.every((column, columnIndex) =>
+    column.every((cell, dayIndex) => {
+      const other = right.columns[columnIndex]?.[dayIndex];
+      return cell === null
+        ? other === null
+        : other != null && other.dayStartMs === cell.dayStartMs && other.count === cell.count;
+    }),
+  );
 }
 
 export function buildActivityHeatmap(

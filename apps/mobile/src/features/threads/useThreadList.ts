@@ -12,8 +12,7 @@ import {
   resolveOlderSettledScopes,
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
-import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
-import { startOfLocalDay } from "@t3tools/client-runtime/thread-list-view";
+import { threadWasActiveOnDay } from "@t3tools/client-runtime/thread-list-view";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
@@ -209,12 +208,7 @@ export function useThreadList(input: {
     () =>
       activityDayStartMs === null
         ? input.threads
-        : input.threads.filter((thread) => {
-            const activityMs = Date.parse(
-              resolveThreadActivityTimestamp(thread) ?? thread.createdAt,
-            );
-            return !Number.isNaN(activityMs) && startOfLocalDay(activityMs) === activityDayStartMs;
-          }),
+        : input.threads.filter((thread) => threadWasActiveOnDay(thread, activityDayStartMs)),
     [input.threads, activityDayStartMs],
   );
   const groupByDate = input.groupByDate === true;
@@ -404,6 +398,7 @@ export function useThreadList(input: {
   );
   const contentOnlyThreadKeys = useKeySet([...layout.contentOnlyThreadKeys].sort().join("\n"));
   const pendingTasks = useMemo(() => {
+    if (activityDayStartMs !== null) return [];
     const scopedProjectKeys =
       input.projectRefs == null
         ? null
@@ -420,7 +415,13 @@ export function useThreadList(input: {
           )) &&
         (searchQuery.length === 0 || pendingTask.title.toLocaleLowerCase().includes(searchQuery)),
     );
-  }, [input.projectRefs, input.searchQuery, input.pendingTasks, input.environmentId]);
+  }, [
+    activityDayStartMs,
+    input.projectRefs,
+    input.searchQuery,
+    input.pendingTasks,
+    input.environmentId,
+  ]);
   const visibleReorderMask = visibleReorderSupportMask(
     layout.items,
     input.pinReorderEnvironmentIds,

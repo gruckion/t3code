@@ -38902,5 +38902,33 @@
     [
       "count"
     ]
+  ],
+  "ab119723b91845a3": [
+    "Citation ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "Aller au message",
+  "2b9c5e85ef930e1e": "Commentaire",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citations"
+        ]
+      }
+    ]
   ]
 }

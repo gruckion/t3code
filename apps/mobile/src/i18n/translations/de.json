@@ -24273,14 +24273,11 @@
   "49bcc0eedde47865": "Kurzes Ticket",
   "f78565db1bae9fbb": "Nach Datum gruppieren",
   "5d861a7e9e57cdbd": "Anzeige",
-  "57a555ea9bc0e028": "Heute",
-  "ca6c28c7b2cbbce5": "Entfernen",
   "da2d76003ad10b3a": "Ticket im Titel ausblenden",
   "717b86261d0e7b62": "Ticket",
   "57bd94f6f6554806": "Kompakte Zeilen",
   "736b5d324bb50d80": "Statustext",
   "4ff600596266cb84": "Anzeigeoptionen der Thread-Liste",
-  "f1eb843a33b539c9": "Tagesfilter entfernen",
   "04e12c095de320ac": "kompakt",
   "96bd34d4cf7a401a": "nach Datum gruppieren",
   "241327f5c68f1dbf": [
@@ -24634,5 +24631,34 @@
         ]
       }
     ]
-  ]
+  ],
+  "ab119723b91845a3": [
+    "Zitat ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Zitat"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Zitate"
+        ]
+      }
+    ]
+  ],
+  "3c30f5e23124d1e5": "Alle Daten",
+  "6f7afa24cd7fc7c1": "Thread-Aktivität",
+  "fcdb8acf1020c425": "Letzte 13 Wochen"
 }

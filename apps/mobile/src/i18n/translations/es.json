@@ -24413,17 +24413,14 @@
       }
     ]
   ],
-  "f1eb843a33b539c9": "Quitar el filtro de día",
   "027122edb0efe04d": "Ayer",
   "717b86261d0e7b62": "ticket",
-  "ca6c28c7b2cbbce5": "Quitar",
   "96bd34d4cf7a401a": "agrupar por fecha",
   "4ff600596266cb84": "Opciones de visualización de la lista de hilos",
   "ceae41362a55fcb5": "Mostrar en las filas",
   "73f3511661c97bb6": "Mapa de actividad",
   "f78565db1bae9fbb": "Agrupar por fecha",
   "333462e0353dd2eb": "Hoy",
-  "57a555ea9bc0e028": "Hoy",
   "cc68969039502339": "mapa de calor",
   "d9b307729a2ddeaf": "Nombre del equipo",
   "da2d76003ad10b3a": "Ocultar el ticket en el título",
@@ -24746,5 +24743,34 @@
     [
       "resetsIn"
     ]
-  ]
+  ],
+  "ab119723b91845a3": [
+    "Cita ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cita"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citas"
+        ]
+      }
+    ]
+  ],
+  "3c30f5e23124d1e5": "Todas las fechas",
+  "6f7afa24cd7fc7c1": "Actividad de los hilos",
+  "fcdb8acf1020c425": "Últimas 13 semanas"
 }

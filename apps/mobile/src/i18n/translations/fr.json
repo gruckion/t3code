@@ -24278,16 +24278,13 @@
     ]
   ],
   "4ff600596266cb84": "Options d’affichage de la liste des fils",
-  "f1eb843a33b539c9": "Effacer le filtre de jour",
   "ceae41362a55fcb5": "Afficher dans les lignes",
   "d9b307729a2ddeaf": "Nom de la machine",
-  "57a555ea9bc0e028": "Aujourd’hui",
   "96bd34d4cf7a401a": "regrouper par date",
   "027122edb0efe04d": "Hier",
   "5dffebcef78e85e0": "La semaine dernière",
   "333462e0353dd2eb": "Aujourd’hui",
   "736b5d324bb50d80": "Texte d’état",
-  "ca6c28c7b2cbbce5": "Effacer",
   "57bd94f6f6554806": "Lignes compactes",
   "ef84de1d6d09d9da": "Muet",
   "077f9ec884e17e9e": "Réactiver le micro",
@@ -24607,5 +24604,34 @@
       "timeLeft"
     ],
     " % de la fenêtre restant"
-  ]
+  ],
+  "ab119723b91845a3": [
+    "Citation ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citations"
+        ]
+      }
+    ]
+  ],
+  "3c30f5e23124d1e5": "Toutes les dates",
+  "6f7afa24cd7fc7c1": "Activité des fils",
+  "fcdb8acf1020c425": "13 dernières semaines"
 }

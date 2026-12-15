@@ -11,11 +11,12 @@ import {
 } from "@t3tools/contracts";
 import {
   createAssistantTextSelector,
+  type AssistantCitationReference,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
 import { T3UIKit } from "app-t3uikit";
 import { Atom } from "effect/reactivity";
-import { msg } from "gt-i18n";
+import { msg, part, plural } from "gt-i18n";
 import { useMemo, useState } from "react";
 import { MaskedView, renderRoot, Text, TextInput, View, ViewController } from "nitro-ui-renderer";
 
@@ -56,6 +57,11 @@ function contextAfter(suffix: string) {
 
 type CitationSheetTarget =
   | { readonly kind: "file"; readonly session: number; readonly record: ReviewCommentContextRecord }
+  | {
+      readonly kind: "references";
+      readonly session: number;
+      readonly citations: ReadonlyArray<AssistantCitationReference>;
+    }
   | {
       readonly kind: "view";
       readonly session: number;
@@ -109,6 +115,18 @@ function dismissCitationSheet(session: number) {
   if (appAtomRegistry.get(sheetTargetAtom)?.session !== session) return;
   appAtomRegistry.set(sheetTargetAtom, null);
   uikit().dismissSheet();
+}
+
+export const citationReferenceLabel = (number: number) => msg`Citation ${{ number }}`;
+
+export const citationCountLabel = (count: number) =>
+  msg`${plural({ count }, { one: part`${{ count }} citation`, other: part`${{ count }} citations` })}`;
+
+export function openAssistantCitationReferences(
+  citations: ReadonlyArray<AssistantCitationReference>,
+  title: string,
+) {
+  presentCitationSheet({ kind: "references", session: ++sessions, citations }, title);
 }
 
 /** Opens apps/mobile's AssistantCitationSheet for an existing citation chip or link. */
@@ -232,6 +250,9 @@ function CitationSheetHost() {
   const target = useAtomValue(sheetTargetAtom);
   const theme = useTheme();
   if (target === null) return null;
+  if (target.kind === "references") {
+    return <AssistantCitationReferences citations={target.citations} />;
+  }
   if (target.kind === "file") {
     return (
       <ScrollPage
@@ -283,6 +304,60 @@ function CitationSheetHost() {
       }}
       onClose={() => dismissCitationSheet(target.session)}
     />
+  );
+}
+
+function AssistantCitationReferences(props: {
+  readonly citations: ReadonlyArray<AssistantCitationReference>;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  return (
+    <ScrollPage
+      gap={16}
+      paddingTop={16}
+      paddingBottom={24}
+      paddingHorizontal={20}
+      background={theme.sheet}
+    >
+      {props.citations.map(({ citation, number, href }) => (
+        <View
+          key={href}
+          layout={{ gap: 12, padding: 16 }}
+          style={{ background: theme.groupedCard, cornerRadius: 16 }}
+        >
+          {props.citations.length > 1 ? (
+            <Text fontSize={14} color={theme.foreground} fontWeight="semibold">
+              {m(citationReferenceLabel(number))}
+            </Text>
+          ) : null}
+          <View layout={{ flexDirection: "row", gap: 10 }}>
+            <View layout={{ width: 3 }} style={{ background: theme.primary, cornerRadius: 2 }} />
+            <Text layout={{ flex: 1 }} fontSize={15} lineHeight={22} color={theme.foreground}>
+              {citation.text}
+            </Text>
+          </View>
+          {citation.comment ? (
+            <View
+              layout={{ padding: 10, gap: 4 }}
+              style={{ background: theme.subtle, cornerRadius: 10 }}
+            >
+              <Text fontSize={12} color={theme.muted} fontWeight="medium">
+                {m(msg({ context: "noun" })`Comment`)}
+              </Text>
+              <Text fontSize={15} lineHeight={22} color={theme.foreground}>
+                {citation.comment}
+              </Text>
+            </View>
+          ) : null}
+          <ActionRow
+            icon="doc.on.doc"
+            label={m(msg("Copy quote"))}
+            onPress={() => copyText(citation.text)}
+          />
+        </View>
+      ))}
+    </ScrollPage>
   );
 }
 

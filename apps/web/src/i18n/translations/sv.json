@@ -39026,5 +39026,33 @@
       "percent"
     ],
     " % av poolen"
+  ],
+  "ab119723b91845a3": [
+    "Citat ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "Gå till meddelandet",
+  "2b9c5e85ef930e1e": "Kommentar",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citat"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citat"
+        ]
+      }
+    ]
   ]
 }
