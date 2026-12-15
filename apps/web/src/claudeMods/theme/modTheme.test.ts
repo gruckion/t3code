@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { resolveDiffThemeName, setModCodeTheme } from "~/lib/diffRendering";
 
 import { parseStillGround } from "./desktopGround.js";
-import { paletteTable, parseModPalette } from "./desktopPalette.js";
+import { paletteTable, parseModPalette } from "@t3tools/client-runtime/mod-palette";
 import { parseThemeSound } from "./desktopSound.js";
 import { fontRefusal, loadThemeFonts } from "./desktopThemeFonts.js";
 import { parseThemeStyle, styledVariant, themeStyleVariables } from "./desktopThemeStyle.js";

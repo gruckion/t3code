@@ -11,7 +11,7 @@ import type { ThemeSyntax } from "@t3tools/shared/themePalettes";
 import { msg } from "gt-react";
 import { useSyncExternalStore } from "react";
 
-import type { ModPalette } from "../claudeMods/theme/desktopPalette.js";
+import type { ModPalette } from "@t3tools/client-runtime/mod-palette";
 import { m, type MessageResolver } from "../i18n/messages";
 import {
   getAppliedThemeSyntax,

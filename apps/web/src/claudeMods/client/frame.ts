@@ -3,19 +3,16 @@
  * A Client module runs in a hidden double frame: same-origin shell, then a no-network
  * `allow-scripts` srcdoc frame, joined by a MessageChannel after a random handshake.
  */
+import {
+  type ClientListens,
+  clientBootDocument,
+  clientListensOf,
+} from "@t3tools/client-runtime/mod-client";
 import type { ModUiClientModule } from "@t3tools/contracts";
 
-import { CLIENT_BOOT_SCRIPT } from "./bootScript";
+export type { ClientListens };
 
 export type ClientFaultPhase = "load" | "render" | "run";
-
-export interface ClientListens {
-  readonly pointer: boolean;
-  readonly key: boolean;
-  readonly focus: boolean;
-  readonly motion: boolean;
-  readonly beneath: boolean;
-}
 
 /** What one mounted instance hears from the frame. */
 export interface ClientInstanceEvents {
@@ -47,15 +44,7 @@ export interface ClientFrame {
 }
 
 const LOAD_LIMIT_MS = 10_000;
-const BOOT_SCRIPT_HASH = "sha256-oBzrAXE6RbGcim/dQH3ia2W71ahLrKmaGQJSKMSJYxw=";
-const cspOf = (scripts: string) =>
-  `default-src 'none'; script-src ${scripts}; connect-src 'none'; img-src 'none'; style-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'`;
 const HIDDEN = "position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none";
-
-function bootDocument(boot: unknown): string {
-  const json = JSON.stringify(boot).replace(/</g, "\\u003c");
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="x-dns-prefetch-control" content="off"><meta http-equiv="Content-Security-Policy" content="${cspOf("'unsafe-inline' blob:")}"><meta http-equiv="Content-Security-Policy" content="${cspOf(`'${BOOT_SCRIPT_HASH}' 'strict-dynamic'`)}"></head><body><script type="application/json" id="boot">${json}</script><script>${CLIENT_BOOT_SCRIPT}</script></body></html>`;
-}
 
 function randomHandshake(win: Window): string {
   const bytes = new Uint8Array(16);
@@ -71,16 +60,6 @@ const faultReason = (value: unknown) =>
 
 function phaseOf(during: unknown): ClientFaultPhase {
   return during === "mount" ? "load" : during === "render" ? "render" : "run";
-}
-
-function listensOf(value: unknown): ClientListens {
-  return {
-    pointer: read(value, "pointer") === true,
-    key: read(value, "key") === true,
-    focus: read(value, "focus") === true,
-    motion: read(value, "motion") === true,
-    beneath: read(value, "beneath") === true,
-  };
 }
 
 /** More than 400 messages in a second tears the frame down. */
@@ -143,15 +122,7 @@ function openClientFrame(win: Window, module: ModUiClientModule, onGone: () => v
   const boot = {
     type: "boot",
     handshake,
-    document: bootDocument({
-      handshake,
-      module: {
-        modules: module.modules,
-        runtime: module.runtime,
-        limits: module.limits,
-        files: module.files,
-      },
-    }),
+    document: clientBootDocument(handshake, module),
   };
   const isFlowing = floodGuard(() => tearDown("flooded the page with messages"));
   const loadTimer = win.setTimeout(() => tearDown(loadTimeoutReason(stage)), LOAD_LIMIT_MS);
@@ -219,7 +190,7 @@ function openClientFrame(win: Window, module: ModUiClientModule, onGone: () => v
       case "rendered":
         if (typeof text !== "string") break;
         if (!instance.isAwaitingRender()) return refuse("a render nobody asked for");
-        return instance.onRendered(text, listensOf(read(data, "listens")));
+        return instance.onRendered(text, clientListensOf(read(data, "listens")));
       case "fault":
         return instance.onFault(faultReason(read(data, "message")), phaseOf(read(data, "during")));
       case "schedule":

@@ -727,6 +727,18 @@
       "types": "./src/state/modUiTree.ts",
       "default": "./src/state/modUiTree.ts"
     },
+    "./mod-palette": {
+      "types": "./src/modPalette/index.ts",
+      "default": "./src/modPalette/index.ts"
+    },
+    "./mod-client": {
+      "types": "./src/modClient/index.ts",
+      "default": "./src/modClient/index.ts"
+    },
+    "./mod-shader-engine": {
+      "types": "./src/modShader/desktopShaderEngine.d.ts",
+      "default": "./src/modShader/desktopShaderEngine.js"
+    },
     "./source-control-clients": {
       "types": "./src/sourceControlClients.ts",
       "default": "./src/sourceControlClients.ts"
