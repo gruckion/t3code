@@ -13,7 +13,7 @@ import type { ModUiAsk, ModUiAskAnswer, ModUiNode, ScopedThreadRef } from "@t3to
 import * as Clipboard from "expo-clipboard";
 import * as Notifications from "expo-notifications";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, ScrollView, View } from "react-native";
+import { AppState, Platform, ScrollView, View } from "react-native";
 import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
 
 import { Toast } from "../../components/ui/Toast";
@@ -323,7 +323,13 @@ export function ModToasts() {
         entering={FadeInDown.duration(200)}
         exiting={FadeOut.duration(150)}
       >
-        <Toast message={shown.text} dismissMode="swipe" onDismiss={() => setShown(null)} />
+        {/* Mod toasts land over the chat, so iOS's clear glass gets a solid backing, as on Desktop. */}
+        <View
+          className={Platform.OS === "ios" ? "bg-sheet-solid" : undefined}
+          style={{ borderRadius: 28 }}
+        >
+          <Toast message={shown.text} dismissMode="swipe" onDismiss={() => setShown(null)} />
+        </View>
       </Animated.View>
     </View>
   );
