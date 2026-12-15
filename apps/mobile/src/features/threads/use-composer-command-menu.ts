@@ -1,9 +1,11 @@
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
+import { useModUiThread } from "../mods/ModUiThread";
 import type {
   EnvironmentId,
   ProjectId,
   ServerProvider,
+  ServerProviderSlashCommand,
   ThreadId,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
@@ -197,6 +199,16 @@ export function buildComposerSlashCommandItems(
   return items;
 }
 
+/** A live Claude session's mod commands first; a provider command they rename drops out. */
+function withModCommands(
+  modCommands: ReadonlyArray<ServerProviderSlashCommand> | null,
+  commands: ReadonlyArray<ServerProviderSlashCommand>,
+): ReadonlyArray<ServerProviderSlashCommand> {
+  if (modCommands === null) return commands;
+  const names = new Set(modCommands.map((command) => command.name));
+  return [...modCommands, ...commands.filter((command) => !names.has(command.name))];
+}
+
 export function buildComposerModelItems(
   modelOptions: ReadonlyArray<ModelOption>,
   query: string,
@@ -318,6 +330,8 @@ export function useComposerCommandMenu({
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const modThread = useModUiThread();
+  const modCommands = modThread === null ? null : modThread.view.commands;
   const [localSelection, setLocalSelection] = useState(() => ({
     ownerKey,
     ...composerSelectionAtEnd(draftMessage),
@@ -428,7 +442,10 @@ export function useComposerCommandMenu({
             ? {
                 ...selectedProviderStatus,
                 slashCommands: getProviderSlashCommandsForSlashMenu(
-                  resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
+                  withModCommands(
+                    modCommands,
+                    resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
+                  ),
                   visibleSkills,
                   selectedProviderStatus.driver,
                 ),

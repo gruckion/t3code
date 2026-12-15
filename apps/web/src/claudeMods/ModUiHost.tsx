@@ -1,4 +1,8 @@
-import { modToastTimeout } from "@t3tools/client-runtime/state/mod-ui-tree";
+import {
+  clearModPromptSuggestion,
+  modToastTimeout,
+  suggestModPrompt,
+} from "@t3tools/client-runtime/state/mod-ui-tree";
 import type { ModUiAsk, ModUiAskAnswer, ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -9,7 +13,6 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { pressedRecently } from "./activation";
-import { clearModPromptSuggestion, suggestModPrompt } from "./modPromptSuggestion";
 import { ModSurface } from "./ModSurface";
 import { MOD_SURFACES } from "./surfaces";
 import { useInstanceInvalidation } from "./ModUiThread";

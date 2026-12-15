@@ -4,7 +4,14 @@
  * it shows anything, how a one-line site reshapes it, which rows it adds to a menu, and which
  * answers say a mod hooks a component.
  */
-import type { ModUiNode, ModUiRenderAnswer, ModUiSiteAddress } from "@t3tools/contracts";
+import type {
+  ModUiNode,
+  ModUiRenderAnswer,
+  ModUiSiteAddress,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
+
+import { scopedThreadKey } from "../environment/scoped.ts";
 
 import type { ModUiThreadView } from "./modUi.ts";
 import type { ThreadPendingUserInput } from "./threadRequests.ts";
@@ -495,3 +502,37 @@ export const MOD_SURFACE_PROPS = {
     view: {},
   }),
 };
+
+/**
+ * The prompt a mod proposed with `$.prompt.suggest`, per thread. Desktop puts it where the
+ * CLI's own prompt suggestion goes (c95e4d2cf `Vr`): ghost text in the empty composer, until
+ * the person dismisses it or the next turn starts.
+ */
+let promptSuggestions: ReadonlyMap<string, string> = new Map();
+const promptSuggestionListeners = new Set<() => void>();
+const publishPromptSuggestions = (next: ReadonlyMap<string, string>) => {
+  promptSuggestions = next;
+  for (const listener of promptSuggestionListeners) listener();
+};
+
+export function suggestModPrompt(threadRef: ScopedThreadRef, text: string) {
+  publishPromptSuggestions(new Map(promptSuggestions).set(scopedThreadKey(threadRef), text));
+}
+
+export function clearModPromptSuggestion(threadRef: ScopedThreadRef) {
+  const key = scopedThreadKey(threadRef);
+  if (!promptSuggestions.has(key)) return;
+  const next = new Map(promptSuggestions);
+  next.delete(key);
+  publishPromptSuggestions(next);
+}
+
+export function subscribeModPromptSuggestions(listener: () => void): () => void {
+  promptSuggestionListeners.add(listener);
+  return () => promptSuggestionListeners.delete(listener);
+}
+
+export function modPromptSuggestionOf(threadRef: ScopedThreadRef | null): string | null {
+  const text = threadRef === null ? undefined : promptSuggestions.get(scopedThreadKey(threadRef));
+  return text === undefined ? null : text;
+}

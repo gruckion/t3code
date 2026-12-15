@@ -270,7 +270,8 @@ import { CollapsedComposerStopAction, ComposerPrimaryActions } from "./ComposerP
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
 import { ModComposerFooter } from "~/claudeMods/ModComposerFooter";
 import { ModQuestionCard } from "~/claudeMods/ModQuestionCard";
-import { clearModPromptSuggestion, useModPromptSuggestion } from "~/claudeMods/modPromptSuggestion";
+import { clearModPromptSuggestion } from "@t3tools/client-runtime/state/mod-ui-tree";
+import { useModPromptSuggestion } from "~/claudeMods/modPromptSuggestion";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
 import { resolveComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { buildPullRequestReferenceContext } from "../pullRequest/pullRequestDetail.logic";

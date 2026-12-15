@@ -171,7 +171,11 @@ import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
 import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { ModStatusStrip } from "../mods/ModStatusStrip";
+import { ModBand, ModToasts, ModUiEffects, useModPromptSuggestion } from "../mods/ModUiHost";
+import { ModUiThreadProvider } from "../mods/ModUiThread";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
@@ -451,13 +455,28 @@ export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
   const [statusRequests, setStatusRequests] = useState<
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});
+  const threadRef = props.draftMode
+    ? null
+    : scopeThreadRef(props.environmentId, props.selectedThread.id);
   return (
-    <ThreadDetailBody
-      key={scopedThreadKey(props.environmentId, props.selectedThread.id)}
-      {...props}
-      statusRequests={statusRequests}
-      setStatusRequests={setStatusRequests}
-    />
+    <ModUiThreadProvider threadRef={threadRef} cwd={props.threadCwd}>
+      <ThreadDetailBody
+        key={scopedThreadKey(props.environmentId, props.selectedThread.id)}
+        {...props}
+        statusRequests={statusRequests}
+        setStatusRequests={setStatusRequests}
+      />
+      {threadRef === null ? null : (
+        <>
+          <ModUiEffects
+            threadRef={threadRef}
+            composerDraftKey={props.composerDraftKey}
+            isWorking={props.activeThreadBusy}
+          />
+          <ModToasts />
+        </>
+      )}
+    </ModUiThreadProvider>
   );
 }
 
@@ -562,6 +581,9 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+  const modPromptSuggestion = useModPromptSuggestion(
+    props.draftMode ? null : scopeThreadRef(props.environmentId, props.selectedThread.id),
+  );
   const childThreadInputs = useChildThreadInputs({
     environmentId: props.environmentId,
     threadId: props.selectedThread.id,
@@ -1996,6 +2018,8 @@ function ThreadDetailBody(
                       environmentId={props.environmentId}
                       threadId={props.selectedThread.id}
                     />
+                    <ModBand isWorking={props.activeThreadBusy} />
+                    <ModStatusStrip />
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
@@ -2114,7 +2138,7 @@ function ThreadDetailBody(
                           props.activePendingApproval !== null ||
                           props.activePendingUserInput !== null
                             ? null
-                            : (props.promptSuggestion ?? null)
+                            : (modPromptSuggestion ?? props.promptSuggestion ?? null)
                         }
                         placeholder={
                           props.activePendingApproval
