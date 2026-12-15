@@ -10,7 +10,7 @@ import { useNavigation, type StaticScreenProps } from "@react-navigation/native"
 import * as Haptics from "expo-haptics";
 import { T, useGT } from "gt-react-native";
 import { use, useEffect, useEffectEvent, useState } from "react";
-import { Platform, Pressable, ScrollView, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -59,6 +59,7 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
     paneId === null ? null : { component: "Pane", instanceId: paneId },
   );
   const [isPainted, setPainted] = useState(false);
+  const [answeredPaneId, setAnsweredPaneId] = useState<string | null>(null);
 
   // Tell the CLI which pane is on screen and that it holds the person's attention while open.
   const tellShown = useEffectEvent((id: string | null) => {
@@ -172,8 +173,13 @@ function PanesBody(props: { readonly initialPaneId: string | undefined }) {
                 })}
                 invalidation={invalidation}
                 onDrawnChange={setPainted}
+                onAnswer={() => setAnsweredPaneId(pane.id)}
               />
-              {isPainted ? null : (
+              {isPainted ? null : answeredPaneId !== pane.id ? (
+                <View className="items-center py-16">
+                  <ActivityIndicator />
+                </View>
+              ) : (
                 <View accessibilityRole="text" className="items-center gap-1 py-16">
                   <Text className="text-sm">
                     <T>Nothing to show yet</T>
