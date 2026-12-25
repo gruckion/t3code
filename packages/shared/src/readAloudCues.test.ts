@@ -7,7 +7,7 @@ import {
   sourceOffsetFromVisible,
   visibleWords,
   type VisiblePiece,
-} from "./readAloudCues";
+} from "./readAloudCues.ts";
 
 /** Rendered text as text nodes; `|` starts a node after a block boundary. */
 const pieces = (...texts: ReadonlyArray<string>): ReadonlyArray<VisiblePiece> =>

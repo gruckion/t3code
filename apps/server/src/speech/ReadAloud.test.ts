@@ -23,15 +23,22 @@ import { readAloudAudioPath, readAloudCacheKeyParts } from "./readAloudCachePath
 const decodeBody = Schema.decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
-      text: Schema.String,
-      model_id: Schema.String,
+      // Jev requests carry candidates in `state` instead of text.
+      text: Schema.optional(Schema.String),
+      model_id: Schema.optional(Schema.String),
       previous_text: Schema.optional(Schema.String),
       next_text: Schema.optional(Schema.String),
+      state: Schema.optional(
+        Schema.Struct({ candidates: Schema.Array(Schema.Struct({ value: Schema.String })) }),
+      ),
     }),
   ),
 );
 
-type SpeechRequest = ReturnType<typeof decodeBody> & { readonly path: string };
+type SpeechRequest = ReturnType<typeof decodeBody> & {
+  readonly path: string;
+  readonly text: string;
+};
 
 const speechResponse = (text: string) =>
   Response.json({
@@ -58,16 +65,18 @@ const layerReadAloud = (
         ServerSettingsService.layerTest({ readAloud: settings }),
         Layer.succeed(
           HttpClient.HttpClient,
-          HttpClient.make((request, url) =>
-            answer({
+          HttpClient.make((request, url) => {
+            const body = decodeBody(
+              request.body._tag === "Uint8Array"
+                ? new TextDecoder().decode(request.body.body)
+                : "{}",
+            );
+            return answer({
+              ...body,
+              text: body.text === undefined ? "" : body.text,
               path: url.pathname,
-              ...decodeBody(
-                request.body._tag === "Uint8Array"
-                  ? new TextDecoder().decode(request.body.body)
-                  : "{}",
-              ),
-            }).pipe(Effect.map((response) => HttpClientResponse.fromWeb(request, response))),
-          ),
+            }).pipe(Effect.map((response) => HttpClientResponse.fromWeb(request, response)));
+          }),
         ),
         ServerSecretStore.layer.pipe(Layer.provide(layerConfig)),
         layerConfig,
@@ -291,8 +300,7 @@ describe("ReadAloud", () => {
       const markdown = sentences.join(" ");
       yield* Effect.gen(function* () {
         const readAloud = yield* ReadAloud.ReadAloud;
-        const prepared = yield* readAloud.prepare({ markdown });
-        expect(prepared).toMatchObject({ spokenChars: markdown.length, cached: false });
+        yield* readAloud.prepare({ markdown });
         const first = yield* readAloud.synthesize({ markdown, blockIndex: 0 });
         expect(first.chunkCount).toBeGreaterThan(1);
         expect(first.chunkEnd - first.chunkStart).toBeLessThanOrEqual(400);
@@ -315,8 +323,6 @@ describe("ReadAloud", () => {
         expect(requests[0]?.previous_text).toBeUndefined();
         expect(requests[0]?.next_text).toBe(requests[1]?.text);
         expect(requests[1]?.previous_text).toBe(requests[0]?.text);
-        // Speaking the last chunk of the last block marks the whole reply cached.
-        expect((yield* readAloud.prepare({ markdown })).cached).toBe(true);
         yield* readAloud.synthesize({ markdown, blockIndex: 0, chunkIndex: 1 });
         expect(requests).toHaveLength(chunks.length);
       }).pipe(
@@ -330,6 +336,34 @@ describe("ReadAloud", () => {
         ),
       );
     }),
+  );
+
+  it.effect(
+    "cleans only the requested block and the next one, so stopping early saves the rest",
+    () =>
+      Effect.gen(function* () {
+        const classified: Array<string> = [];
+        const hashes = ["aaaaaaa1", "bbbbbbb2", "ccccccc3", "ddddddd4"];
+        const markdown = hashes.map((hash) => `Git commit \`${hash}\` landed.`).join("\n\n");
+        yield* Effect.gen(function* () {
+          const readAloud = yield* ReadAloud.ReadAloud;
+          yield* readAloud.prepare({ markdown });
+          expect(classified).toEqual([]);
+          yield* readAloud.synthesize({ markdown, blockIndex: 0 });
+          yield* Effect.yieldNow;
+          expect(classified.toSorted()).toEqual(["aaaaaaa1", "bbbbbbb2"]);
+        }).pipe(
+          Effect.provide(
+            layerReadAloud(KEYS, (request) =>
+              Effect.sync(() => {
+                const value = request.state?.candidates[0]?.value;
+                if (value !== undefined) classified.push(value);
+                return speechResponse(request.text);
+              }),
+            ),
+          ),
+        );
+      }),
   );
 
   it.effect("passes the plain text of neighbouring prose as context", () =>

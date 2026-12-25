@@ -4,7 +4,7 @@ import {
   speechWords,
   spokenWords,
   type SpeechWord,
-} from "@t3tools/shared/speechBlocks";
+} from "./speechBlocks.ts";
 
 /** A text node's text in document order; `breakBefore` marks a block boundary before it. */
 export interface VisiblePiece {

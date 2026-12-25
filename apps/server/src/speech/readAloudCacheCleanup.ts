@@ -44,7 +44,7 @@ export const makeReadAloudCachePruner = Effect.gen(function* () {
     for (const name of yield* fs.readDirectory(input.directory)) {
       const file = path.join(input.directory, name);
       const key = ENTRY_FILE.exec(name)?.[1];
-      // A `.tmp` file is an interrupted atomic write; `.reply` markers are handled below.
+      // A `.tmp` file is an interrupted atomic write.
       if (key === undefined) {
         if (name.endsWith(".tmp")) leftovers.push(file);
         continue;
@@ -93,14 +93,6 @@ export const makeReadAloudCachePruner = Effect.gen(function* () {
       const stat = yield* fs.stat(file).pipe(Effect.option);
       if (Option.isSome(stat) && input.now - modifiedAt(stat.value) >= READ_ALOUD_CACHE_IN_USE_MS)
         yield* fs.remove(file, { force: true });
-    }
-    // A marker says every chunk of a reply is cached, so the player skips the cost prompt.
-    // Entries do not record their reply, so any removal clears every marker.
-    if (removed.files > 0) {
-      for (const name of yield* fs.readDirectory(input.directory)) {
-        if (name.endsWith(".reply"))
-          yield* fs.remove(path.join(input.directory, name), { force: true });
-      }
     }
     return removed;
   });

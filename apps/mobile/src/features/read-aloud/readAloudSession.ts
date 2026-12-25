@@ -8,6 +8,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { readAloudEnvironment } from "../../state/readAloud";
 import { environmentSession } from "../../state/session";
 import { createReadAloudAudio } from "./readAloudAudio";
+import { requestReadAloudFollow } from "./readAloudFollow";
 import {
   createReadAloudPlayer,
   readAloudSessionKey,
@@ -55,19 +56,6 @@ function reportProblem(problem: ReadAloudProblem) {
   }
 }
 
-function confirmCost(spokenChars: number) {
-  return new Promise<boolean>((resolve) => {
-    const count = new Intl.NumberFormat().format(spokenChars);
-    Dialog.confirm({
-      title: "Read this long reply?",
-      message: `This reply is about ${count} characters (≈${count} ElevenLabs credits).`,
-      confirmText: "Read anyway",
-      onConfirm: () => resolve(true),
-      onCancel: () => resolve(false),
-    });
-  });
-}
-
 const player = createReadAloudPlayer({
   prepare: (environmentId, markdown, signal) =>
     runAtomCommand(
@@ -94,7 +82,6 @@ const player = createReadAloudPlayer({
       : null;
   },
   audio: createReadAloudAudio(),
-  confirmCost,
   report: reportProblem,
 });
 
@@ -105,9 +92,11 @@ export function startReadAloud(input: ReadAloudStartInput) {
   appStateSubscription ??= AppState.addEventListener("change", (state) => {
     if (state === "background") player.stop();
   });
+  requestReadAloudFollow();
   player.start(input);
 }
 
+export const readAloudPlayer = player;
 export const toggleReadAloud = player.toggle;
 export const stopReadAloud = player.stop;
 export const stopReadAloudInThread = player.stopInThread;

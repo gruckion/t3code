@@ -19,15 +19,13 @@ import {
 const environmentId = EnvironmentId.make("environment-test");
 type SynthesizeResult = AtomCommandResult<ReadAloudSynthesizeResult, unknown>;
 
-const prepared = (spokenChars: number, cached: boolean, blockCount = 2) =>
+const prepared = (blockCount = 2) =>
   AsyncResult.success<ReadAloudPrepareResult, unknown>({
     blocks: Array.from({ length: blockCount }, (_, index) => ({
       kind: "paragraph" as const,
       sourceStart: index * 10,
       sourceEnd: index * 10 + 9,
     })),
-    spokenChars,
-    cached,
   });
 
 const chunk = (block: number, chunkIndex: number, chunkCount: number) =>
@@ -46,7 +44,6 @@ const chunk = (block: number, chunkIndex: number, chunkCount: number) =>
 /** Each `next*` promise settles at the following call of that dependency. */
 function createHarness(options: {
   readonly prepare: AtomCommandResult<ReadAloudPrepareResult, unknown>;
-  readonly confirm?: boolean;
 }) {
   const requests: Array<{
     readonly input: ReadAloudSynthesizeInput;
@@ -55,7 +52,6 @@ function createHarness(options: {
   }> = [];
   let requested = Promise.withResolvers<void>();
   let loaded = Promise.withResolvers<string>();
-  let preloaded = Promise.withResolvers<string>();
   let reported = Promise.withResolvers<ReadAloudProblem>();
   let events: ReadAloudAudioEvents | null = null;
   let playStarts = true;
@@ -72,20 +68,9 @@ function createHarness(options: {
     play: vi.fn(async () => playStarts),
     pause: vi.fn(),
     setPlaybackRate: vi.fn(),
-    preload: vi.fn((url: string) => {
-      const current = preloaded;
-      preloaded = Promise.withResolvers();
-      settle(current, url);
-    }),
+    currentTime: vi.fn(() => 0),
     release: vi.fn(),
   };
-  let confirmRequested = Promise.withResolvers<void>();
-  const confirmCost = vi.fn(async (_spokenChars: number) => {
-    const current = confirmRequested;
-    confirmRequested = Promise.withResolvers();
-    settle(current, undefined);
-    return options.confirm ?? true;
-  });
   const player = createReadAloudPlayer({
     prepare: async () => options.prepare,
     synthesize: (_environmentId, input, signal) => {
@@ -98,7 +83,6 @@ function createHarness(options: {
     },
     resolveAudioUrl: (_environmentId, audioUrl) => `https://phone-reachable.test${audioUrl}`,
     audio,
-    confirmCost,
     report: (problem) => {
       const current = reported;
       reported = Promise.withResolvers();
@@ -108,13 +92,10 @@ function createHarness(options: {
   return {
     player,
     audio,
-    confirmCost,
     requests,
     nextRequest: () => requested.promise,
     nextLoad: () => loaded.promise,
-    nextPreload: () => preloaded.promise,
     nextReport: () => reported.promise,
-    nextConfirm: () => confirmRequested.promise,
     events: () => {
       if (events === null) throw new Error("No audio loaded");
       return events;
@@ -136,7 +117,7 @@ function createHarness(options: {
 
 describe("createReadAloudPlayer", () => {
   it("plays chunks and blocks in order, generating only the next one while one plays", async () => {
-    const harness = createHarness({ prepare: prepared(100, false) });
+    const harness = createHarness({ prepare: prepared() });
     const firstRequest = harness.nextRequest();
     harness.start();
     await firstRequest;
@@ -150,12 +131,10 @@ describe("createReadAloudPlayer", () => {
     expect(harness.audio.load.mock.calls[0]![1]).toBe(1.25);
     expect(harness.requests.map((request) => request.input.chunkIndex)).toEqual([undefined, 1]);
 
-    const preload = harness.nextPreload();
-    harness.requests[1]!.reply.resolve(chunk(0, 1, 2));
-    expect(await preload).toBe("https://phone-reachable.test/api/assets/b0c1.mp3");
     expect(harness.requests).toHaveLength(2);
 
     const secondLoad = harness.nextLoad();
+    harness.requests[1]!.reply.resolve(chunk(0, 1, 2));
     harness.events().onEnded();
     expect(await secondLoad).toBe("https://phone-reachable.test/api/assets/b0c1.mp3");
     expect(harness.requests.map((request) => request.input)).toEqual([
@@ -175,33 +154,29 @@ describe("createReadAloudPlayer", () => {
     expect(harness.audio.release).toHaveBeenCalledOnce();
   });
 
-  it("asks before an expensive read unless the whole reply is cached", async () => {
-    const declined = createHarness({ prepare: prepared(20_000, false), confirm: false });
-    const asked = declined.nextConfirm();
-    declined.start();
-    await asked;
-    expect(declined.player.getSession()?.status).toBe("confirming");
-    await declined.confirmCost.mock.results[0]!.value;
-    expect(declined.confirmCost).toHaveBeenCalledWith(20_000);
-    expect(declined.player.getSession()).toBeNull();
-    expect(declined.requests).toEqual([]);
+  it("stops and reports when the native player throws while loading the next clip", async () => {
+    const harness = createHarness({ prepare: prepared() });
+    const firstRequest = harness.nextRequest();
+    harness.start();
+    await firstRequest;
+    const firstLoad = harness.nextLoad();
+    harness.requests[0]!.reply.resolve(chunk(0, 0, 2));
+    await firstLoad;
 
-    const cached = createHarness({ prepare: prepared(20_000, true) });
-    const cachedRequest = cached.nextRequest();
-    cached.start();
-    await cachedRequest;
-    expect(cached.confirmCost).not.toHaveBeenCalled();
+    harness.audio.load.mockImplementationOnce(() => {
+      throw new Error("Exception in HostFunction");
+    });
+    const report = harness.nextReport();
+    harness.requests[1]!.reply.resolve(chunk(0, 1, 2));
+    harness.events().onEnded();
 
-    const regenerated = createHarness({ prepare: prepared(20_000, true) });
-    const regeneratedRequest = regenerated.nextRequest();
-    regenerated.start(true);
-    await regeneratedRequest;
-    expect(regenerated.confirmCost).toHaveBeenCalledOnce();
-    expect(regenerated.requests[0]!.input.regenerate).toBe(true);
+    expect(await report).toEqual({ kind: "playback-failed" });
+    expect(harness.player.getSession()).toBeNull();
+    expect(harness.audio.release).toHaveBeenCalledOnce();
   });
 
   it("stop interrupts in-flight synthesis and ignores its late result", async () => {
-    const harness = createHarness({ prepare: prepared(100, false) });
+    const harness = createHarness({ prepare: prepared() });
     const request = harness.nextRequest();
     harness.start();
     await request;
@@ -223,7 +198,7 @@ describe("createReadAloudPlayer", () => {
     expect(await rateLimitedReport).toEqual({ kind: "rate-limited" });
     expect(rateLimited.player.getSession()).toBeNull();
 
-    const rejected = createHarness({ prepare: prepared(100, false) });
+    const rejected = createHarness({ prepare: prepared() });
     const request = rejected.nextRequest();
     rejected.start();
     await request;
@@ -238,7 +213,7 @@ describe("createReadAloudPlayer", () => {
   });
 
   it("pauses when another player takes the audio session and resumes on toggle", async () => {
-    const harness = createHarness({ prepare: prepared(100, false, 1) });
+    const harness = createHarness({ prepare: prepared(1) });
     const request = harness.nextRequest();
     harness.start();
     await request;

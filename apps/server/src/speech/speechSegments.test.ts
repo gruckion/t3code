@@ -37,6 +37,17 @@ describe("buildSpeechSegments", () => {
       ],
     ],
     [
+      "a spoken comparison stays between its operands",
+      "Passes when x > 3 today.",
+      "Passes when x is greater than 3 today.",
+      [],
+      [
+        ["verbatim", "Passes when", "Passes when"],
+        ["rewrite", "x", "x is greater than"],
+        ["verbatim", "3 today.", "3 today."],
+      ],
+    ],
+    [
       "inserted words join the word before them",
       "Total 60, then more.",
       "Total is 60, and then more.",

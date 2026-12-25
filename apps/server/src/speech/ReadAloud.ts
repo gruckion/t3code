@@ -47,7 +47,8 @@ const DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1";
 /** Block 0 starts playback, so it gets a short clean and falls back to the plain text. */
 const FIRST_BLOCK_CLEAN_DEADLINE = "1500 millis";
 const LATER_BLOCK_CLEAN_DEADLINE = "20 seconds";
-const CLEAN_CONCURRENCY = 4;
+/** Cleaning calls paid models, so only the block being requested and the next one are cleaned. */
+const CLEAN_AHEAD_BLOCKS = 1;
 const SYNTHESIZE_CONCURRENCY = 3;
 const PREPARED_DOCUMENT_CAPACITY = 24;
 const CONTEXT_CHARS = 600;
@@ -92,6 +93,7 @@ interface PreparedBlock {
   readonly source: string;
   /** Uncleaned speech: the fallback and the context for neighbouring blocks. */
   readonly plain: string;
+  cleanStarted: boolean;
   readonly spoken: Deferred.Deferred<{
     readonly text: string;
     readonly segments: ReadonlyArray<ReadAloudSegment>;
@@ -255,42 +257,53 @@ const make = Effect.gen(function* () {
     };
     const cached = touch();
     if (cached !== null) return cached;
-    const service = yield* cleanerFor(resolved);
-    // Another request may have prepared it while the cleaner was built.
-    const raced = touch();
-    if (raced !== null) return raced;
     const blocks = splitSpeechBlocks(markdown).map((block): PreparedBlock => {
       const source = markdown.slice(block.sourceStart, block.sourceEnd);
-      return { ...block, source, plain: plainSpeech(source), spoken: Deferred.makeUnsafe() };
+      return {
+        ...block,
+        source,
+        plain: plainSpeech(source),
+        cleanStarted: false,
+        spoken: Deferred.makeUnsafe(),
+      };
     });
     documents.set(key, blocks);
     for (const stale of documents.keys()) {
       if (documents.size <= PREPARED_DOCUMENT_CAPACITY) break;
       documents.delete(stale);
     }
-    // Block 0 starts first; the rest clean in parallel while it plays.
-    yield* Effect.forEach(
-      blocks,
-      (block, index) =>
-        cleanBlock(service, block.source, block.plain, index === 0).pipe(
-          Effect.exit,
-          Effect.flatMap((exit) => {
-            const cleaned =
-              exit._tag === "Success" ? exit.value : { text: block.plain, narrated: [] };
-            return Deferred.succeed(block.spoken, {
-              text: cleaned.text,
-              segments: buildSpeechSegments({
-                source: block.source,
-                sourceStart: block.sourceStart,
-                spokenText: cleaned.text,
-                narrated: cleaned.narrated,
-              }),
-            });
-          }),
-        ),
-      { concurrency: CLEAN_CONCURRENCY, discard: true },
-    ).pipe(Effect.forkIn(scope));
     return blocks;
+  });
+
+  // Runs in the background, so a request that stops early does not stop a clean others can reuse.
+  const cleanAround = Effect.fn("ReadAloud.cleanAround")(function* (
+    blocks: ReadonlyArray<PreparedBlock>,
+    blockIndex: number,
+    resolved: ResolvedSettings,
+  ) {
+    const service = yield* cleanerFor(resolved);
+    for (let index = blockIndex; index <= blockIndex + CLEAN_AHEAD_BLOCKS; index += 1) {
+      const block = blocks[index];
+      if (block === undefined || block.cleanStarted) continue;
+      block.cleanStarted = true;
+      yield* cleanBlock(service, block.source, block.plain, index === 0).pipe(
+        Effect.exit,
+        Effect.flatMap((exit) => {
+          const cleaned =
+            exit._tag === "Success" ? exit.value : { text: block.plain, narrated: [] };
+          return Deferred.succeed(block.spoken, {
+            text: cleaned.text,
+            segments: buildSpeechSegments({
+              source: block.source,
+              sourceStart: block.sourceStart,
+              spokenText: cleaned.text,
+              narrated: cleaned.narrated,
+            }),
+          });
+        }),
+        Effect.forkIn(scope),
+      );
+    }
   });
 
   const readCached = Effect.fn("ReadAloud.readCached")(function* (cacheKey: string) {
@@ -332,31 +345,16 @@ const make = Effect.gen(function* () {
     );
   });
 
-  // Written when a reply's last chunk is spoken, so every chunk before it is cached too.
-  const replyMarkerPath = (markdown: string, resolved: ResolvedSettings) =>
-    sha256([
-      CACHE_VERSION,
-      resolved.voiceId,
-      resolved.modelId,
-      resolved.cleanerFingerprint,
-      markdown,
-    ]).pipe(Effect.map((key) => path.join(cacheDirectory, `${key}.reply`)));
-
   const prepare: ReadAloud["Service"]["prepare"] = Effect.fn("ReadAloud.prepare")(
     function* (input) {
       const resolved = yield* resolveSettings();
       const blocks = yield* documentFor(input.markdown, resolved);
-      const cached = yield* fileSystem
-        .exists(yield* replyMarkerPath(input.markdown, resolved))
-        .pipe(Effect.orElseSucceed(() => false));
       return {
         blocks: blocks.map(({ kind, sourceStart, sourceEnd }) => ({
           kind,
           sourceStart,
           sourceEnd,
         })),
-        spokenChars: blocks.reduce((total, block) => total + block.plain.length, 0),
-        cached,
       };
     },
   );
@@ -410,6 +408,7 @@ const make = Effect.gen(function* () {
       if (block === undefined) {
         return yield* Effect.die(new RangeError("read aloud block index is out of range"));
       }
+      yield* cleanAround(blocks, input.blockIndex, resolved);
       const { text: spokenText, segments } = yield* Deferred.await(block.spoken);
       const chunks = splitAtSentenceEnds(spokenText, CHUNK_CHARS);
       const chunk = chunks[chunkIndex];
@@ -462,16 +461,6 @@ const make = Effect.gen(function* () {
               return entry;
             }),
           );
-      if (lastChunk && input.blockIndex === blocks.length - 1) {
-        yield* Effect.gen(function* () {
-          yield* fileSystem.makeDirectory(cacheDirectory, { recursive: true });
-          yield* fileSystem.writeFileString(yield* replyMarkerPath(input.markdown, resolved), "");
-        }).pipe(
-          Effect.catch((cause) =>
-            Effect.logWarning("read aloud could not mark the reply cached", { cause }),
-          ),
-        );
-      }
       const audioUrl = yield* issueReadAloudAudioUrl(cacheKey).pipe(
         Effect.provideService(ServerSecretStore.ServerSecretStore, secretStore),
         Effect.orDie,

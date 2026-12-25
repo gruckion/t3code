@@ -1,4 +1,4 @@
-import { clearPreloadedSource, createAudioPlayer, preload, type AudioPlayer } from "expo-audio";
+import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 
 import {
   acquireAudioSession,
@@ -16,13 +16,6 @@ export function createReadAloudAudio(): ReadAloudAudio {
   let subscription: { readonly remove: () => void } | null = null;
   let events: ReadAloudAudioEvents | null = null;
   let token: ReturnType<typeof acquireAudioSession> | null = null;
-  let loadedUrl: string | null = null;
-  // Android keeps preloaded sources until they are cleared, even after a player used them.
-  const preloaded = new Set<string>();
-
-  const clearPreloaded = (url: string) => {
-    if (preloaded.delete(url)) void clearPreloadedSource({ uri: url }).catch(() => {});
-  };
 
   const releaseToken = () => {
     const previous = token;
@@ -49,8 +42,6 @@ export function createReadAloudAudio(): ReadAloudAudio {
       target.replace({ uri: url });
       // After the replace, so the new item gets the pitch-corrected rate too.
       target.setPlaybackRate(playbackRate);
-      if (loadedUrl !== null && loadedUrl !== url) clearPreloaded(loadedUrl);
-      loadedUrl = url;
     },
     async play() {
       const target = player;
@@ -86,12 +77,8 @@ export function createReadAloudAudio(): ReadAloudAudio {
     setPlaybackRate(rate) {
       player?.setPlaybackRate(rate);
     },
-    preload(url) {
-      if (preloaded.has(url)) return;
-      preloaded.add(url);
-      void preload({ uri: url }).catch(() => {
-        preloaded.delete(url);
-      });
+    currentTime() {
+      return player === null ? 0 : player.currentTime;
     },
     release() {
       events = null;
@@ -101,8 +88,6 @@ export function createReadAloudAudio(): ReadAloudAudio {
       subscription = null;
       if (target !== null) disposeAudioPlayer(target);
       releaseToken();
-      for (const url of preloaded) clearPreloaded(url);
-      loadedUrl = null;
     },
   };
 }

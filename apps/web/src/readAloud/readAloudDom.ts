@@ -6,7 +6,7 @@ import {
   type VisiblePiece,
   type VisibleSpan,
   type VisibleWord,
-} from "./readAloudCues";
+} from "@t3tools/shared/readAloudCues";
 
 /** Text a listener never hears: controls, icons, labels added by the UI and math markup. */
 const UNSPOKEN_SELECTOR =

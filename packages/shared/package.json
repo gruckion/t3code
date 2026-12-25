@@ -467,6 +467,10 @@
       "types": "./src/markdownPipeline.ts",
       "import": "./src/markdownPipeline.ts"
     },
+    "./readAloudCues": {
+      "types": "./src/readAloudCues.ts",
+      "import": "./src/readAloudCues.ts"
+    },
     "./speechBlocks": {
       "types": "./src/speechBlocks.ts",
       "import": "./src/speechBlocks.ts"

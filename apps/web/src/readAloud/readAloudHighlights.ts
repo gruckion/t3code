@@ -1,6 +1,6 @@
 import type { ReadAloudBlockTimeline } from "@t3tools/client-runtime/state/readAloud";
 
-import { buildReadAloudCues, readAloudWordAt, type ReadAloudCues } from "./readAloudCues";
+import { buildReadAloudCues, readAloudWordAt, type ReadAloudCues } from "@t3tools/shared/readAloudCues";
 import {
   collectVisibleText,
   findMessageMarkdownRoot,

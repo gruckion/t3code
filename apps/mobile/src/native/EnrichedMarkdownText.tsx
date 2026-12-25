@@ -27,6 +27,10 @@ import { useEnrichedLinkVariants } from "./useEnrichedLinkVariants";
 import { useRetryingImageSource } from "./useRetryingImageSource";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import {
+  readAloudTintColors,
+  useReadAloudHighlight,
+} from "../features/read-aloud/useReadAloudHighlight";
+import {
   ENRICHED_INLINE_FILE_LINK_REGEX,
   enrichedSkillLinkRegex,
   enrichedLinkVariantPattern,
@@ -284,6 +288,11 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
       }
     : undefined;
   const resolveNativeImageSource = useRetryingImageSource(resolveImageSource);
+  const readAloud = useReadAloudHighlight(props.readAloudKey);
+  const readAloudTint = useMemo(
+    () => readAloudTintColors(themeAppearance === "dark"),
+    [themeAppearance],
+  );
   const renderMarkdown = (openAndroidMenu?: () => void) => {
     const onLinkLongPress =
       Platform.OS === "android" && props.fileContextMenu
@@ -310,6 +319,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         }}
       >
         <EnrichedMarkdownText
+          ref={readAloud.setView}
           markdown={markdown}
           markdownStyle={markdownStyle}
           onLinksChange={onLinksChange}
@@ -342,6 +352,15 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           onLinkLongPress={onLinkLongPress}
           linkContextMenuItems={linkContextMenuItems}
           linkPillContent={linkPillContent}
+          {...(props.readAloudKey === undefined
+            ? {}
+            : {
+                readAloudBlockColor: readAloudTint.block,
+                readAloudWordColor: readAloudTint.word,
+                onReadAloudText: readAloud.leavesChanged,
+                onReadAloudTextPress: readAloud.textPressed,
+                onReadAloudHighlightRect: readAloud.rectChanged,
+              })}
         />
       </View>
     );

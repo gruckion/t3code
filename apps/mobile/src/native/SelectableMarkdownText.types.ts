@@ -76,6 +76,8 @@ export interface SelectableMarkdownTextProps {
   readonly fileEmbedLabel?: (href: string, standalone: boolean) => string | null;
   readonly resolveImageSource?: MarkdownImageSourceResolver;
   readonly onImagePress?: (href: string) => void;
+  /** The read-aloud session key of the reply this text belongs to; enables its highlight. */
+  readonly readAloudKey?: string;
   readonly marginTop?: number;
   readonly marginBottom?: number;
 }

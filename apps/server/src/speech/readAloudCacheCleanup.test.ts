@@ -40,7 +40,6 @@ describe("read aloud cache cleanup", () => {
       const recent = yield* entry("b", 10, NOW - 2 * DAY_MS);
       // Just played: its URL may still be live, though it is newer than any age limit.
       const playing = yield* entry("c", 10, NOW - 60_000);
-      yield* fs.writeFileString(path.join(directory, `${"d".repeat(64)}.reply`), "");
       const crashedWrite = path.join(directory, `${old}.mp3.1234.tmp`);
       yield* fs.writeFileString(crashedWrite, "partial");
       yield* fs.utimes(crashedWrite, 1, 1);
@@ -48,7 +47,6 @@ describe("read aloud cache cleanup", () => {
       expect(yield* prune({ directory, now: NOW, maxAgeMs: 30 * DAY_MS, maxBytes: 1_000 })).toEqual(
         { files: 1, bytes: 10 },
       );
-      // The reply marker went too: the reply may have lost a chunk, so it is not fully cached.
       expect(yield* names).toEqual(
         [recent, playing].flatMap((key) => [`${key}.json`, `${key}.mp3`]),
       );

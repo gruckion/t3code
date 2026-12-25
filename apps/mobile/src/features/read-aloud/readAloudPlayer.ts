@@ -1,11 +1,15 @@
 import {
-  READ_ALOUD_CONFIRM_CHARS,
   type EnvironmentId,
+  type ReadAloudBlock,
   type ReadAloudPrepareResult,
   type ReadAloudSynthesizeInput,
   type ReadAloudSynthesizeResult,
 } from "@t3tools/contracts";
-import { readAloudFailureReason } from "@t3tools/client-runtime/state/readAloud";
+import {
+  appendReadAloudChunk,
+  readAloudFailureReason,
+  type ReadAloudBlockTimeline,
+} from "@t3tools/client-runtime/state/readAloud";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -13,13 +17,20 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type * as Cause from "effect/Cause";
 
-export type ReadAloudStatus = "confirming" | "loading" | "playing" | "paused";
+export type ReadAloudStatus = "loading" | "playing" | "paused";
 
 export interface ReadAloudSession {
   readonly key: string;
   readonly threadKey: string;
+  readonly messageId: string;
+  readonly markdown: string;
   readonly status: ReadAloudStatus;
+  readonly blocks: ReadonlyArray<ReadAloudBlock>;
   readonly blockIndex: number;
+  /** One timeline per block, null until its first chunk arrives. */
+  readonly speech: ReadonlyArray<ReadAloudBlockTimeline | null>;
+  /** The block and chunk whose audio is loaded, or null while the next one loads. */
+  readonly loaded: Position | null;
 }
 
 export type ReadAloudProblem =
@@ -45,8 +56,8 @@ export interface ReadAloudAudio {
   readonly play: () => Promise<boolean>;
   readonly pause: () => void;
   readonly setPlaybackRate: (rate: number) => void;
-  /** Buffers a source that a later `load` plays without a gap. */
-  readonly preload: (url: string) => void;
+  /** Seconds into the loaded audio. */
+  readonly currentTime: () => number;
   readonly release: () => void;
 }
 
@@ -64,7 +75,6 @@ export interface ReadAloudPlayerDeps {
   /** Resolves the signed `/api/assets` path against the environment's current HTTP origin. */
   readonly resolveAudioUrl: (environmentId: EnvironmentId, audioUrl: string) => string | null;
   readonly audio: ReadAloudAudio;
-  readonly confirmCost: (spokenChars: number) => Promise<boolean>;
   readonly report: (problem: ReadAloudProblem) => void;
 }
 
@@ -80,7 +90,7 @@ export interface ReadAloudStartInput {
 export const readAloudSessionKey = (threadKey: string, messageId: string) =>
   `${threadKey}\u0000${messageId}`;
 
-interface Position {
+export interface Position {
   readonly block: number;
   readonly chunk: number;
 }
@@ -93,13 +103,21 @@ interface Run {
   /** Aborted on stop, which interrupts in-flight prepare and synthesize calls. */
   readonly controller: AbortController;
   readonly requests: Map<string, Promise<AtomCommandResult<ReadAloudSynthesizeResult, unknown>>>;
-  blockCount: number;
+  blocks: ReadonlyArray<ReadAloudBlock>;
+  /** Bumped by a jump, so callbacks of the position it left do nothing. */
+  generation: number;
   paused: boolean;
   /** The current chunk's audio is loaded, so resuming can play it at once. */
   loaded: boolean;
 }
 
 const positionKey = ({ block, chunk }: Position) => `${block}:${chunk}`;
+
+/** The first block that ends after `offset`; past the last block, the last block. */
+const blockAtOffset = (blocks: ReadonlyArray<ReadAloudBlock>, offset: number) => {
+  const index = blocks.findIndex((block) => block.sourceEnd > offset);
+  return index === -1 ? Math.max(0, blocks.length - 1) : index;
+};
 
 function failureProblem(result: { readonly cause: Cause.Cause<unknown> }): ReadAloudProblem {
   const error = squashAtomCommandFailure(result);
@@ -153,7 +171,7 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
   };
 
   const request = (run: Run, position: Position) => {
-    if (position.block >= run.blockCount || run.requests.has(positionKey(position))) return;
+    if (position.block >= run.blocks.length || run.requests.has(positionKey(position))) return;
     const pending = deps.synthesize(
       run.environmentId,
       {
@@ -178,17 +196,20 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
   };
 
   const playChunk = async (run: Run, position: Position): Promise<void> => {
-    if (position.block >= run.blockCount) return stop();
+    if (position.block >= run.blocks.length) return stop();
+    const generation = run.generation;
+    const live = () => current === run && run.generation === generation;
     request(run, position);
     run.loaded = false;
     updateSession(run, {
       blockIndex: position.block,
+      loaded: null,
       ...(run.paused ? {} : { status: "loading" }),
     });
     const pending = run.requests.get(positionKey(position));
     if (pending === undefined) return;
     const result = await pending;
-    if (current !== run) return;
+    if (!live()) return;
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) return stop();
       return fail(run, failureProblem(result));
@@ -200,24 +221,34 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
         : { block: position.block + 1, chunk: 0 };
     const url = deps.resolveAudioUrl(run.environmentId, chunk.audioUrl);
     if (url === null) return fail(run, { kind: "unreachable" });
-    // Generate the next chunk while this one plays, and buffer its audio once it exists.
-    void request(run, next)?.then((nextResult) => {
-      if (current !== run || nextResult._tag !== "Success") return;
-      const nextUrl = deps.resolveAudioUrl(run.environmentId, nextResult.value.audioUrl);
-      if (nextUrl !== null) deps.audio.preload(nextUrl);
-    });
-    deps.audio.load(url, playbackRate, {
-      onEnded: () => {
-        if (current === run) void playChunk(run, next);
-      },
-      onError: () => fail(run, { kind: "playback-failed" }),
-      onInterrupted: () => {
-        if (current !== run) return;
-        run.paused = true;
-        updateSession(run, { status: "paused" });
-      },
-    });
+    // Generate the next chunk while this one plays.
+    request(run, next);
+    if (session?.key === run.key) {
+      const speech = session.speech.map((timeline, index) =>
+        index === position.block ? appendReadAloudChunk(timeline, chunk) : timeline,
+      );
+      updateSession(run, { speech });
+    }
+    try {
+      deps.audio.load(url, playbackRate, {
+        onEnded: () => {
+          if (live()) void playChunk(run, next);
+        },
+        onError: () => {
+          if (live()) fail(run, { kind: "playback-failed" });
+        },
+        onInterrupted: () => {
+          if (!live()) return;
+          run.paused = true;
+          updateSession(run, { status: "paused" });
+        },
+      });
+    } catch {
+      // A native player error throws here; without this the button would spin forever.
+      return fail(run, { kind: "playback-failed" });
+    }
     run.loaded = true;
+    updateSession(run, { loaded: position });
     if (!run.paused) await resume(run);
   };
 
@@ -228,15 +259,10 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
       if (isAtomCommandInterrupted(prepared)) return stop();
       return fail(run, failureProblem(prepared));
     }
-    const { blocks, spokenChars, cached } = prepared.value;
+    const { blocks } = prepared.value;
     if (blocks.length === 0) return stop();
-    run.blockCount = blocks.length;
-    if (spokenChars > READ_ALOUD_CONFIRM_CHARS && (run.regenerate || !cached)) {
-      updateSession(run, { status: "confirming" });
-      const confirmed = await deps.confirmCost(spokenChars);
-      if (current !== run) return;
-      if (!confirmed) return stop();
-    }
+    run.blocks = blocks;
+    updateSession(run, { blocks, speech: blocks.map(() => null) });
     await playChunk(run, { block: 0, chunk: 0 });
   };
 
@@ -250,18 +276,29 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
         regenerate: input.regenerate,
         controller: new AbortController(),
         requests: new Map(),
-        blockCount: 0,
+        blocks: [],
+        generation: 0,
         paused: false,
         loaded: false,
       };
       current = run;
       playbackRate = input.playbackRate;
-      setSession({ key: run.key, threadKey: input.threadKey, status: "loading", blockIndex: 0 });
+      setSession({
+        key: run.key,
+        threadKey: input.threadKey,
+        messageId: input.messageId,
+        markdown: input.markdown,
+        status: "loading",
+        blocks: [],
+        blockIndex: 0,
+        speech: [],
+        loaded: null,
+      });
       void prepare(run);
     },
     toggle() {
       const run = current;
-      if (run === null || session?.status === "confirming") return;
+      if (run === null) return;
       if (run.paused) {
         run.paused = false;
         if (run.loaded) void resume(run);
@@ -273,6 +310,17 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
       updateSession(run, { status: "paused" });
     },
     stop,
+    /** Jumps the reply being read to the block holding a markdown offset, and plays. */
+    seekToOffset(offset: number) {
+      const run = current;
+      if (run === null || run.blocks.length === 0) return;
+      run.generation += 1;
+      run.paused = false;
+      deps.audio.pause();
+      void playChunk(run, { block: blockAtOffset(run.blocks, offset), chunk: 0 });
+    },
+    currentTime: () => deps.audio.currentTime(),
+    getPlaybackRate: () => playbackRate,
     stopInThread(threadKey: string) {
       if (session?.threadKey === threadKey) stop();
     },

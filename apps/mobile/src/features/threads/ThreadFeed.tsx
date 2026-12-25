@@ -123,6 +123,7 @@ import {
   type ColorValue,
   useWindowDimensions,
   View,
+  type ViewInstance,
 } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { useResolveClassNames } from "uniwind";
@@ -161,6 +162,8 @@ import { markdownFileEmbedLabel, resolveMarkdownMediaPreview } from "../../lib/m
 import { attachmentVideoPreviewSource } from "../../lib/videoPreviewSource";
 import { CopyTextButton } from "./CopyTextButton";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
+import { markReadAloudUserScroll, registerReadAloudFeed } from "../read-aloud/readAloudFollow";
+import { readAloudSessionKey } from "../read-aloud/readAloudPlayer";
 import { getReviewSectionIdForCheckpoint } from "../review/reviewModel";
 import { setReviewSelectedSectionId } from "../review/reviewState";
 import { Menu } from "../../components/ui/Menu";
@@ -906,6 +909,8 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
+  /** Set for a reply that read aloud can read; reasoning has none. */
+  readonly readAloudKey?: string | undefined;
 }) {
   const liveMarkdown = useLiveThreadLinkLabels(props.markdown, props.environmentId);
   const segments = useMemo(() => splitCodexArtifactTemplateMarkdown(liveMarkdown), [liveMarkdown]);
@@ -937,6 +942,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         textStyle={props.markdownStyles.nativeTextStyle}
         {...linkHandlers}
         renderImage={props.renderImage}
+        readAloudKey={props.readAloudKey}
       />
     );
   });
@@ -1826,6 +1832,10 @@ function renderFeedEntry(
               onUseArtifactTemplate={props.onUseArtifactTemplate}
               renderImage={props.renderMarkdownImage}
               skills={props.skills}
+              readAloudKey={readAloudSessionKey(
+                scopedThreadKey(props.environmentId, props.threadId),
+                message.id,
+              )}
             />
           </MarkdownImageAvailableWidthContext>
         ) : null}
@@ -2748,6 +2758,7 @@ export const ThreadFeed = memo(function ThreadFeed({
     }
   };
   const handleScrollBeginDrag = () => {
+    markReadAloudUserScroll();
     clearUserScrollSettle();
     userScrollSessionRef.current = true;
     cancelReflow();
@@ -2782,6 +2793,23 @@ export const ThreadFeed = memo(function ThreadFeed({
   };
 
   const feedThreadKey = scopedThreadKey(props.environmentId, props.threadId);
+  const viewportRef = useRef<ViewInstance>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a registry entry: read aloud scrolls this feed to the word while it is mounted
+  useEffect(
+    () =>
+      registerReadAloudFeed({
+        threadKey: feedThreadKey,
+        measure: (callback) => {
+          viewportRef.current?.measureInWindow((_x, y, _width, height) => callback(y, height));
+        },
+        scrollBy: (delta) => {
+          const list = listRef.current;
+          if (list === null) return;
+          void list.scrollToOffset({ offset: Math.max(0, list.getState().scroll + delta), animated: true });
+        },
+      }),
+    [feedThreadKey, listRef],
+  );
   const workGroupScrollPositions = new Map<string, ThreadWorkGroupScrollPosition>();
   // ThreadDetailScreen remounts the feed per thread, so only a send resets following.
   useImperativeHandle(ref, () => ({
@@ -3213,7 +3241,7 @@ export const ThreadFeed = memo(function ThreadFeed({
 
   return (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
-      <View className="flex-1" onLayout={handleViewportLayout}>
+      <View ref={viewportRef} className="flex-1" onLayout={handleViewportLayout}>
         <View className="flex-1">
           {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
           <KeyboardAwareLegendList

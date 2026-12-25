@@ -11,23 +11,38 @@ import type { Replacer } from "./engine/Replacer.ts";
 import * as SpeechCleaner from "./engine/SpeechCleaner.ts";
 import { blockquotes } from "./replacers/blockquotes.ts";
 import { codeBlocks } from "./replacers/codeBlocks.ts";
+import { comparisons } from "./replacers/comparisons.ts";
 import { filePaths } from "./replacers/filePaths.ts";
 import { hashes } from "./replacers/hashes.ts";
 import { markdownTables } from "./replacers/markdownTables.ts";
 import { migrationFiles } from "./replacers/migrationFiles.ts";
+import { numbers } from "./replacers/numbers.ts";
 import { separators } from "./replacers/separators.ts";
 import { urls } from "./replacers/urls.ts";
 
 /**
  * Unwrap blocks first. Clean inline references before tables: the narrator often drops the
  * backticks around a path, and later rules would then leave its slashes in.
+ * Comparisons come last: a leading `>` must first be read as a quote marker, and a narrated
+ * table can contain one. Numbers follow them, because both rules read digits such as `1,000`.
  */
 const replacers: ReadonlyArray<
   Replacer<
     NarrationFailed | NarrationDisabled,
     TableNarrator | CodeNarrator | BlockClassifier | HashClassifier
   >
-> = [codeBlocks, urls, migrationFiles, hashes, filePaths, separators, markdownTables, blockquotes];
+> = [
+  codeBlocks,
+  urls,
+  migrationFiles,
+  hashes,
+  filePaths,
+  separators,
+  markdownTables,
+  blockquotes,
+  comparisons,
+  numbers,
+];
 
 /** Needs an `HttpClient`; the server provides `FetchHttpClient.layer` once for all features. */
 export const layer = (
