@@ -1,4 +1,6 @@
 import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { hasOpenThreadPullRequest } from "@t3tools/shared/threadPullRequests";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { mSource, msg } from "gt-react";
 
@@ -21,6 +23,8 @@ export type ThreadActionMenuId =
   | `snooze:${string}`
   | "unsnooze"
   | GroupMenuId
+  | "review"
+  | "unreview"
   | "rename"
   | "regenerate-title"
   | "mark-unread"
@@ -101,6 +105,8 @@ export function buildDraftActionMenuItems(
   ];
 }
 
+type ThreadReviewMenuState = "marked" | "unmarked" | null;
+
 export interface ThreadActionMenuState {
   readonly canOperate: boolean;
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
@@ -120,6 +126,8 @@ export interface ThreadActionMenuState {
   readonly autoSettleEnabled: boolean;
   readonly isSnoozed: boolean;
   readonly canSnoozeNow: boolean;
+  /** Null hides the item: the thread has no open pull request and was not put in review. */
+  readonly review?: ThreadReviewMenuState;
   readonly isRegeneratingTitle: boolean;
   /** Archive rejects attached providers, so disable it while running. */
   readonly isRunning: boolean;
@@ -193,6 +201,14 @@ export function canMarkLatestRunUnread(
     run.status !== "cancelled" &&
     source?.latestRunQuiet !== true
   );
+}
+
+/** The In review mark needs an open pull request; its undo stays available without one. */
+export function threadReviewMenuState(
+  thread: Pick<EnvironmentThreadShell, "reviewMarkedAt" | "pullRequests">,
+): ThreadReviewMenuState {
+  if (thread.reviewMarkedAt != null) return "marked";
+  return hasOpenThreadPullRequest(thread.pullRequests) ? "unmarked" : null;
 }
 
 export function isThreadTriageAction(action: string): boolean {
@@ -412,6 +428,13 @@ export function buildSidebarThreadMenuItems(
               },
         ]
       : []),
+    ...(state.review == null
+      ? []
+      : [
+          state.review === "marked"
+            ? { id: "unreview" as const, label: resolve(msg("Remove from review")) }
+            : { id: "review" as const, label: resolve(msg("Move to In review")) },
+        ]),
     ...(state.hasCompletedRun && !state.isRunning
       ? [{ id: "mark-unread" as const, label: resolve(msg("Mark unread")) }]
       : []),
@@ -603,6 +626,17 @@ export function buildThreadActionMenuItems(
     ...(state.grouped !== undefined
       ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
       : []),
+    ...(state.review == null
+      ? []
+      : [
+          state.review === "marked"
+            ? {
+                id: "unreview" as const,
+                label: resolve(msg("Remove from review")),
+                icon: "eye-off",
+              }
+            : { id: "review" as const, label: resolve(msg("Move to In review")), icon: "eye" },
+        ]),
     {
       id: "rename",
       label: resolve(msg("Rename thread")),

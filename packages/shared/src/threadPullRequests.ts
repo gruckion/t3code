@@ -11,6 +11,13 @@ export function visibleThreadPullRequests(
   return links.every(isVisible) ? links : links.filter(isVisible);
 }
 
+/** A link not synced yet counts as open: an agent often links a pull request it just opened. */
+export function hasOpenThreadPullRequest(links: ReadonlyArray<ThreadPullRequestLink>): boolean {
+  return visibleThreadPullRequests(links).some(
+    (link) => link.snapshot == null || link.snapshot.state === "open",
+  );
+}
+
 export function threadPullRequestUpdatedAtMs(link: ThreadPullRequestLink): number {
   const value = link.snapshot?.updatedAt ?? link.linkedAt;
   const ms = Date.parse(value);

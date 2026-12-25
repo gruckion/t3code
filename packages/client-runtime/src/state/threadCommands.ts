@@ -53,6 +53,7 @@ import {
   reorderPinnedThread,
   reorderActiveThread,
   setThreadAutoSettle,
+  setThreadReview,
   settleThread,
   snoozeThread,
   startThreadTurn,
@@ -271,6 +272,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     unpin: threadCommand("unpin", unpinThread),
     reorderPin: threadCommand("reorder-pin", reorderPinnedThread),
     setAutoSettle: threadCommand("set-auto-settle", setThreadAutoSettle),
+    setReview: threadCommand("set-review", setThreadReview),
     reorderActive: threadCommand("reorder-active", reorderActiveThread),
     visit: threadCommand("visit", visitThread),
     markUnread: threadCommand("mark-unread", markThreadUnread),
@@ -445,6 +447,23 @@ export function createThreadEnvironmentAtoms<R, E>(
       "snooze",
     ),
     setAutoSettle: optimistic.wrap(commands.setAutoSettle, ThreadShellUpdates.setAutoSettle),
+    setReview: optimistic.wrap(
+      commands.setReview,
+      (input) => (thread, now) =>
+        input.inReview
+          ? {
+              ...thread,
+              reviewMarkedAt: now,
+              pinnedAt: null,
+              pinOrderKey: null,
+              ...(thread.settledOverride === "settled"
+                ? { settledOverride: "active" as const, settledAt: null, unsettledAt: now }
+                : {}),
+              snoozedUntil: null,
+              snoozedAt: null,
+            }
+          : { ...thread, reviewMarkedAt: null },
+    ),
     pin: optimistic.wrap(commands.pin, ThreadShellUpdates.pin),
     unpin: optimistic.wrap(commands.unpin, () => ThreadShellUpdates.unpin),
     reorderPin: optimistic.wrap(commands.reorderPin, ThreadShellUpdates.reorderPin),

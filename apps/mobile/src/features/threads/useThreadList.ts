@@ -187,6 +187,7 @@ export function useThreadList(input: {
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
+  readonly reviewShelfExpanded: boolean;
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
@@ -311,6 +312,7 @@ export function useThreadList(input: {
         projectFolders,
         inboxReturnAt: inbox.returnedAt,
         isWorking: inbox.isWorking,
+        reviewShelfExpanded: input.reviewShelfExpanded,
         snoozedShelfExpanded: input.snoozedShelfExpanded,
         settledShelfExpanded: input.settledShelfExpanded,
         selectedThreadKey: input.selectedThreadKey,
@@ -345,6 +347,7 @@ export function useThreadList(input: {
       projectFolders,
       inbox.returnedAt,
       inbox.isWorking,
+      input.reviewShelfExpanded,
       input.snoozedShelfExpanded,
       input.settledShelfExpanded,
       input.selectedThreadKey,
@@ -395,6 +398,9 @@ export function useThreadList(input: {
       workingCount: layout.workingCount,
       workingShelfExpanded: input.workingShelfExpanded,
       workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
+      reviewCount: layout.reviewCount,
+      reviewShelfExpanded: input.reviewShelfExpanded,
+      reviewShelfHeaderIndex: layout.reviewShelfHeaderIndex,
       snoozedCount: layout.snoozedCount,
       snoozedShelfExpanded: input.snoozedShelfExpanded,
       snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
@@ -416,6 +422,7 @@ export function useThreadList(input: {
     layout,
     pendingTasks,
     input.workingShelfExpanded,
+    input.reviewShelfExpanded,
     input.snoozedShelfExpanded,
     input.settledShelfExpanded,
     input.now,

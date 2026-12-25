@@ -21,6 +21,7 @@ import {
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { isListedThreadLineage, sameThreadGroup, threadIssueKeysEqual } from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
+import { hasOpenThreadPullRequest } from "@t3tools/shared/threadPullRequests";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
   normalizeThreadPullRequestKey,
@@ -790,6 +791,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.snooze":
     case "thread.unsnooze":
     case "thread.auto-settle.set":
+    case "thread.review.set":
     case "thread.pin":
     case "thread.unpin":
     case "thread.pin.reorder":
@@ -5127,6 +5129,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.snooze"
           | "thread.unsnooze"
           | "thread.auto-settle.set"
+          | "thread.review.set"
           | "thread.pin"
           | "thread.unpin"
           | "thread.pin.reorder"
@@ -5338,6 +5341,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         command.type === "thread.snooze" ||
         command.type === "thread.unsnooze" ||
         command.type === "thread.auto-settle.set" ||
+        command.type === "thread.review.set" ||
         command.type === "thread.pin" ||
         command.type === "thread.unpin" ||
         command.type === "thread.pin.reorder" ||
@@ -5852,6 +5856,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
       }
     }
+    if (
+      command.type === "thread.review.set" &&
+      command.inReview &&
+      !hasOpenThreadPullRequest(threadPullRequestsOf(thread))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Thread ${command.threadId} has no open pull request to wait on. Link one first.`,
+      });
+    }
     let markUnreadVisitedAt: DateTime.Utc | null = null;
     if (command.type === "thread.mark-unread") {
       const shell = yield* projectionStore
@@ -5946,6 +5961,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: alreadyAwake ? thread.updatedAt : now,
           };
         }
+        case "thread.review.set": {
+          if (!command.inReview) return { ...thread, reviewMarkedAt: null };
+          // Like a pin, this moves the thread to its shelf, out of Settled and Snoozed.
+          const settled = thread.settledOverride === "settled";
+          return {
+            ...thread,
+            reviewMarkedAt: now,
+            pinnedAt: null,
+            pinOrderKey: null,
+            settledOverride: settled ? "active" : thread.settledOverride,
+            settledAt: settled ? null : thread.settledAt,
+            ...(settled ? { unsettledAt: now } : {}),
+            snoozedUntil: null,
+            snoozedAt: null,
+            lastSnoozeWakeAt: thread.snoozedUntil == null ? thread.lastSnoozeWakeAt : now,
+          };
+        }
         case "thread.auto-settle.set": {
           const unchanged = command.enabled === (thread.autoSettleDisabledAt == null);
           return {
@@ -6032,6 +6064,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return {
             ...thread,
             lastVisitedAt: markUnreadVisitedAt,
+            ...(thread.reviewMarkedAt == null ? {} : { reviewMarkedAt: null }),
             ...(snoozeExpired
               ? { snoozedUntil: null, snoozedAt: null, lastSnoozeWakeAt: thread.snoozedUntil }
               : {}),
@@ -6552,6 +6585,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return "thread.unsnoozed" as const;
         case "thread.auto-settle.set":
           return "thread.auto-settle-set" as const;
+        case "thread.review.set":
+          return "thread.review-set" as const;
         case "thread.pin":
           return "thread.pinned" as const;
         case "thread.unpin":
@@ -18738,6 +18773,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.snooze":
       case "thread.unsnooze":
       case "thread.auto-settle.set":
+      case "thread.review.set":
       case "thread.pin":
       case "thread.unpin":
       case "thread.pin.reorder":
