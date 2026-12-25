@@ -179,6 +179,7 @@ import {
   useState,
   useSyncExternalStore,
   useId,
+  type ComponentProps,
   type ComponentPropsWithRef,
   type Dispatch,
   type ReactNode,
@@ -232,6 +233,7 @@ import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-reanimated";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { useLiveVoiceInterruption } from "../live-voice/liveVoice";
 import {
   notifyClipboardWriteStart,
   subscribeClipboardWriteStart,
@@ -1623,6 +1625,33 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   );
 });
 
+/** Live voice dims what it did not read of a reply the user talked over. */
+function AssistantReplyMarkdown({
+  threadId,
+  messageId,
+  ...props
+}: ComponentProps<typeof AssistantMarkdownContent> & {
+  readonly threadId: ThreadId;
+  readonly messageId: MessageId;
+}) {
+  const unread = useLiveVoiceInterruption(
+    scopedThreadKey(props.environmentId, threadId),
+    messageId,
+  );
+  if (unread === undefined || unread >= props.markdown.length)
+    return <AssistantMarkdownContent {...props} />;
+  return (
+    <>
+      {unread > 0 ? (
+        <AssistantMarkdownContent {...props} markdown={props.markdown.slice(0, unread)} />
+      ) : null}
+      <View style={{ opacity: 0.45 }}>
+        <AssistantMarkdownContent {...props} markdown={props.markdown.slice(unread)} />
+      </View>
+    </>
+  );
+}
+
 // Folds split first, so an artifact card inside a fold stays inside it.
 function AssistantMarkdownBlocks(props: {
   readonly markdown: string;
@@ -2257,7 +2286,9 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
     >
       {renderedText.trim().length > 0 ? (
         <MarkdownImageAvailableWidthContext value={props.markdownContentWidth}>
-          <AssistantMarkdownContent
+          <AssistantReplyMarkdown
+            threadId={props.threadId}
+            messageId={message.id}
             markdown={shownMarkdown}
             environmentId={props.environmentId}
             citationSource={{ threadId: props.threadId, messageId: message.id }}

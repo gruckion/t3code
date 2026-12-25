@@ -1,10 +1,45 @@
+import AVFoundation
 import AudioToolbox
 import ExpoModulesCore
 import Foundation
 
 public class T3VoiceTranscriptionModule: Module {
+  private var live: LivePcmStream?
+
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
+
+    Events("onLivePcm", "onLivePcmError")
+
+    AsyncFunction("startLivePcm") { [weak self] () throws -> Void in
+      guard let self else { return }
+      live?.stop()
+      let stream = LivePcmStream(
+        onChunk: { [weak self] pcm in
+          self?.sendEvent("onLivePcm", ["pcm": pcm.base64EncodedString()])
+        },
+        onFailure: { [weak self] error in
+          self?.live?.stop()
+          self?.live = nil
+          self?.sendEvent("onLivePcmError", ["message": error.localizedDescription])
+        })
+      do {
+        try stream.start()
+      } catch {
+        stream.stop()
+        throw error
+      }
+      live = stream
+    }.runOnQueue(.main)
+
+    AsyncFunction("stopLivePcm") {
+      live?.stop()
+      live = nil
+    }.runOnQueue(.main)
+
+    OnDestroy {
+      live?.stop()
+    }
 
     Function("isAppleSpeechAvailable") {
       if #available(iOS 26, *) { return AppleSpeechEngine.isAvailable }

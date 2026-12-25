@@ -121,6 +121,7 @@ import { useSelectedThreadWorktree } from "../../state/use-selected-thread-workt
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
+import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
 import type {
   ThreadStructure,
   ThreadStructureVisibleTurnItem,
@@ -779,6 +780,16 @@ function ThreadRouteContent(
   const composer = useThreadComposerState({
     startSideChat,
     workspaceMissing: missingWorkspace !== null,
+  });
+  const liveVoice = useThreadLiveVoice({
+    thread: selectedThread
+      ? { environmentId: selectedThread.environmentId, threadId: selectedThread.id }
+      : null,
+    enabled: canOperateThread,
+    running: composer.activeThreadBusy,
+    send: async (text) => {
+      await composer.onSendCommand(text, true);
+    },
   });
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
@@ -1682,6 +1693,11 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
+              liveVoice={
+                liveVoice.available || liveVoice.active
+                  ? { active: liveVoice.active, onToggle: liveVoice.toggle }
+                  : undefined
+              }
             />
           )
         }
