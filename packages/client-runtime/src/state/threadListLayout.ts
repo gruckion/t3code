@@ -25,6 +25,12 @@ import * as Schema from "effect/Schema";
 import { mSource, msg, type M } from "gt-i18n";
 
 import { formatCompactRelativeElapsed, relativeTimeElapsedMs } from "../relativeTime.ts";
+import {
+  groupedRowTimeStyle,
+  groupThreadsByDate,
+  type ThreadDateBucket,
+  type WeekdayIndex,
+} from "../threadListView.ts";
 import { resolveThreadProviderStack, type EnvironmentThreadShell } from "./models.ts";
 import { createInboxReturnTracker, isThreadInReview } from "./threadInbox.ts";
 import { canMarkThreadUnread } from "./threadSelection.ts";
@@ -694,6 +700,8 @@ export interface ThreadListGroupHeadingPlacement {
   /** Lists before `items[index]`, or last in its section when no row of the section follows. */
   readonly index: number;
   readonly heading: ThreadListGroupHeading;
+  /** The first thread under the heading, also while collapsed. */
+  readonly leadThread: EnvironmentThreadShell;
 }
 
 export function threadGroupHeadingsEqual(a: ThreadListGroupHeading, b: ThreadListGroupHeading) {
@@ -760,6 +768,7 @@ function layoutThreadGroupSection(input: {
       const icon = input.groupIcons.get(group.id);
       headings.push({
         index: input.startIndex + shown.length,
+        leadThread: members[0]!,
         heading: {
           key: `group:${section}:${group.id}`,
           group: icon ? { ...group, icon } : group,
@@ -812,6 +821,8 @@ export interface ThreadListLayout {
   readonly snoozedShelfHeaderIndex: number | null;
   readonly settledCount: number;
   readonly settledShelfHeaderIndex: number | null;
+  /** Where Active's rows start when they are sorted by time; null when the user orders them. */
+  readonly activeByTimeIndex: number | null;
   /** Arm a timeout here to repartition at snooze expiry rather than the next minute tick. */
   readonly nextSnoozeWakeAt: string | null;
   /** Threads listed only because their messages match the search. */
@@ -901,9 +912,25 @@ export interface ThreadListProjectFolderMoreListItem {
   readonly hiddenCount: number;
 }
 
+/** Names Active above its date headers; without grouping Active has no header. */
+export interface ThreadListActiveHeaderListItem {
+  readonly type: "list-active-header";
+  readonly key: "list-active-header";
+  readonly count: number;
+}
+
+export interface ThreadListDateHeaderListItem {
+  readonly type: "list-date-header";
+  readonly key: string;
+  readonly label: string;
+  readonly count: number;
+}
+
 export type ThreadListRowItem<P extends ThreadListPendingTask = ThreadListPendingTask> =
   | ThreadListThreadRow
   | ThreadListGroupListItem
+  | ThreadListActiveHeaderListItem
+  | ThreadListDateHeaderListItem
   | ThreadListPendingListItem<P>
   | ThreadListProjectFolderListItem
   | ThreadListProjectFolderMoreListItem
@@ -1063,7 +1090,147 @@ export function threadListRowsAreEqual<P extends ThreadListPendingTask>(
         previous.expanded === item.expanded &&
         previous.disabled === item.disabled
       );
+    case "list-active-header":
+      return previous.type === "list-active-header" && previous.count === item.count;
+    case "list-date-header":
+      return (
+        previous.type === "list-date-header" &&
+        previous.label === item.label &&
+        previous.count === item.count
+      );
   }
+}
+
+export interface ThreadListDateGrouping {
+  readonly nowMs: number;
+  readonly weekStartsOn: WeekdayIndex;
+  readonly locale: string;
+}
+
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+function threadDateGroupLabel(bucket: ThreadDateBucket, locale: string, resolve: M): string {
+  switch (bucket.kind) {
+    case "today":
+      return resolve(msg({ context: "thread list date group" })`Today`);
+    case "yesterday":
+      return resolve(msg({ context: "thread list date group" })`Yesterday`);
+    case "lastWeek":
+      return resolve(msg({ context: "thread list date group" })`Last week`);
+    case "weekday":
+      // 7 January 2024 is a Sunday, the day `getDay()` numbers 0.
+      return dateFormatter(locale, { weekday: "long" }).format(
+        new Date(2024, 0, 7 + bucket.weekday),
+      );
+    case "month":
+      return dateFormatter(locale, { month: "long" }).format(new Date(2024, bucket.month, 1));
+    case "year":
+      return String(bucket.year);
+  }
+}
+
+function groupedTimeLabel(timestampMs: number, bucket: ThreadDateBucket, locale: string): string {
+  switch (groupedRowTimeStyle(bucket)) {
+    case "clock":
+      return dateFormatter(locale, { hour: "numeric", minute: "2-digit" }).format(timestampMs);
+    case "weekday":
+      return dateFormatter(locale, { weekday: "short" }).format(timestampMs);
+    case "date":
+      return dateFormatter(locale, { day: "numeric", month: "short" }).format(timestampMs);
+  }
+}
+
+function activityTimestampMs(thread: EnvironmentThreadShell): number | null {
+  const ms = Date.parse(resolveThreadActivityTimestamp(thread) ?? thread.createdAt);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function settledTimestampMs(thread: EnvironmentThreadShell): number | null {
+  const ms = Date.parse(
+    resolveSettledThreadTimestamp(thread) ??
+      resolveThreadActivityTimestamp(thread) ??
+      thread.createdAt,
+  );
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** The threads some rows stand for: a group heading counts its members, listed or collapsed. */
+function countListedThreads<P extends ThreadListPendingTask>(
+  rows: ReadonlyArray<ThreadListRowItem<P>>,
+): number {
+  let count = 0;
+  for (const row of rows) {
+    if (row.type === "list-group") count += row.heading.count;
+    else if (row.type === "list-thread" && row.item.outline === undefined) count += 1;
+  }
+  return count;
+}
+
+/** A time-sorted section's rows, newest first, under date headers. A group stays under one header. */
+function groupRowsByDate<P extends ThreadListPendingTask>(input: {
+  readonly rows: ReadonlyArray<ThreadListRowItem<P>>;
+  readonly grouping: ThreadListDateGrouping;
+  /** A group heading's first thread, by the heading row's key. */
+  readonly leadThreads: ReadonlyMap<string, EnvironmentThreadShell>;
+  readonly timestampMs: (thread: EnvironmentThreadShell) => number | null;
+  readonly keyPrefix: string;
+  readonly resolve: M;
+}): ThreadListRowItem<P>[] {
+  const { grouping, timestampMs } = input;
+  const groups = groupThreadsByDate(
+    input.rows,
+    (row) => {
+      if (row.type === "list-group") {
+        const lead = input.leadThreads.get(row.key);
+        return lead ? timestampMs(lead) : null;
+      }
+      // Rows under a group heading join the heading's date.
+      return row.type === "list-thread" && row.item.outline === undefined
+        ? timestampMs(row.item.thread)
+        : null;
+    },
+    grouping.nowMs,
+    grouping.weekStartsOn,
+  );
+  const seen = new Map<string, number>();
+  return groups.flatMap((group): ThreadListRowItem<P>[] => {
+    const repeat = seen.get(group.key) ?? 0;
+    seen.set(group.key, repeat + 1);
+    const key = `${input.keyPrefix}${group.key}`;
+    return [
+      {
+        type: "list-date-header",
+        key: repeat === 0 ? key : `${key}:${repeat}`,
+        label: threadDateGroupLabel(group.bucket, grouping.locale, input.resolve),
+        count: countListedThreads(group.items),
+      },
+      ...group.items.map((row): ThreadListRowItem<P> => {
+        // A row showing its status or wake time keeps it, and a group's row can be older than
+        // its header, so it keeps its relative time.
+        if (
+          row.type !== "list-thread" ||
+          row.item.outline !== undefined ||
+          row.snoozeWakeLabelText !== undefined ||
+          row.timeLabel === ""
+        )
+          return row;
+        const ms = timestampMs(row.item.thread);
+        return ms === null
+          ? row
+          : { ...row, timeLabel: groupedTimeLabel(ms, group.bucket, grouping.locale) };
+      }),
+    ];
+  });
 }
 
 // Shells are replaced on change, so a shell's status checks and parsed label time stay valid.
@@ -1072,6 +1239,7 @@ const threadTimeLabelSources = new WeakMap<
   {
     readonly variant: ThreadListVariant;
     readonly snoozed: boolean;
+    readonly alwaysShowTime: boolean;
     readonly timestamp: number | null;
   }
 >();
@@ -1081,10 +1249,17 @@ function threadTimeLabelTimestamp(
   thread: EnvironmentThreadShell,
   variant: ThreadListVariant,
   snoozed: boolean,
+  alwaysShowTime: boolean,
 ): number | null {
   const cached = threadTimeLabelSources.get(thread);
-  if (cached?.variant === variant && cached.snoozed === snoozed) return cached.timestamp;
+  if (
+    cached?.variant === variant &&
+    cached.snoozed === snoozed &&
+    cached.alwaysShowTime === alwaysShowTime
+  )
+    return cached.timestamp;
   const timestamp =
+    !alwaysShowTime &&
     variant !== "slim" &&
     (resolveThreadListRowStatus(thread) !== "ready" || hasUnseenCompletion(thread))
       ? null
@@ -1093,7 +1268,7 @@ function threadTimeLabelTimestamp(
             resolveThreadActivityTimestamp(thread) ??
             thread.createdAt,
         );
-  threadTimeLabelSources.set(thread, { variant, snoozed, timestamp });
+  threadTimeLabelSources.set(thread, { variant, snoozed, alwaysShowTime, timestamp });
   return timestamp;
 }
 
@@ -1101,11 +1276,17 @@ function threadTimeLabelTimestamp(
  * Resolves row time labels for one list build. Rows share few distinct elapsed times, so each
  * is translated once per resolver; make a new one per build so the clock and language stay current.
  */
-function createThreadListTimeLabelResolver(resolve: M) {
+function createThreadListTimeLabelResolver(resolve: M, alwaysShowTime: boolean) {
   const elapsedLabels = new Map<number, string>();
   return (item: ThreadListItem, showSnoozeWakeLabel: boolean): string => {
-    if (showSnoozeWakeLabel || (item.variant !== "slim" && item.wokeAt !== null)) return "";
-    const timestamp = threadTimeLabelTimestamp(item.thread, item.variant, item.snoozed);
+    if (showSnoozeWakeLabel) return "";
+    if (!alwaysShowTime && item.variant !== "slim" && item.wokeAt !== null) return "";
+    const timestamp = threadTimeLabelTimestamp(
+      item.thread,
+      item.variant,
+      item.snoozed,
+      alwaysShowTime,
+    );
     if (timestamp === null) return "";
     const elapsedMs = relativeTimeElapsedMs(timestamp);
     if (elapsedMs === null) return "";
@@ -1143,6 +1324,11 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   readonly moveAvailability?: ReadonlyMap<string, ThreadMoveAvailability>;
   readonly shelfPreferencesLoading?: boolean;
   readonly groupHeadings?: ThreadListLayout["groupHeadings"];
+  /** Compact rows show their status as a dot, so every row shows its time. */
+  readonly compactRows?: boolean;
+  /** Set to put each section's rows but Pinned's under date headers. */
+  readonly dateGrouping?: ThreadListDateGrouping | null;
+  readonly activeByTimeIndex?: number | null;
   readonly resolve?: M;
 }): ThreadListRowItem<P>[] {
   const resolve = input.resolve ?? mSource;
@@ -1152,7 +1338,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   const sharedWakeGroups = new Set(
     headings.flatMap(({ heading }) => (heading.sharedWakeAt !== null ? [heading.group.id] : [])),
   );
-  const timeLabel = createThreadListTimeLabelResolver(resolve);
+  const timeLabel = createThreadListTimeLabelResolver(resolve, input.compactRows === true);
   const threadItems = input.items.map((item): ThreadListRowItem<P> => {
     const snoozeWakeLabelText =
       item.snoozed &&
@@ -1216,6 +1402,42 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
   });
   const section = (start: number, end: number, sections: ReadonlyArray<ThreadListSection>) =>
     withThreadGroupHeadings(threadItems, start, end, headings, sections, toGroupItem);
+  const dateGrouping = input.dateGrouping ?? null;
+  const leadThreads = new Map(
+    headings.map(({ heading, leadThread }) => [`list-${heading.key}`, leadThread] as const),
+  );
+  const byDate = (
+    rows: ReadonlyArray<ThreadListRowItem<P>>,
+    expanded: boolean,
+    keyPrefix: string,
+    timestampMs = activityTimestampMs,
+  ): ReadonlyArray<ThreadListRowItem<P>> =>
+    dateGrouping !== null && expanded
+      ? groupRowsByDate({
+          rows,
+          grouping: dateGrouping,
+          leadThreads,
+          timestampMs,
+          keyPrefix,
+          resolve,
+        })
+      : rows;
+  const activeByTimeIndex = dateGrouping === null ? null : (input.activeByTimeIndex ?? null);
+  const pinnedAndActiveRows = (): ReadonlyArray<ThreadListRowItem<P>> => {
+    if (activeByTimeIndex === null) return section(0, activeEnd, ["pinned", "active"]);
+    const pinned = section(0, activeByTimeIndex, ["pinned"]);
+    const active = section(activeByTimeIndex, activeEnd, ["active"]);
+    if (active.length === 0) return pinned;
+    return [
+      ...pinned,
+      {
+        type: "list-active-header",
+        key: "list-active-header",
+        count: countListedThreads(active),
+      },
+      ...byDate(active, true, "list-date:active:"),
+    ];
+  };
   const folders = input.projectFolders;
   // Folders list only the active section, whose rows have no headings.
   const pinnedEnd = folders?.[0]?.startIndex ?? activeEnd;
@@ -1228,7 +1450,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
             pinnedEnd,
           ),
         ]
-      : section(0, activeEnd, ["pinned", "active"])),
+      : pinnedAndActiveRows()),
   ];
   if (workingShelfHeaderIndex !== null && workingCount > 0) {
     result.push({
@@ -1238,7 +1460,13 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
       expanded: input.workingShelfExpanded === true,
       disabled: shelfDisabled,
     });
-    result.push(...section(workingShelfHeaderIndex, workingEnd, ["working"]));
+    result.push(
+      ...byDate(
+        section(workingShelfHeaderIndex, workingEnd, ["working"]),
+        input.workingShelfExpanded === true,
+        "list-date:working:",
+      ),
+    );
   }
   if (reviewShelfHeaderIndex !== null && reviewCount > 0) {
     result.push({
@@ -1249,7 +1477,13 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
       disabled: shelfDisabled,
     });
     // Review rows are never grouped, so they have no headings.
-    result.push(...threadItems.slice(reviewShelfHeaderIndex, reviewEnd));
+    result.push(
+      ...byDate(
+        threadItems.slice(reviewShelfHeaderIndex, reviewEnd),
+        input.reviewShelfExpanded === true,
+        "list-date:review:",
+      ),
+    );
   }
   if (snoozedShelfHeaderIndex !== null && snoozedCount > 0) {
     result.push({
@@ -1259,7 +1493,13 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
       expanded: input.snoozedShelfExpanded === true,
       disabled: shelfDisabled,
     });
-    result.push(...section(snoozedShelfHeaderIndex, snoozedEnd, ["snoozed"]));
+    result.push(
+      ...byDate(
+        section(snoozedShelfHeaderIndex, snoozedEnd, ["snoozed"]),
+        input.snoozedShelfExpanded === true,
+        "list-date:snoozed:",
+      ),
+    );
   }
   if (settledShelfHeaderIndex !== null && settledCount > 0) {
     result.push({
@@ -1269,7 +1509,14 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
       expanded: input.settledShelfExpanded !== false,
       disabled: shelfDisabled,
     });
-    result.push(...section(settledShelfHeaderIndex, threadItems.length, ["settled"]));
+    result.push(
+      ...byDate(
+        section(settledShelfHeaderIndex, threadItems.length, ["settled"]),
+        true,
+        "list-date:settled:",
+        settledTimestampMs,
+      ),
+    );
   }
   return result.map((entry, index) => {
     if (entry.type !== "list-thread" && entry.type !== "list-pending") return entry;
@@ -1322,6 +1569,8 @@ export function buildThreadListItems(input: {
   readonly unloadedSettledCount?: number;
   /** Groups toggled away from how their section starts (see threadGroupCollapseKey). */
   readonly toggledGroupKeys?: ReadonlySet<string>;
+  /** Group by date: sections other than Pinned and Settled go newest first by activity. */
+  readonly sortByActivity?: boolean;
 }): ThreadListLayout {
   const now = input.now;
   const pending =
@@ -1340,6 +1589,8 @@ export function buildThreadListItems(input: {
     : null;
   const projectFolders = input.projectFolders ?? null;
   const workingShelfEnabled = input.workingShelfEnabled === true && projectFolders === null;
+  // Folders already list active threads by send time.
+  const sortActiveByActivity = input.sortByActivity === true && projectFolders === null;
   sortSettledThreadsReusingLast ??= createMemoizedSettledThreadSorter<EnvironmentThreadShell>();
   sortSectionsReusingLast ??= createMemoizedSectionThreadSorters<EnvironmentThreadShell>();
   const partition = partitionThreadList({
@@ -1351,6 +1602,7 @@ export function buildThreadListItems(input: {
     queuedThreadKeys: input.queuedThreadKeys?.size ? input.queuedThreadKeys : undefined,
     workingShelfEnabled,
     sortActiveBySend: projectFolders !== null,
+    sortByActivity: input.sortByActivity === true,
     isWorking: input.isWorking,
     inboxReturnAt: input.inboxReturnAt,
     sortSettled: sortSettledThreadsReusingLast,
@@ -1408,6 +1660,7 @@ export function buildThreadListItems(input: {
       snoozedShelfHeaderIndex: null,
       settledCount: 0,
       settledShelfHeaderIndex: null,
+      activeByTimeIndex: null,
       nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
       contentOnlyThreadKeys,
     };
@@ -1422,7 +1675,7 @@ export function buildThreadListItems(input: {
     workingShelfEnabled && !thread.group && isThreadInReview(thread);
   const reviewThreads = partition.activeThreads.filter(inReview);
   const orderedActive =
-    projectFolders !== null || workingShelfEnabled
+    projectFolders !== null || workingShelfEnabled || sortActiveByActivity
       ? reviewThreads.length === 0
         ? partition.activeThreads
         : partition.activeThreads.filter((thread) => !inReview(thread))
@@ -1483,6 +1736,7 @@ export function buildThreadListItems(input: {
     }
   };
   push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
+  const activeByTimeIndex = sortActiveByActivity ? items.length : null;
   let folders: ThreadListProjectFolder[] | null = null;
   if (projectFolders !== null) {
     const built = buildProjectFolderSections({
@@ -1538,10 +1792,11 @@ export function buildThreadListItems(input: {
     workingShelfHeaderIndex,
     reviewCount: reviewThreads.length,
     reviewShelfHeaderIndex,
-    snoozedCount:shelves.snoozedCount,
+    snoozedCount: shelves.snoozedCount,
     snoozedShelfHeaderIndex,
     settledCount: shelves.settledCount,
     settledShelfHeaderIndex,
+    activeByTimeIndex,
     nextSnoozeWakeAt: partition.nextSnoozeWakeAt,
     contentOnlyThreadKeys: NO_CONTENT_ONLY_KEYS,
     groupHeadings,

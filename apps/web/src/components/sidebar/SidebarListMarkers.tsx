@@ -1,4 +1,7 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
+import type { ThreadDateBucket } from "@t3tools/client-runtime/thread-list-view";
+import { useGT } from "gt-react";
+import { formatMonthName, formatWeekdayName } from "../../timestampFormat";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
@@ -145,5 +148,32 @@ export function SidebarSectionHeader(props: {
         {props.label}
       </CollapsibleSectionHeader>
     </SortableSidebarMarker>
+  );
+}
+
+/** Names a run of rows in a time-sorted list, such as Today or March. */
+export function SidebarDateHeader(props: { bucket: ThreadDateBucket; count: number }) {
+  const gt = useGT();
+  const { bucket } = props;
+  const label =
+    bucket.kind === "today"
+      ? gt({ context: "sidebar date group" })`Today`
+      : bucket.kind === "yesterday"
+        ? gt({ context: "sidebar date group" })`Yesterday`
+        : bucket.kind === "lastWeek"
+          ? gt({ context: "sidebar date group" })`Last week`
+          : bucket.kind === "weekday"
+            ? formatWeekdayName(bucket.weekday)
+            : bucket.kind === "month"
+              ? formatMonthName(bucket.month)
+              : String(bucket.year);
+  return (
+    <li
+      data-testid="sidebar-date-header"
+      className="mx-0.5 flex h-7 list-none items-center gap-2 px-2 text-xs font-medium text-sidebar-muted-foreground"
+    >
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="font-normal tabular-nums">{props.count}</span>
+    </li>
   );
 }

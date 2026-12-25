@@ -1612,6 +1612,9 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
+      } else if (entry.type === "list-active-header" || entry.type === "list-date-header") {
+        // Only a list built with `dateGrouping` has these.
+        continue;
       } else {
         const kind: ShelfKind =
           entry.type === "list-working-shelf"
