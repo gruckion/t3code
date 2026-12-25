@@ -134,6 +134,79 @@ it.effect("speech shortens visible raw URLs and preserves meaningful link labels
   }),
 );
 
+it.effect("speech reads comparison operators as words", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["The check passes when x > 3.", "The check passes when x is greater than 3."],
+      ["Fails when x < 3.", "Fails when x is less than 3."],
+      [
+        "Use x >= 3 or x <= 10.",
+        "Use x is greater than or equal to 3 or x is less than or equal to 10.",
+      ],
+      [
+        "Use x ≥ 3 or x ≤ 10.",
+        "Use x is greater than or equal to 3 or x is less than or equal to 10.",
+      ],
+      ["count>=5 and x>3", "count is greater than or equal to 5 and x is greater than 3"],
+      [
+        "Keep 1 < x < 5 and x > y.",
+        "Keep x is greater than 1 and less than 5 and x is greater than y.",
+      ],
+      [
+        "Stop when count > limit or size < maxSize.",
+        "Stop when count is greater than limit or size is less than maxSize.",
+      ],
+      [
+        "Reject values > 3 and retries >= limit.",
+        "Reject values are greater than 3 and retries are greater than or equal to limit.",
+      ],
+      [
+        "The status > 3 and x is > 3 and fails when > 3.",
+        "The status is greater than 3 and x is greater than 3 and fails when greater than 3.",
+      ],
+      [
+        "Allow 1 <= x < 5, then 5 > y > 1.",
+        "Allow x is greater than or equal to 1 and less than 5, then y is less than 5 and greater than 1.",
+      ],
+      [
+        "Check `x > 3 && y < 5` or `a >= b || c <= d`.",
+        "Check `x is greater than 3 and y is less than 5` or `a is greater than or equal to b or c is less than or equal to d`.",
+      ],
+      [
+        "Check `count > limit` and `1 < x < 5`.",
+        "Check `count is greater than limit` and `x is greater than 1 and less than 5`.",
+      ],
+      ["When x > 3 && y < 5.", "When x is greater than 3 and y is less than 5."],
+      ["Latency >200ms (<5%).", "Latency is greater than 200ms (less than 5%)."],
+      [
+        "Check `x.length > 0` and a >= b.",
+        "Check `x.length is greater than 0` and a is greater than or equal to b.",
+      ],
+      ["**Rule:** > 3 retries", "**Rule:** greater than 3 retries"],
+      ["When `x` > 3 or **y** < 2.", "When `x` is greater than 3 or **y** is less than 2."],
+    ];
+    for (const [source, expected] of cases) expect((yield* clean(source)).text).toBe(expected);
+  }),
+);
+
+it.effect("speech keeps arrows, menus, generics and shell redirects as they are", () =>
+  Effect.gen(function* () {
+    const cases: ReadonlyArray<string> = [
+      "Open Settings > General > Privacy.",
+      "Step 1 > Step 2",
+      "Return `Array<string>` and `Map<K, V>` from T<U>.",
+      "Use `(a) => a + 1`, `items >> 1`, `a <> b`, `value |> f` and a -> b.",
+      "Run `echo 3 > out.txt` and `cmd 2>/dev/null` and `cmd 2>&1`.",
+      "Write 3 > out.txt",
+      "Print `echo $$` and `$&` as they are.",
+      "Run `ls > out.txt` and `cat a > b` and `x > 3 && cat y`.",
+      "Write ls > out.txt and open File > Save.",
+      "```txt\nx > 5\n```",
+    ];
+    for (const source of cases) expect((yield* clean(source)).text).toBe(source);
+  }),
+);
+
 it.effect("speech removes parsed blockquote markers while retaining comparison operators", () =>
   Effect.gen(function* () {
     const cases: ReadonlyArray<readonly [string, string]> = [
@@ -143,14 +216,14 @@ it.effect("speech removes parsed blockquote markers while retaining comparison o
       ],
       [
         "> Call `enqueue_route_optimizations_after_commit`; count > 5.\n> Then review.",
-        "Call `enqueue route optimizations after commit`; count > 5.\nThen review.",
+        "Call `enqueue route optimizations after commit`; count is greater than 5.\nThen review.",
       ],
       ["> Outer\n>> Inner\n>\n> End", "Outer\nInner\n\nEnd"],
       ["- > Quoted\n  > reply", "- Quoted\n  reply"],
       ["> First\nlazy continuation\n\nAfter", "First\nlazy continuation\n\nAfter"],
       [
         "Compare count > 5, `x >= 3`, and `items >> 1`.",
-        "Compare count > 5, `x >= 3`, and `items >> 1`.",
+        "Compare count is greater than 5, `x is greater than or equal to 3`, and `items >> 1`.",
       ],
       [
         "\\> literal\n\n```txt\n> literal\n```\n\n    > literal",

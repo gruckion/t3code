@@ -1,5 +1,4 @@
 import {
-  READ_ALOUD_CONFIRM_CHARS,
   READ_ALOUD_SPEEDS,
   type EnvironmentId,
   type ReadAloudBlock,
@@ -42,7 +41,6 @@ interface Run {
   paused: boolean;
   /** The current chunk's audio is loaded, so resuming can play it at once. */
   loaded: boolean;
-  closeConfirmation: (() => void) | null;
 }
 
 interface Position {
@@ -109,7 +107,6 @@ export function startReadAloud(input: {
     loadedAt: null,
     paused: false,
     loaded: false,
-    closeConfirmation: null,
   };
   current = run;
   playbackRate = playbackRateFor(input.environmentId);
@@ -136,8 +133,6 @@ export function startReadAloud(input: {
 export function seekReadAloudToOffset(offset: number) {
   const run = current;
   if (run === null || run.blocks.length === 0) return;
-  // A long reply waits for the cost confirmation before any audio plays.
-  if (useReadAloudStore.getState().session?.status === "confirming") return;
   run.generation += 1;
   run.paused = false;
   run.loadedAt = null;
@@ -157,52 +152,13 @@ async function prepare(run: Run, startOffset: number | undefined) {
   );
   if (current !== run) return;
   if (prepared._tag === "Failure") return fail(run, prepared);
-  const { blocks, spokenChars, cached } = prepared.value;
+  const { blocks } = prepared.value;
   if (blocks.length === 0) return stopReadAloud();
   run.blocks = blocks;
   updateSession(run, { blocks, speech: blocks.map(() => null) });
-  if (spokenChars > READ_ALOUD_CONFIRM_CHARS && (run.regenerate || !cached)) {
-    updateSession(run, { status: "confirming" });
-    if (!(await confirmCost(run, spokenChars))) {
-      if (current === run) stopReadAloud();
-      return;
-    }
-    if (current !== run) return;
-  }
   await playChunk(run, {
     block: startOffset === undefined ? 0 : blockAtOffset(blocks, startOffset),
     chunk: 0,
-  });
-}
-
-function confirmCost(run: Run, spokenChars: number) {
-  return new Promise<boolean>((resolve) => {
-    const count = new Intl.NumberFormat().format(spokenChars);
-    let answered = false;
-    const answer = (confirmed: boolean) => {
-      if (answered) return;
-      answered = true;
-      run.closeConfirmation = null;
-      resolve(confirmed);
-    };
-    const id = toastManager.add({
-      type: "warning",
-      title: "Read this long reply?",
-      description: `This reply is about ${count} characters (≈${count} ElevenLabs credits).`,
-      timeout: 0,
-      actionProps: {
-        children: "Read anyway",
-        onClick: () => {
-          answer(true);
-          toastManager.close(id);
-        },
-      },
-      onClose: () => answer(false),
-    });
-    run.closeConfirmation = () => {
-      answer(false);
-      toastManager.close(id);
-    };
   });
 }
 
@@ -330,7 +286,6 @@ export function stopReadAloud() {
   const run = current;
   current = null;
   run?.controller.abort();
-  run?.closeConfirmation?.();
   if (element !== null) {
     const player = element;
     player.onended = null;

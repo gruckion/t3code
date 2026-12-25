@@ -8,7 +8,7 @@ export interface ReadAloudSession {
   readonly threadKey: string;
   readonly messageId: string;
   readonly markdown: string;
-  readonly status: "confirming" | "loading" | "playing" | "paused";
+  readonly status: "loading" | "playing" | "paused";
   readonly blocks: ReadonlyArray<ReadAloudBlock>;
   readonly blockIndex: number;
   readonly chunkIndex: number;

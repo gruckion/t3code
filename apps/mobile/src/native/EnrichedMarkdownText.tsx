@@ -32,6 +32,13 @@ import {
   enrichedLinkVariantPattern,
 } from "../lib/enrichedLinkPresentation";
 
+// Spike only: swaps the test reply for about 5,000 words of plain paragraphs.
+const SPIKE_PARAGRAPH =
+  "This paragraph exists to measure the cost of painting a read aloud highlight on a very tall native text view. Each word gets its own tint while the whole paragraph keeps a softer one behind it, and neither should move a single line of text on the screen.";
+const SPIKE_MARKDOWN = Array.from({ length: 110 }, () => SPIKE_PARAGRAPH).join("\n\n");
+const spikeMarkdown = (markdown: string) =>
+  markdown.startsWith("## Read aloud test") ? SPIKE_MARKDOWN : markdown;
+
 function enrichedStyle(
   style: SelectableMarkdownTextProps["textStyle"],
   dark: boolean,
@@ -310,7 +317,7 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
         }}
       >
         <EnrichedMarkdownText
-          markdown={markdown}
+          markdown={spikeMarkdown(markdown)}
           markdownStyle={markdownStyle}
           onLinksChange={onLinksChange}
           renderers={renderers}

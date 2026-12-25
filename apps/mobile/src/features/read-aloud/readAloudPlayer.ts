@@ -1,5 +1,4 @@
 import {
-  READ_ALOUD_CONFIRM_CHARS,
   type EnvironmentId,
   type ReadAloudPrepareResult,
   type ReadAloudSynthesizeInput,
@@ -13,7 +12,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type * as Cause from "effect/Cause";
 
-export type ReadAloudStatus = "confirming" | "loading" | "playing" | "paused";
+export type ReadAloudStatus = "loading" | "playing" | "paused";
 
 export interface ReadAloudSession {
   readonly key: string;
@@ -45,8 +44,6 @@ export interface ReadAloudAudio {
   readonly play: () => Promise<boolean>;
   readonly pause: () => void;
   readonly setPlaybackRate: (rate: number) => void;
-  /** Buffers a source that a later `load` plays without a gap. */
-  readonly preload: (url: string) => void;
   readonly release: () => void;
 }
 
@@ -64,7 +61,6 @@ export interface ReadAloudPlayerDeps {
   /** Resolves the signed `/api/assets` path against the environment's current HTTP origin. */
   readonly resolveAudioUrl: (environmentId: EnvironmentId, audioUrl: string) => string | null;
   readonly audio: ReadAloudAudio;
-  readonly confirmCost: (spokenChars: number) => Promise<boolean>;
   readonly report: (problem: ReadAloudProblem) => void;
 }
 
@@ -200,23 +196,24 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
         : { block: position.block + 1, chunk: 0 };
     const url = deps.resolveAudioUrl(run.environmentId, chunk.audioUrl);
     if (url === null) return fail(run, { kind: "unreachable" });
-    // Generate the next chunk while this one plays, and buffer its audio once it exists.
-    void request(run, next)?.then((nextResult) => {
-      if (current !== run || nextResult._tag !== "Success") return;
-      const nextUrl = deps.resolveAudioUrl(run.environmentId, nextResult.value.audioUrl);
-      if (nextUrl !== null) deps.audio.preload(nextUrl);
-    });
-    deps.audio.load(url, playbackRate, {
-      onEnded: () => {
-        if (current === run) void playChunk(run, next);
-      },
-      onError: () => fail(run, { kind: "playback-failed" }),
-      onInterrupted: () => {
-        if (current !== run) return;
-        run.paused = true;
-        updateSession(run, { status: "paused" });
-      },
-    });
+    // Generate the next chunk while this one plays.
+    request(run, next);
+    try {
+      deps.audio.load(url, playbackRate, {
+        onEnded: () => {
+          if (current === run) void playChunk(run, next);
+        },
+        onError: () => fail(run, { kind: "playback-failed" }),
+        onInterrupted: () => {
+          if (current !== run) return;
+          run.paused = true;
+          updateSession(run, { status: "paused" });
+        },
+      });
+    } catch {
+      // A native player error throws here; without this the button would spin forever.
+      return fail(run, { kind: "playback-failed" });
+    }
     run.loaded = true;
     if (!run.paused) await resume(run);
   };
@@ -228,15 +225,9 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
       if (isAtomCommandInterrupted(prepared)) return stop();
       return fail(run, failureProblem(prepared));
     }
-    const { blocks, spokenChars, cached } = prepared.value;
+    const { blocks } = prepared.value;
     if (blocks.length === 0) return stop();
     run.blockCount = blocks.length;
-    if (spokenChars > READ_ALOUD_CONFIRM_CHARS && (run.regenerate || !cached)) {
-      updateSession(run, { status: "confirming" });
-      const confirmed = await deps.confirmCost(spokenChars);
-      if (current !== run) return;
-      if (!confirmed) return stop();
-    }
     await playChunk(run, { block: 0, chunk: 0 });
   };
 
@@ -261,7 +252,7 @@ export function createReadAloudPlayer(deps: ReadAloudPlayerDeps) {
     },
     toggle() {
       const run = current;
-      if (run === null || session?.status === "confirming") return;
+      if (run === null) return;
       if (run.paused) {
         run.paused = false;
         if (run.loaded) void resume(run);

@@ -27,7 +27,7 @@ Tables and code are read as written unless you also set a narration key and mode
 
 Choose a speed in the same section. The environment keeps the audio it generates, so playing a reply again costs nothing, at any speed. Hold the speaker button to generate fresh audio instead; the new audio replaces the saved copy.
 
-ElevenLabs bills about one credit per character. Before reading a reply of more than 10,000 characters that has no saved audio, T3 Code asks first.
+ElevenLabs bills about one credit per character. T3 Code generates a reply bit by bit as it reads, so stopping halfway does not pay for the rest.
 
 ## On the mobile app
 

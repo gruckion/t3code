@@ -44,15 +44,8 @@ const ReadAloudMarkdown = Schema.String.check(Schema.isMaxLength(200_000));
 export const ReadAloudPrepareInput = Schema.Struct({ markdown: ReadAloudMarkdown });
 export type ReadAloudPrepareInput = typeof ReadAloudPrepareInput.Type;
 
-/** Replies longer than this, in spoken characters, ask before spending credits on them. */
-export const READ_ALOUD_CONFIRM_CHARS = 10_000;
-
 export const ReadAloudPrepareResult = Schema.Struct({
   blocks: Schema.Array(ReadAloudBlock),
-  /** Estimate before narration; ElevenLabs bills about one credit per character. */
-  spokenChars: NonNegativeInt,
-  /** The whole reply was read before with this voice, so replaying it costs nothing. */
-  cached: Schema.Boolean,
 });
 export type ReadAloudPrepareResult = typeof ReadAloudPrepareResult.Type;
 

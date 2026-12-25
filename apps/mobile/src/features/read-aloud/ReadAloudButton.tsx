@@ -51,9 +51,7 @@ export function ReadAloudButton(props: {
         ? "Resume reading"
         : status === "loading"
           ? "Preparing audio"
-          : status === "confirming"
-            ? "Confirm to read this long reply"
-            : "Read aloud";
+          : "Read aloud";
 
   return (
     <>
@@ -61,17 +59,17 @@ export function ReadAloudButton(props: {
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={status === null ? "Hold to generate fresh audio" : undefined}
-        accessibilityState={{ busy: status === "loading" || status === "confirming" }}
+        accessibilityState={{ busy: status === "loading" }}
         hitSlop={8}
         delayLongPress={LONG_PRESS_MS}
         onPress={() => {
           if (status === null) start(false);
-          else if (status !== "confirming") toggleReadAloud();
+          else toggleReadAloud();
         }}
         onLongPress={() => start(true)}
         className="h-7 w-7 items-center justify-center"
       >
-        {status === "loading" || status === "confirming" ? (
+        {status === "loading" ? (
           <AppActivityIndicator size="small" />
         ) : (
           <SymbolView

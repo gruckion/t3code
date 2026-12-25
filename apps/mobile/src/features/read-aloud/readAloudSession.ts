@@ -55,19 +55,6 @@ function reportProblem(problem: ReadAloudProblem) {
   }
 }
 
-function confirmCost(spokenChars: number) {
-  return new Promise<boolean>((resolve) => {
-    const count = new Intl.NumberFormat().format(spokenChars);
-    Dialog.confirm({
-      title: "Read this long reply?",
-      message: `This reply is about ${count} characters (≈${count} ElevenLabs credits).`,
-      confirmText: "Read anyway",
-      onConfirm: () => resolve(true),
-      onCancel: () => resolve(false),
-    });
-  });
-}
-
 const player = createReadAloudPlayer({
   prepare: (environmentId, markdown, signal) =>
     runAtomCommand(
@@ -94,7 +81,6 @@ const player = createReadAloudPlayer({
       : null;
   },
   audio: createReadAloudAudio(),
-  confirmCost,
   report: reportProblem,
 });
 
