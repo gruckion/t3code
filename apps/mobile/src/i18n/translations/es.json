@@ -27749,5 +27749,15 @@
   "5adb9cf5be45891e": "Expande los hilos en revisión.",
   "4e6f7b8a383477e2": "Contrae los hilos en revisión.",
   "9c1c3b2fbd2fabfd": "Quitar de En revisión",
-  "f252a80e7d4c2df6": "En revisión"
+  "f252a80e7d4c2df6": "En revisión",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " en curso, ",
+    [
+      "unsettled"
+    ],
+    " sin cerrar"
+  ]
 }

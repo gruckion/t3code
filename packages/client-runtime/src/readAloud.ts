@@ -3,6 +3,7 @@ import {
   SPEECH_SYNTHESIS_MAX_TEXT,
   speechSpeedAppliedByProvider,
   type ReadAloudSettings,
+  type SpeechSynthesisBlock,
   type SpeechSynthesisCatalog,
   type SpeechSynthesisLevel,
   type SpeechSynthesisTimings,
@@ -405,6 +406,7 @@ export function createEnvironmentReadAloud(options: {
       text: string,
       settings: ReadAloudSettings,
       signal: AbortSignal,
+      blocks: ReadonlyArray<SpeechSynthesisBlock>,
       from: number | undefined,
     ) => {
       const { prepared, provider, model, catalog } = await resolveModel(settings, signal);
@@ -416,6 +418,7 @@ export function createEnvironmentReadAloud(options: {
           voice: settings.voice,
           speed: settings.speed,
           language: settings.language,
+          blocks,
           ...(from === undefined ? {} : { from }),
         }),
         signal,
@@ -487,6 +490,9 @@ export function createReadAloudController(
     text: string,
     settings: ReadAloudSettings,
     signal: AbortSignal,
+    /** The blocks of `text`, so environments synthesize and cache each block alone. */
+    blocks: ReadonlyArray<SpeechSynthesisBlock>,
+    /** Where in `text` the audio starts; the text before it is spoken only for context. */
     from?: number,
   ) => Promise<SpeechPlayback>,
   getMessages: () => Promise<M> = async () => mSource,
@@ -656,6 +662,18 @@ export function createReadAloudController(
       const chunks = splitReadAloudSpans(speech.text.slice(leadIn), limit)
         .map((chunk) => ({ ...chunk, start: leadIn + chunk.start }))
         .filter((chunk) => chunk.start + chunk.text.length > offset);
+      const blocksIn = (chunk: (typeof chunks)[number]) =>
+        speech.blocks
+          .filter(
+            (block) =>
+              block.spokenStart >= chunk.start &&
+              block.spokenEnd <= chunk.start + chunk.text.length,
+          )
+          .map((block) => ({
+            start: block.spokenStart - chunk.start,
+            end: block.spokenEnd - chunk.start,
+            markdown: block.markdown.length <= SPEECH_SYNTHESIS_MAX_TEXT ? block.markdown : "",
+          }));
       for (const [index, chunk] of chunks.entries()) {
         publish({ id, status: paused ? "paused" : "loading" });
         const from = Math.max(0, offset - chunk.start);
@@ -667,6 +685,7 @@ export function createReadAloudController(
             chunk.text,
             reading?.settings ?? settings,
             owner.signal,
+            blocksIn(chunk),
             from > 0 ? from : undefined,
           ));
         if (active !== owner) {
@@ -710,7 +729,12 @@ export function createReadAloudController(
           reading.settings.speed !== 1 &&
           active === owner
         ) {
-          ahead = prepare(following.text, reading.settings, owner.signal);
+          ahead = prepare(
+            following.text,
+            reading.settings,
+            owner.signal,
+            blocksIn(following),
+          );
           // A failed prefetch is reported when playback reaches that piece.
           void ahead.then((piece) => piece.finished).catch(() => {});
         }

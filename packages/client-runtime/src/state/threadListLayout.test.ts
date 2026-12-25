@@ -12,11 +12,13 @@ import {
   buildThreadListItems,
   buildThreadListRowItems,
   changeThreadSwipe,
+  countThreadsByProject,
   DEFAULT_THREAD_SWIPES,
   getThreadListOrderedSection,
   partitionThreadList,
   resolveThreadGroupHeadingAction,
   resolveThreadSwipeButtons,
+  sumProjectThreadCounts,
   threadGroupHeadingsEqual,
   threadListRowsAreEqual,
   threadTitleActions,
@@ -81,6 +83,21 @@ it("swaps Snooze into full swipe without promoting the second button when snooze
   });
   const wake = { primary: "unsnooze", secondary: null } as const;
   expect(resolveThreadSwipeButtons(wake, swipes, active!, true, true)).toEqual(wake);
+});
+
+describe("countThreadsByProject", () => {
+  it("counts running threads as working and leaves settled, snoozed and archived out of unsettled", () => {
+    const threads = [
+      working!,
+      active!,
+      { ...pinned!, snoozedUntil: "2026-06-03T00:00:00.000Z" },
+      { ...settledOpen!, settledOverride: "settled" as const },
+      { ...settledOther!, archivedAt: NOW },
+    ];
+    const counts = countThreadsByProject({ threads, now: NOW });
+
+    expect(sumProjectThreadCounts(counts, null)).toEqual({ working: 1, unsettled: 2 });
+  });
 });
 
 describe("buildThreadListItems", () => {

@@ -27674,5 +27674,15 @@
       }
     ]
   ],
-  "9c1c3b2fbd2fabfd": "Ta bort från Under granskning"
+  "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
+  "88c19bf6bc028943": [
+    [
+      "working"
+    ],
+    " pågår, ",
+    [
+      "unsettled"
+    ],
+    " ej avslutade"
+  ]
 }

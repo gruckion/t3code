@@ -12,6 +12,8 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
+import * as ReadAloudCache from "./readAloudCache.ts";
+import * as ReadAloudSpeechText from "./readAloudSpeechText.ts";
 import { localSynthesisLanguage, localSynthesisRuntime } from "./LocalSpeechSynthesis.ts";
 import {
   encodeMp3,
@@ -298,6 +300,8 @@ it.effect("lists ElevenLabs voices by name and sends its key only in its own hea
         CloudSpeech.layer.pipe(
           Layer.provide(SecretResolverLayer.layer),
           Layer.provide(NodeCrypto.layerSecureRandom),
+          Layer.provide(ReadAloudSpeechText.layerPlain),
+          Layer.provide(ReadAloudCache.layerDisabled),
           Layer.provide(NodeServices.layer),
           Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(FetchHttpClient.layer),
@@ -349,6 +353,8 @@ it.effect("places ElevenLabs word timings of later pieces after the earlier piec
         CloudSpeech.layer.pipe(
           Layer.provide(SecretResolverLayer.layer),
           Layer.provide(NodeCrypto.layerSecureRandom),
+          Layer.provide(ReadAloudSpeechText.layerPlain),
+          Layer.provide(ReadAloudCache.layerDisabled),
           Layer.provide(NodeServices.layer),
           Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
           Layer.provide(FetchHttpClient.layer),
@@ -639,6 +645,8 @@ it.effect.each(["xai", "openrouter"] as const)(
           CloudSpeech.layer.pipe(
             Layer.provide(SecretResolverLayer.layer),
             Layer.provide(NodeCrypto.layerSecureRandom),
+            Layer.provide(ReadAloudSpeechText.layerPlain),
+            Layer.provide(ReadAloudCache.layerDisabled),
             Layer.provide(NodeServices.layer),
             Layer.provideMerge(settingsLayer),
             Layer.provide(FetchHttpClient.layer),
