@@ -100,6 +100,7 @@ import {
   renderThreadListProjectFolderRow,
   ThreadListGroupHeader,
   ThreadListPendingRow,
+  ThreadListReviewShelfHeader,
   ThreadListRow,
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
@@ -328,10 +329,12 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    reviewShelfExpanded,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleProjectFolder,
+    toggleReviewShelf,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(launchingThreads);
@@ -417,6 +420,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    reviewShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -765,6 +769,16 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             disabled={item.disabled}
             expanded={item.expanded}
             onToggle={toggleWorkingShelf}
+            pane="sidebar"
+          />
+        );
+      case "list-review-shelf":
+        return (
+          <ThreadListReviewShelfHeader
+            count={item.count}
+            disabled={item.disabled}
+            expanded={item.expanded}
+            onToggle={toggleReviewShelf}
             pane="sidebar"
           />
         );

@@ -18,6 +18,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { modelSelectionCommandType } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
+import { hasOpenThreadPullRequest } from "@t3tools/shared/threadPullRequests";
 
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -37,6 +38,7 @@ import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
+import { threadPullRequestsOf } from "../../../sourceControl/threadPullRequests.ts";
 import { ThreadToolkit } from "./tools.ts";
 
 function cutQueuedText(text: string, limit: number) {
@@ -506,6 +508,17 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       const { threads, projection, caller } = yield* readThread(input.threadId);
       const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
       const byOwnAgent = caller?.id === projection.thread.id;
+      if (
+        input.action === "settle" &&
+        input.force !== true &&
+        hasOpenThreadPullRequest(threadPullRequestsOf(projection.thread))
+      ) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "This thread has an open pull request. Use action `review` to wait on reviewers. Pass `force: true` only when the user asked to settle it.",
+        });
+      }
       if (input.action === "settle" || (input.action === "archive" && byOwnAgent)) {
         return yield* threads
           .closeThread({ ...common, action: input.action, byOwnAgent })
@@ -526,6 +539,10 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           break;
         case "mark_unread":
           command = { ...common, type: "thread.mark-unread" };
+          break;
+        case "review":
+        case "unreview":
+          command = { ...common, type: "thread.review.set", inReview: input.action === "review" };
           break;
         case "pin": {
           // Always send a key, as the client does: the reducer ignores it for a

@@ -641,6 +641,77 @@ it.effect(
   },
 );
 
+it.effect("settle points an agent at review while the thread has an open pull request", () => {
+  const prThreadId = ThreadId.make("pr-thread");
+  const dispatched: Array<unknown> = [];
+  const settled: Array<ThreadId> = [];
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const organize = (args: Record<string, unknown>) =>
+      server
+        .callTool({ name: "t3_thread_organize", arguments: { threadId: prThreadId, ...args } })
+        .pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope("auto")),
+          Effect.provideService(McpSchema.McpServerClient, client),
+        );
+
+    const refused = yield* organize({ action: "settle" });
+    expect(declaredFailure(refused)).toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("`review`"),
+    });
+    expect(settled).toEqual([]);
+
+    expect((yield* organize({ action: "settle", force: true })).isError).toBe(false);
+    expect(settled).toEqual([prThreadId]);
+
+    expect((yield* organize({ action: "review" })).isError).toBe(false);
+    expect((yield* organize({ action: "unreview" })).isError).toBe(false);
+    expect(dispatched).toMatchObject([
+      { type: "thread.review.set", inReview: true },
+      { type: "thread.review.set", inReview: false },
+    ]);
+  }).pipe(
+    Effect.provide(
+      layerThreadServer({
+        seedThreads: [McpToolAccessTestkit.liveThreadShell(prThreadId, { runtimeMode: "auto" })],
+        wrapThreads: (real) => ({
+          getProjectThreadRecords: (input, fields, filter) =>
+            real.getProjectThreadRecords(input, fields, filter).pipe(
+              Effect.map((records) => ({
+                ...records,
+                thread: {
+                  ...records.thread,
+                  pullRequests: [
+                    {
+                      host: "github.com",
+                      repository: "acme/app",
+                      number: 7,
+                      url: "https://github.com/acme/app/pull/7",
+                      source: "created" as const,
+                      linkedAt: "2026-11-10T00:00:00.000Z",
+                      stack: null,
+                      snapshot: null,
+                    },
+                  ],
+                },
+              })),
+            ),
+          closeThread: (input) =>
+            Effect.sync(() => {
+              settled.push(input.threadId);
+              return { sequence: 1 };
+            }),
+          dispatch: (command) =>
+            Effect.sync(() => {
+              dispatched.push(command);
+            }).pipe(Effect.andThen(real.dispatch(command))),
+        }),
+      }),
+    ),
+  );
+});
+
 it.effect("a read-only client reads threads and is refused every write before it runs", () => {
   const otherThreadId = ThreadId.make("other-project-thread");
   const dispatched: Array<string> = [];

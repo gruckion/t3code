@@ -20,7 +20,7 @@ export interface ThreadSortInput {
   }>;
 }
 
-export function toSortableTimestamp(iso: string | undefined): number | null {
+export function toSortableTimestamp(iso: string | null | undefined): number | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? ms : null;

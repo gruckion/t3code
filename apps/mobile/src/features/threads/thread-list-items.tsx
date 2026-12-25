@@ -50,6 +50,12 @@ import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-select
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import { hasOpenThreadPullRequest } from "@t3tools/shared/threadPullRequests";
 import type { MenuAction } from "@react-native-menu/menu";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import {
@@ -504,6 +510,19 @@ const SHELF_COPY = {
     collapse: msg("Collapses the working threads."),
     expand: msg("Expands the working threads."),
   },
+  review: {
+    label: msg({ context: "thread list section" })`In review`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} thread in review`,
+          other: part`${{ count }} threads in review`,
+        },
+      )}`,
+    collapse: msg("Collapses the threads in review."),
+    expand: msg("Expands the threads in review."),
+  },
   snoozed: {
     label: msg({ context: "thread list section" })`Snoozed`,
     count: ({ count }: { count: number }) =>
@@ -577,6 +596,12 @@ export const ThreadListWorkingShelfHeader = memo(function ThreadListWorkingShelf
   props: ThreadListShelfHeaderProps,
 ) {
   return <ThreadListShelfHeader {...props} kind="working" />;
+});
+
+export const ThreadListReviewShelfHeader = memo(function ThreadListReviewShelfHeader(
+  props: ThreadListShelfHeaderProps,
+) {
+  return <ThreadListShelfHeader {...props} kind="review" />;
 });
 
 export const ThreadListSnoozedShelfHeader = memo(function ThreadListSnoozedShelfHeader(
@@ -1701,6 +1726,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
 
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const markThreadUnread = useAtomCommand(threadEnvironment.markUnread, { reportFailure: false });
+  const setThreadReview = useAtomCommand(threadEnvironment.setReview, { reportFailure: false });
   const handleAcknowledgeWoke = useCallback(() => {
     if (selectionMode) {
       onToggleMultiSelect?.(thread);
@@ -2003,6 +2029,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             } satisfies MenuAction,
           ]
         : []),
+      ...(!canOperateThread
+        ? []
+        : thread.reviewMarkedAt != null
+          ? [{ id: "unreview", title: gt`Remove from review`, image: "eye.slash" }]
+          : hasOpenThreadPullRequest(thread.pullRequests)
+            ? [{ id: "review", title: gt`Move to In review`, image: "eye" }]
+            : []),
       ...(canTurnIntoProject
         ? [
             {
@@ -2165,6 +2198,18 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
+      if (nativeEvent.event === "review" || nativeEvent.event === "unreview") {
+        void setThreadReview({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.id, inReview: nativeEvent.event === "review" },
+        }).then((result) => {
+          if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+          Dialog.alert(
+            gt`Could not update review`,
+            errorDisplayMessage(squashAtomCommandFailure(result), m) ?? gt`Try again.`,
+          );
+        });
+      }
       if (nativeEvent.event === "mark-unread") {
         void markThreadUnread({
           environmentId: thread.environmentId,
@@ -2254,6 +2299,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
+      setThreadReview,
       setCustomSnoozeOpen,
       snoozePresets,
       props.snoozePresets,
