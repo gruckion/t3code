@@ -7,6 +7,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import type { ClassifierSettings } from "./ClassifierSettings.ts";
+import { JevUsage, recordJevUsage, withJevMetrics } from "./JevMetrics.ts";
 import { NarrationFailed } from "./Narration.ts";
 
 export const HashCandidate = Schema.Struct({
@@ -22,6 +23,7 @@ const Response = Schema.Struct({
       noul: Schema.Finite.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
     }),
   ),
+  usage: JevUsage,
 });
 
 export class HashClassifier extends Context.Service<
@@ -83,7 +85,9 @@ export const layer = (settings: typeof ClassifierSettings.Type) =>
             Effect.mapError(
               (cause) => new NarrationFailed({ reason: "hash-classification", cause }),
             ),
+            withJevMetrics("hash"),
           );
+          yield* recordJevUsage("hash", response.usage);
           return candidates.map(
             (_candidate, index) => (response.answers[`hash_${index}`]?.noul ?? 0) >= 0.9,
           );

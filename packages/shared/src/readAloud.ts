@@ -94,7 +94,7 @@ export interface ReadAloudBlock {
   readonly spokenEnd: number;
   readonly sourceStart: number;
   readonly sourceEnd: number;
-  /** Markdown that reads as this block on its own; a table row is its cells joined by commas. */
+  /** Markdown that reads as this block on its own. */
   readonly markdown: string;
 }
 
@@ -110,6 +110,8 @@ export interface ReadAloudSpeech {
    * emoji and key glyphs, and the opening mark of a file's path, where its added words sit.
    */
   readonly named: ReadonlyArray<{ readonly start: number; readonly end: number }>;
+  /** Markdown offsets of the dots in a file's name, which are said as "dot". */
+  readonly dots: ReadonlyArray<number>;
   /** Markdown ranges of escaped file names read decoded, each with the text renderers show. */
   readonly escapes: ReadonlyArray<{
     readonly start: number;
@@ -178,18 +180,6 @@ function located(markdown: string, value: string, node: Positioned): Run {
       (_, index) => start + Math.floor((index * span) / value.length),
     ),
   };
-}
-
-/** A table cell's own markdown, without the pipes around it. */
-function cellMarkdown(markdown: string, cell: Positioned) {
-  const start = cell.position?.start.offset;
-  const end = cell.position?.end.offset;
-  if (start === undefined || end === undefined) return "";
-  return markdown
-    .slice(start, end)
-    .replace(/^\s*\|/, "")
-    .replace(/(?<!\\)\|\s*$/, "")
-    .trim();
 }
 
 /** Words for a TeX formula, or undefined to read its source. */
@@ -322,9 +312,27 @@ function spokenFile(href: string): SpokenFile | undefined {
   return { name: fileBasename(file.path).normalize("NFC"), lines: lines.map(String) };
 }
 
+/**
+ * "run dot ts" for `run.ts`, which a voice reads as two sentences, "Run. TS". `places` holds,
+ * for each said character, the place in the name of the character it is said for.
+ */
+function sayName(name: string) {
+  let text = "";
+  const places: number[] = [];
+  let from = 0;
+  for (const dot of name.matchAll(/(?<=.)\.(?=\p{L})/gu)) {
+    for (let at = from; at < dot.index; at++) places.push(at);
+    text += `${name.slice(from, dot.index)} dot `;
+    places.push(...new Array<number>(" dot ".length).fill(dot.index));
+    from = dot.index + 1;
+  }
+  for (let at = from; at < name.length; at++) places.push(at);
+  return { text: text + name.slice(from), places };
+}
+
 /** The file's words: its name and lines at even places, the words only said between them. */
 const fileWords = ({ name, lines }: SpokenFile) => [
-  name,
+  sayName(name).text,
   ...lines.flatMap((line, index) => [index ? "to" : lines.length > 1 ? "lines" : "line", line]),
 ];
 
@@ -473,6 +481,7 @@ function speechOf(
   const named: Array<{ start: number; end: number }> = [];
   const escapes: Array<{ start: number; end: number; text: string }> = [];
   const addresses: typeof escapes = [];
+  const dots: number[] = [];
   // The formula's words, noting where it is when they replace what the reply shows.
   const formula = (tex: string, node: Positioned) => {
     const spoken = speakMath?.(tex);
@@ -486,7 +495,7 @@ function speechOf(
     text += run.text;
     for (const source of run.sources) sources.push(source);
   };
-  const speak = (run: Run, node: Positioned, own?: string) => {
+  const speak = (run: Run, node: Positioned) => {
     let spokenStart: number | null = null;
     let lineStart = 0;
     while (lineStart <= run.text.length) {
@@ -532,7 +541,7 @@ function speechOf(
         spokenEnd: text.length,
         sourceStart,
         sourceEnd,
-        markdown: own ?? markdown.slice(sourceStart, sourceEnd),
+        markdown: markdown.slice(sourceStart, sourceEnd),
       });
   };
   // A file's name and lines keep their place in its path. The words between them, such as
@@ -555,10 +564,18 @@ function speechOf(
         run.sources.push(run.sources.at(-1) ?? start);
       }
       const part = index % 2 ? undefined : parts?.[index / 2];
+      const name = index ? undefined : sayName(file.name);
+      if (part && name)
+        for (const at of new Set(name.places))
+          if (file.name[at] === ".") dots.push(start + part.start + at);
       run.text += word;
       for (let at = 0; at < word.length; at++)
         run.sources.push(
-          index % 2 ? start : part ? start + part.start + at : (spreadSources[spreadAt++] ?? end),
+          index % 2
+            ? start
+            : part
+              ? start + part.start + (name?.places[at] ?? at)
+              : (spreadSources[spreadAt++] ?? end),
         );
     });
     return run;
@@ -664,19 +681,18 @@ function speechOf(
     } else if (!visible) {
       if ("children" in node) for (const child of node.children) block(child, false);
     } else if (node.type === "paragraph" || node.type === "heading") speak(inline(node), node);
-    else if (node.type === "table")
-      for (const row of node.children) {
+    // One block per table, so the speech cleaner can summarise the whole table; each row is
+    // still its own sentence when the table is read as written.
+    else if (node.type === "table") {
+      const rows = node.children.map((row) => {
         const cells = row.children
           .slice(0, node.align?.length || undefined)
-          .map((cell) => ({ run: trim(inline(cell)), cell }))
-          .filter(({ run }) => run.text);
-        speak(
-          concat(cells.flatMap(({ run }, index) => (index ? [added(", "), run] : [run]))),
-          row,
-          cells.map(({ cell }) => cellMarkdown(markdown, cell)).join(", "),
-        );
-      }
-    else if (node.type === "math" || (speakMath && node.type === "code" && node.lang === "math"))
+          .map((cell) => trim(inline(cell)))
+          .filter((run) => run.text);
+        return concat(cells.flatMap((run, index) => (index ? [added(", "), run] : [run])));
+      });
+      speak(concat(rows.flatMap((run, index) => (index ? [added("\n"), run] : [run]))), node);
+    } else if (node.type === "math" || (speakMath && node.type === "code" && node.lang === "math"))
       speak(spread(formula(node.value, node), node), node);
     else if (node.type === "code") {
       // A diagram's source says nothing a listener can follow.
@@ -695,7 +711,7 @@ function speechOf(
       ? scanRawHtmlAnchors("html")(tree).insideAnchor
       : undefined;
   block(tree);
-  return { text, sources, blocks, formulas, named, escapes, addresses };
+  return { text, sources, blocks, formulas, named, dots, escapes, addresses };
 }
 
 export function readAloudText(markdown: string, skipCodeBlocks: boolean, words?: ReadAloudWords) {
@@ -837,9 +853,19 @@ export function readAloudPosition(
     if (!escape) return speech.text[index] ?? "";
     return index > block.spokenStart && escapeAt(index - 1) === escape ? "" : escape.text;
   };
+  const dotAt = (index: number) => {
+    const source = speech.sources[index];
+    return source !== undefined && speech.dots.includes(source);
+  };
   const shown = (start: number, end: number) => {
     let result = "";
-    for (let index = start; index < end; index++) if (shownAt(index)) result += shownText(index);
+    for (let index = start; index < end; index++) {
+      if (!shownAt(index)) continue;
+      // A said "dot" shows as the dot it is said for, once.
+      if (!dotAt(index)) result += shownText(index);
+      else if (index === start || speech.sources[index - 1] !== speech.sources[index])
+        result += ".";
+    }
     return result;
   };
   let cached = blockCues.get(block);
@@ -854,7 +880,10 @@ export function readAloudPosition(
       const address = addressAt(index);
       if (address && addressAt(index - 1) !== address) blockShown += address.text;
       if (address) continue;
-      if (shownAt(index)) blockShown += shownText(index);
+      if (shownAt(index)) {
+        if (!dotAt(index)) blockShown += shownText(index);
+        else if (speech.sources[index - 1] !== speech.sources[index]) blockShown += ".";
+      }
       // Renderers break their text between cells and lines, said as an added comma or newline.
       else if (speech.sources[index] === ADDED && /[,\n]/.test(speech.text.charAt(index)))
         blockShown += "\n";

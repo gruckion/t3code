@@ -8,6 +8,8 @@ import {
   createReadAloudWarmup,
   createTimedWords,
   isAppleWebKit,
+  fileReadAloudId,
+  isFileReadAloudId,
   readAloudButtonAction,
   type SpeechPlayback,
   type SpokenWord,
@@ -856,4 +858,9 @@ it("scales Apple system speech rates above 1x and detects Apple WebKit user agen
   ]) {
     expect(isAppleWebKit(ua)).toBe(false);
   }
+});
+
+it("keeps file ids apart from reply ids", () => {
+  expect(isFileReadAloudId(fileReadAloudId("env", "/repo", "a.md"))).toBe(true);
+  expect(isFileReadAloudId("env:thread:message")).toBe(false);
 });
