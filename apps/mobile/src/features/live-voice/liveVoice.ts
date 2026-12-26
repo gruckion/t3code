@@ -18,7 +18,7 @@ import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { makeMutable } from "react-native-reanimated";
 
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { environmentReadAloud, readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
 import {
@@ -68,6 +68,7 @@ export type LiveVoiceStartInput = {
   readonly thread: LiveVoiceThread;
   readonly send: (text: string) => Promise<void>;
   readonly onError: (message: string) => void;
+  readonly resolve: MessageResolver;
 };
 
 export async function startLiveVoice(input: LiveVoiceStartInput) {
@@ -76,7 +77,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   const permission = createVoiceRecordingPermission(() => {});
   try {
     if (!(await permission.requestPermission()).granted) {
-      input.onError(m(msg("Allow microphone access to use Live voice.")));
+      input.onError(input.resolve(msg("Allow microphone access to use Live voice.")));
       return;
     }
   } finally {
@@ -87,6 +88,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   liveVoiceLevels.value = SILENT_LEVELS;
   const session = createLiveVoiceSession({
     audioSource: createLiveAudioSource({
+      resolve: input.resolve,
       backgroundAudio: () => input.readAloudSettings().backgroundPlayback,
       onLevel: (rms) => {
         const level = normalizeVoiceInputDecibels(rms > 0 ? 20 * Math.log10(rms) : undefined);

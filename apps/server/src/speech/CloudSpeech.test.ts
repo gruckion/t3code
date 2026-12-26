@@ -419,6 +419,8 @@ it.effect(
     const cloudLayer = CloudSpeech.layer.pipe(
       Layer.provide(SecretResolverLayer.layer),
       Layer.provide(NodeCrypto.layerSecureRandom),
+      Layer.provide(ReadAloudSpeechText.layerPlain),
+      Layer.provide(ReadAloudCache.layerDisabled),
       Layer.provide(NodeServices.layer),
       Layer.provide(FetchHttpClient.layer),
       Layer.provide(ServerSettings.ServerSettingsService.layerTest()),

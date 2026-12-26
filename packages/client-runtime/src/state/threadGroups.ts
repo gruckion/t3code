@@ -77,8 +77,11 @@ type Pinnable = Grouped & {
 
 const NO_PIN_TARGETS: readonly never[] = [];
 
+// Web lists threads that wait on reviewers in a section of their own.
+type PinGroupSection = ThreadListSection | "review";
+
 /** Pinning promotes snoozed and settled threads, so those group headings do not offer it. */
-export function threadGroupPinnable(section: ThreadListSection) {
+export function threadGroupPinnable(section: PinGroupSection) {
   return section !== "snoozed" && section !== "settled";
 }
 
@@ -95,7 +98,7 @@ export function pinnedThreadsByGroup<T extends Pinnable>(threads: readonly T[]) 
  * bring the group back to Pinned.
  */
 export function threadGroupPinTargets<T extends Pinnable>(
-  heading: { readonly section: ThreadListSection; readonly groupId: string },
+  heading: { readonly section: PinGroupSection; readonly groupId: string },
   members: readonly T[],
   pinnedByGroup: ReadonlyMap<string, readonly T[]>,
 ): readonly T[] {

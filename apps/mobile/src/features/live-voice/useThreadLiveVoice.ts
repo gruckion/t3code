@@ -2,10 +2,9 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Atom from "effect/reactivity/Atom";
-import { msg } from "gt-react-native";
+import { msg, useMessages } from "gt-react-native";
 import { useEffect } from "react";
 
-import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { setThreadComposerError } from "../../state/thread-composer-error";
 import { environmentThreadDetails } from "../../state/threads";
@@ -37,6 +36,7 @@ export function useThreadLiveVoice(input: {
   readonly running: boolean;
   readonly send: (text: string) => Promise<void>;
 }) {
+  const m = useMessages();
   const threadKey = input.thread ? scopedThreadKey(input.thread) : null;
   const route = useAtomValue(liveVoiceRouteAtom);
   const readAloudSettings = useReadAloudSettings();
@@ -72,6 +72,7 @@ export function useThreadLiveVoice(input: {
         input.running,
       ),
       send: input.send,
+      resolve: m,
       onError: (message) => setThreadComposerError(key, message),
     });
   };

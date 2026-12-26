@@ -1,7 +1,7 @@
 import type { LiveVoiceAudioSource } from "@t3tools/client-runtime/live-voice";
 import { NativeModule, requireOptionalNativeModule, type EventSubscription } from "expo";
 import { msg } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import {
   acquireAudioSession,
   activateAudioSession,
@@ -49,7 +49,9 @@ export function createLiveAudioSource(options: {
   readonly onLevel: (level: number) => void;
   /** Another recorder, a call, or a lost route ended capture without stop(). */
   readonly onInterrupted: (error: Error) => void;
+  readonly resolve: MessageResolver;
 }): LiveVoiceAudioSource {
+  const m = options.resolve;
   let stopCurrent: (() => void) | null = null;
   return {
     async start(onPcm16k) {
