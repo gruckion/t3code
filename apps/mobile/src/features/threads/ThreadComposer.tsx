@@ -2,6 +2,7 @@ import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
+import { useModUiThread } from "../mods/ModUiThread";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -410,6 +411,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       currentModelSelection,
       props.selectedThread.projectId,
     );
+  const modThread = useModUiThread();
   const selectedProviderStatus =
     workspaceConfig?.providers.find((p) => p.instanceId === currentModelSelection.instanceId) ??
     null;
@@ -542,6 +544,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     pullRequestRepository: project?.repositoryIdentity?.displayName ?? null,
     threadPullRequests: props.selectedThread.pullRequests,
     selectedProviderStatus,
+    modCommands: modThread === null ? null : modThread.view.commands,
     hasThread: !props.isDraft,
     hasCompactableConversation: props.hasCompactableConversation,
     onChangeDraftMessage: props.onChangeDraftMessage,

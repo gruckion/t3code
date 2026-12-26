@@ -1,4 +1,8 @@
-import { compileShaderIr, type CompiledShader, type ShaderRefusal } from "./desktopShaderEngine.js";
+import {
+  compileShaderIr,
+  type CompiledShader,
+  type ShaderRefusal,
+} from "@t3tools/client-runtime/mod-shader-engine";
 
 export type ShaderUniform = {
   readonly type: string;

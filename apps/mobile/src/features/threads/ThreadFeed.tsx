@@ -475,6 +475,7 @@ import {
 } from "./threadFeedEndFollow";
 import { useMessageTimeFormatter } from "./useMessageTimeFormatter";
 import { perfProbe, type PerfProbe } from "../development/perf-probe-hooks";
+import { useModThemeOverride } from "../mods/modThemeOverride";
 
 // iOS interactive dismissal starts only once the finger reaches the keyboard, below the floating
 // composer, so a drag toward older messages dismisses it explicitly.
@@ -1361,9 +1362,14 @@ const THREAD_MEDIA_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 0 };
 // The composer and overlays beside the feed keep UIKit from finding it on its own, so
 // register it with the screen controller. Header minimization observes this scroll view.
 function ThreadFeedScrollView(props: ComponentPropsWithRef<typeof Animated.ScrollView>) {
+  const modTheme = useModThemeOverride();
+  const isOverBackdrop = modTheme !== null && modTheme.backdrop !== null;
   return (
     <NativeScrollViewMarker style={{ flex: 1 }}>
-      <Animated.ScrollView {...props} className={cn(props.className, "bg-screen")} />
+      <Animated.ScrollView
+        {...props}
+        className={cn(props.className, isOverBackdrop ? "bg-transparent" : "bg-screen")}
+      />
     </NativeScrollViewMarker>
   );
 }

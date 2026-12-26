@@ -77,6 +77,7 @@ import { ThreadGuestShareSheet } from "./features/threads/ThreadGuestShareSheet"
 import { ThreadWorkspaceSheet } from "./features/threads/ThreadWorkspaceSheet";
 import { ThreadHandoffSheet } from "./features/threads/ThreadHandoffSheet";
 import { ThreadBackgroundWorkSheet } from "./features/threads/ThreadBackgroundWorkSheet";
+import { ModPanesSheet } from "./features/mods/ModPanesSheet";
 import { ThreadQueueSheet } from "./features/threads/ThreadQueueControl";
 import {
   FullscreenThreadRouteScreen,
@@ -913,6 +914,10 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ThreadGroupEdit: createNativeStackScreen({
       screen: ThreadGroupEditSheet,
       options: sheetRoute({ detent: 0.82, itemStyle: "editor" }),
+    }),
+    ThreadModPanes: createNativeStackScreen({
+      screen: ModPanesSheet,
+      options: sheetRoute({ detent: 0.6, androidMaxDetent: 0.95 }),
     }),
     ThreadAgents: createNativeStackScreen({
       screen: ThreadAgentsSheet,

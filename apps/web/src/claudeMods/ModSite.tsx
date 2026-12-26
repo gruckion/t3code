@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
-import { type ModStockPlacement, ModSurface } from "./ModSurface";
+import type { ModStockPlacement } from "@t3tools/client-runtime/state/mod-ui-tree";
+
+import { ModSurface } from "./ModSurface";
 import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
 import { styledVariant } from "./theme/desktopThemeStyle.js";
 import { useThemeStyleOn } from "./theme/themeState";

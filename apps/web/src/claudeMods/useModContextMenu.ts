@@ -1,3 +1,7 @@
+import {
+  type ModMenuPluginRow,
+  modMenuPluginRows,
+} from "@t3tools/client-runtime/state/mod-ui-tree";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import { msg, useMessages } from "gt-react";
 import type { MouseEvent } from "react";
@@ -8,7 +12,6 @@ import { modUiEnvironment } from "~/state/modUi";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 import { notePress } from "./activation";
-import { type ModMenuPluginRow, modMenuPluginRows } from "./modMenuRows";
 import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
 
 /** Desktop names its one menu instance once per page (c95e4d2cf `Ro`). */

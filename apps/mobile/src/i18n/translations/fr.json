@@ -27704,5 +27704,29 @@
     [
       "number"
     ]
-  ]
+  ],
+  "83d2120a7dbf7e78": "Shows every mod status line",
+  "29117ffa9a329f69": "Panes",
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ],
+  "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
+  "20f2f6bf5c95da65": "Mod status",
+  "40697f7294a04283": [
+    "Open ",
+    [
+      "title"
+    ],
+    " from ",
+    [
+      "plugin"
+    ]
+  ],
+  "c662b3cfe97094fa": "Close pane",
+  "4769c235c76735d8": "No panes open",
+  "3a6bc55ec74b8aab": "Nothing to show yet",
+  "ddc0e9e9ac4017ec": "Open mod panes"
 }

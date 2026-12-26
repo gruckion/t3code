@@ -56,6 +56,8 @@ export function ThreadHeader(props: {
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
   readonly liveVoice?: { readonly active: boolean; readonly onToggle: () => void };
+  /** Opens the panes a Claude mod keeps beside the chat on desktop. */
+  readonly onOpenModPanes?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -140,6 +142,14 @@ export function ThreadHeader(props: {
       ...(props.liveVoice.active ? { tintColor: colors["--color-primary"] } : {}),
       separateBackground: false,
       onPress: props.liveVoice.onToggle,
+    });
+  }
+  if (props.onOpenModPanes) {
+    actions.push({
+      accessibilityLabel: gt`Open mod panes`,
+      icon: "sidebar.right",
+      separateBackground: false,
+      onPress: props.onOpenModPanes,
     });
   }
   if (props.hasThreadCwd) {

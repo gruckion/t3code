@@ -107,6 +107,7 @@ import {
   stagePendingTerminalLaunch,
 } from "../terminal/terminalLaunchContext";
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
+import { useModPanesEntry } from "../mods/useModPanesEntry";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
@@ -878,6 +879,9 @@ function ThreadRouteContent(
     };
   })();
   const navigation = useNavigation();
+  const modPanes = useModPanesEntry(
+    selectedThread ? scopeThreadRef(selectedThread.environmentId, selectedThread.id) : null,
+  );
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
@@ -1698,6 +1702,7 @@ function ThreadRouteContent(
                   ? { active: liveVoice.active, onToggle: liveVoice.toggle }
                   : undefined
               }
+              {...(modPanes.count > 0 ? { onOpenModPanes: () => modPanes.open() } : {})}
             />
           )
         }

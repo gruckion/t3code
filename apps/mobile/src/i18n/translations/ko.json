@@ -24745,5 +24745,29 @@
   "f1eb843a33b539c9": "날짜 필터 지우기",
   "57a555ea9bc0e028": "오늘",
   "ca6c28c7b2cbbce5": "지우기",
-  "6f7afa24cd7fc7c1": "스레드 활동"
+  "6f7afa24cd7fc7c1": "스레드 활동",
+  "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
+  "4769c235c76735d8": "No panes open",
+  "40697f7294a04283": [
+    "Open ",
+    [
+      "title"
+    ],
+    " from ",
+    [
+      "plugin"
+    ]
+  ],
+  "3a6bc55ec74b8aab": "Nothing to show yet",
+  "ddc0e9e9ac4017ec": "Open mod panes",
+  "29117ffa9a329f69": "Panes",
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ],
+  "20f2f6bf5c95da65": "Mod status",
+  "83d2120a7dbf7e78": "Shows every mod status line",
+  "c662b3cfe97094fa": "Close pane"
 }

@@ -1,7 +1,7 @@
 import type { ModUiNode } from "@t3tools/contracts/modUi";
 import { describe, expect, it } from "vite-plus/test";
 
-import { modMenuPluginRows } from "./modMenuRows";
+import { modMenuPluginRows } from "./modUiTree.ts";
 
 describe("modMenuPluginRows", () => {
   it("adds each Button and safe Link of the ex-menu answer as a menu row", () => {

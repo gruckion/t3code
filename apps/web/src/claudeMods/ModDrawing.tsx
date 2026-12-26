@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { ModSurface } from "./ModSurface";
 import { useHookedFor, useInstanceInvalidation, useModUiThread } from "./ModUiThread";
-import type { SurfaceMetrics } from "./surfaces";
+import type { SurfaceMetrics } from "@t3tools/client-runtime/state/mod-ui-tree";
 
 export interface ModDrawingProps {
   readonly component: "ToolGroup" | "BesidePrompt";

@@ -10,6 +10,7 @@ import {
   type ModUiClientNode,
   normalizeModUiTree,
 } from "@t3tools/contracts/modUi";
+import { clientEngineTree } from "@t3tools/client-runtime/mod-client";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { modUiEnvironment } from "~/state/modUi";
@@ -22,7 +23,6 @@ import { drawTree, type ElementAddress } from "../engine/render";
 import { notePress } from "../activation";
 import { type ClientAttachment, type ClientListens, holdClientFrame } from "./frame";
 
-const CLIENT_TYPES = new Set(["Box", "Text", "Button", "Input", "Select", "Svg"]);
 const CLIENT_ROOT_CSS =
   "*{box-sizing:border-box;margin:0;padding:0;border:0 solid;border-color:var(--cds-border);scrollbar-width:thin}img{display:block;vertical-align:middle;max-width:100%;height:auto;flex-shrink:0}";
 const MAX_TREE_CHARS = 262_144;
@@ -86,24 +86,6 @@ function parseJson(text: string): { readonly value: unknown } | null {
 
 const read = (value: unknown, key: string): unknown =>
   typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
-
-/** A module's tree names controls by `held` handles; the engine draws `press` owners. */
-function asEngineTree(value: unknown, plugin: string): unknown {
-  if (typeof value === "string") return value;
-  if (typeof value !== "object" || value === null) return { type: "fragment" };
-  const type = read(value, "type");
-  if (typeof type !== "string" || !CLIENT_TYPES.has(type)) return { type: "fragment" };
-  const children = read(value, "children");
-  const held = read(value, "held");
-  return {
-    type,
-    props: read(value, "props"),
-    ...(Array.isArray(children)
-      ? { children: children.map((child: unknown) => asEngineTree(child, plugin)) }
-      : {}),
-    ...(typeof held === "number" ? { press: { plugin, handle: held } } : {}),
-  };
-}
 
 export interface ModClientFrameProps {
   readonly environmentId: EnvironmentId;
@@ -249,7 +231,7 @@ export function ModClientFrame(props: ModClientFrameProps) {
               host.setAttribute("tabindex", heard.key ? "0" : "-1");
               const parsed = text.length > MAX_TREE_CHARS ? null : parseJson(text);
               const tree =
-                parsed === null ? null : normalizeModUiTree(asEngineTree(parsed.value, plugin));
+                parsed === null ? null : normalizeModUiTree(clientEngineTree(parsed.value, plugin));
               if (tree === null) {
                 fault(
                   "render",

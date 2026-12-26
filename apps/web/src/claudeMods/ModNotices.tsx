@@ -1,4 +1,5 @@
 import type { ModUiThreadView } from "@t3tools/client-runtime/state/mod-ui";
+import { modNoticeWaitMs } from "@t3tools/client-runtime/state/mod-ui-tree";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { getClientSettings } from "~/hooks/useSettings";
@@ -6,17 +7,6 @@ import { hasDesktopNotifications } from "~/threadNotifications";
 
 type Notice = ModUiThreadView["notices"][number]["push"];
 type Raise = Extract<Notice, { type: "notify" }>;
-
-/** Desktop's `Kee`: `delay_ms`, else `at` from now, never negative. */
-function noticeWaitMs(notice: Raise): number {
-  const wait =
-    notice.delayMs !== undefined
-      ? notice.delayMs
-      : notice.at !== undefined
-        ? notice.at - Date.now()
-        : 0;
-  return Number.isFinite(wait) ? Math.max(wait, 0) : 0;
-}
 
 const isBack = () => document.visibilityState === "visible" && document.hasFocus();
 
@@ -63,7 +53,7 @@ export function ModNotices({ view }: { view: ModUiThreadView }) {
         }
         continue;
       }
-      const waitMs = noticeWaitMs(push);
+      const waitMs = modNoticeWaitMs(push, Date.now());
       if (waitMs === 0) {
         raise(push, false);
         continue;

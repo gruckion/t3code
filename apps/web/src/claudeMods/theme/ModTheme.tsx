@@ -1,3 +1,13 @@
+import {
+  messageColorsOf,
+  type ModPalette,
+  paletteTable,
+  parseModPalette,
+  restoreModPalette,
+  themeColors,
+  themeMode,
+  warnRefusedPalette,
+} from "@t3tools/client-runtime/mod-palette";
 import type { ModUiNode, ModUiRenderAnswer, ModUiSvgNode } from "@t3tools/contracts/modUi";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useState } from "react";
 
@@ -10,13 +20,6 @@ import { type ModUiThread, useInstanceInvalidation } from "../ModUiThread";
 import frostCss from "../backdrop/frost.css?inline";
 import { ModBackdropLayer } from "../backdrop/ModBackdropLayer";
 import { parseStillGround, type StillGround } from "./desktopGround.js";
-import {
-  type ModPalette,
-  paletteTable,
-  parseModPalette,
-  restoreModPalette,
-  warnRefusedPalette,
-} from "./desktopPalette.js";
 import { parseThemeSound, type ThemeSound } from "./desktopSound.js";
 import {
   parseThemeStyle,
@@ -41,51 +44,6 @@ const isRecord = (value: unknown): value is Props =>
 /** Desktop keeps the last mod palette here (`appearance:mod-palette`) and paints it at launch. */
 const STORED_PALETTE = "appearance:mod-palette";
 const HASH = /^[0-9a-f]{64}$/;
-const HEX = /^#[0-9a-f]{6}$/i;
-const MESSAGE_COLORS = [
-  "bg-user-message",
-  "bg-assistant-message",
-  "text-user-message",
-  "text-assistant-message",
-];
-
-/** Desktop's `Tb ?? wb`: the mode a theme asks for, or the one mode its colors cover. */
-function themeMode(props: Props): Mode | undefined {
-  const asked = props.overrideColorScheme;
-  if (asked === "light" || asked === "dark") return asked;
-  const inputs = isRecord(props.colors) ? props.colors.inputs : undefined;
-  if (!isRecord(inputs) || isRecord(inputs.light) === isRecord(inputs.dark)) return undefined;
-  return isRecord(inputs.light) ? "light" : "dark";
-}
-
-/** Desktop's `Db`: no colors when the asked mode and the colors' one mode disagree. */
-function themeColors(props: Props): unknown {
-  const asked = props.overrideColorScheme;
-  const askedMode = asked === "light" || asked === "dark" ? asked : undefined;
-  const inputs = isRecord(props.colors) ? props.colors.inputs : undefined;
-  const onlyMode =
-    !isRecord(inputs) || isRecord(inputs.light) === isRecord(inputs.dark)
-      ? undefined
-      : isRecord(inputs.light)
-        ? "light"
-        : "dark";
-  return askedMode !== undefined && onlyMode !== undefined && askedMode !== onlyMode
-    ? undefined
-    : props.colors;
-}
-
-/** Desktop's `gn`: the message colors a parsed palette's inputs give for `mode`. */
-function messageColorsOf(colors: unknown, palette: ModPalette | null, mode: Mode) {
-  const inputs = isRecord(colors) && isRecord(colors.inputs) ? colors.inputs[mode] : undefined;
-  if (palette === null || !isRecord(inputs)) return {};
-  return Object.fromEntries(
-    MESSAGE_COLORS.flatMap((name) => {
-      const value = inputs[name];
-      return typeof value === "string" && HEX.test(value) ? [[name, value]] : [];
-    }),
-  );
-}
-
 interface Glass {
   readonly blur: number;
   readonly opacity: number;

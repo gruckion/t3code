@@ -1,4 +1,9 @@
 import type { ModUiThreadView } from "@t3tools/client-runtime/state/mod-ui";
+import {
+  createModHookedStore,
+  invalidationNames,
+  type ModHookedStore,
+} from "@t3tools/client-runtime/state/mod-ui-tree";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { createContext, type ReactNode, use, useState, useSyncExternalStore } from "react";
@@ -7,46 +12,6 @@ import { ModNotices } from "./ModNotices";
 import { ModTheme } from "./theme/ModTheme";
 import { modUiEnvironment } from "~/state/modUi";
 import { useEnvironmentQuery } from "~/state/query";
-
-/** Desktop trusts a `hooked:false` answer for a minute before it asks that component again. */
-const UNHOOKED_FOR_MS = 60_000;
-
-/**
- * Whether a mod hooks each render site, learnt from the answers (Desktop's `hookedFor`):
- * `false` skips asking for a minute, `true` holds a row back until its answer lands.
- */
-export interface ModHookedStore {
-  /** What the answers since invalidation `seq` said; an invalidation forgets the rest. */
-  readonly hookedFor: (component: string, seq: number) => boolean | undefined;
-  readonly note: (component: string, hooked: boolean, seq: number) => void;
-  readonly subscribe: (listener: () => void) => () => void;
-}
-
-function createHookedStore(): ModHookedStore {
-  const said = new Map<
-    string,
-    { readonly hooked: boolean; readonly at: number; readonly seq: number }
-  >();
-  const listeners = new Set<() => void>();
-  return {
-    hookedFor: (component, seq) => {
-      const entry = said.get(component);
-      if (entry === undefined || entry.seq !== seq) return undefined;
-      if (!entry.hooked && Date.now() - entry.at >= UNHOOKED_FOR_MS) return undefined;
-      return entry.hooked;
-    },
-    note: (component, hooked, seq) => {
-      const entry = said.get(component);
-      if (entry !== undefined && entry.hooked === hooked && entry.seq === seq) return;
-      said.set(component, { hooked, at: Date.now(), seq });
-      for (const listener of listeners) listener();
-    },
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-}
 
 export interface ModUiThread {
   readonly environmentId: EnvironmentId;
@@ -108,7 +73,7 @@ function ServingThread(props: {
   const view = useEnvironmentQuery(
     modUiEnvironment.view({ environmentId, input: { threadId } }),
   ).data;
-  const [hooked] = useState(createHookedStore);
+  const [hooked] = useState(() => createModHookedStore(Date.now));
   const thread =
     view === null || !view.serving
       ? null
@@ -134,14 +99,7 @@ export function useInstanceInvalidation(
   const invalidation = view === null ? null : view.invalidation;
   const [seen, setSeen] = useState({ seq: 0, relevant: 0 });
   if (invalidation !== null && invalidation.seq !== seen.seq) {
-    const isOurs =
-      invalidation.instances === undefined ||
-      (site !== null &&
-        invalidation.instances.some(
-          (named) =>
-            named.component === site.component &&
-            (site.instanceId === undefined || named.instanceId === site.instanceId),
-        ));
+    const isOurs = invalidationNames(invalidation, site);
     setSeen({ seq: invalidation.seq, relevant: isOurs ? invalidation.seq : seen.relevant });
   }
   return seen.relevant;

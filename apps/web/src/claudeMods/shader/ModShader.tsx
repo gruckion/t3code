@@ -14,7 +14,7 @@ import {
   type EngineMessage,
   type EngineReply,
   type GpuSpeed,
-} from "./desktopShaderEngine.js";
+} from "@t3tools/client-runtime/mod-shader-engine";
 
 type SvgProps = ModUiSvgNode["props"];
 
