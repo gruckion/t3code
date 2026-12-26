@@ -41358,5 +41358,52 @@
   "2bed5ffe26275ba6": "Composer: Start or Stop Live Voice",
   "ebab53aedbe5a3f0": "Month names",
   "3002643bba9a3c1d": "End live voice (Esc)",
-  "4ebb0015542b3d8d": "Live voice stopped"
+  "4ebb0015542b3d8d": "Live voice stopped",
+  "cdaf800cb6a5cd02": "Plugin status lines",
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ],
+  "b848773fd942cc02": "Install",
+  "edafaa5c95ede90b": "Install plugin",
+  "e7f0726d3c7fdfbe": "Plugin to install",
+  "c1f57ac275e3cf3a": "Reading Claude's plugins…",
+  "7db402784658e936": "Enter a number",
+  "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
+  "1fb3b4da8b52baac": [
+    "At most ",
+    [
+      "max"
+    ]
+  ],
+  "bcf71e4ca97f320e": "Add marketplace",
+  "7e1628e78b2e4870": "Options",
+  "45cb3e35e8555473": [
+    "Turn on ",
+    [
+      "name"
+    ]
+  ],
+  "a546303645b40421": "Marketplace source",
+  "cb274898a9dd146a": "more plugin status lines",
+  "fd8c7c8efccc6d9f": "Nothing to show yet",
+  "b99a29f5b17c2379": "Mods",
+  "24f86d2583eb1d25": [
+    "At least ",
+    [
+      "min"
+    ]
+  ],
+  "cf1e61138f3031d0": [
+    "Options for ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "aeae9d7b223af7fd": "No mods installed",
+  "bd80cbc022d1983b": "more plugin status line",
+  "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks."
 }

@@ -41277,5 +41277,52 @@
   "70c601990cc16cdc": "Liveröst kräver lokal transkribering",
   "3002643bba9a3c1d": "Avsluta liveröst (Esc)",
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
-  "4ebb0015542b3d8d": "Liveröst stoppad"
+  "4ebb0015542b3d8d": "Liveröst stoppad",
+  "7db402784658e936": "Enter a number",
+  "aeae9d7b223af7fd": "No mods installed",
+  "fd8c7c8efccc6d9f": "Nothing to show yet",
+  "bcf71e4ca97f320e": "Add marketplace",
+  "7e1628e78b2e4870": "Options",
+  "edafaa5c95ede90b": "Install plugin",
+  "1fb3b4da8b52baac": [
+    "At most ",
+    [
+      "max"
+    ]
+  ],
+  "c1f57ac275e3cf3a": "Reading Claude's plugins…",
+  "b99a29f5b17c2379": "Mods",
+  "cf1e61138f3031d0": [
+    "Options for ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
+  "cdaf800cb6a5cd02": "Plugin status lines",
+  "7f67239f834be1be": [
+    [
+      "plugin"
+    ],
+    " has not drawn in this pane"
+  ],
+  "bd80cbc022d1983b": "more plugin status line",
+  "a546303645b40421": "Marketplace source",
+  "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
+  "45cb3e35e8555473": [
+    "Turn on ",
+    [
+      "name"
+    ]
+  ],
+  "e7f0726d3c7fdfbe": "Plugin to install",
+  "b848773fd942cc02": "Install",
+  "cb274898a9dd146a": "more plugin status lines",
+  "24f86d2583eb1d25": [
+    "At least ",
+    [
+      "min"
+    ]
+  ]
 }
