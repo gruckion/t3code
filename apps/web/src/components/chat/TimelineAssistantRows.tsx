@@ -18,6 +18,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
+import { LiveVoiceUnread } from "./LiveVoiceThreadSync";
 import { GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
@@ -73,48 +74,54 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             request={ctx.citationRequest}
             listRef={ctx.listRef}
           >
-            <ChatMarkdown
+            <LiveVoiceUnread
+              threadKey={ctx.routeThreadKey}
+              messageId={row.message.id}
               text={messageText}
-              // Adding offsets only at completion replaces static list HTML and clears selections.
-              speechOffsets={ctx.readAloudEnabled && !emptyResponse}
-              renderInsights
-              previewMarkdownFences
-              cwd={ctx.markdownCwd}
-              agentDirectories={() => {
-                const { threadRef, markdownCwd } = ctx;
-                const reply = row.projectedItem;
-                if (!threadRef || !reply || !markdownCwd) return { worked: [] };
-                const items = readThreadTurnItems(threadRef);
-                const visited = agentWorkingDirectories(items, reply, markdownCwd);
-                return {
-                  git: () =>
-                    agentGitDirectories(items, reply, markdownCwd, [markdownCwd, ...visited]),
-                  worked: [
-                    () => visited,
-                    async () =>
-                      agentDelegateWorktrees(
-                        items,
-                        reply,
-                        [markdownCwd, ...visited],
-                        await readEnvironmentThreadsWithFamily(
-                          threadRef.environmentId,
-                          reply.sourceThreadId,
+            >
+              <ChatMarkdown
+                text={messageText}
+                // Adding offsets only at completion replaces static list HTML and clears selections.
+                speechOffsets={ctx.readAloudEnabled && !emptyResponse}
+                renderInsights
+                previewMarkdownFences
+                cwd={ctx.markdownCwd}
+                agentDirectories={() => {
+                  const { threadRef, markdownCwd } = ctx;
+                  const reply = row.projectedItem;
+                  if (!threadRef || !reply || !markdownCwd) return { worked: [] };
+                  const items = readThreadTurnItems(threadRef);
+                  const visited = agentWorkingDirectories(items, reply, markdownCwd);
+                  return {
+                    git: () =>
+                      agentGitDirectories(items, reply, markdownCwd, [markdownCwd, ...visited]),
+                    worked: [
+                      () => visited,
+                      async () =>
+                        agentDelegateWorktrees(
+                          items,
+                          reply,
+                          [markdownCwd, ...visited],
+                          await readEnvironmentThreadsWithFamily(
+                            threadRef.environmentId,
+                            reply.sourceThreadId,
+                          ),
                         ),
-                      ),
-                  ],
-                };
-              }}
-              threadRef={ctx.threadRef ?? undefined}
-              isStreaming={Boolean(row.message.streaming)}
-              streamingId={row.message.id}
-              lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
-              skills={ctx.skills}
-              headingLevelOffset={MESSAGE_HEADING_LEVEL}
-              onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-              onRunShellCommand={ctx.onRunShellCommand}
-              onImageExpand={ctx.onImageExpand}
-              mediaSizes={row.message.mediaSizes}
-            />
+                    ],
+                  };
+                }}
+                threadRef={ctx.threadRef ?? undefined}
+                isStreaming={Boolean(row.message.streaming)}
+                streamingId={row.message.id}
+                lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
+                skills={ctx.skills}
+                headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                onRunShellCommand={ctx.onRunShellCommand}
+                onImageExpand={ctx.onImageExpand}
+                mediaSizes={row.message.mediaSizes}
+              />
+            </LiveVoiceUnread>
           </AssistantCitationSource>
         </div>
         {!row.showAssistantMeta &&
@@ -158,6 +165,9 @@ export function HomeWidgetTimelineRow() {
   );
 }
 
+const HOVER_REVEAL_CLASS =
+  "transition-opacity duration-200 opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-[[aria-describedby]]:opacity-100";
+
 /** Text an agent sent with `send_to_user`, shown as its own words. */
 export function SentMessageTimelineRow({
   row,
@@ -165,31 +175,56 @@ export function SentMessageTimelineRow({
   row: Extract<TimelineRow, { kind: "sent-message" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+  const gt = useGT();
+  const readAloudId = `${ctx.routeThreadKey}:${row.id}`;
 
   return (
     <div className="min-w-0 px-1 py-0.5">
       <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
-      {/* Sent messages have no message id; citations name their turn item instead. */}
-      <AssistantCitationSource
-        messageId={MessageId.make(row.id)}
-        {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
-        itemKey={row.id}
-        request={ctx.citationRequest}
-        listRef={ctx.listRef}
+      <div
+        ref={readAloudHighlightRoot(readAloudId)}
+        onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
+        onMouseLeave={() => clearReadAloudHover(readAloudId)}
+        onClick={(event) => {
+          const reading = jumpReadAloudOnClick(readAloudId, row.text, event.nativeEvent);
+          if (reading)
+            void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
+        }}
       >
-        <ChatMarkdown
-          text={row.text}
-          previewMarkdownFences
-          cwd={ctx.markdownCwd}
-          threadRef={ctx.threadRef ?? undefined}
-          lineBreaks={shouldPreserveAssistantLineBreaks(row.text)}
-          skills={ctx.skills}
-          headingLevelOffset={MESSAGE_HEADING_LEVEL}
-          onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-          onRunShellCommand={ctx.onRunShellCommand}
-          onImageExpand={ctx.onImageExpand}
-        />
-      </AssistantCitationSource>
+        {/* Sent messages have no message id; citations name their turn item instead. */}
+        <AssistantCitationSource
+          messageId={MessageId.make(row.id)}
+          {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+          itemKey={row.id}
+          request={ctx.citationRequest}
+          listRef={ctx.listRef}
+        >
+          <ChatMarkdown
+            text={row.text}
+            speechOffsets={ctx.readAloudEnabled}
+            previewMarkdownFences
+            cwd={ctx.markdownCwd}
+            threadRef={ctx.threadRef ?? undefined}
+            lineBreaks={shouldPreserveAssistantLineBreaks(row.text)}
+            skills={ctx.skills}
+            headingLevelOffset={MESSAGE_HEADING_LEVEL}
+            onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+            onRunShellCommand={ctx.onRunShellCommand}
+            onImageExpand={ctx.onImageExpand}
+          />
+        </AssistantCitationSource>
+      </div>
+      {row.text.trim() ? (
+        <div className={cn("mt-1.5 flex items-center gap-2", HOVER_REVEAL_CLASS)}>
+          <MessageCopyButton text={row.text} variant="ghost" />
+          <ReadAloudButton
+            id={readAloudId}
+            text={row.text}
+            environmentId={ctx.activeThreadEnvironmentId}
+            windowsDrivePaths={ctx.windowsDrivePaths}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -284,10 +319,8 @@ function AssistantMessageMeta({
   return (
     <div
       className={cn(
-        "flex items-center gap-2 text-xs tabular-nums transition-opacity duration-200",
-        alwaysVisible
-          ? "opacity-100"
-          : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-[[aria-describedby]]:opacity-100",
+        "flex items-center gap-2 text-xs tabular-nums",
+        alwaysVisible ? "opacity-100" : HOVER_REVEAL_CLASS,
         className,
       )}
     >

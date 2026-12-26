@@ -1,13 +1,16 @@
+import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import type { ResponseContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   assistantCitationLabel,
   serializeAssistantCitation,
+  type AssistantCitationReference,
 } from "@t3tools/shared/assistantCitations";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
-import { PencilIcon, QuoteIcon } from "lucide-react";
+import { part, plural, useGT } from "gt-react";
+import { ArrowUpRightIcon, ChevronDownIcon, PencilIcon, QuoteIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -27,8 +30,9 @@ import {
 } from "../../lib/assistantCitationNavigation";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { cn } from "~/lib/utils";
+import { environmentThreadDetails } from "~/state/threads";
 import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip";
-import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Popover, PopoverClose, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import {
   AssistantCitationCommentEditor,
   type AssistantCitationCommentEditorHandle,
@@ -95,6 +99,120 @@ export function CitationCardTitle({ children }: { children: ReactNode }) {
     <span className="block truncate text-xs font-medium text-foreground/80" dir="auto">
       {children}
     </span>
+  );
+}
+
+function CitationPreview({ reference }: { reference: AssistantCitationReference }) {
+  const gt = useGT();
+  const { citation, number } = reference;
+  const source = useCitationSourceLinkProps(citation);
+  return (
+    <article className="min-w-0 space-y-3">
+      <header className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold">{gt`Citation ${{ number }}`}</h3>
+        <PopoverClose
+          render={
+            <Link
+              {...source}
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            />
+          }
+          nativeButton={false}
+        >
+          {gt`Go to message`}
+          <ArrowUpRightIcon className="size-3" aria-hidden="true" />
+        </PopoverClose>
+      </header>
+      <blockquote
+        dir="auto"
+        className="border-s-2 border-primary/55 ps-3 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap"
+      >
+        {citation.text}
+      </blockquote>
+      {citation.comment ? (
+        <div className="rounded-md bg-foreground/5 px-3 py-2">
+          <div className="text-xs font-medium text-muted-foreground">
+            {gt({ context: "noun" })`Comment`}
+          </div>
+          <p
+            dir="auto"
+            className="mt-1 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap"
+          >
+            {citation.comment}
+          </p>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+export function AssistantCitationReferenceLink({
+  href,
+  threadRef,
+  children,
+}: {
+  href: string;
+  threadRef: ScopedThreadRef;
+  children: ReactNode;
+}) {
+  const gt = useGT();
+  const reference = useAtomValue(
+    environmentThreadDetails.assistantCitationReferencesAtom(threadRef),
+  ).get(href);
+  if (!reference) return <>{children}</>;
+  const label = gt`Citation ${{ number: reference.number }}`;
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-primary/10 px-1.5 py-px align-baseline text-sm font-medium text-primary hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-ring"
+          />
+        }
+        data-markdown-copy={`[${label}](${href})`}
+      >
+        <QuoteIcon className="size-3" aria-hidden="true" />
+        {label}
+      </PopoverTrigger>
+      <PopoverPopup aria-label={label} width="lg" sideOffset={7} touchBackdrop>
+        <CitationPreview reference={reference} />
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+export function AssistantCitationList({
+  citations,
+}: {
+  citations: ReadonlyArray<AssistantCitationReference>;
+}) {
+  const gt = useGT();
+  const count = citations.length;
+  const label = gt`${plural({ count }, { one: part`${{ count }} citation`, other: part`${{ count }} citations` })}`;
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className="inline-flex w-fit items-center gap-1.5 rounded-md bg-foreground/8 px-2 py-1 text-xs font-medium hover:bg-foreground/14 focus-visible:outline-2 focus-visible:outline-ring"
+          />
+        }
+      >
+        <QuoteIcon className="size-3.5" aria-hidden="true" />
+        {label}
+        <ChevronDownIcon className="size-3 opacity-60" aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverPopup width="lg" align="end" sideOffset={6} touchBackdrop>
+        <PopoverTitle className="mb-3">{label}</PopoverTitle>
+        <div className="space-y-4 divide-y divide-border [&>article:not(:last-child)]:pb-4">
+          {citations.map((reference) => (
+            <CitationPreview key={reference.href} reference={reference} />
+          ))}
+        </div>
+      </PopoverPopup>
+    </Popover>
   );
 }
 

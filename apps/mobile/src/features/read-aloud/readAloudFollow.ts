@@ -23,7 +23,7 @@ export type ReadAloudAway = "above" | "below";
  * How far to scroll so `target` sits in the follow band of `view`, or 0. While the user's own
  * scroll is recent, or has left the word out of view, following waits and never pulls them back.
  */
-function readAloudFollowDelta(input: {
+export function readAloudFollowDelta(input: {
   readonly target: ReadAloudSpan;
   readonly view: ReadAloudSpan;
   readonly userScrolledAt: number | null;
@@ -49,7 +49,7 @@ function readAloudFollowDelta(input: {
  * Where `target`, measured at feed scroll `offset`, lies at feed scroll `now`: outside `view`
  * above or below it, or null while any of it shows.
  */
-function readAloudAway(input: {
+export function readAloudAway(input: {
   readonly target: ReadAloudSpan;
   readonly offset: number;
   readonly now: number;
@@ -85,12 +85,16 @@ function updateAway() {
   for (const listener of awayListeners) listener();
 }
 
-/** The mounted thread feed; read aloud only reads replies on screen, so there is one. */
+/**
+ * The mounted feed read aloud scrolls: the thread, or a file preview opened over it. Closing the
+ * preview gives following back to the thread below.
+ */
 export function registerReadAloudFeed(next: ReadAloudFeed) {
+  const below = feed;
   feed = next;
   return () => {
     if (feed !== next) return;
-    feed = null;
+    feed = below;
     lastRead = null;
     updateAway();
   };

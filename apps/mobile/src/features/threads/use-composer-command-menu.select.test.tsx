@@ -193,6 +193,7 @@ it("follows the selected command across edits only while it remains eligible", a
       environmentId: null,
       projectCwd: null,
       selectedProviderStatus: null,
+      modCommands: null,
       hasThread: true,
       hasCompactableConversation: false,
       onChangeDraftMessage,

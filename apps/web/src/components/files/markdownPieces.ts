@@ -11,6 +11,7 @@ import { transformMarkdownUrls } from "~/components/chat/markdownRenderer";
 import { markdownUrlTransform } from "~/components/chat/markdownUrlTransform";
 import { hastSize } from "~/markdown/htmlBlocks";
 import { wordsBlocks } from "~/markdown/wordsHast";
+import { rehypeSpeechOffsets } from "~/speech/rehypeSpeechOffsets";
 
 // About one screen of rendered Markdown.
 const PIECE_TARGET_SIZE = 4 * 1024;
@@ -115,6 +116,8 @@ function plainText(node: Nodes): string {
   return node.children.map(plainText).join("");
 }
 
+const addSpeechOffsets = rehypeSpeechOffsets();
+
 type Content = Pick<MarkdownPiece, "tree" | "source" | "start">;
 
 function toContent(tree: Root, file: string): Content {
@@ -145,6 +148,8 @@ function toContent(tree: Root, file: string): Content {
       end: point(position!.end.offset!),
     };
   }
+  // Relative to the piece, so an edit above leaves its tree the same; read aloud adds `start`.
+  addSpeechOffsets(tree, 0);
   return { tree, source: file.slice(start, end), start };
 }
 

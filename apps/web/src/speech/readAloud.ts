@@ -66,7 +66,7 @@ function systemPlayback(
 // Each one moves the media clock or starts or stops it.
 const CLOCK_EVENTS = ["play", "playing", "pause", "seeked", "ratechange", "waiting"] as const;
 
-const environmentReadAloud = createEnvironmentReadAloud({
+export const environmentReadAloud = createEnvironmentReadAloud({
   connection: readPreparedConnection,
   run: (effect, signal) => runEnvironmentSpeech(effect, signal && { signal }),
 });
@@ -87,10 +87,10 @@ function primeAudio() {
 }
 
 export const readAloudController = createReadAloudController(
-  async (text, settings, signal, from) => {
+  async (text, settings, signal, blocks, from) => {
     if (settings.provider === "system")
       return systemPlayback(text, settings.voice, settings.speed, settings.language);
-    const speech = await environmentReadAloud.start(text, settings, signal, from);
+    const speech = await environmentReadAloud.start(text, settings, signal, blocks, from);
     signal.throwIfAborted();
     const audio = (speechAudio ??= new Audio());
     // CORS mode, like the environment's API requests, so the waveform can read what plays.

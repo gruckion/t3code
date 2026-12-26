@@ -45,6 +45,28 @@ describe("detectComposerMenuTrigger", () => {
 });
 
 describe("mobile slash commands", () => {
+  it("puts the command named exactly first in a long session list", () => {
+    const items = buildComposerSlashCommandItems({
+      query: "work",
+      atMessageStart: true,
+      hasThread: true,
+      selectedProviderStatus: {
+        driver: ProviderDriverKind.make("claudeAgent"),
+        slashCommands: [
+          { name: "tdd-workflows:tdd-cycle" },
+          { name: "workflow-authoring" },
+          { name: "work", description: "Every ticket's status" },
+        ],
+      },
+    });
+
+    expect(items.map((item) => item.label)).toEqual([
+      "/work",
+      "/workflow-authoring",
+      "/tdd-workflows:tdd-cycle",
+    ]);
+  });
+
   it("keeps a provider's native /plan", () => {
     const items = buildComposerSlashCommandItems({
       query: "pl",

@@ -434,7 +434,8 @@ export type VoiceTranscriptionDestination = typeof VoiceTranscriptionDestination
 export const TelemetryTier = Schema.Literals(["off", "minimal", "full"]);
 export type TelemetryTier = typeof TelemetryTier.Type;
 export const isTelemetryTier = Schema.is(TelemetryTier);
-export const DEFAULT_TELEMETRY_TIER: TelemetryTier = "minimal";
+// Local build: telemetry stays off unless a saved choice or T3CODE_TELEMETRY_ENABLED=true opts in.
+export const DEFAULT_TELEMETRY_TIER: TelemetryTier = "off";
 
 const TELEMETRY_TIER_RANK = { off: 0, minimal: 1, full: 2 } as const satisfies Record<
   TelemetryTier,
@@ -645,6 +646,15 @@ export const ClientSettingsSchema = Schema.Struct({
   sidebarRowLayoutSetAt: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   sidebarWorkingShelfEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   sidebarThreadGroupTint: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  sidebarActivityHeatmap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  sidebarGroupByDate: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  sidebarCompactRows: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // The next two only change compact rows.
+  sidebarCompactStatusText: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  sidebarShortIssueKeys: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  sidebarHideIssueKeyInTitle: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(false)),
+  ),
   sidebarProjectGroupingMode: SidebarProjectGroupingMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_PROJECT_GROUPING_MODE)),
   ),
@@ -1465,7 +1475,7 @@ export function databaseReclaimMinutes(status: DatabaseStorageStatus): number {
 }
 
 export const StorageCleanupReportEntry = Schema.Struct({
-  kind: Schema.Literals(["worktree", "browser-artifacts", "logs"]),
+  kind: Schema.Literals(["worktree", "browser-artifacts", "logs", "read-aloud-cache"]),
   outcome: Schema.Literals(["removed", "kept", "failed"]),
   reason: Schema.String,
   path: Schema.NullOr(Schema.String),
@@ -1540,6 +1550,43 @@ export function codexMcpToolApprovalKey(approval: CodexMcpToolApproval): string 
   return JSON.stringify([approval.projectId, approval.instanceId, approval.server, approval.tool]);
 }
 
+/** The speech cleaner's rules, in the order they run, as their rule ids. */
+export const ReadAloudCleanerRule = Schema.Literals([
+  "code-blocks",
+  "urls",
+  "migration-files",
+  "hashes",
+  "globs",
+  "file-paths",
+  "separators",
+  "long-hashes",
+  "markdown-tables",
+  "blockquotes",
+  "arrows",
+  "comparisons",
+  "numbers",
+  "month-names",
+  "dots",
+]);
+export type ReadAloudCleanerRule = typeof ReadAloudCleanerRule.Type;
+
+/**
+ * Rewrites replies for speech before cloud read aloud. Empty keys fall back to the
+ * `TYPESAFE_API_KEY` and `READ_ALOUD_LLM_*` environment variables.
+ */
+export const ReadAloudCleanerSettings = Schema.Struct({
+  /** Jev classifies hashes and code; the cleaner is off without it. */
+  jevApiKey: CloudSpeechCredential,
+  /** An OpenAI-compatible model that narrates tables and code; narration is off without one. */
+  narrationModel: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  narrationBaseUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  narrationApiKey: CloudSpeechCredential,
+  disabledRules: Schema.Array(ReadAloudCleanerRule).pipe(
+    Schema.withDecodingDefault(Effect.succeed([])),
+  ),
+});
+export type ReadAloudCleanerSettings = typeof ReadAloudCleanerSettings.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1589,6 +1636,17 @@ export const ServerSettings = Schema.Struct({
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
     Schema.withDecodingDefault(
       Effect.succeed({ openai: "", xai: "", openrouter: "", elevenlabs: "" }),
+    ),
+  ),
+  readAloudCleaner: ReadAloudCleanerSettings.pipe(
+    Schema.withDecodingDefault(
+      Effect.succeed({
+        jevApiKey: "",
+        narrationModel: "",
+        narrationBaseUrl: "",
+        narrationApiKey: "",
+        disabledRules: [],
+      }),
     ),
   ),
   speechModelId: Schema.String.pipe(
@@ -2404,6 +2462,15 @@ export const ServerSettingsPatch = Schema.Struct({
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
       elevenlabs: Schema.optionalKey(SettingsSecretValue),
+    }),
+  ),
+  readAloudCleaner: Schema.optionalKey(
+    Schema.Struct({
+      jevApiKey: Schema.optionalKey(SettingsSecretValue),
+      narrationModel: Schema.optionalKey(TrimmedString),
+      narrationBaseUrl: Schema.optionalKey(TrimmedString),
+      narrationApiKey: Schema.optionalKey(SettingsSecretValue),
+      disabledRules: Schema.optionalKey(Schema.Array(ReadAloudCleanerRule)),
     }),
   ),
   speechModelId: Schema.optionalKey(Schema.String),

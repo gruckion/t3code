@@ -1,4 +1,11 @@
-import { createContext, startTransition, use, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  startTransition,
+  use,
+  useLayoutEffect,
+  useMemo,
+  type ReactNode,
+} from "react";
 import { AppState, Appearance, Platform, useColorScheme } from "react-native";
 
 import { manufacturer } from "expo-device";
@@ -38,9 +45,11 @@ import {
 } from "../../../lib/materialYouPalette";
 import { materialYouPaletteToMobileThemeVariables } from "../../../lib/materialYouTheme";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
+import { useModThemeOverride } from "../../mods/modThemeOverride";
 import type { MobileThemeVariables } from "../../../lib/mobileTheme";
 import {
   createMobileThemePairPatch,
+  createMobileThemeVariables,
   createMobileThemeSelectionPatch,
   normalizeMobileThemeMode,
   resolveMobileThemeIds,
@@ -223,7 +232,20 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     process.env.EXPO_PUBLIC_T3_FLOATING_TABS === "1",
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
-  const themeAppearance = themeMode === "system" ? systemColorScheme : themeMode;
+  const modTheme = useModThemeOverride();
+  const ownAppearance = themeMode === "system" ? systemColorScheme : themeMode;
+  const themeAppearance =
+    modTheme === null || modTheme.mode === null ? ownAppearance : modTheme.mode;
+  const modMode = modTheme === null ? null : modTheme.mode;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Native chrome (headers, keyboard) follows the process-wide appearance, so a mod theme's mode goes there too, and the person's own comes back after.
+  useLayoutEffect(() => {
+    if (modMode === null) return undefined;
+    Appearance.setColorScheme(modMode);
+    return () => {
+      const own = currentRuntimeState();
+      Appearance.setColorScheme(own.themeMode === "system" ? "unspecified" : own.themeAppearance);
+    };
+  }, [modMode]);
   const resolvedThemeIds = resolveMobileThemeIds(storedPreferences ?? {});
   const themeIds = useMemo<MobileThemeIds>(
     () => ({ light: resolvedThemeIds.light, dark: resolvedThemeIds.dark }),
@@ -232,10 +254,16 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const themeId = themeIds[themeAppearance];
   const systemColorsActive = themeId === "material-you" && isSystemColorsAvailable;
   const systemColorPalettes = useAtomValue(systemColorPalettesAtom);
-  const themeVariablesByAppearance = resolveThemeVariablesByAppearance(
-    themeIds,
-    systemColorPalettes,
-  );
+  const ownVariablesByAppearance = resolveThemeVariablesByAppearance(themeIds, systemColorPalettes);
+  // A mod theme's palette paints the app while its thread is open; leaving puts these back.
+  const modColors = modTheme === null ? null : modTheme.colors;
+  const themeVariablesByAppearance =
+    modColors === null
+      ? ownVariablesByAppearance
+      : {
+          light: createMobileThemeVariables(modColors.light, "light"),
+          dark: createMobileThemeVariables(modColors.dark, "dark"),
+        };
   const themeVariables = themeVariablesByAppearance[themeAppearance];
   const activeThemeName = getMobileUniwindThemeName(themeId, themeAppearance);
   const { baseFontSize, codeFontSize, codeWordBreak, terminalFontSize } = preferences;

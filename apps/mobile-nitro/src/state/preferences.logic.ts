@@ -281,8 +281,11 @@ const Preferences = Schema.Struct({
   threadRowLayout: ThreadRowLayoutSchema,
   /** When `threadRowLayout` last changed here or by an agent; only newer agent sets apply. */
   threadRowLayoutSetAt: Schema.String,
+  sidebarActivityHeatmap: Schema.Boolean,
+  sidebarCompactRows: Schema.Boolean,
   connectionTracesEnabled: Schema.Boolean,
   threadListWorkingShelfExpanded: Schema.Boolean,
+  threadListReviewShelfExpanded: Schema.Boolean,
   threadListCollapsedProjectFolders: Schema.Array(Schema.String),
   /** Thread groups collapsed or expanded away from how their section starts. */
   threadListToggledGroups: Schema.Array(Schema.String),
@@ -356,8 +359,11 @@ export const DEFAULT_PREFERENCES: Preferences = {
   threadSwipes: DEFAULT_THREAD_SWIPES,
   threadRowLayout: {},
   threadRowLayoutSetAt: "",
+  sidebarActivityHeatmap: false,
+  sidebarCompactRows: false,
   connectionTracesEnabled: true,
   threadListWorkingShelfExpanded: false,
+  threadListReviewShelfExpanded: false,
   threadListCollapsedProjectFolders: [],
   threadListToggledGroups: [],
   threadListSnoozedShelfExpanded: false,
@@ -566,6 +572,8 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.threadRowLayoutSetAt,
       DEFAULT_PREFERENCES.threadRowLayoutSetAt,
     ),
+    sidebarActivityHeatmap: fieldOr(Schema.Boolean, record.sidebarActivityHeatmap, false),
+    sidebarCompactRows: fieldOr(Schema.Boolean, record.sidebarCompactRows, false),
     connectionTracesEnabled: boolOr(
       record.connectionTracesEnabled,
       DEFAULT_PREFERENCES.connectionTracesEnabled,
@@ -573,6 +581,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
     threadListWorkingShelfExpanded: boolOr(
       record.threadListWorkingShelfExpanded,
       DEFAULT_PREFERENCES.threadListWorkingShelfExpanded,
+    ),
+    threadListReviewShelfExpanded: boolOr(
+      record.threadListReviewShelfExpanded,
+      DEFAULT_PREFERENCES.threadListReviewShelfExpanded,
     ),
     threadListCollapsedProjectFolders: decodeUniqueKeys(
       record.threadListCollapsedProjectFolders,

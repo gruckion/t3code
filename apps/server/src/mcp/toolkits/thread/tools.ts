@@ -46,7 +46,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
   description:
-    "Pin, snooze, settle, archive, or mark a thread unread. Omit `threadId` for this thread, `snoozedUntil` to never wake. This thread settles or archives at turn end; a failed turn or queued message cancels it.",
+    "Pin, snooze, settle, archive, put in review, or mark a thread unread. Omit `threadId` for this thread, `snoozedUntil` to never wake. `review` keeps a thread with an open PR in In review until the PR changes, so call it after your last push; `unreview` undoes it. `settle` refuses a thread with an open PR: use `review`, or `force: true` only when the user asked to settle. This thread settles or archives at turn end; a failed turn or queued message cancels it.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     threadId: Schema.optional(ThreadId),
@@ -60,8 +60,11 @@ const ThreadOrganizeTool = Tool.make("t3_thread_organize", {
       "archive",
       "unarchive",
       "mark_unread",
+      "review",
+      "unreview",
     ]),
     snoozedUntil: Schema.optional(IsoDateTime),
+    force: Schema.optional(Schema.Boolean),
   }),
   success: Schema.Union([
     OrchestrationV2DispatchCommandResult,
