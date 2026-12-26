@@ -86,7 +86,14 @@ export function ModComposerFooter({ threadRef, cwd }: ModComposerFooterProps) {
             );
           }}
         >
-          <TooltipTrigger render={<span className={isChipShown ? "flex min-w-0" : "hidden"} />}>
+          {/* The chip gives up its width before the model picker, which cannot cut its own labels. */}
+          <TooltipTrigger
+            render={
+              <span
+                className={isChipShown ? "flex min-w-0 shrink-[999] overflow-hidden" : "hidden"}
+              />
+            }
+          >
             <ModSurface
               environmentId={environmentId}
               threadId={threadId}

@@ -49282,5 +49282,26 @@
       "number"
     ]
   ],
-  "2b9c5e85ef930e1e": "Komentarz"
+  "2b9c5e85ef930e1e": "Komentarz",
+  "0c8c227ddb93e141": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "8a44863c273efcb1": "Numbers and units",
+  "b7672f67121b4d1b": "Turn off theme sound",
+  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
+  "4ee0159d5c590771": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "1c8425c1dd726b0a": "File and site names",
+  "938c07cb940e607d": "Numbers and units",
+  "e29fb3ab400ef431": "Ambience",
+  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "1385dbf1d12edecf": "Medium",
+  "da48a0467d89cc1b": "Month names",
+  "864a3c4e018e6a72": "Low",
+  "b8a476b047eed214": "High",
+  "f396dd3c4f0fd2be": "Volume",
+  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
+  "b4c5fc727003aa4b": "Theme sound options",
+  "d093ab172775bb79": "File and site names",
+  "9bbb4228925820fb": "Widżety modów",
+  "ebab53aedbe5a3f0": "Month names",
+  "55e7a616e01f8c4f": "Read the dot in names such as settings.json and github.com as dot.",
+  "1dd1ec6d11de076a": "Turn on theme sound"
 }

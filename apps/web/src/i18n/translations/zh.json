@@ -37761,5 +37761,20 @@
       "number"
     ]
   ],
-  "2b9c5e85ef930e1e": "评论"
+  "2b9c5e85ef930e1e": "评论",
+  "b8a476b047eed214": "High",
+  "da48a0467d89cc1b": "Month names",
+  "1385dbf1d12edecf": "Medium",
+  "938c07cb940e607d": "Numbers and units",
+  "e29fb3ab400ef431": "Ambience",
+  "864a3c4e018e6a72": "Low",
+  "55e7a616e01f8c4f": "Read the dot in names such as settings.json and github.com as dot.",
+  "f396dd3c4f0fd2be": "Volume",
+  "9bbb4228925820fb": "Mod 小组件",
+  "4ee0159d5c590771": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
+  "1dd1ec6d11de076a": "Turn on theme sound",
+  "b7672f67121b4d1b": "Turn off theme sound",
+  "b4c5fc727003aa4b": "Theme sound options",
+  "d093ab172775bb79": "File and site names",
+  "0c8c227ddb93e141": "Read short month names in dates, such as 11 Nov, as 11th November."
 }
