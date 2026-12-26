@@ -27761,7 +27761,6 @@
     " sin cerrar"
   ],
   "736b5d324bb50d80": "Texto de estado",
-  "57a555ea9bc0e028": "Hoy",
   "717b86261d0e7b62": "ticket",
   "96bd34d4cf7a401a": "agrupar por fecha",
   "4ff600596266cb84": "Opciones de visualización de la lista de hilos",
@@ -27770,11 +27769,9 @@
   "04e12c095de320ac": "compacto",
   "d9b307729a2ddeaf": "Nombre del equipo",
   "027122edb0efe04d": "Ayer",
-  "ca6c28c7b2cbbce5": "Quitar",
   "49bcc0eedde47865": "Ticket corto",
   "5dffebcef78e85e0": "La semana pasada",
   "333462e0353dd2eb": "Hoy",
-  "f1eb843a33b539c9": "Quitar el filtro de día",
   "5d861a7e9e57cdbd": "Visualización",
   "da2d76003ad10b3a": "Ocultar el ticket en el título",
   "241327f5c68f1dbf": [
@@ -27823,5 +27820,37 @@
   "afaf5d1cdbbb7e0e": "Preparando el modelo de voz en vivo…",
   "364701b449086907": "Expandir mensaje",
   "239e02315a53e240": "Mensaje",
-  "a40a3326fc761e9d": "Minimizar mensaje"
+  "a40a3326fc761e9d": "Minimizar mensaje",
+  "f1eb843a33b539c9": "Quitar el filtro de día",
+  "57a555ea9bc0e028": "Hoy",
+  "ca6c28c7b2cbbce5": "Quitar",
+  "6f7afa24cd7fc7c1": "Actividad de los hilos",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cita"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citas"
+        ]
+      }
+    ]
+  ],
+  "3c30f5e23124d1e5": "Todas las fechas",
+  "fcdb8acf1020c425": "Últimas 13 semanas",
+  "ab119723b91845a3": [
+    "Cita ",
+    [
+      "number"
+    ]
+  ]
 }

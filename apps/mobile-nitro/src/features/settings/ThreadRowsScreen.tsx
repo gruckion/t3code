@@ -48,7 +48,11 @@ import { MenuOverlay, type MenuItem } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { threadCardLines } from "../home/ThreadListRow.tsx";
-import { SettingsPage } from "./controls.tsx";
+import {
+  THREAD_LIST_DISPLAY_OPTIONS,
+  THREAD_LIST_DISPLAY_TITLE,
+} from "../home/threadListDisplay.ts";
+import { SettingsPage, ToggleRow } from "./controls.tsx";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
 const FALLBACK_PROVIDER_INSTANCE_ID = ProviderInstanceId.make("codex");
@@ -356,6 +360,16 @@ export function ThreadRowsScreen() {
 
   return (
     <SettingsPage>
+      <GroupedSection title={m(THREAD_LIST_DISPLAY_TITLE)}>
+        {THREAD_LIST_DISPLAY_OPTIONS.map(({ key, title }) => (
+          <ToggleRow
+            key={key}
+            title={m(title)}
+            value={preferences[key]}
+            onChange={(value) => void savePreferences({ [key]: value })}
+          />
+        ))}
+      </GroupedSection>
       <View layout={{ gap: 8 }}>
         <View
           layout={{

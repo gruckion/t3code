@@ -100,6 +100,7 @@ import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layou
 import { useThreadListDisplay, useThreadListDisplayMenuItem } from "../threads/thread-list-display";
 import {
   ThreadListActivityHeatmap,
+  useThreadActivityDay,
   useThreadActivityHeatmap,
 } from "../threads/thread-list-activity-heatmap";
 import {
@@ -283,8 +284,6 @@ export function HomeScreen(props: HomeScreenProps) {
   const threadSwipes = useThreadSwipes();
   const display = useThreadListDisplay();
   const displayMenuItem = useThreadListDisplayMenuItem();
-  const [activityDay, setActivityDay] = useState<number | null>(null);
-  const activityDayStartMs = display.sidebarActivityHeatmap ? activityDay : null;
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const workspace = useWorkspaceTabControls();
@@ -391,6 +390,10 @@ export function HomeScreen(props: HomeScreenProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the row activation timer on unmount
   useEffect(() => () => clearTimeout(activationTimerRef.current), []);
   const hasSearchQuery = props.searchQuery.trim().length > 0;
+  const [activityDayStartMs, setActivityDay] = useThreadActivityDay(
+    display.sidebarActivityHeatmap,
+    hasSearchQuery,
+  );
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onFabScroll?.(event);
     // A shrinking result list clamps the offset; keep the pre-search position for the list's remount.
@@ -1190,7 +1193,7 @@ export function HomeScreen(props: HomeScreenProps) {
     );
 
   // A day filter keeps the list mounted so its heatmap can clear the filter.
-  if (Platform.OS === "android" && threadListItems.length === 0 && activityDayStartMs === null) {
+  if (Platform.OS === "android" && threadListItems.length === 0 && activityHeatmap === null) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">

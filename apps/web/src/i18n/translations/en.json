@@ -41405,5 +41405,33 @@
   ],
   "aeae9d7b223af7fd": "No mods installed",
   "bd80cbc022d1983b": "more plugin status line",
-  "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks."
+  "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
+  "ab119723b91845a3": [
+    "Citation ",
+    [
+      "number"
+    ]
+  ],
+  "2b9c5e85ef930e1e": "Comment",
+  "2d72c0064c464437": "Go to message",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citations"
+        ]
+      }
+    ]
+  ]
 }

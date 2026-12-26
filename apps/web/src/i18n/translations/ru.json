@@ -49499,5 +49499,45 @@
     ]
   ],
   "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
-  "e7f0726d3c7fdfbe": "Plugin to install"
+  "e7f0726d3c7fdfbe": "Plugin to install",
+  "2d72c0064c464437": "Перейти к сообщению",
+  "ab119723b91845a3": [
+    "Цитата ",
+    [
+      "number"
+    ]
+  ],
+  "2b9c5e85ef930e1e": "Комментарий",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " цитата"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " цитаты"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " цитат"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " цитаты"
+        ]
+      }
+    ]
+  ]
 }

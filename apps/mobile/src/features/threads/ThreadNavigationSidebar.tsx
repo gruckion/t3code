@@ -56,6 +56,7 @@ import { useThreadListShelfPreferences } from "./use-thread-list-shelf-preferenc
 import { useThreadListDisplay, useThreadListDisplayMenuItem } from "./thread-list-display";
 import {
   ThreadListActivityHeatmap,
+  useThreadActivityDay,
   useThreadActivityHeatmap,
 } from "./thread-list-activity-heatmap";
 import { useThreadListNow } from "./use-thread-list-now";
@@ -184,8 +185,6 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const threadSwipes = useThreadSwipes();
   const display = useThreadListDisplay();
   const displayMenuItem = useThreadListDisplayMenuItem();
-  const [activityDay, setActivityDay] = useState<number | null>(null);
-  const activityDayStartMs = display.sidebarActivityHeatmap ? activityDay : null;
   const messages = useMessages();
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { themeVariables: materialTheme } = useAppearancePreferences();
@@ -199,6 +198,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
   const projects = useProjects();
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
   const searching = props.searchQuery.trim().length > 0;
+  const [activityDayStartMs, setActivityDay] = useThreadActivityDay(
+    display.sidebarActivityHeatmap,
+    searching,
+  );
   // The workspace keeps a hidden sidebar mounted. Search results read live rows, so the held
   // list is off screen and catches up meanwhile.
   useThreadListOnScreen(tabActive && props.visible && !searching);
@@ -1023,7 +1026,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           overflow: "hidden",
         }}
       >
-        {listItems.length === 0 && activityDayStartMs === null ? (
+        {listItems.length === 0 && activityHeatmap === null ? (
           <View className="flex-1 items-center justify-center">{listEmpty}</View>
         ) : (
           <SwipeableScrollGateProvider enabled={swipeEnabled}>

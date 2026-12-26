@@ -6,6 +6,11 @@ import {
   secretRequestPrivacyNote,
 } from "@t3tools/client-runtime/secret-request";
 import * as Atom from "effect/reactivity/Atom";
+import {
+  GestureDetector,
+  GestureStateManager,
+  useManualGesture,
+} from "react-native-gesture-handler";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -25,6 +30,7 @@ import { Sheet } from "../../components/ui/Sheet";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListSection } from "../../components/ui/ListSection";
 import { collectMobileAssistantTextSelectors } from "../../lib/assistantCitationSelection";
+import { contextChipPresentation } from "../../lib/composerChipPresentation";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import {
@@ -106,6 +112,17 @@ import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { useViewabilityAmount, type LegendListRef } from "@legendapp/list/react-native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { emptyAssistantCitationReferencesAtom } from "@t3tools/client-runtime/state/threads";
+import {
+  ASSISTANT_CITATION_REFERENCE_PREFIX,
+  splitAssistantCitations,
+  type AssistantCitationReference,
+} from "@t3tools/shared/assistantCitations";
+import {
+  AssistantCitationList,
+  AssistantCitationPopover,
+  type CitationPopoverAnchor,
+} from "../../components/AssistantCitationPopover";
 import type { HandoffEndpoints } from "@t3tools/client-runtime/handoff";
 import {
   IDLE_COMPACTING_LABELS,
@@ -1515,6 +1532,43 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   const m = useMessages();
   const gt = useGT();
   const locale = useFormattingLocale();
+  const citationReferences = useAtomValue(
+    props.citationSource && props.markdown.includes(ASSISTANT_CITATION_REFERENCE_PREFIX)
+      ? environmentThreadDetails.assistantCitationReferencesAtom(
+          scopeThreadRef(props.environmentId, props.citationSource.threadId),
+        )
+      : emptyAssistantCitationReferencesAtom,
+  );
+  const markdownAnchor = useRef<ViewInstance>(null);
+  const lastTouch = useRef<(CitationPopoverAnchor & { time: number }) | null>(null);
+  const observeNativeCitationTouch = useManualGesture({
+    enabled: Platform.OS === "ios" && citationReferences.size > 0,
+    cancelsTouchesInView: false,
+    runOnJS: true,
+    onTouchesDown: ({ changedTouches, handlerTag }) => {
+      const touch = changedTouches[0];
+      if (touch) {
+        lastTouch.current = { x: touch.absoluteX, y: touch.absoluteY, time: Date.now() };
+      }
+      // Observe UIKit link taps without claiming the gesture from its text view.
+      GestureStateManager.fail(handlerTag);
+    },
+  });
+  const [activeCitation, setActiveCitation] = useState<{
+    reference: AssistantCitationReference;
+    anchor: CitationPopoverAnchor;
+  } | null>(null);
+  const openCitation = (reference: AssistantCitationReference) => {
+    const touch = lastTouch.current;
+    if (touch && Date.now() - touch.time < 1000) {
+      setActiveCitation({ reference, anchor: { x: touch.x, y: touch.y } });
+      return;
+    }
+    // Accessibility and the link menu can activate a citation without a recent touch.
+    markdownAnchor.current?.measureInWindow((x, y, width, height) =>
+      setActiveCitation({ reference, anchor: { x: x + width / 2, y: y + height / 2 } }),
+    );
+  };
   const liveMarkdown = useLiveThreadLinkLabels(
     props.markdown,
     props.environmentId,
@@ -1546,60 +1600,119 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   const onImagePress = props.linkHandlers.onImagePress;
   const linkHandlers: MarkdownLinkHandlers = {
     ...props.linkHandlers,
-    fileContextMenu: (href) => props.linkHandlers.fileContextMenu(href, checkpoints, props.reply),
     ...(onImagePress ? { onImagePress: (href: string) => onImagePress(href, withGallery) } : {}),
-    onLinkPress: (href) => props.linkHandlers.onLinkPress(href, props.reply),
-    onFileContextMenuAction: (href, actionId) =>
-      props.linkHandlers.onFileContextMenuAction(href, actionId, props.reply),
-    linkCustomization: (href) =>
-      withChipIcon(props.linkHandlers.linkCustomization?.(href), threadIcons.get(href)),
+    onLinkPress: (href) => {
+      if (href.startsWith(ASSISTANT_CITATION_REFERENCE_PREFIX)) {
+        const reference = citationReferences.get(href);
+        if (reference) openCitation(reference);
+        return;
+      }
+      props.linkHandlers.onLinkPress(href, props.reply);
+    },
+    fileContextMenu: (href) => {
+      if (href.startsWith(ASSISTANT_CITATION_REFERENCE_PREFIX)) {
+        const reference = citationReferences.get(href);
+        return reference
+          ? {
+              title: gt`Citation ${{ number: reference.number }}`,
+              actions: [{ id: "open-quote", title: gt`Open quote` }],
+            }
+          : undefined;
+      }
+      return props.linkHandlers.fileContextMenu(href, checkpoints, props.reply);
+    },
+    onFileContextMenuAction: (href, actionId) => {
+      if (href.startsWith(ASSISTANT_CITATION_REFERENCE_PREFIX)) {
+        const reference = citationReferences.get(href);
+        if (reference && actionId === "open-quote") openCitation(reference);
+        return;
+      }
+      props.linkHandlers.onFileContextMenuAction(href, actionId, props.reply);
+    },
+    linkCustomization: (href) => {
+      const reference = citationReferences.get(href);
+      if (reference) {
+        return {
+          label: gt`Citation ${{ number: reference.number }}`,
+          chip: { accent: contextChipPresentation("citation").accent, tintsIcon: false },
+        };
+      }
+      return withChipIcon(props.linkHandlers.linkCustomization?.(href), threadIcons.get(href));
+    },
   };
 
+  const markdownBlocks = (
+    <AssistantMarkdownBlocks
+      markdown={liveMarkdown}
+      onCopyThought={props.onCopyThought}
+      onCiteText={
+        props.onCiteAssistantText && props.citationSource
+          ? (text, path) => {
+              if (!text.trim()) return;
+              if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
+                Dialog.alert(
+                  gt`Quote is too long`,
+                  gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString(locale) }} characters to cite.`,
+                );
+                return;
+              }
+              const selectors = collectMobileAssistantTextSelectors(liveMarkdown, path, text, m);
+              if (selectors.length === 0) {
+                Dialog.alert(
+                  gt`Unable to locate quote`,
+                  gt`Select more surrounding text to cite its source accurately.`,
+                );
+                return;
+              }
+              if (selectors.length === 1) cite(selectors[0]!);
+              else setQuoteSelection({ markdown: liveMarkdown, selectors });
+            }
+          : undefined
+      }
+      markdownStyles={props.markdownStyles}
+      linkHandlers={linkHandlers}
+      onUseArtifactTemplate={props.onUseArtifactTemplate}
+      renderImage={props.renderImage}
+      skills={props.skills}
+      models={models}
+      readAloud={
+        props.readAloudId
+          ? {
+              id: props.readAloudId,
+              markdown: props.markdown,
+              readable: props.readAloudReadable ?? false,
+            }
+          : undefined
+      }
+    />
+  );
+  const anchoredMarkdown = (
+    <View
+      ref={markdownAnchor}
+      collapsable={false}
+      onTouchStartCapture={({ nativeEvent }) => {
+        lastTouch.current = { x: nativeEvent.pageX, y: nativeEvent.pageY, time: Date.now() };
+      }}
+    >
+      {markdownBlocks}
+    </View>
+  );
   return (
     <>
-      <AssistantMarkdownBlocks
-        markdown={liveMarkdown}
-        onCopyThought={props.onCopyThought}
-        onCiteText={
-          props.onCiteAssistantText && props.citationSource
-            ? (text, path) => {
-                if (!text.trim()) return;
-                if (text.length > ASSISTANT_CITATION_MAX_TEXT_LENGTH) {
-                  Dialog.alert(
-                    gt`Quote is too long`,
-                    gt`Select up to ${{ max: ASSISTANT_CITATION_MAX_TEXT_LENGTH.toLocaleString(locale) }} characters to cite.`,
-                  );
-                  return;
-                }
-                const selectors = collectMobileAssistantTextSelectors(liveMarkdown, path, text, m);
-                if (selectors.length === 0) {
-                  Dialog.alert(
-                    gt`Unable to locate quote`,
-                    gt`Select more surrounding text to cite its source accurately.`,
-                  );
-                  return;
-                }
-                if (selectors.length === 1) cite(selectors[0]!);
-                else setQuoteSelection({ markdown: liveMarkdown, selectors });
-              }
-            : undefined
-        }
-        markdownStyles={props.markdownStyles}
-        linkHandlers={linkHandlers}
-        onUseArtifactTemplate={props.onUseArtifactTemplate}
-        renderImage={props.renderImage}
-        skills={props.skills}
-        models={models}
-        readAloud={
-          props.readAloudId
-            ? {
-                id: props.readAloudId,
-                markdown: props.markdown,
-                readable: props.readAloudReadable ?? false,
-              }
-            : undefined
-        }
-      />
+      {citationReferences.size === 0 ? (
+        markdownBlocks
+      ) : Platform.OS === "ios" ? (
+        <GestureDetector gesture={observeNativeCitationTouch}>{anchoredMarkdown}</GestureDetector>
+      ) : (
+        anchoredMarkdown
+      )}
+      {activeCitation ? (
+        <AssistantCitationPopover
+          anchor={activeCitation.anchor}
+          citations={[activeCitation.reference]}
+          onClose={() => setActiveCitation(null)}
+        />
+      ) : null}
       {quoteChoices.length > 0 && props.onCiteAssistantText ? (
         <Sheet title={gt`Choose quote source`} onClose={() => setQuoteSelection(null)}>
           <ScrollView
@@ -2929,10 +3042,11 @@ function renderFeedEntry(
         !renderedText.trim() &&
         visibleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null) &&
         pendingBubbleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null);
+      const { text: prompt, citations } = splitAssistantCitations(renderedText);
       const hasBubble =
         fileCards === null &&
         (foldRowId !== null ||
-          renderedText.trim().length > 0 ||
+          prompt.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
       return (
         <Animated.View
@@ -2993,6 +3107,7 @@ function renderFeedEntry(
               })}
             </View>
           ) : null}
+          {citations.length > 0 ? <AssistantCitationList citations={citations} /> : null}
           {hasBubble ? (
             <View
               className="min-w-0 rounded-[20px]"
@@ -3109,7 +3224,7 @@ function renderFeedEntry(
                       })}
                     </View>
                   ) : null}
-                  {renderedText.trim().length > 0 ? (
+                  {prompt.trim().length > 0 ? (
                     <MarkdownImageAvailableWidthContext value={bubbleContentMaxWidth}>
                       <CollapsibleUserMessageBody
                         foldKey={
@@ -3128,7 +3243,7 @@ function renderFeedEntry(
                         bubbleColor={userBubbleColor}
                       >
                         <UserMessageContent
-                          text={renderedText}
+                          text={citations.length > 0 ? prompt.trim() : prompt}
                           environmentId={props.environmentId}
                           context={message.context}
                           markdownStyles={styles}
@@ -3351,8 +3466,9 @@ function UserMessageContent(props: UserMessageContentProps) {
       : label;
   };
   const body = splitUserMessageFileQuotes(liveText, props.context?.records);
+  const { text: prompt, citations } = splitAssistantCitations(body.text);
   const { text, secrets } = linkPastedSecretReferences(
-    replaceComposerContextReferences(body.text, (ref) => {
+    replaceComposerContextReferences(citations.length > 0 ? prompt.trim() : prompt, (ref) => {
       const available = props.context?.records.some((record) => record.contextId === ref.contextId);
       const label = available
         ? displayLabel(ref.label, ref.contextId)
@@ -3399,6 +3515,7 @@ function UserMessageContent(props: UserMessageContentProps) {
   };
   return (
     <>
+      {citations.length > 0 ? <AssistantCitationList citations={citations} /> : null}
       <UserMessageMarkdownContent
         {...props}
         text={text}

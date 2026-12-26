@@ -27703,7 +27703,6 @@
   "ceae41362a55fcb5": "Show on rows",
   "333462e0353dd2eb": "Today",
   "da2d76003ad10b3a": "Hide ticket in title",
-  "ca6c28c7b2cbbce5": "Clear",
   "96bd34d4cf7a401a": "group by date",
   "73f3511661c97bb6": "Activity heatmap",
   "cc68969039502339": "heatmap",
@@ -27715,8 +27714,6 @@
   "5d861a7e9e57cdbd": "Display",
   "736b5d324bb50d80": "Status text",
   "4ff600596266cb84": "Thread list display options",
-  "57a555ea9bc0e028": "Today",
-  "f1eb843a33b539c9": "Clear day filter",
   "257f65098e6395eb": "The microphone stopped.",
   "ef84de1d6d09d9da": "Muted",
   "40136df83a0f869d": "Live voice needs an environment's speech model. Choose one in Settings → Voice.",
@@ -27732,5 +27729,37 @@
   "30b1cadb81e203a5": "Speaking…",
   "a40a3326fc761e9d": "Minimize message",
   "364701b449086907": "Expand message",
-  "239e02315a53e240": "Message"
+  "239e02315a53e240": "Message",
+  "f1eb843a33b539c9": "Clear day filter",
+  "57a555ea9bc0e028": "Today",
+  "ca6c28c7b2cbbce5": "Clear",
+  "6f7afa24cd7fc7c1": "Thread activity",
+  "3c30f5e23124d1e5": "All dates",
+  "fcdb8acf1020c425": "Last 13 weeks",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citations"
+        ]
+      }
+    ]
+  ],
+  "ab119723b91845a3": [
+    "Citation ",
+    [
+      "number"
+    ]
+  ]
 }

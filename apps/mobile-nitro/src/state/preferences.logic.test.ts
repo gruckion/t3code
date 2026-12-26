@@ -125,6 +125,8 @@ describe("decodePreferences", () => {
         keep: [],
       },
       threadRowLayoutSetAt: "2026-11-30T10:00:00.000Z",
+      sidebarActivityHeatmap: true,
+      sidebarCompactRows: true,
       connectionTracesEnabled: false,
       threadListWorkingShelfExpanded: true,
       threadListReviewShelfExpanded: true,

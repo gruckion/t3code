@@ -27715,12 +27715,9 @@
       }
     ]
   ],
-  "f1eb843a33b539c9": "Rensa dagfilter",
   "736b5d324bb50d80": "Statustext",
   "cc68969039502339": "värmekarta",
-  "57a555ea9bc0e028": "Idag",
   "f78565db1bae9fbb": "Gruppera efter datum",
-  "ca6c28c7b2cbbce5": "Rensa",
   "d9b307729a2ddeaf": "Datornamn",
   "da2d76003ad10b3a": "Dölj ärende i titeln",
   "4ff600596266cb84": "Visningsalternativ för trådlistan",
@@ -27748,5 +27745,37 @@
   "ef84de1d6d09d9da": "Ljud av",
   "239e02315a53e240": "Meddelande",
   "364701b449086907": "Expandera meddelande",
-  "a40a3326fc761e9d": "Minimera meddelande"
+  "a40a3326fc761e9d": "Minimera meddelande",
+  "3c30f5e23124d1e5": "Alla datum",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citat"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citat"
+        ]
+      }
+    ]
+  ],
+  "fcdb8acf1020c425": "Senaste 13 veckorna",
+  "ab119723b91845a3": [
+    "Citat ",
+    [
+      "number"
+    ]
+  ],
+  "f1eb843a33b539c9": "Rensa dagfilter",
+  "57a555ea9bc0e028": "Idag",
+  "ca6c28c7b2cbbce5": "Rensa",
+  "6f7afa24cd7fc7c1": "Trådaktivitet"
 }

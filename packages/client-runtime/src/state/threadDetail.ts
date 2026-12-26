@@ -3,6 +3,10 @@ import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
+import {
+  splitAssistantCitations,
+  type AssistantCitationReference,
+} from "@t3tools/shared/assistantCitations";
 import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
@@ -60,6 +64,9 @@ const EMPTY_VISIBLE_TURN_ITEMS: OrchestrationV2ThreadProjection["visibleTurnItem
 const EMPTY_THREAD_STRUCTURE_TURN_ITEMS: ReadonlyArray<ThreadStructureVisibleTurnItem> =
   Object.freeze([]);
 const EMPTY_CHECKPOINT_SUMMARIES: ReadonlyArray<ThreadCheckpointSummary> = Object.freeze([]);
+export const emptyAssistantCitationReferencesAtom = Atom.make<
+  ReadonlyMap<string, AssistantCitationReference>
+>(new Map());
 
 /**
  * Changes when the agent may have changed the workspace, so file views and host images refresh.
@@ -972,6 +979,19 @@ export function createEnvironmentThreadDetailAtoms<E>(
     );
   });
 
+  const assistantCitationReferencesAtomFamily = Atom.family((key: string) =>
+    Atom.make((get): ReadonlyMap<string, AssistantCitationReference> => {
+      const references = new Map<string, AssistantCitationReference>();
+      for (const { item } of get(timelineVisibleTurnItemsAtomFamily(key))) {
+        if (item.type !== "user_message" || !item.text.includes("t3-citation://")) continue;
+        for (const reference of splitAssistantCitations(item.text).citations) {
+          references.set(reference.href, reference);
+        }
+      }
+      return references.size > 0 ? references : get(emptyAssistantCitationReferencesAtom);
+    }).pipe(Atom.setIdleTTL(0)),
+  );
+
   // Holds while streamed assistant or reasoning text moves; each streaming row reads
   // assistantMessageTextAtom or reasoningTextAtom directly.
   const isolatedTimelineVisibleTurnItemsAtomFamily = Atom.family((key: string) => {
@@ -1154,6 +1174,8 @@ export function createEnvironmentThreadDetailAtoms<E>(
       timelineVisibleTurnItemsAtomFamily(threadKey(ref)),
     isolatedTimelineVisibleTurnItemsAtom: (ref: ScopedThreadRef) =>
       isolatedTimelineVisibleTurnItemsAtomFamily(threadKey(ref)),
+    assistantCitationReferencesAtom: (ref: ScopedThreadRef) =>
+      assistantCitationReferencesAtomFamily(threadKey(ref)),
     assistantMessageTextAtom: (ref: ScopedThreadRef, itemId: string) =>
       assistantMessageTextAtomFamily(`${threadKey(ref)}\u0000${itemId}`),
     reasoningTextAtom: (ref: ScopedThreadRef, itemId: string) =>

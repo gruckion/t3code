@@ -41432,5 +41432,33 @@
       "min"
     ]
   ],
-  "bcf71e4ca97f320e": "Add marketplace"
+  "bcf71e4ca97f320e": "Add marketplace",
+  "2d72c0064c464437": "Ir al mensaje",
+  "ab119723b91845a3": [
+    "Cita ",
+    [
+      "number"
+    ]
+  ],
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cita"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citas"
+        ]
+      }
+    ]
+  ],
+  "2b9c5e85ef930e1e": "Comentario"
 }

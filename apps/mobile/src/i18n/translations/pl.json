@@ -33550,9 +33550,7 @@
     ],
     " nierozliczonych"
   ],
-  "57a555ea9bc0e028": "Dziś",
   "f78565db1bae9fbb": "Grupuj według daty",
-  "f1eb843a33b539c9": "Wyczyść filtr dnia",
   "73f3511661c97bb6": "Mapa aktywności",
   "ceae41362a55fcb5": "Pokaż w wierszach",
   "da2d76003ad10b3a": "Ukryj zgłoszenie w tytule",
@@ -33605,7 +33603,6 @@
     ]
   ],
   "57bd94f6f6554806": "Kompaktowe wiersze",
-  "ca6c28c7b2cbbce5": "Wyczyść",
   "027122edb0efe04d": "Wczoraj",
   "736b5d324bb50d80": "Tekst stanu",
   "5dffebcef78e85e0": "Zeszły tydzień",
@@ -33633,5 +33630,49 @@
   "7777229329a92acb": "Wycisz mikrofon",
   "a40a3326fc761e9d": "Zminimalizuj wiadomość",
   "239e02315a53e240": "Wiadomość",
-  "364701b449086907": "Rozwiń wiadomość"
+  "364701b449086907": "Rozwiń wiadomość",
+  "3c30f5e23124d1e5": "Wszystkie daty",
+  "f1eb843a33b539c9": "Wyczyść filtr dnia",
+  "57a555ea9bc0e028": "Dziś",
+  "ca6c28c7b2cbbce5": "Wyczyść",
+  "6f7afa24cd7fc7c1": "Aktywność wątków",
+  "fcdb8acf1020c425": "Ostatnie 13 tygodni",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cytat"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " cytaty"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " cytatów"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " cytatu"
+        ]
+      }
+    ]
+  ],
+  "ab119723b91845a3": [
+    "Cytat ",
+    [
+      "number"
+    ]
+  ]
 }

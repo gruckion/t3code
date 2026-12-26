@@ -41212,5 +41212,33 @@
   "b848773fd942cc02": "Install",
   "bd80cbc022d1983b": "more plugin status line",
   "a546303645b40421": "Marketplace source",
-  "aeae9d7b223af7fd": "No mods installed"
+  "aeae9d7b223af7fd": "No mods installed",
+  "2b9c5e85ef930e1e": "Commentaire",
+  "ab119723b91845a3": [
+    "Citation ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "Aller au message",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " citation"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " citations"
+        ]
+      }
+    ]
+  ]
 }

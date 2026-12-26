@@ -41392,5 +41392,33 @@
     [
       "name"
     ]
+  ],
+  "2b9c5e85ef930e1e": "Kommentar",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " Zitat"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " Zitate"
+        ]
+      }
+    ]
+  ],
+  "2d72c0064c464437": "Zur Nachricht",
+  "ab119723b91845a3": [
+    "Zitat ",
+    [
+      "number"
+    ]
   ]
 }

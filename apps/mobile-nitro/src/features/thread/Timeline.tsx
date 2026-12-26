@@ -55,9 +55,9 @@ import type { ThreadGuestMessage } from "@t3tools/contracts/guestShare";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { isThreadMoveMessage } from "@t3tools/contracts/orchestratorMcp";
 import {
-  assistantCitationLabel,
   assistantCitationsToPlainText,
-  collectAssistantCitations,
+  splitAssistantCitations,
+  type AssistantCitationReference,
 } from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { blankCodexQuestionFences } from "@t3tools/shared/codexQuestionBlocks";
@@ -95,8 +95,9 @@ import { VoiceMessage } from "./AttachmentStrip.tsx";
 import {
   FileQuoteCard,
   goToCitedMessage,
-  openAssistantCitationSheet,
+  citationCountLabel,
   citeSelection,
+  openAssistantCitationReferences,
   openQuoteAssistantMessageSheet,
 } from "./AssistantCitationSheet.tsx";
 import { ForkButton } from "./ForkButton.tsx";
@@ -497,9 +498,53 @@ export function isAutomationMessage(
   );
 }
 
+function UserMessageCitationList(props: {
+  readonly citations: ReadonlyArray<AssistantCitationReference>;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const { threadRef } = useActions();
+  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const citationLabel = m(citationCountLabel(props.citations.length));
+  return props.citations.length > 0 ? (
+    <View layout={{ flexDirection: "row", justifyContent: "flex-end" }}>
+      <Pressable
+        onPress={() =>
+          openAssistantCitationReferences(props.citations, citationLabel, (citation) =>
+            goToCitedMessage(navigation, threadRef, citation),
+          )
+        }
+        layout={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 4,
+          paddingLeft: 8,
+          paddingRight: 8,
+          paddingTop: 4,
+          paddingBottom: 4,
+        }}
+        style={{
+          background: colorWithAlpha(theme.foreground, 0x20 / 255),
+          cornerRadius: 10,
+        }}
+      >
+        <Icon name="text.bubble" size={11} color={theme.foreground} />
+        <Text
+          fontSize={12}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={1}
+          iosRenderer="label"
+        >
+          {citationLabel}
+        </Text>
+      </Pressable>
+    </View>
+  ) : null;
+}
+
 function UserMessageBubbleContent(props: {
   readonly threadRef: ScopedThreadRef;
-  readonly citations: ReturnType<typeof collectAssistantCitations>;
   readonly bubbleAttachments: ReadonlyArray<ChatAttachment>;
   readonly inlineAttachmentIds: ReadonlySet<string>;
   readonly bubbleViews: Map<string, NativeView>;
@@ -514,51 +559,11 @@ function UserMessageBubbleContent(props: {
   /** Inherited history (a side chat's parent) resolves its links in the thread it was sent in. */
   readonly reply: OrchestrationV2ProjectedTurnItem | undefined;
 }) {
-  const { workspaceRoot, threadRef } = useActions();
-  const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
+  const { workspaceRoot } = useActions();
   const theme = useTheme();
   const bubbleImages = props.bubbleAttachments.filter(isImageAttachment);
   return (
     <>
-      {props.citations.length > 0 ? (
-        <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-          {props.citations.map((match) => (
-            <Pressable
-              key={`${match.start}:${match.end}`}
-              onPress={() =>
-                openAssistantCitationSheet({
-                  citation: match.citation,
-                  onOpenThread: (target) => goToCitedMessage(navigation, threadRef, target),
-                })
-              }
-              layout={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                paddingLeft: 8,
-                paddingRight: 8,
-                paddingTop: 4,
-                paddingBottom: 4,
-              }}
-              style={{
-                background: colorWithAlpha(theme.userBubbleForeground, 0x20 / 255),
-                cornerRadius: 10,
-              }}
-            >
-              <Icon name="text.bubble" size={11} color={theme.userBubbleForeground} />
-              <Text
-                fontSize={12}
-                fontWeight="medium"
-                color={theme.userBubbleForeground}
-                numberOfLines={1}
-                iosRenderer="label"
-              >
-                {assistantCitationLabel(match.citation)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
       {props.bubbleAttachments.map((attachment) =>
         isImageAttachment(attachment) ? (
           <AttachmentImage
@@ -675,7 +680,7 @@ const AutomationMessage = memo(function AutomationMessage(props: {
     withSecretNames(presentation.text),
     message.context?.records,
   );
-  const citations = collectAssistantCitations(body.text);
+  const { citations } = splitAssistantCitations(body.text);
   const withoutRefs = replaceComposerContextReferences(
     body.text,
     (reference) => reference.label || reference.kind,
@@ -731,9 +736,9 @@ const AutomationMessage = memo(function AutomationMessage(props: {
           </Pressable>
           {props.expanded && hasBody ? (
             <View layout={AUTOMATION_BODY_LAYOUT}>
+              <UserMessageCitationList citations={citations} />
               <UserMessageBubbleContent
                 threadRef={threadRef}
-                citations={citations}
                 bubbleAttachments={attachments}
                 inlineAttachmentIds={inlineAttachmentIds}
                 bubbleViews={bubbleViews}
@@ -819,7 +824,7 @@ const UserMessage = memo(function UserMessage(props: {
     ),
     message.context?.records,
   );
-  const citations = collectAssistantCitations(body.text);
+  const { citations } = splitAssistantCitations(body.text);
   // Context chips, such as review comments, read as their labels.
   const withoutRefs = replaceComposerContextReferences(
     body.text,
@@ -890,8 +895,9 @@ const UserMessage = memo(function UserMessage(props: {
             download
           />
         ))}
+        <UserMessageCitationList citations={citations} />
         {fileCards === null &&
-        (text.length > 0 || hasAttachments || citations.length > 0 || body.quotes.length > 0) ? (
+        (text.length > 0 || hasAttachments || body.quotes.length > 0) ? (
           <View
             layout={voiceOnly ? { gap: 8 } : USER_BUBBLE_LAYOUT}
             style={voiceOnly ? undefined : styles.userBubble}
@@ -929,7 +935,6 @@ const UserMessage = memo(function UserMessage(props: {
             ))}
             <UserMessageBubbleContent
               threadRef={threadRef}
-              citations={citations}
               bubbleAttachments={bubbleAttachments}
               inlineAttachmentIds={inlineAttachmentIds}
               bubbleViews={bubbleViews}

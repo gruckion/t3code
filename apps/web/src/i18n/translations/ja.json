@@ -37361,5 +37361,27 @@
       "v": "v"
     }
   ],
-  "bd80cbc022d1983b": "more plugin status line"
+  "bd80cbc022d1983b": "more plugin status line",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [
+          [
+            "count"
+          ],
+          " 件の引用"
+        ]
+      }
+    ]
+  ],
+  "ab119723b91845a3": [
+    "引用 ",
+    [
+      "number"
+    ]
+  ],
+  "2d72c0064c464437": "メッセージへ移動",
+  "2b9c5e85ef930e1e": "コメント"
 }

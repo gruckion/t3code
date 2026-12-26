@@ -49242,5 +49242,45 @@
     }
   ],
   "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
-  "cb274898a9dd146a": "more plugin status lines"
+  "cb274898a9dd146a": "more plugin status lines",
+  "2d72c0064c464437": "Przejdź do wiadomości",
+  "db6a283902ee7d3f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " cytat"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " cytaty"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " cytatów"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " cytatu"
+        ]
+      }
+    ]
+  ],
+  "ab119723b91845a3": [
+    "Cytat ",
+    [
+      "number"
+    ]
+  ],
+  "2b9c5e85ef930e1e": "Komentarz"
 }

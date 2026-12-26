@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/global-date --Fixed local instants keep the day and week boundary assertions deterministic.
 import { describe, expect, it } from "vite-plus/test";
 import {
+  activityDaysByMonth,
   buildActivityHeatmap,
   groupThreadsByDate,
   shortIssueKey,
@@ -49,6 +50,20 @@ describe("groupThreadsByDate", () => {
 });
 
 describe("buildActivityHeatmap", () => {
+  it("offers only days with activity, newest first within each month", () => {
+    const heatmap = buildActivityHeatmap([at(11, 3), at(11, 9), at(11, 9), at(10, 30)], NOW, 1);
+    expect(activityDaysByMonth(heatmap)).toEqual([
+      {
+        monthStartMs: at(11, 1, 0),
+        days: [
+          { dayStartMs: at(11, 9, 0), count: 2 },
+          { dayStartMs: at(11, 3, 0), count: 1 },
+        ],
+      },
+      { monthStartMs: at(10, 1, 0), days: [{ dayStartMs: at(10, 30, 0), count: 1 }] },
+    ]);
+  });
+
   it("counts threads per local day in whole weeks ending with today", () => {
     const heatmap = buildActivityHeatmap(
       [at(11, 9, 1), at(11, 9, 23), at(11, 7), at(8, 1), null],
