@@ -17,6 +17,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type ModUiAskAnswer, ModUiPush } from "@t3tools/contracts/modUi";
 import {
   type OrchestrationV2HistoricalMessage,
   OrchestrationV2AppThread,
@@ -264,6 +265,13 @@ export const ProviderAdapterEvent = Schema.Union([
     snapshot: Schema.optional(
       Schema.declare<() => string>((value): value is () => string => typeof value === "function"),
     ),
+  }),
+  /** Unpersisted Claude Code mod UI push or host ask; only live clients of the thread see it. */
+  Schema.Struct({
+    type: Schema.Literal("mod_ui.pushed"),
+    driver: ProviderDriverKind,
+    threadId: ThreadId,
+    push: ModUiPush,
   }),
   /** Unpersisted predicted next prompt for the run; empty `text` withdraws it. */
   Schema.Struct({
@@ -883,6 +891,32 @@ export interface ProviderAdapterMcpApps {
 }
 
 /**
+ * A Claude Code mod surface. `request` sends one `ui_*` control request (snake_case body; the
+ * adapter adds `surface` and `client_id`) and resolves to the CLI's raw answer, which the
+ * caller decodes. `answer` settles a host ask the adapter pushed as `mod_ui.pushed`.
+ */
+export interface ProviderAdapterModUi {
+  readonly request: (input: {
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly request: { readonly subtype: `ui_${string}`; readonly [field: string]: unknown };
+  }) => Effect.Effect<unknown, ProviderAdapterError>;
+  readonly answer: (input: {
+    readonly askId: string;
+    readonly answer: ModUiAskAnswer;
+  }) => Effect.Effect<void>;
+  /**
+   * Starts the thread's CLI without a turn, so a page that opens the thread draws its mods, as
+   * Desktop does for an open session. Does nothing while the session runs a process.
+   */
+  readonly wake: (input: {
+    readonly appThread: OrchestrationV2AppThread;
+    readonly providerThread: OrchestrationV2ProviderThread;
+    readonly modelSelection: ModelSelection;
+    readonly runtimePolicy: ProviderAdapterRuntimePolicy;
+  }) => Effect.Effect<void, ProviderAdapterError>;
+}
+
+/**
  * Signs one of the session's MCP servers in. `start` returns the page to approve
  * on; `complete` takes the address the browser was sent back to afterwards,
  * usually a localhost page that may sit on another machine, and finishes here.
@@ -1168,6 +1202,8 @@ export interface ProviderAdapterSessionRuntime {
   }) => Effect.Effect<{ readonly feedbackId: string }, ProviderAdapterError>;
   /** Absent means non-interactive apps with plain tool rows. */
   readonly mcpApps?: ProviderAdapterMcpApps;
+  /** Absent for every agent without Claude Code's mod UI protocol. */
+  readonly modUi?: ProviderAdapterModUi;
   /** Absent when the agent has no way to sign an MCP server in. */
   readonly mcpSignIn?: ProviderAdapterMcpSignIn;
   readonly rollbackThread: (

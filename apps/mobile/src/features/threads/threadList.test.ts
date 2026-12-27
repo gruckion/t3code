@@ -849,6 +849,80 @@ describe("buildThreadListRowItems", () => {
   });
 });
 
+describe("group by date", () => {
+  it("lists Active newest first under its header and date headers, ignoring the stored order and Pinned", () => {
+    const threads = [
+      makeThread({
+        id: ThreadId.make("pinned"),
+        title: "pinned",
+        pinnedAt: NOW,
+        updatedAt: "2026-06-01T12:00:00.000Z",
+      }),
+      makeThread({
+        id: ThreadId.make("older"),
+        title: "older",
+        activeOrderKey: "a0",
+        updatedAt: "2026-05-30T12:00:00.000Z",
+      }),
+      makeThread({
+        id: ThreadId.make("newer"),
+        title: "newer",
+        activeOrderKey: "a1",
+        updatedAt: "2026-06-01T23:00:00.000Z",
+      }),
+      makeThread({
+        id: ThreadId.make("settled"),
+        title: "settled",
+        settledOverride: "settled",
+        settledAt: "2026-06-01T22:00:00.000Z",
+      }),
+    ];
+    const build = (sortByActivity: boolean) => {
+      const layout = buildThreadListItems({
+        threads,
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        sortByActivity,
+      });
+      return buildThreadListRowItems({
+        items: layout.items,
+        pendingTasks: [],
+        settledCount: layout.settledCount,
+        settledShelfHeaderIndex: layout.settledShelfHeaderIndex,
+        activeByTimeIndex: layout.activeByTimeIndex,
+        dateGrouping: { nowMs: Date.parse(NOW), weekStartsOn: 1, locale: "en" },
+      }).map((item) =>
+        item.type === "list-thread"
+          ? item.item.thread.id
+          : item.type === "list-date-header"
+            ? item.key
+            : item.type,
+      );
+    };
+
+    expect(build(false)).toEqual([
+      "pinned",
+      "older",
+      "newer",
+      "list-settled-shelf",
+      expect.stringMatching(/^list-date:/),
+      "settled",
+    ]);
+    const sorted = build(true);
+    expect(sorted.filter((key) => !key.startsWith("list-"))).toEqual([
+      "pinned",
+      "newer",
+      "older",
+      "settled",
+    ]);
+    expect(sorted.slice(0, 2)).toEqual(["pinned", "list-active-header"]);
+    const headers = sorted.filter((key) => key.startsWith("list-date:"));
+    expect(headers).toHaveLength(3);
+    expect(new Set(headers).size).toBe(3);
+  });
+});
+
 describe("pending mobile thread moves", () => {
   function fixture(section: "active" | "pinned" = "active") {
     const rows = ["a", "b", "c"].map((id, index) =>
@@ -1379,6 +1453,88 @@ describe("Working section beta", () => {
     const off = build({ workingShelfEnabled: false });
     expect(ids(off)).toContain("working");
     expect(off.workingCount).toBe(0);
+  });
+
+  it("parks quiet pull request threads in review between Working and Snoozed", () => {
+    const inReview = makeThread({
+      id: ThreadId.make("in-review"),
+      title: "in-review",
+      lastVisitedAt: NOW,
+      pullRequests: [
+        {
+          host: "github.com",
+          repository: "acme/app",
+          number: 7,
+          url: "https://github.com/acme/app/pull/7",
+          source: "created",
+          linkedAt: "2026-06-01T00:00:00.000Z",
+          stack: null,
+          snapshot: {
+            state: "open",
+            title: "Add billing pause",
+            headBranch: "billing-pause",
+            baseBranch: "main",
+            isDraft: false,
+            updatedAt: "2026-06-01T12:00:00.000Z",
+            syncedAt: "2026-06-01T12:00:00.000Z",
+            checksState: "passing",
+            reviewDecision: "review-required",
+          },
+        },
+      ],
+    });
+    const reviewBuild = (input: Partial<Parameters<typeof buildThreadListItems>[0]> = {}) =>
+      build({
+        threads: [
+          makeThread({ id: ThreadId.make("active"), title: "active" }),
+          makeThread({ id: ThreadId.make("working"), title: "working", runtime: running }),
+          inReview,
+          makeThread({
+            id: ThreadId.make("snoozed"),
+            title: "snoozed",
+            snoozedUntil: "2026-06-03T09:00:00.000Z",
+            snoozedAt: "2026-06-01T12:00:00.000Z",
+          }),
+        ],
+        workingShelfExpanded: true,
+        snoozedShelfExpanded: true,
+        ...input,
+      });
+    const layout = reviewBuild({ reviewShelfExpanded: true });
+    expect(layout.reviewCount).toBe(1);
+    const items = buildThreadListRowItems({
+      items: layout.items,
+      pendingTasks: [],
+      workingCount: layout.workingCount,
+      workingShelfExpanded: true,
+      workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
+      reviewCount: layout.reviewCount,
+      reviewShelfExpanded: true,
+      reviewShelfHeaderIndex: layout.reviewShelfHeaderIndex,
+      snoozedCount: layout.snoozedCount,
+      snoozedShelfExpanded: true,
+      snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
+    });
+    expect(
+      items.map((item) => (item.type === "list-thread" ? item.item.thread.id : item.type)),
+    ).toEqual([
+      "active",
+      "list-working-shelf",
+      "working",
+      "list-review-shelf",
+      "in-review",
+      "list-snoozed-shelf",
+      "snoozed",
+    ]);
+
+    expect(ids(reviewBuild())).not.toContain("in-review");
+    expect(ids(reviewBuild({ selectedThreadKey: `${environmentId}:in-review` }))).toContain(
+      "in-review",
+    );
+
+    const off = reviewBuild({ workingShelfEnabled: false });
+    expect(off.reviewCount).toBe(0);
+    expect(ids(off)).toContain("in-review");
   });
 });
 

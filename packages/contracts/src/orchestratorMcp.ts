@@ -30,6 +30,7 @@ import {
 } from "./scheduledTask.ts";
 import { ProviderInteractionMode, ProviderRequestKind, RuntimeMode } from "./providerPolicy.ts";
 import { PullRequestState } from "./pullRequest.ts";
+import { RelayAgentAwarenessPhase } from "./relay.ts";
 import {
   ThreadLinkedPullRequest,
   ThreadPullRequestKey,
@@ -519,6 +520,12 @@ export const OrchestratorMcpThreadListItem = Schema.Struct({
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   /** Set on archived threads only. */
   archivedAt: Schema.optional(IsoDateTime),
+  /** What the thread needs from the user now. Absent when idle, or from older servers. */
+  attention: Schema.optional(RelayAgentAwarenessPhase),
+  /** Approvals and questions waiting on an answer. Absent when none. */
+  pendingRequestCount: Schema.optional(NonNegativeInt),
+  /** Start of the newest assistant message as plain text. Absent when none. */
+  lastAssistantSnippet: Schema.optional(Schema.String),
   itemCount: NonNegativeInt,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,

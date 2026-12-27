@@ -9,7 +9,7 @@ import {
 import * as Dialog from "../../components/ui/Dialog";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { COMPOSER_CONTEXT_MAX_RECORDS } from "@t3tools/contracts/composerContext";
-import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProvider, ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import {
   type ComposerEnvironmentCandidate,
@@ -231,8 +231,10 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Start a fresh session")),
     });
   }
+  const providerItems: Array<{ readonly rank: number; readonly item: ComposerCommandItem }> = [];
   for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
-    if (!foldSearchText(command.name).includes(query)) continue;
+    const name = foldSearchText(command.name);
+    if (!name.includes(query)) continue;
     if (command.name.toLowerCase() === "fork") continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
@@ -246,15 +248,30 @@ export function buildComposerSlashCommandItems(
     ) {
       continue;
     }
-    items.push({
-      id: `pcmd:${command.name}`,
-      type: "provider-slash-command",
-      command,
-      label: `/${command.name}`,
-      description: command.description ?? "",
+    providerItems.push({
+      // A live session lists hundreds of commands: `/work` must not sink below `/tdd-workflows`.
+      rank: name === query ? 0 : name.startsWith(query) ? 1 : 2,
+      item: {
+        id: `pcmd:${command.name}`,
+        type: "provider-slash-command",
+        command,
+        label: `/${command.name}`,
+        description: command.description ?? "",
+      },
     });
   }
-  return items;
+  providerItems.sort((left, right) => left.rank - right.rank);
+  return [...items, ...providerItems.map(({ item }) => item)];
+}
+
+/** A live Claude session's mod commands first; a provider command they rename drops out. */
+function withModCommands(
+  modCommands: ReadonlyArray<ServerProviderSlashCommand> | null,
+  commands: ReadonlyArray<ServerProviderSlashCommand>,
+): ReadonlyArray<ServerProviderSlashCommand> {
+  if (modCommands === null) return commands;
+  const names = new Set(modCommands.map((command) => command.name));
+  return [...modCommands, ...commands.filter((command) => !names.has(command.name))];
 }
 
 export function buildComposerModelItems(
@@ -336,6 +353,7 @@ export function useComposerCommandMenu({
   pullRequestRepository = null,
   threadPullRequests,
   selectedProviderStatus,
+  modCommands,
   hasThread,
   hasCompactableConversation,
   offersUsageLimits = false,
@@ -365,6 +383,8 @@ export function useComposerCommandMenu({
   readonly pullRequestRepository?: string | null;
   readonly threadPullRequests?: ReadonlyArray<ThreadPullRequestLink>;
   readonly selectedProviderStatus: ServerProvider | null;
+  /** A live Claude session's commands, mods' included; null until it lists them. */
+  readonly modCommands: ReadonlyArray<ServerProviderSlashCommand> | null;
   readonly hasThread: boolean;
   readonly hasCompactableConversation: boolean;
   readonly offersUsageLimits?: boolean;
@@ -534,7 +554,10 @@ export function useComposerCommandMenu({
             ? {
                 ...selectedProviderStatus,
                 slashCommands: getProviderSlashCommandsForSlashMenu(
-                  resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
+                  withModCommands(
+                    modCommands,
+                    resolveProviderSlashCommandsForCwd(selectedProviderStatus, projectCwd),
+                  ),
                   visibleSkills,
                   selectedProviderStatus.driver,
                 ),

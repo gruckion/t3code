@@ -399,6 +399,7 @@ export interface ThreadRowContext {
   /** The typed search, which titles bold at once; searchQuery lags it until messages answer. */
   readonly titleQuery: string;
   readonly rowLayout: SidebarRowLayout;
+  readonly compactRows?: boolean;
   readonly threadSwipes: ThreadSwipePreferences;
   readonly selected: boolean;
   readonly selectionMode: boolean;
@@ -1659,6 +1660,12 @@ function ThreadListRowView(props: ThreadRowData) {
   preloadRowIcons(theme, tone);
   const inFolder = variant === "folder";
   const folderCard = inFolder ? threadCardStatus(thread, item.item.wokeAt, context) : null;
+  const grouped = outline !== undefined;
+  const compact = context.compactRows === true && variant === "card" && !grouped;
+  const compactStatus = compact ? threadCardStatus(thread, item.item.wokeAt, context) : null;
+  const compactStatusColor = compactStatus?.showsWoke
+    ? theme.working
+    : compactStatus?.entry?.color(theme);
   const syncDimmed =
     context.syncing === true &&
     (folderCard?.syncDimmed ?? resolveThreadListRowStatus(thread) === "ready");
@@ -1667,19 +1674,19 @@ function ThreadListRowView(props: ThreadRowData) {
     variant === "card" &&
     !isDefaultSidebarRowLayout(context.rowLayout, MOBILE_DEFAULT_STORED_LAYOUT);
   const showsSlimIssues =
-    variant !== "card" &&
+    (variant !== "card" || compact) &&
     firstIssue !== undefined &&
     !context.rowLayout.hidden.some((token) => token.id === "issues");
   const showsSlimProjectIcon = !context.rowLayout.hidden.some(
     (token) => token.id === "projectIcon",
   );
-  const grouped = outline !== undefined;
   const replacesProjectIcon =
     selectionMode &&
     !grouped &&
     project !== null &&
     (variant === "card"
-      ? !usesCustomLayout ||
+      ? compact ||
+        !usesCustomLayout ||
         (["top", "middle", "bottom"] as const).some((line) =>
           context.rowLayout[line].some((token) => token.id === "projectIcon"),
         )
@@ -1689,7 +1696,7 @@ function ThreadListRowView(props: ThreadRowData) {
     ? sidebarPane
       ? SIDEBAR_GROUP_CARD_CONTAINER_LAYOUT
       : GROUP_CARD_CONTAINER_LAYOUT
-    : variant === "card"
+    : variant === "card" && !compact
       ? sidebarPane
         ? SIDEBAR_CARD_CONTAINER_LAYOUT
         : CARD_CONTAINER_LAYOUT
@@ -1749,6 +1756,12 @@ function ThreadListRowView(props: ThreadRowData) {
         }
         style={syncStyle}
       >
+        {compactStatusColor === undefined ? null : (
+          <View
+            layout={{ width: 7, height: 7 }}
+            style={{ background: compactStatusColor, cornerRadius: 4 }}
+          />
+        )}
         {replacesProjectIcon ? (
           selectionCheckbox
         ) : (
@@ -1777,7 +1790,8 @@ function ThreadListRowView(props: ThreadRowData) {
               lineHeight={TITLE_LINE_HEIGHT}
               fontWeight={inFolder && !folderCard?.recede ? "medium" : "regular"}
               color={
-                tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
+                tone.status ??
+                (compact || (inFolder && !folderCard?.muteTitle) ? tone.foreground : tone.muted)
               }
               numberOfLines={1}
               iosRenderer="core-text"
@@ -1789,7 +1803,8 @@ function ThreadListRowView(props: ThreadRowData) {
             <HighlightedTitle
               parts={folderTitleParts}
               color={
-                tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
+                tone.status ??
+                (compact || (inFolder && !folderCard?.muteTitle) ? tone.foreground : tone.muted)
               }
               style={regenerating || folderCard?.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}
             />
@@ -1926,8 +1941,8 @@ function ThreadListRowView(props: ThreadRowData) {
     <SwipeActions
       actions={swipeActionSpecs}
       hasActions={canSwipe}
-      compact={variant !== "card"}
-      resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${canSwipe}:${customButtons?.primary}:${customButtons?.secondary}`}
+      compact={variant !== "card" || compact}
+      resetKey={`${thread.environmentId}:${thread.id}:${variant}:${compact}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${canSwipe}:${customButtons?.primary}:${customButtons?.secondary}`}
       background={
         sidebarPane ? theme.drawer : context.selected ? theme.splitSelection : theme.screen
       }

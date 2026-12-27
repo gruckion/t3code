@@ -4,14 +4,22 @@ import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { buildFileLinkParentSuffixByPath, fileLinkLabel } from "@t3tools/shared/fileLinks";
 import { isMarkdownFileLinkLabel } from "@t3tools/shared/markdownLinks";
 import { THREAD_FIND_BLOCK_TAGS } from "@t3tools/shared/threadFindBlockTags";
+import { useGT } from "gt-react";
 import type { Nodes, Root } from "hast";
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 
 import { markdownFileChips, type MarkdownLinkBase } from "~/components/chat/markdownFileChips";
 import { renderedMarkdownFragmentId } from "~/components/chat/markdownFragments";
 import { hastPlainTextDeep } from "~/components/chat/markdownHast.logic";
+import { toastReadAloudError } from "~/components/chat/ReadAloudButton";
 import { Spinner } from "~/components/ui/spinner";
 import { type MarkdownFileLinkMeta, normalizeMarkdownLinkHrefKey } from "~/markdown-links";
+import {
+  clearReadAloudHover,
+  hoverReadAloudWord,
+  jumpReadAloudOnClick,
+  readAloudHighlightRoot,
+} from "~/speech/readAloudHighlight";
 import { serverEnvironment } from "~/state/server";
 import { FileMarkdownPreview, fileMarkdownBaseDir } from "./FileMarkdownPreview";
 import { selectRenderedContentOnSelectAll } from "./fileSurfaceChrome";
@@ -231,8 +239,11 @@ export function ChunkedMarkdown(props: {
   readonly onTaskListChange?:
     | ((input: { readonly markerOffset: number; readonly checked: boolean }) => void)
     | undefined;
+  /** The file's read-aloud id and the Markdown it reads, so the reading is highlighted here. */
+  readonly readAloud?: { readonly id: string; readonly text: string } | undefined;
 }) {
-  const { text, pieces } = props;
+  const { text, pieces, readAloud } = props;
+  const gt = useGT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const selectedRows = useSelectedRowIndices(container);
@@ -323,12 +334,26 @@ export function ChunkedMarkdown(props: {
         containerRef.current = node;
         setContainer(node);
         if (!node) return;
+        const releaseHighlight = readAloud && readAloudHighlightRoot(readAloud.id)(node);
         // Native Select All selects the whole page, so the copy event fires outside the preview.
         const { ownerDocument } = node;
         const copyWholeFile = (event: ClipboardEvent) => copyEnclosedMarkdown(event, node, text);
         ownerDocument.addEventListener("copy", copyWholeFile);
-        return () => ownerDocument.removeEventListener("copy", copyWholeFile);
+        return () => {
+          ownerDocument.removeEventListener("copy", copyWholeFile);
+          releaseHighlight?.();
+        };
       }}
+      {...(readAloud && {
+        onMouseMove: (event: ReactMouseEvent) =>
+          hoverReadAloudWord(readAloud.id, event.nativeEvent),
+        onMouseLeave: () => clearReadAloudHover(readAloud.id),
+        onClick: (event: ReactMouseEvent) => {
+          const reading = jumpReadAloudOnClick(readAloud.id, readAloud.text, event.nativeEvent);
+          if (reading)
+            void reading.then(() => toastReadAloudError(readAloud.id, gt`Could not read aloud`));
+        },
+      })}
       className="flex min-h-0 flex-1 flex-col"
       onClickCapture={handleFragmentClickCapture}
       onKeyDown={selectRenderedContentOnSelectAll}
@@ -371,7 +396,11 @@ export function ChunkedMarkdown(props: {
         contentContainerClassName="py-5"
         ListFooterComponent={props.loading ? spinner : null}
         renderItem={({ item, index }) => (
-          <div className="pb-5" data-markdown-find-row={index}>
+          <div
+            className="pb-5"
+            data-markdown-find-row={index}
+            data-speech-base={item.plainText === undefined ? item.start : "none"}
+          >
             {item.plainText === undefined ? (
               <FileMarkdownPreview
                 piece={item}

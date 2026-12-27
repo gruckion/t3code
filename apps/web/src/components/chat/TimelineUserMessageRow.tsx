@@ -29,6 +29,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { splitAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { memo, use, useState, type ReactNode } from "react";
 import {
@@ -108,6 +109,7 @@ import { loneVideoFrame } from "@t3tools/client-runtime/lone-video-frame";
 import { linkPastedSecretReferences } from "@t3tools/client-runtime/secret-request";
 import { SavedSecretChip } from "./SavedSecretChip";
 import { UserMessageContextReferenceChip } from "./UserMessageContextChips";
+import { AssistantCitationList } from "./AssistantCitationChip";
 import {
   LONE_IMAGE_MIN_SIDE_PX,
   LONE_VIDEO_LIMITS,
@@ -760,6 +762,13 @@ function UserTimelineRow({
     senderTitle || gt({ context: "sender of a message from another agent" })`Agent`;
   const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
   const body = splitUserMessageFileQuotes(resolvedContext.text, resolvedContext.records);
+  const { text: prompt, citations } = splitAssistantCitations(body.text);
+  const citationsOnly =
+    citations.length > 0 &&
+    prompt.trim().length === 0 &&
+    body.quotes.length === 0 &&
+    (row.message.attachments?.length ?? 0) === 0 &&
+    !folded;
   const annotationImages = new Map(
     resolvedContext.records.flatMap((candidate) => {
       const record = asKnownContextRecord(candidate);
@@ -1227,16 +1236,18 @@ function UserTimelineRow({
           />
         </div>
       ) : null}
+      {citations.length > 0 ? <AssistantCitationList citations={citations} /> : null}
       <div
         className={cn(
           "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
           (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
-          userMessage.attribution === "guest"
-            ? guestBubbleClassName(false)
-            : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+          !citationsOnly &&
+            (userMessage.attribution === "guest"
+              ? guestBubbleClassName(false)
+              : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message"),
+          !citationsOnly && !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
@@ -1402,7 +1413,7 @@ function UserTimelineRow({
               {fileCardsOnly || audioOnly ? null : (
                 <div onCopyCapture={onBodyCopyCapture}>
                   <CollapsibleUserMessageBody
-                    text={body.text}
+                    text={citations.length > 0 ? prompt.trim() : prompt}
                     quotes={body.quotes}
                     renderContextReference={renderContextReference}
                     skills={ctx.skills}

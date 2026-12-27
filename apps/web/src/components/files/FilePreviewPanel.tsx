@@ -126,6 +126,9 @@ import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
 import { ChunkedMarkdown } from "./ChunkedMarkdown";
 import { markdownPieces } from "./markdownPieces";
+import { FileReadAloudBar, ReadFileAloudAction } from "./FileReadAloud";
+import { fileReadAloudId } from "@t3tools/client-runtime/read-aloud";
+import { maskMarkdownFrontmatter } from "@t3tools/shared/markdownFrontmatter";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
 import {
   type FileCommentAnnotationEntry,
@@ -1543,16 +1546,21 @@ function RenderedMarkdownSurface({
         changeFileSaveSession(saveTarget, nextContents);
       };
 
+  const readAloudId = fileReadAloudId(environmentId, cwd, relativePath);
   return (
-    <ChunkedMarkdown
-      text={contents}
-      pieces={markdownPieces(contents, math)}
-      cwd={cwd}
-      relativePath={relativePath}
-      threadRef={threadRef}
-      workspaceMutationId={workspaceMutationId}
-      onTaskListChange={onTaskListChange}
-    />
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <ChunkedMarkdown
+        text={contents}
+        pieces={markdownPieces(contents, math)}
+        cwd={cwd}
+        relativePath={relativePath}
+        threadRef={threadRef}
+        workspaceMutationId={workspaceMutationId}
+        onTaskListChange={onTaskListChange}
+        readAloud={{ id: readAloudId, text: maskMarkdownFrontmatter(contents) }}
+      />
+      <FileReadAloudBar id={readAloudId} />
+    </div>
   );
 }
 
@@ -2062,6 +2070,12 @@ function FilePreviewPanelContent({
               openInCwdIsFile={file.isFile}
               compact
               fileManagerAction={fileManagerAction}
+            />
+          ) : null}
+          {isMarkdown && renderMarkdown && relativePath && file.data ? (
+            <ReadFileAloudAction
+              id={fileReadAloudId(environmentId, cwd, relativePath)}
+              text={maskMarkdownFrontmatter(file.data.contents)}
             />
           ) : null}
           {showsRawText ? (

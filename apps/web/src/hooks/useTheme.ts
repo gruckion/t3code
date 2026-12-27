@@ -129,6 +129,8 @@ let lastSnapshot: ThemeSnapshot | null = null;
 let lastDesktopTheme: "light" | "dark" | "system" | null = null;
 let lastAppliedTheme: ThemeSnapshot | null = null;
 let loggedThemeReadFailure = false;
+/** A Claude mod theme's mode while its thread is open (Desktop's `overrideColorScheme`). */
+let modColorScheme: "light" | "dark" | null = null;
 
 function emitChange() {
   for (const listener of listeners) listener();
@@ -419,13 +421,9 @@ function readSnapshot({
   const systemDark = followSystem ? getSystemDark() : false;
   const themeHalves = readStoredThemeHalves(onReadFailure);
 
-  const resolvedTheme = resolveThemeAppearance(
-    theme,
-    systemDark,
-    followSystem,
-    appearanceMode,
-    themeHalves,
-  );
+  const resolvedTheme =
+    modColorScheme ??
+    resolveThemeAppearance(theme, systemDark, followSystem, appearanceMode, themeHalves);
   if (
     lastSnapshot &&
     lastSnapshot.theme === theme &&
@@ -643,6 +641,13 @@ function clearThemeHalves(): boolean {
   applyTheme(readSnapshot(), { suppressTransitions: true });
   emitChange();
   return true;
+}
+
+/** Shows the app in a mod theme's mode, or the person's own again for null. */
+export function setModColorScheme(scheme: "light" | "dark" | null): void {
+  if (scheme === modColorScheme) return;
+  modColorScheme = scheme;
+  refreshTheme();
 }
 
 export function refreshTheme({ preservePreview = false } = {}): void {

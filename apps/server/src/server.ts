@@ -10,6 +10,7 @@ import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReact
 import * as AgentPullRequestEnds from "./orchestration-v2/AgentPullRequestEnds.ts";
 import * as PullRequestWatchReactor from "./orchestration-v2/PullRequestWatchReactor.ts";
 import * as DelegatedTaskQuestionReactor from "./orchestration-v2/DelegatedTaskQuestionReactor.ts";
+import * as ThreadTitleIssueLinkReactor from "./orchestration-v2/ThreadTitleIssueLinkReactor.ts";
 import * as MilestoneHub from "./milestones/MilestoneHub.ts";
 import * as OrchestrationMilestones from "./milestones/OrchestrationMilestones.ts";
 // Effect wraps this raw Node HTTP server after its startup and write-error guards attach.
@@ -70,6 +71,8 @@ import * as MathSpeech from "./speech/MathSpeech.ts";
 import * as SpeechAligner from "./speech/SpeechAligner.ts";
 import * as SpeechService from "./speech/SpeechService.ts";
 import * as CloudSpeech from "./speech/CloudSpeech.ts";
+import * as ReadAloudCache from "./speech/readAloudCache.ts";
+import * as ReadAloudSpeechText from "./speech/readAloudSpeechText.ts";
 import { speechHttpApiLayer } from "./speech/http.ts";
 import * as OpenRouterSignIn from "./speech/OpenRouterSignIn.ts";
 import { speechStreamRouteLayer } from "./speech/stream.ts";
@@ -331,6 +334,11 @@ const layerServerSettings = ServerSettings.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
   Layer.provideMerge(ManagedPolicy.layer),
   Layer.provideMerge(SqlitePersistence.layerConfig),
+);
+
+// One instance for cloud and local synthesis, so both read the same cached rewrites.
+const layerReadAloudSpeechText = ReadAloudSpeechText.layer.pipe(
+  Layer.provideMerge(ReadAloudCache.layer),
 );
 
 const layerNativeTelemetry = NativeTelemetryClient.layer.pipe(
@@ -1085,6 +1093,11 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.effectDiscard(
     RemoteDelegation.RemoteDelegation.pipe(Effect.flatMap((remote) => remote.start())),
   ),
+  Layer.effectDiscard(
+    ThreadTitleIssueLinkReactor.ThreadTitleIssueLinkReactor.pipe(
+      Effect.flatMap((reactor) => reactor.start()),
+    ),
+  ).pipe(Layer.provide(ThreadTitleIssueLinkReactor.layer)),
   // Runs moves that waited for a turn to end, and settles any a restart cut short.
   Layer.effectDiscard(
     ThreadHandoff.ThreadHandoff.pipe(Effect.flatMap((handoff) => handoff.start_())),
@@ -1136,13 +1149,18 @@ const layerMakeRoutes = Layer.mergeAll(
           ),
           SpeechAligner.layer.pipe(Layer.provideMerge(LocalSpeechSynthesis.layer)),
           MathSpeech.layer,
-        ).pipe(Layer.provide(SpeechModelStore.layer)),
+        ).pipe(Layer.provide(SpeechModelStore.layer), Layer.provide(layerReadAloudSpeechText)),
       ),
     ),
   ),
   Layer.provide(
     OpenRouterSignIn.layer.pipe(
-      Layer.provideMerge(CloudSpeech.layer.pipe(Layer.provide(SecretResolver.layer))),
+      Layer.provideMerge(
+        CloudSpeech.layer.pipe(
+          Layer.provide(SecretResolver.layer),
+          Layer.provide(layerReadAloudSpeechText),
+        ),
+      ),
     ),
   ),
   Layer.provide(layerServerSettings),

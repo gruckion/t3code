@@ -64,6 +64,7 @@ import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { PROVIDER_PRESENTATION } from "../usage/usageProviders";
 import { AcpSessionManagementSection } from "./AcpSessionManagementSection";
+import { ClaudeModsSection } from "./ClaudeModsSection";
 import {
   type CustomModelSave,
   customModelsKey,
@@ -736,6 +737,14 @@ export function ProviderInstanceDetail({
           }
         />
       </SettingsSection>
+
+      {instance.driver === "claudeAgent" ? (
+        <ClaudeModsSection
+          environmentId={environmentId}
+          instanceId={instanceId}
+          readOnly={readOnly}
+        />
+      ) : null}
 
       {provider?.driver === "acpRegistry" ? (
         <AcpSessionManagementSection

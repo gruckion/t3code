@@ -97,10 +97,19 @@ import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import { useQueuedThreadKeys } from "../../state/use-thread-outbox";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
 import { useThreadRowLayout, useThreadSwipes } from "../threads/thread-row-layout";
+import { useThreadListDisplay, useThreadListDisplayMenuItem } from "../threads/thread-list-display";
+import {
+  ThreadListActivityHeatmap,
+  useThreadActivityDay,
+  useThreadActivityHeatmap,
+} from "../threads/thread-list-activity-heatmap";
 import {
   renderThreadListProjectFolderRow,
+  ThreadListActiveHeader,
+  ThreadListDateHeader,
   ThreadListGroupHeader,
   ThreadListPendingRow,
+  ThreadListReviewShelfHeader,
   ThreadListRow,
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
@@ -119,7 +128,11 @@ import {
 } from "../threads/thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "../threads/thread-list-scroll-anchor";
 import { useThreadListShelfPreferences } from "../threads/use-thread-list-shelf-preferences";
-import type { HomeListFilterMenuEnvironment } from "./home-list-filter-menu";
+import { useDelegatedUnderParent } from "../../state/entities";
+import {
+  homeListFilterProjects,
+  type HomeListFilterMenuEnvironment,
+} from "./home-list-filter-menu";
 import {
   buildHomeProjectScopes,
   homeProjectDisplayNamesByKey,
@@ -269,6 +282,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
   const threadSwipes = useThreadSwipes();
+  const display = useThreadListDisplay();
+  const displayMenuItem = useThreadListDisplayMenuItem();
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
   const workspace = useWorkspaceTabControls();
@@ -375,6 +390,10 @@ export function HomeScreen(props: HomeScreenProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the row activation timer on unmount
   useEffect(() => () => clearTimeout(activationTimerRef.current), []);
   const hasSearchQuery = props.searchQuery.trim().length > 0;
+  const [activityDayStartMs, setActivityDay] = useThreadActivityDay(
+    display.sidebarActivityHeatmap,
+    hasSearchQuery,
+  );
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     onFabScroll?.(event);
     // A shrinking result list clamps the offset; keep the pre-search position for the list's remount.
@@ -485,10 +504,12 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedProjectFolderKeys,
     toggledGroupKeys,
     toggleThreadGroup,
+    reviewShelfExpanded,
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
     toggleProjectFolder,
+    toggleReviewShelf,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
   const listedThreadGroups = readListedThreadGroups(props.threads);
@@ -507,6 +528,7 @@ export function HomeScreen(props: HomeScreenProps) {
     selectedThreadKey,
   });
   const now = useThreadListNow(props.threads);
+  const delegatedUnderParent = useDelegatedUnderParent();
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
     providersByEnvironmentId,
@@ -575,10 +597,23 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    reviewShelfExpanded,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
     toggledGroupKeys,
+    compactRows: display.sidebarCompactRows,
+    groupByDate: display.sidebarGroupByDate,
+    activityDayStartMs,
+  });
+  const activityHeatmap = useThreadActivityHeatmap({
+    enabled: display.sidebarActivityHeatmap && !hasSearchQuery,
+    threads: props.threads,
+    environmentIds: searchEnvironmentIds,
+    environmentId: props.selectedEnvironmentId,
+    projectRefs: scopedProjectGroup === null ? null : scopedProjectGroup.projectRefs,
+    delegatedUnderParent,
+    now,
   });
   // Called as `props.onSelectThread(...)`, the compiler would cache this handler on the whole
   // props object, which is new on every render of Home's parent.
@@ -800,6 +835,17 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     }
+    if (item.type === "list-review-shelf") {
+      return (
+        <ThreadListReviewShelfHeader
+          count={item.count}
+          disabled={item.disabled}
+          expanded={item.expanded}
+          onToggle={toggleReviewShelf}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
+    }
     if (item.type === "list-snoozed-shelf") {
       return (
         <ThreadListSnoozedShelfHeader
@@ -807,6 +853,18 @@ export function HomeScreen(props: HomeScreenProps) {
           disabled={item.disabled}
           expanded={item.expanded}
           onToggle={toggleSnoozedShelf}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
+    }
+    if (item.type === "list-active-header") {
+      return <ThreadListActiveHeader pane={sidebarSurface ? "sidebar" : "screen"} />;
+    }
+    if (item.type === "list-date-header") {
+      return (
+        <ThreadListDateHeader
+          label={item.label}
+          count={item.count}
           pane={sidebarSurface ? "sidebar" : "screen"}
         />
       );
@@ -838,6 +896,7 @@ export function HomeScreen(props: HomeScreenProps) {
       <ThreadListRow
         threadSwipes={threadSwipes}
         rowLayout={rowLayout}
+        display={display}
         pane={sidebarSurface ? "sidebar" : "screen"}
         selected={threadKey === selectedThreadKey}
         selectionMode={selectionMode}
@@ -945,6 +1004,7 @@ export function HomeScreen(props: HomeScreenProps) {
     threadSearchMatchByKey,
     rowLayout,
     threadSwipes,
+    display,
   };
 
   // A hidden list gets no layout, so it never reports its rows as laid out.
@@ -1057,17 +1117,19 @@ export function HomeScreen(props: HomeScreenProps) {
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}
           environments={props.environments}
-          projects={pickableProjectGroups(
-            sortHomeProjectScopes({
-              scopes: projectScopes,
-              threads: props.threads,
-              pendingTasks: [],
-              projectSortOrder: "updated_at",
-            }),
-          ).map((scope) => ({
-            key: scope.key,
-            label: scope.title,
-          }))}
+          {...homeListFilterProjects({
+            scopes: pickableProjectGroups(
+              sortHomeProjectScopes({
+                scopes: projectScopes,
+                threads: props.threads,
+                pendingTasks: [],
+                projectSortOrder: "updated_at",
+              }),
+            ),
+            threads: props.threads,
+            delegatedUnderParent,
+            now,
+          })}
           selectedEnvironmentId={props.selectedEnvironmentId}
           selectedProjectKey={props.selectedProjectKey}
           onEnvironmentChange={props.onEnvironmentChange}
@@ -1078,6 +1140,15 @@ export function HomeScreen(props: HomeScreenProps) {
               ? () => (selectionMode ? cancelSelection() : startSelection())
               : undefined
           }
+          displayMenuItem={displayMenuItem}
+        />
+      ) : null}
+      {activityHeatmap ? (
+        <ThreadListActivityHeatmap
+          heatmap={activityHeatmap}
+          selectedDayStartMs={activityDayStartMs}
+          onSelectDay={setActivityDay}
+          pane={sidebarSurface ? "sidebar" : "screen"}
         />
       ) : null}
     </>
@@ -1122,7 +1193,8 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
-  if (Platform.OS === "android" && threadListItems.length === 0) {
+  // A day filter keeps the list mounted so its heatmap can clear the filter.
+  if (Platform.OS === "android" && threadListItems.length === 0 && activityHeatmap === null) {
     return (
       <View className={containerClassName}>
         <ScreenContent surface="screen">

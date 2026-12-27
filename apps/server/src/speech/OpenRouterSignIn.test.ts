@@ -13,6 +13,8 @@ import * as SecretResolverLayer from "../secrets/SecretResolver.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
 import * as OpenRouterSignIn from "./OpenRouterSignIn.ts";
+import * as ReadAloudCache from "./readAloudCache.ts";
+import * as ReadAloudSpeechText from "./readAloudSpeechText.ts";
 
 const setup = (respond: (body: Record<string, string>) => Response) => {
   const exchanges: Array<{ url: string; body: Record<string, string> }> = [];
@@ -32,6 +34,8 @@ const setup = (respond: (body: Record<string, string>) => Response) => {
   const settingsLayer = ServerSettings.ServerSettingsService.layerTest();
   const cloudLayer = CloudSpeech.layer.pipe(
     Layer.provide(SecretResolverLayer.layer),
+    Layer.provide(ReadAloudSpeechText.layerPlain),
+    Layer.provide(ReadAloudCache.layerDisabled),
     Layer.provide(httpLayer),
     Layer.provideMerge(settingsLayer),
     Layer.provide(NodeCrypto.layer),
