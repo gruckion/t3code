@@ -328,7 +328,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                       props.pendingUserInput.requestId,
                       question,
                     )}
-                    buttonSize={40}
+                    buttonSize={48}
                     iconSize={17}
                     windowsDrivePaths={windowsDrivePaths}
                   />
