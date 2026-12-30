@@ -946,7 +946,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 @layer components {
   .voice-note {
-    border-radius: 19px;
+    min-width: min(100%, 310px);
+    max-width: min(100%, 420px);
     background: linear-gradient(115deg, #2655da, #356ef9 75%, #366af2);
   }
 
@@ -956,11 +957,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
   .voice-transcript {
     color: #d2dfff;
-    font-size: 16.5px;
-    line-height: 1.7;
-    @media (width < 480px) {
-      font-size: 15px;
-    }
   }
 
   /* AnimatedHeight owns resizing for its contents. Nested collapsibles must

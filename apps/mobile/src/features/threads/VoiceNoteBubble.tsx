@@ -98,13 +98,13 @@ export function VoiceNoteBubble(props: {
     <View
       style={{
         maxWidth: "100%",
-        width: 460,
+        width: 370,
         backgroundColor: "#356ef9",
         overflow: "hidden",
-        borderRadius: 19,
-        paddingHorizontal: 14,
-        paddingVertical: 14,
-        gap: 12,
+        borderRadius: 16,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        gap: 6,
       }}
     >
       <Svg
@@ -131,16 +131,18 @@ export function VoiceNoteBubble(props: {
           accessibilityState={{ busy: props.busy }}
           onPress={props.onToggle}
           onLongPress={props.onLongPress}
-          className="size-10 items-center justify-center rounded-full bg-white active:opacity-70"
+          hitSlop={5}
+          className="size-9 items-center justify-center rounded-full bg-white active:opacity-70"
         >
           <SymbolView
             name={props.playing ? "pause.fill" : props.failed ? "arrow.clockwise" : "play.fill"}
-            size={18}
+            size={16}
             tintColor="#3164ed"
           />
         </Pressable>
         <Pressable
-          className="h-11 min-w-0 flex-1 flex-row items-center justify-center gap-px"
+          hitSlop={{ top: 4, bottom: 4 }}
+          className="h-9 min-w-0 flex-1 flex-row items-center justify-center gap-px"
           accessibilityRole="adjustable"
           accessibilityLabel={gt`Audio`}
           accessibilityValue={{ text: props.clock }}
@@ -161,7 +163,7 @@ export function VoiceNoteBubble(props: {
                 style={{
                   flex: 1,
                   borderRadius: 2,
-                  height: 3 + peak * 30,
+                  height: 3 + peak * 23,
                   backgroundColor: "#fff",
                   opacity: index / note.peaks.length < progress ? 1 : 0.32,
                 }}
@@ -176,7 +178,7 @@ export function VoiceNoteBubble(props: {
         </Pressable>
       </View>
       {note ? (
-        <Text className="text-[15px] leading-[25.5px] text-[#d2dfff]">
+        <Text className="text-[15px] leading-[21px] text-[#d2dfff]">
           {note.phrases.map((phrase, index) => (
             <Text
               key={`${phrase.start}:${phrase.text}`}

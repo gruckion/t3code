@@ -1225,6 +1225,41 @@ function UserTimelineRow({
         {messageActions}
       </div>
     ) : null;
+  const caption =
+    audioOnly || !voiceIds.length
+      ? ""
+      : replaceComposerContextReferences(
+          withoutVoiceReferences(resolvedContext.text, row.message.context, userAudio),
+          (reference) => reference.label,
+        );
+  const voiceAboveText =
+    !folded && userMessage.attribution !== "guest" && caption.trim()
+      ? userAudio.filter((file) => voiceMessageDuration(file) !== null)
+      : [];
+  const inlineAudio = voiceAboveText.length
+    ? userAudio.filter((file) => !voiceAboveText.includes(file))
+    : userAudio;
+  const renderAudio = (file: (typeof userAudio)[number]) => (
+    <InlineAudioPreview
+      key={file.id}
+      name={file.name}
+      voiceDuration={voiceMessageDuration(file)}
+      variant={audioOnly || voiceAboveText.includes(file) ? "bubble" : "chip"}
+      environmentId={ctx.activeThreadEnvironmentId}
+      resource={
+        file.downloadable === false
+          ? undefined
+          : {
+              _tag: "attachment",
+              attachmentId: file.id,
+              fileName: file.name,
+              mimeType: file.mimeType,
+              disposition: "inline",
+            }
+      }
+      onOpen={file.downloadable === false ? undefined : () => ctx.onFileOpen(file)}
+    />
+  );
   const content = (
     <div
       className="group @container flex flex-col items-end gap-1"
@@ -1265,11 +1300,23 @@ function UserTimelineRow({
           />
         </div>
       ) : null}
+      {voiceAboveText.length > 0 && (
+        <div className="flex min-w-0 max-w-[80%] flex-col items-end gap-1">
+          {!mediaAboveText && !filesAboveText && (
+            <MessageAuthorHeading>{author}</MessageAuthorHeading>
+          )}
+          {voiceAboveText.map(renderAudio)}
+        </div>
+      )}
       {citations.length > 0 ? <AssistantCitationList citations={citations} /> : null}
       <div
         className={cn(
           "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
-          (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
+          (mediaAboveText ||
+            filesAboveText ||
+            voiceAboveText.length > 0 ||
+            row.groupedWithPrevious) &&
+            "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           !citationsOnly &&
@@ -1282,7 +1329,7 @@ function UserTimelineRow({
         data-user-message-bubble=""
       >
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
-        {mediaAboveText || filesAboveText ? null : (
+        {mediaAboveText || filesAboveText || voiceAboveText.length ? null : (
           <MessageAuthorHeading>
             {folded
               ? senderLabel
@@ -1319,29 +1366,9 @@ function UserTimelineRow({
               )}
             >
               {!mediaAboveText && mediaBlock}
-              {userAudio.length > 0 ? (
+              {inlineAudio.length > 0 ? (
                 <div className={cn("flex max-w-full flex-col gap-1", !audioOnly && "mb-2")}>
-                  {userAudio.map((file) => (
-                    <InlineAudioPreview
-                      key={file.id}
-                      name={file.name}
-                      voiceDuration={voiceMessageDuration(file)}
-                      variant={audioOnly ? "bubble" : "chip"}
-                      environmentId={ctx.activeThreadEnvironmentId}
-                      resource={
-                        file.downloadable === false
-                          ? undefined
-                          : {
-                              _tag: "attachment",
-                              attachmentId: file.id,
-                              fileName: file.name,
-                              mimeType: file.mimeType,
-                              disposition: "inline",
-                            }
-                      }
-                      onOpen={file.downloadable === false ? undefined : () => ctx.onFileOpen(file)}
-                    />
-                  ))}
+                  {inlineAudio.map(renderAudio)}
                 </div>
               ) : null}
               {fileCardsOnly ? (
@@ -1493,12 +1520,6 @@ function UserTimelineRow({
     </div>
   );
   if (!voiceIds.length) return content;
-  const caption = audioOnly
-    ? ""
-    : replaceComposerContextReferences(
-        withoutVoiceReferences(resolvedContext.text, row.message.context, userAudio),
-        (reference) => reference.label,
-      );
   return (
     <VoiceGroup key={row.message.id} ids={voiceIds} text={caption}>
       {content}

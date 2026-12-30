@@ -869,14 +869,15 @@ const UserMessage = memo(function UserMessage(props: {
       : // A referenced file reads as a plain label in the text, so its card stays to open it.
         attachments.filter((attachment) => !(standaloneMedia && isMediaAttachment(attachment)));
   const recordings = props.entry.pendingRecordings ?? [];
-  const hasAttachments = recordings.length > 0 || bubbleAttachments.length > 0;
-  const voiceOnly =
-    standaloneMedia &&
-    !props.entry.pendingFileLabel &&
-    !body.text.trim() &&
-    body.quotes.length === 0 &&
-    hasAttachments &&
-    bubbleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null);
+  const voiceCards = standaloneMedia
+    ? bubbleAttachments.filter(
+        (file) => !isImageAttachment(file) && voiceMessageDuration(file) !== null,
+      )
+    : [];
+  const inBubble = voiceCards.length
+    ? bubbleAttachments.filter((file) => voiceMessageDuration(file) === null)
+    : bubbleAttachments;
+  const hasAttachments = inBubble.length > 0 || Boolean(props.entry.pendingFileLabel);
   const copy = transcripts.size
     ? voiceCopyText(
         bubbleAttachments.map((a) => a.id),
@@ -916,12 +917,39 @@ const UserMessage = memo(function UserMessage(props: {
             download
           />
         ))}
+        {recordings.map((recording, index) => (
+          <Pressable
+            key={recording.id}
+            layout={{ alignSelf: "flex-end" }}
+            onPress={() =>
+              navigation.push("ThreadAttachment", {
+                ...threadRef,
+                attachment: {
+                  messageId: message.id,
+                  recordingIndex: index,
+                  name: recording.name,
+                  mimeType: recording.mimeType,
+                  sizeBytes: recording.sizeBytes,
+                },
+              })
+            }
+          >
+            <VoiceMessage duration={voiceMessageDuration(recording)!} />
+          </Pressable>
+        ))}
+        {voiceCards.map((file) =>
+          isImageAttachment(file) ? null : (
+            <AttachmentFileCard
+              key={file.id}
+              threadRef={threadRef}
+              attachment={file}
+              maxWidth={mediaWidth}
+            />
+          ),
+        )}
         <UserMessageCitationList citations={citations} />
         {fileCards === null && (text.length > 0 || hasAttachments || body.quotes.length > 0) ? (
-          <View
-            layout={voiceOnly ? { gap: 8 } : USER_BUBBLE_LAYOUT}
-            style={voiceOnly ? undefined : styles.userBubble}
-          >
+          <View layout={USER_BUBBLE_LAYOUT} style={styles.userBubble}>
             {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
             {props.entry.pendingFileLabel ? (
               <Text
@@ -933,29 +961,9 @@ const UserMessage = memo(function UserMessage(props: {
                 {props.entry.pendingFileLabel}
               </Text>
             ) : null}
-            {recordings.map((recording, index) => (
-              <Pressable
-                key={recording.id}
-                layout={{ alignSelf: "flex-start" }}
-                onPress={() =>
-                  navigation.push("ThreadAttachment", {
-                    ...threadRef,
-                    attachment: {
-                      messageId: message.id,
-                      recordingIndex: index,
-                      name: recording.name,
-                      mimeType: recording.mimeType,
-                      sizeBytes: recording.sizeBytes,
-                    },
-                  })
-                }
-              >
-                <VoiceMessage duration={voiceMessageDuration(recording)!} />
-              </Pressable>
-            ))}
             <UserMessageBubbleContent
               threadRef={threadRef}
-              bubbleAttachments={bubbleAttachments}
+              bubbleAttachments={inBubble}
               inlineAttachmentIds={inlineAttachmentIds}
               bubbleViews={bubbleViews}
               mediaWidth={mediaWidth}

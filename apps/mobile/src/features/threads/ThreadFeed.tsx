@@ -3073,11 +3073,23 @@ function renderFeedEntry(
             context: message.context,
           })
         : null;
-      const voiceOnly =
-        standaloneMedia &&
-        !renderedText.trim() &&
-        visibleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null) &&
-        pendingBubbleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null);
+      const recordings = standaloneMedia
+        ? visibleAttachments
+            .filter(isFileAttachment)
+            .filter((file) => voiceMessageDuration(file) !== null)
+        : [];
+      const pendingRecordings = standaloneMedia
+        ? pendingBubbleAttachments
+            .filter((file) => file.type !== "image")
+            .filter((file) => voiceMessageDuration(file) !== null)
+        : [];
+      const bubbleAttachments = recordings.length
+        ? visibleAttachments.filter((file) => voiceMessageDuration(file) === null)
+        : visibleAttachments;
+      const pendingInBubble = pendingRecordings.length
+        ? pendingBubbleAttachments.filter((file) => voiceMessageDuration(file) === null)
+        : pendingBubbleAttachments;
+      const hasRecordings = recordings.length + pendingRecordings.length > 0;
       const { text: prompt, citations } = splitAssistantCitations(renderedText);
       const promptText = citations.length > 0 ? prompt.trim() : prompt;
       const speechText =
@@ -3097,7 +3109,7 @@ function renderFeedEntry(
         fileCards === null &&
         (foldRowId !== null ||
           prompt.trim().length > 0 ||
-          visibleAttachments.length + pendingBubbleAttachments.length > 0);
+          bubbleAttachments.length + pendingInBubble.length > 0);
       const voiceIds = visibleAttachments
         .filter((file) => voiceMessageDuration(file) !== null)
         .map((file) => file.id);
@@ -3117,7 +3129,7 @@ function renderFeedEntry(
           ) : null}
           {mediaAttachments.length + pendingMedia.length > 0 ? (
             <View
-              className={hasBubble ? "mb-2" : undefined}
+              className={hasBubble || hasRecordings ? "mb-2" : undefined}
               style={{ width: props.duoColumns ? "85%" : props.userBubbleMaxWidth }}
             >
               <UserMessageMedia
@@ -3160,12 +3172,36 @@ function renderFeedEntry(
               })}
             </View>
           ) : null}
+          {hasRecordings ? (
+            <View
+              className={cn("items-end gap-2", hasBubble && "mb-1")}
+              style={{ maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth }}
+            >
+              {pendingRecordings.map((attachment) => (
+                <ThreadInlineFilePreview
+                  key={attachment.id}
+                  source={{ kind: "document", attachment }}
+                  voiceDuration={voiceMessageDuration(attachment)}
+                  onPlaybackStart={props.onPlaybackStart}
+                />
+              ))}
+              {recordings.map((attachment) => (
+                <MessageAttachmentFile
+                  key={attachment.id}
+                  environmentId={props.environmentId}
+                  attachment={attachment}
+                  onPressPreview={props.onPressPreview}
+                  onPlaybackStart={props.onPlaybackStart}
+                />
+              ))}
+            </View>
+          ) : null}
           {citations.length > 0 ? <AssistantCitationList citations={citations} /> : null}
           {hasBubble ? (
             <View
               className="min-w-0 rounded-[20px]"
               style={{
-                backgroundColor: voiceOnly ? undefined : userBubbleColor,
+                backgroundColor: userBubbleColor,
                 maxWidth: props.duoColumns ? "85%" : props.userBubbleMaxWidth,
                 ...(!bubbleBodyVisible
                   ? null
@@ -3194,12 +3230,8 @@ function renderFeedEntry(
                 />
               ) : null}
               {bubbleBodyVisible ? (
-                <View
-                  className={
-                    voiceOnly ? "gap-2" : cn("gap-2 px-3.5 pb-2.5", foldRowId === null && "pt-2.5")
-                  }
-                >
-                  {pendingBubbleAttachments.map((attachment) =>
+                <View className={cn("gap-2 px-3.5 pb-2.5", foldRowId === null && "pt-2.5")}>
+                  {pendingInBubble.map((attachment) =>
                     attachment.type === "image" && attachment.uploadedAttachmentId ? (
                       <MessageAttachmentImage
                         key={attachment.id}
@@ -3244,11 +3276,11 @@ function renderFeedEntry(
                     ),
                   )}
                   {/* An empty container still takes a gap, which pads every attachment-free bubble. */}
-                  {visibleAttachments.length > 0 ? (
+                  {bubbleAttachments.length > 0 ? (
                     <View
                       className={inlineAttachmentIds.size ? "flex-row flex-wrap gap-2" : "gap-2"}
                     >
-                      {visibleAttachments.map((attachment) => {
+                      {bubbleAttachments.map((attachment) => {
                         return isImageAttachment(attachment) ? (
                           <MessageAttachmentImage
                             key={attachment.id}

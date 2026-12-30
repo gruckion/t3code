@@ -85,17 +85,17 @@ export function VoiceNoteBubble(props: {
   const current = note && (status?.playing || time > 0) ? activeVoicePhrase(note, time) : -1;
   return (
     <View
-      layout={{ width: Math.min(420, props.maxWidth), gap: 8, padding: 14 }}
-      style={{ background: "#356ef9", cornerRadius: 19 }}
+      layout={{ width: Math.min(370, props.maxWidth), gap: 6, padding: 10 }}
+      style={{ background: "#356ef9", cornerRadius: 16 }}
     >
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Pressable
           accessibilityTitle={m(status?.playing ? msg("Pause audio") : msg("Play audio"))}
           onPress={() => play()}
-          layout={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
-          style={{ background: "#ffffff", cornerRadius: 20 }}
+          layout={{ width: 36, height: 36, alignItems: "center", justifyContent: "center" }}
+          style={{ background: "#ffffff", cornerRadius: 18 }}
         >
-          <Icon name={status?.playing ? "pause.fill" : "play.fill"} size={18} color="#3164ed" />
+          <Icon name={status?.playing ? "pause.fill" : "play.fill"} size={16} color="#3164ed" />
         </Pressable>
         <Pressable
           layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}
@@ -115,7 +115,7 @@ export function VoiceNoteBubble(props: {
             layout={{ padding: 3 }}
             style={{ background: index === current ? "#ffffff38" : "transparent", cornerRadius: 4 }}
           >
-            <Text fontSize={16} color="#ffffff">
+            <Text fontSize={15} color="#ffffff">
               {phrase.text}
             </Text>
           </Pressable>

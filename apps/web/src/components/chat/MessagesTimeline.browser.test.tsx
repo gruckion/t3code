@@ -1,3 +1,4 @@
+import { encodeSpeechWav } from "@t3tools/shared/speech";
 import { AudioPreview } from "../files/AudioPreview";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { RegistryContext } from "@effect/atom-react";
@@ -1095,6 +1096,51 @@ describe("MessagesTimeline work rows", () => {
 });
 
 describe("MessagesTimeline messages", () => {
+  it("keeps a voice note above its typed caption with one shared action row", async () => {
+    const caption = "Here is the recording.";
+    const transcript = "Testing the recording and its caption.";
+    stubbedAsset.url = "https://example.test/voice.wav";
+    onTestFinished(() => {
+      stubbedAsset.url = "";
+    });
+    using _request = vi.spyOn(window, "fetch").mockImplementation(async (url) =>
+      String(url).includes("voice-transcript")
+        ? Response.json({
+            phrases: [{ start: 0, text: transcript }],
+            peaks: Array.from({ length: 60 }, (_, i) => 0.15 + Math.sin(i / 7) ** 2 * 0.7),
+          })
+        : new Response(new Blob([encodeSpeechWav(new Float32Array(64000))], { type: "audio/wav" })),
+    );
+    await using screen = await renderTimeline([
+      message(caption, {
+        attachments: [
+          {
+            type: "file",
+            id: "attachment-voice",
+            name: "recording-1700000000000.wav",
+            mimeType: "audio/wav",
+            sizeBytes: 128044,
+          },
+        ],
+      }),
+    ]);
+    await vi.waitFor(() => expect(screen.text()).toContain(transcript));
+    await vi.waitFor(() =>
+      expect(screen.button("Play recording")).toHaveProperty("disabled", false),
+    );
+    const bubble = screen.container.querySelector<HTMLElement>("[data-user-message-bubble]")!;
+    const note = screen.container.querySelector<HTMLElement>(".voice-note")!;
+    expect(note.getBoundingClientRect().width).toBeLessThanOrEqual(420);
+    expect(bubble.textContent).toContain(caption);
+    expect(bubble.contains(note)).toBe(false);
+    expect(screen.buttons("Copy message")).toHaveLength(1);
+    expect(screen.buttons("Playback speed.")).toHaveLength(1);
+    expect(note.getBoundingClientRect().bottom).toBeLessThan(bubble.getBoundingClientRect().top);
+    expect(
+      Math.abs(note.getBoundingClientRect().right - bubble.getBoundingClientRect().right),
+    ).toBeLessThan(2);
+  });
+
   it("settles when equally long messages have very different rendered heights", async () => {
     const props = baseProps();
     const tall = message("a\n\n".repeat(6000), { role: "assistant" }, "tall");
