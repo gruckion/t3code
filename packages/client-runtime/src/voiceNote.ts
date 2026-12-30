@@ -17,6 +17,26 @@ export function activeVoicePhrase(note: VoiceNote, position: number) {
   );
 }
 
+export type VoiceTranscript = { readonly id: string; readonly note: VoiceNote };
+
+export function addVoiceTranscript(
+  previous: ReadonlyMap<string, string>,
+  { id, note }: VoiceTranscript,
+) {
+  const text = note.phrases.map((phrase) => phrase.text).join(" ");
+  return previous.get(id) === text ? previous : new Map(previous).set(id, text);
+}
+
+// Attachments may finish transcribing out of order.
+export function voiceCopyText(
+  ids: readonly string[],
+  transcripts: ReadonlyMap<string, string>,
+  text: string,
+) {
+  const notes = ids.map((id) => transcripts.get(id)).filter(Boolean);
+  return notes.length ? [text.trim(), ...notes].filter(Boolean).join("\n\n") : "";
+}
+
 export function nextVoiceSpeed(rate: number) {
   return rate === 1 ? 1.25 : rate === 1.25 ? 1.5 : rate === 1.5 ? 2 : 1;
 }

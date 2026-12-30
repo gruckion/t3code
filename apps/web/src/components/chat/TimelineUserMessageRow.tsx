@@ -1,5 +1,6 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
+import { VoiceGroup, VoiceSpeedButton, VoiceCopyButton } from "../files/VoiceMessage";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -19,6 +20,7 @@ import { messageSenderReference, threadReferenceRef } from "@t3tools/client-runt
 import {
   resolveUserMessageDelivery,
   resolveUserMessagePresentation,
+  withoutVoiceReferences,
   splitUserMessageFileQuotes,
   userMessageReadAloudText,
 } from "@t3tools/client-runtime/user-message";
@@ -750,6 +752,9 @@ function UserTimelineRow({
       voiceMessageDuration(file) !== null ||
       (file.downloadable !== false && filePreviewKind(file) === "audio"),
   );
+  const voiceIds = userAudio
+    .filter((file) => file.downloadable !== false && voiceMessageDuration(file) !== null)
+    .map((file) => file.id);
   const otherUserFiles = userFiles.filter(
     (file) => !isVideoAttachment(file) && !userAudio.includes(file),
   );
@@ -1148,7 +1153,7 @@ function UserTimelineRow({
 
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
-  const floatActions = row.groupedWithNext === true && !coarsePointer;
+  const floatActions = row.groupedWithNext === true && !coarsePointer && voiceIds.length === 0;
   const messageActions = (
     <div
       className={cn(
@@ -1156,6 +1161,7 @@ function UserTimelineRow({
         floatActions ? "flex-wrap" : "shrink-0",
       )}
     >
+      {voiceIds.length > 0 && <VoiceSpeedButton />}
       <SharedTooltipTrigger
         render={<p className="text-muted-foreground text-xs tabular-nums" />}
         label={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}
@@ -1172,19 +1178,21 @@ function UserTimelineRow({
         {typeof revertTurnCount === "number" && (
           <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
         )}
-        {copyText && (
-          <MessageCopyButton
-            text={contextClipboardFragment ? copyText : plainText}
-            {...(contextClipboardFragment
-              ? {
-                  extraFlavors: {
-                    [COMPOSER_CONTEXT_CLIPBOARD_MIME]: contextClipboardFragment,
-                  },
-                }
-              : {})}
-            variant="ghost"
-          />
-        )}
+        <VoiceCopyButton>
+          {copyText && (!audioOnly || !voiceIds.length) && (
+            <MessageCopyButton
+              text={contextClipboardFragment ? copyText : plainText}
+              {...(contextClipboardFragment
+                ? {
+                    extraFlavors: {
+                      [COMPOSER_CONTEXT_CLIPBOARD_MIME]: contextClipboardFragment,
+                    },
+                  }
+                : {})}
+              variant="ghost"
+            />
+          )}
+        </VoiceCopyButton>
         {!fileCardsOnly && !audioOnly && speechText.trim() && (
           <ReadAloudButton
             id={readAloudId}
@@ -1217,7 +1225,7 @@ function UserTimelineRow({
         {messageActions}
       </div>
     ) : null;
-  return (
+  const content = (
     <div
       className="group @container flex flex-col items-end gap-1"
       data-user-message-attribution={folded ? "agent" : undefined}
@@ -1483,6 +1491,18 @@ function UserTimelineRow({
         footerActions
       )}
     </div>
+  );
+  if (!voiceIds.length) return content;
+  const caption = audioOnly
+    ? ""
+    : replaceComposerContextReferences(
+        withoutVoiceReferences(resolvedContext.text, row.message.context, userAudio),
+        (reference) => reference.label,
+      );
+  return (
+    <VoiceGroup key={row.message.id} ids={voiceIds} text={caption}>
+      {content}
+    </VoiceGroup>
   );
 }
 

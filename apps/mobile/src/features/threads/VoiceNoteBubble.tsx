@@ -1,17 +1,61 @@
 import {
   activeVoicePhrase,
+  addVoiceTranscript,
+  voiceCopyText,
+  type VoiceTranscript,
   fetchVoiceNote,
   nextVoiceSpeed,
   voiceNoteBars,
   type VoiceNote,
 } from "@t3tools/client-runtime/voice-note";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useReducer, type ReactNode, useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { CopyTextButton } from "./CopyTextButton";
+
+export const VoiceGroupContext = createContext<{
+  rate: number;
+  next: () => void;
+  report: (result: VoiceTranscript) => void;
+  text: string;
+} | null>(null);
+
+export function VoiceGroup(props: { ids: readonly string[]; text: string; children: ReactNode }) {
+  const [transcripts, report] = useReducer(addVoiceTranscript, new Map<string, string>());
+  const [rate, next] = useReducer(nextVoiceSpeed, 1);
+  return (
+    <VoiceGroupContext
+      value={{ rate, next, report, text: voiceCopyText(props.ids, transcripts, props.text) }}
+    >
+      {props.children}
+    </VoiceGroupContext>
+  );
+}
+
+export function VoiceActions(props: { copy: (text: string) => ReactNode }) {
+  const gt = useGT();
+  const group = useContext(VoiceGroupContext);
+  if (!group) return props.copy("");
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={gt`Playback speed`}
+        accessibilityValue={{ text: group.rate + "×" }}
+        className="h-7 min-w-8 items-center justify-center px-1"
+        hitSlop={4}
+        onPress={group.next}
+      >
+        <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+          {group.rate}×
+        </Text>
+      </Pressable>
+      {props.copy(group.text)}
+    </>
+  );
+}
 
 export function VoiceNoteBubble(props: {
   readonly url: string;
@@ -21,14 +65,14 @@ export function VoiceNoteBubble(props: {
   readonly duration: number;
   readonly position: number;
   readonly clock: string;
-  readonly rate: number;
-  readonly onSpeed: (rate: number) => void;
+  readonly attachmentId: string;
   readonly onToggle: () => void;
   readonly onSeek: (seconds: number) => void;
   readonly onOpen: () => void;
   readonly onLongPress: (() => void) | undefined;
 }) {
   const gt = useGT();
+  const report = useContext(VoiceGroupContext)?.report;
   const [attempt, retry] = useState(0);
   const [note, setNote] = useState<VoiceNote | null | undefined>();
   const [width, setWidth] = useState(0);
@@ -37,14 +81,16 @@ export function VoiceNoteBubble(props: {
     const controller = new AbortController();
     void fetchVoiceNote(props.url, controller.signal, attempt).then(
       (result) => {
-        if (!controller.signal.aborted) setNote(result);
+        if (controller.signal.aborted) return;
+        setNote(result);
+        report?.({ id: props.attachmentId, note: result });
       },
       () => {
         if (!controller.signal.aborted) setNote(null);
       },
     );
     return () => controller.abort();
-  }, [props.url, attempt]);
+  }, [props.url, attempt, report, props.attachmentId]);
   const current =
     note && (props.playing || props.position > 0) ? activeVoicePhrase(note, props.position) : -1;
   const progress = props.position / props.duration;
@@ -160,30 +206,6 @@ export function VoiceNoteBubble(props: {
       ) : (
         <Text className="text-sm text-white">{gt`Transcribing`}…</Text>
       )}
-      <View className="flex-row items-center gap-2">
-        <SymbolView name="mic" size={17} tintColor="#e4edff" />
-        <Text className="flex-1 text-xs text-[#e4edff]">{gt`Voice note`}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={gt`Playback speed`}
-          accessibilityValue={{ text: `${props.rate}×` }}
-          className="rounded-full bg-white/10 px-2 py-1"
-          hitSlop={6}
-          onPress={() => props.onSpeed(nextVoiceSpeed(props.rate))}
-        >
-          <Text className="text-xs text-[#e4edff]">{props.rate}×</Text>
-        </Pressable>
-        {note ? (
-          <CopyTextButton
-            accessibilityLabel={gt`Copy message`}
-            text={note.phrases.map((p) => p.text).join(" ")}
-            tintColor="#e4edff"
-            copiedTintColor="#e4edff"
-            buttonSize={32}
-            iconSize={17}
-          />
-        ) : null}
-      </View>
     </View>
   );
 }

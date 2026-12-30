@@ -2,25 +2,32 @@ import {
   activeVoicePhrase,
   fetchVoiceNote,
   type VoiceNote,
+  type VoiceTranscript,
 } from "@t3tools/client-runtime/voice-note";
 import { msg } from "gt-i18n";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import { useAppForeground } from "../../lib/screenState.ts";
-import { copyText } from "../../platform/native.ts";
+
 import { createAudioPlayer, type AudioPlayerStatus } from "../../ui/AudioPlayer.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { formatVoiceElapsed } from "../voice/voiceInputPresentation.ts";
 
+export const VoiceTranscriptContext = createContext<((result: VoiceTranscript) => void) | null>(
+  null,
+);
+
 export function VoiceNoteBubble(props: {
+  readonly attachmentId: string;
   readonly url: string;
   readonly duration: number;
   readonly maxWidth: number;
   readonly open: () => void;
 }) {
   const m = useMessages();
+  const report = useContext(VoiceTranscriptContext);
   const [note, setNote] = useState<VoiceNote | null | undefined>();
   const [status, setStatus] = useState<AudioPlayerStatus>();
   const player = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
@@ -30,7 +37,9 @@ export function VoiceNoteBubble(props: {
     const controller = new AbortController();
     void fetchVoiceNote(props.url, controller.signal).then(
       (result) => {
-        if (!controller.signal.aborted) setNote(result);
+        if (controller.signal.aborted) return;
+        setNote(result);
+        report?.({ id: props.attachmentId, note: result });
       },
       () => {
         if (!controller.signal.aborted) setNote(null);
@@ -43,7 +52,7 @@ export function VoiceNoteBubble(props: {
       player.current?.release();
       player.current = null;
     };
-  }, [props.url]);
+  }, [props.url, props.attachmentId, report]);
   useEffect(() => {
     if (!foreground) {
       pending.current = false;
@@ -97,15 +106,6 @@ export function VoiceNoteBubble(props: {
             {formatVoiceElapsed(time)} / {formatVoiceElapsed(props.duration)}
           </Text>
         </Pressable>
-        {note ? (
-          <Pressable
-            accessibilityTitle={m(msg("Copy message"))}
-            onPress={() => copyText(note.phrases.map((p) => p.text).join(" "))}
-            layout={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
-          >
-            <Icon name="doc.on.doc" size={17} color="#e4edff" />
-          </Pressable>
-        ) : null}
       </View>
       {note ? (
         note.phrases.map((phrase, index) => (

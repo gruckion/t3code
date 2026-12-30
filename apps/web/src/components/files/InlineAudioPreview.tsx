@@ -75,6 +75,7 @@ export function InlineAudioPreview(props: {
     >
       <AudioPreview
         compact
+        attachmentId={resource?._tag === "attachment" ? resource.attachmentId : undefined}
         transcriptUrl={
           props.voiceDuration && resource?._tag === "attachment" && !props.onRemove
             ? src

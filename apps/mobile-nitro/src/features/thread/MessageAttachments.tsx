@@ -305,6 +305,7 @@ export function AttachmentFileCard(props: {
     if (url._tag === "Success") {
       return (
         <VoiceNoteBubble
+          attachmentId={attachment.id}
           key={url.url}
           url={url.url}
           duration={duration}

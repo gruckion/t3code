@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
+import { VoiceGroup, VoiceSpeedButton, VoiceCopyButton } from "./VoiceMessage";
 import { AudioPreview } from "./AudioPreview";
 
 describe("AudioPreview", () => {
@@ -72,14 +73,21 @@ describe("AudioPreview", () => {
     );
     try {
       await using screen = await render(
-        <AudioPreview
-          compact
-          variant="bubble"
-          name="recording.wav"
-          src={audioUrl}
-          transcriptUrl={source}
-          voice={{ duration: 8.57, peaks: undefined, remove: undefined }}
-        />,
+        <VoiceGroup ids={["note"]} text="">
+          <AudioPreview
+            attachmentId="note"
+            compact
+            variant="bubble"
+            name="recording.wav"
+            src={audioUrl}
+            transcriptUrl={source}
+            voice={{ duration: 8.57, peaks: undefined, remove: undefined }}
+          />
+          <div data-actions="">
+            <VoiceSpeedButton />
+            <VoiceCopyButton />
+          </div>
+        </VoiceGroup>,
       );
       const audio = screen.container.querySelector("audio")!;
       await vi.waitFor(() => expect(audio.readyState).toBeGreaterThan(0));
@@ -89,6 +97,18 @@ describe("AudioPreview", () => {
       await expect.element(line).toHaveAttribute("aria-current", "true");
       expect(audio.currentTime).toBeGreaterThanOrEqual(3.3);
       expect(audio.currentTime).toBeLessThan(5);
+      expect(screen.container.querySelectorAll('button[aria-label="Copy message"]')).toHaveLength(
+        1,
+      );
+      expect(
+        screen.container.querySelector('[data-actions] button[aria-label="Copy message"]'),
+      ).toBeTruthy();
+      expect(
+        screen.container.querySelector('[data-actions] button[aria-label="Playback speed."]'),
+      ).toBeTruthy();
+      expect(screen.container.querySelector(".voice-note")?.textContent).not.toContain(
+        "Voice note",
+      );
       await screen.getByRole("button", { name: "Playback speed." }).click();
       expect(audio.playbackRate).toBe(1.25);
       await screen.getByRole("button", { name: "Pause recording" }).click();

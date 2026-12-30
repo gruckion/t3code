@@ -1,11 +1,4 @@
-import {
-  MicIcon,
-  LoaderCircleIcon,
-  PauseIcon,
-  PlayIcon,
-  XIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import { LoaderCircleIcon, PauseIcon, PlayIcon, XIcon, TriangleAlertIcon } from "lucide-react";
 import { useGT } from "gt-react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { audioMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
@@ -18,11 +11,10 @@ import { waveformBars } from "./voiceWaveform";
 import {
   activeVoicePhrase,
   fetchVoiceNote,
-  nextVoiceSpeed,
   voiceNoteBars,
   type VoiceNote,
 } from "@t3tools/client-runtime/voice-note";
-import { MessageCopyButton } from "../chat/MessageCopyButton";
+import { VoiceGroupContext } from "./VoiceMessage";
 import { Spinner } from "../ui/spinner";
 
 export const AudioPreviewUnmountContext = createContext<((audio: HTMLAudioElement) => void) | null>(
@@ -47,6 +39,7 @@ type AudioPreviewProps = {
   readonly revision?: string | null;
   readonly onError?: () => void;
   readonly compact?: boolean;
+  readonly attachmentId?: string | undefined;
   readonly transcriptUrl?: string | undefined;
   readonly voice?:
     | { duration: number; peaks: number[] | undefined; remove: (() => void) | undefined }
@@ -147,7 +140,16 @@ function AudioChip(props: AudioPreviewProps) {
   const ready = readySrc === src;
   const [duration, setDuration] = useState(0);
   const [elapsed, setElapsed] = useState(0);
-  const [rate, setRate] = useState(1);
+  const group = useContext(VoiceGroupContext);
+  const report = group?.report;
+  const rate = props.transcriptUrl ? (group?.rate ?? 1) : 1;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- apply the message speed to the current audio element, including after URL renewal.
+  useEffect(() => {
+    if (audio.current && props.transcriptUrl) {
+      audio.current.defaultPlaybackRate = rate;
+      audio.current.playbackRate = rate;
+    }
+  }, [rate, props.transcriptUrl]);
   const [attempt, retry] = useState(0);
   const [note, setNote] = useState<VoiceNote | null | undefined>();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetch only after the visible attachment has a signed source, cancelling on recycle
@@ -156,14 +158,16 @@ function AudioChip(props: AudioPreviewProps) {
     const controller = new AbortController();
     void fetchVoiceNote(props.transcriptUrl, controller.signal, attempt).then(
       (result) => {
-        if (!controller.signal.aborted) setNote(result);
+        if (controller.signal.aborted) return;
+        setNote(result);
+        if (props.attachmentId) report?.({ id: props.attachmentId, note: result });
       },
       () => {
         if (!controller.signal.aborted) setNote(null);
       },
     );
     return () => controller.abort();
-  }, [props.transcriptUrl, attempt]);
+  }, [props.transcriptUrl, attempt, props.attachmentId, report]);
   const audioRef = useStableCallback((element: HTMLAudioElement | null) => {
     audio.current = element;
     if (element)
@@ -413,30 +417,6 @@ function AudioChip(props: AudioPreviewProps) {
         ) : (
           <span className="text-sm text-white/85">{gt`Transcribing…`}</span>
         )}
-        <span className="flex items-center gap-2 text-xs font-normal text-voice-detail">
-          <MicIcon className="size-[17px]" strokeWidth={1.7} aria-hidden />
-          {gt`Voice note`}
-          <button
-            type="button"
-            aria-label={gt`Playback speed.`}
-            className="ml-auto min-w-8 cursor-pointer rounded-full bg-white/10 px-1.5 py-0.75 font-semibold hover:bg-white/25"
-            onClick={() => {
-              const next = nextVoiceSpeed(rate);
-              if (audio.current) audio.current.playbackRate = next;
-              setRate(next);
-            }}
-          >
-            {rate}×
-          </button>
-          {note && (
-            <MessageCopyButton
-              variant="media-action"
-              size="icon-xs"
-              className="ml-0.75 size-6.5"
-              text={note.phrases.map((phrase) => phrase.text).join(" ")}
-            />
-          )}
-        </span>
       </span>
     );
   }

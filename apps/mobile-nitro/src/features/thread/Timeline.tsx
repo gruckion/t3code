@@ -6,6 +6,8 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { VoiceTranscriptContext } from "./VoiceNoteBubble.tsx";
+import { addVoiceTranscript, voiceCopyText } from "@t3tools/client-runtime/voice-note";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
 import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
@@ -68,7 +70,16 @@ import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, plural, part } from "gt-i18n";
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useSecondClock } from "../../lib/useSecondClock.ts";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
@@ -793,6 +804,7 @@ const UserMessage = memo(function UserMessage(props: {
   const m = useMessages();
   const { threadRef } = useActions();
   const { message } = props.entry;
+  const [transcripts, report] = useReducer(addVoiceTranscript, new Map<string, string>());
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   // The column right of USER_OUTER_LAYOUT's 56 pt inset.
   const mediaWidth = Math.max(0, useTimelineEmbedWidth() - 40);
@@ -865,7 +877,14 @@ const UserMessage = memo(function UserMessage(props: {
     body.quotes.length === 0 &&
     hasAttachments &&
     bubbleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null);
-  return (
+  const copy = transcripts.size
+    ? voiceCopyText(
+        bubbleAttachments.map((a) => a.id),
+        transcripts,
+        copied,
+      ) || copied
+    : copied;
+  const row = (
     <View>
       <View layout={USER_OUTER_LAYOUT}>
         {presentation.attribution === "t3code" ? (
@@ -959,11 +978,12 @@ const UserMessage = memo(function UserMessage(props: {
           <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
             {formatMessageTime(message.createdAt)}
           </Text>
-          {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
+          {copy.trim().length > 0 ? <CopyButton text={copy} /> : null}
         </View>
       </View>
     </View>
   );
+  return <VoiceTranscriptContext value={report}>{row}</VoiceTranscriptContext>;
 });
 
 const noStreamingText = Atom.make<string | null>(null);

@@ -15,7 +15,7 @@ import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useFullscreenVideoOpen, useMediaAudioSessionHold } from "../../lib/videoAudioSession";
-import { VoiceNoteBubble } from "./VoiceNoteBubble";
+import { VoiceGroupContext, VoiceNoteBubble } from "./VoiceNoteBubble";
 import { useAssetUrl, useRefreshAssetUrlSuccess } from "../../state/assets";
 import { ThreadMediaRetainContext, ThreadMediaVisibleContext } from "./ThreadMarkdownVideo";
 import {
@@ -157,6 +157,7 @@ function InlineAudio(
     } | null>;
     readonly revisioned: boolean;
     readonly transcriptUrl: string | null;
+    readonly attachmentId: string | null;
     readonly onPlaybackActivityChange?: (active: boolean) => void;
   },
 ) {
@@ -223,7 +224,11 @@ function InlineAudio(
       subscription.remove();
     };
   }, [player, requestPlayback]);
-  const [rate, setRate] = useState(1);
+  const rate = useContext(VoiceGroupContext)?.rate ?? 1;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep an already loaded native player in sync with its message action.
+  useEffect(() => {
+    if (props.transcriptUrl && status.isLoaded) player.setPlaybackRate(rate);
+  }, [player, rate, props.transcriptUrl, status.isLoaded]);
   const toggle = (from?: number) => {
     if (from !== undefined && status.isLoaded && status.playing) {
       void player.seekTo(from, 0, 0).catch(() => setError(true));
@@ -317,7 +322,7 @@ function InlineAudio(
     props.onOpen?.();
   };
   if (props.voiceDuration != null) {
-    if (props.transcriptUrl) {
+    if (props.transcriptUrl && props.attachmentId) {
       const duration = status.duration || props.voiceDuration;
       const position = status.didJustFinish ? 0 : status.currentTime;
       return (
@@ -335,11 +340,7 @@ function InlineAudio(
           onSeek={(time) => {
             if (!busy) toggle(Math.max(0, Math.min(duration, time)));
           }}
-          rate={rate}
-          onSpeed={(speed) => {
-            setRate(speed);
-            player.setPlaybackRate(speed);
-          }}
+          attachmentId={props.attachmentId}
         />
       );
     }
@@ -434,6 +435,7 @@ function VisibleFilePreview(
   return (
     <InlineAudio
       {...props}
+      attachmentId={resource?._tag === "attachment" ? resource.attachmentId : null}
       transcriptUrl={transcriptUrl}
       resolveUri={resolveUri}
       revisioned={revisioned}

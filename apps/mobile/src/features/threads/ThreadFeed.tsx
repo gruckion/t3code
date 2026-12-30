@@ -240,6 +240,7 @@ import { messageImageGallery } from "./messageImageGallery";
 import { MARKDOWN_IMAGE_MAX_WIDTH, resolveMarkdownImageDisplaySize } from "./markdownImageSize";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { inlineFilePreviewKind, isPdfFile } from "../../lib/filePreview";
+import { VoiceGroup, VoiceActions } from "./VoiceNoteBubble";
 import { ThreadInlineFilePreview } from "./ThreadInlineFilePreview";
 import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
 import { PresentationSource } from "../../components/ui/NativePresentation";
@@ -3097,7 +3098,10 @@ function renderFeedEntry(
         (foldRowId !== null ||
           prompt.trim().length > 0 ||
           visibleAttachments.length + pendingBubbleAttachments.length > 0);
-      return (
+      const voiceIds = visibleAttachments
+        .filter((file) => voiceMessageDuration(file) !== null)
+        .map((file) => file.id);
+      const userRow = (
         <Animated.View
           // A prompt sits close to its own response; the answer's margin separates turns.
           className={cn("items-end", entry.userMessageGrouping.groupedWithNext ? "mb-1" : "mb-2")}
@@ -3360,23 +3364,30 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
-              {renderedText.trim().length > 0 ? (
-                <UserMessageCopyButton
-                  text={renderedText}
-                  onBeforeCopy={props.onCancelPendingWorkRowCopy}
-                  onCopy={
-                    message.context && presentation.attribution !== "guest"
-                      ? () =>
-                          writeComposerContextClipboard(message.text, {
-                            version: 1,
-                            source: { environmentId: props.environmentId, messageId: message.id },
-                            records: message.context!.records,
-                          })
-                      : undefined
-                  }
-                  tintColor={iconSubtleColor}
-                />
-              ) : null}
+              <VoiceActions
+                copy={(transcript) =>
+                  transcript || renderedText.trim() ? (
+                    <UserMessageCopyButton
+                      text={transcript || renderedText}
+                      onBeforeCopy={props.onCancelPendingWorkRowCopy}
+                      onCopy={
+                        !transcript && message.context && presentation.attribution !== "guest"
+                          ? () =>
+                              writeComposerContextClipboard(message.text, {
+                                version: 1,
+                                source: {
+                                  environmentId: props.environmentId,
+                                  messageId: message.id,
+                                },
+                                records: message.context!.records,
+                              })
+                          : undefined
+                      }
+                      tintColor={iconSubtleColor}
+                    />
+                  ) : null
+                }
+              />
               {readAloud ? (
                 <ReadAloudButton
                   id={readAloud.id}
@@ -3389,6 +3400,13 @@ function renderFeedEntry(
             </View>
           ) : null}
         </Animated.View>
+      );
+      return voiceIds.length ? (
+        <VoiceGroup key={message.id} ids={voiceIds} text={renderedText}>
+          {userRow}
+        </VoiceGroup>
+      ) : (
+        userRow
       );
     }
 

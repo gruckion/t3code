@@ -23,7 +23,7 @@ export const MessageCopyButton = memo(function MessageCopyButton({
   icon?: LucideIcon;
   extraFlavors?: Readonly<Record<string, string>>;
   size?: "xs" | "icon-xs";
-  variant?: "outline" | "ghost" | "media-action";
+  variant?: "outline" | "ghost";
   className?: string;
 }) {
   const m = useMessages();
@@ -56,17 +56,7 @@ export const MessageCopyButton = memo(function MessageCopyButton({
         </>
       }
     >
-      {variant === "media-action" ? (
-        isCopied ? (
-          <CheckIcon className="size-4.25" />
-        ) : (
-          <Icon className="size-4.25" strokeWidth={1.7} />
-        )
-      ) : isCopied ? (
-        <CheckIcon className="size-3 text-primary" />
-      ) : (
-        <Icon className="size-3" />
-      )}
+      {isCopied ? <CheckIcon className="size-3 text-primary" /> : <Icon className="size-3" />}
     </SharedTooltipTrigger>
   );
 });
