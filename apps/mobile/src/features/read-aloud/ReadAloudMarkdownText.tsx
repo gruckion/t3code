@@ -1,3 +1,4 @@
+import { readAloudHighlightIn } from "@t3tools/client-runtime/read-aloud";
 import { readAloudShownText } from "@t3tools/shared/read-aloud";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useGT } from "gt-react-native";
@@ -12,12 +13,12 @@ import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import type { SelectableMarkdownTextProps } from "../../native/SelectableMarkdownText.types";
 import { alertReadAloudError, useReadAloudHighlight } from "./ReadAloudButton";
 import { useReadAloudSettings } from "./useReadAloudSettings";
-import { followReadAloud } from "./readAloudFollow";
+import { followReadAloud, type ReadAloudSpan } from "./readAloudFollow";
 import { readAloudSelectionSource, readAloudTapSource } from "./readAloudTap";
 import { readAloudController } from "./playback";
 
 /** The web's `--read-aloud-block` and `--read-aloud-word`: its info blue at these strengths. */
-const READ_ALOUD_TINT = {
+export const READ_ALOUD_TINT = {
   light: { block: "rgba(59, 130, 246, 0.09)", word: "rgba(59, 130, 246, 0.32)" },
   dark: { block: "rgba(59, 130, 246, 0.22)", word: "rgba(59, 130, 246, 0.55)" },
 };
@@ -51,12 +52,18 @@ export function ReadAloudMarkdownText(
       readonly id: string;
       readonly markdown: string;
       readonly readable: boolean;
+      readonly offset?: number;
+      readonly onFollow?: (target: ReadAloudSpan) => void;
     };
   },
 ) {
   const { readAloud, ...markdownProps } = props;
   const settings = useReadAloudSettings();
-  const highlight = useReadAloudHighlight(readAloud.id);
+  const current = useReadAloudHighlight(readAloud.id, readAloud.offset, readAloud.markdown.length);
+  const highlight =
+    readAloud.offset === undefined
+      ? current
+      : readAloudHighlightIn(current, readAloud.offset, readAloud.markdown.length);
   const reading = useSyncExternalStore(readAloudController.subscribe, () =>
     readAloudController.isReading(readAloud.id),
   );
@@ -85,9 +92,11 @@ export function ReadAloudMarkdownText(
   const onHighlightLayout = ({ highlights: rects }: HighlightLayoutEvent) => {
     const target = rects.at(-1);
     if (!target) return;
-    container.current?.measureInWindow((_x, y) =>
-      followReadAloud(readAloud.id, { top: y + target.y, height: target.height }),
-    );
+    container.current?.measureInWindow((_x, y) => {
+      const span = { top: y + target.y, height: target.height };
+      if (readAloud.onFollow) readAloud.onFollow(span);
+      else followReadAloud(readAloud.id, span);
+    });
   };
   return (
     <View ref={container} collapsable={false} style={{ flexShrink: 1, minWidth: 0 }}>
@@ -102,8 +111,8 @@ export function ReadAloudMarkdownText(
                 const moved = !place
                   ? null
                   : place.word
-                    ? readAloudController.seek(readAloud.id, place.from)
-                    : readAloudController.jump(readAloud.id, place.from);
+                    ? readAloudController.seek(readAloud.id, (readAloud.offset ?? 0) + place.from)
+                    : readAloudController.jump(readAloud.id, (readAloud.offset ?? 0) + place.from);
                 void moved?.then(() => alertReadAloudError(readAloud.id, gt`Could not read aloud`));
               }
             : undefined

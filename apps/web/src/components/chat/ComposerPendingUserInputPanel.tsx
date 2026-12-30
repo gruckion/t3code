@@ -18,6 +18,7 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
+import { readAloudHighlightRoot } from "../../speech/readAloudHighlight";
 import { ReadAloudButton } from "./ReadAloudButton";
 import {
   questionReadAloud,
@@ -253,6 +254,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     return null;
   }
 
+  const speech = questionReadAloud(
+    threadRef.environmentId,
+    threadRef.threadId,
+    prompt.requestId,
+    activeQuestion,
+  );
   const promptDirection = markdownFieldsDirection(
     prompt.questions.flatMap((question) => [
       question.header,
@@ -314,12 +321,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           </ComposerBanner.Actions>
         </CollapsibleTrigger>
         <ReadAloudButton
-          {...questionReadAloud(
-            threadRef.environmentId,
-            threadRef.threadId,
-            prompt.requestId,
-            activeQuestion,
-          )}
+          id={speech.id}
+          text={speech.text}
           environmentId={threadRef.environmentId}
           windowsDrivePaths={windowsDrivePaths}
         />
@@ -336,16 +339,19 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       </div>
       <CollapsiblePanel>
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
-        <ComposerBanner.ScrollGroup key={activeQuestion.id}>
+        <ComposerBanner.ScrollGroup key={activeQuestion.id} ref={readAloudHighlightRoot(speech.id)}>
           {/* The options get their room first. A longer question shrinks to this height, at most half of the group, and scrolls; `basis-[content]` keeps a shorter one at its own. */}
           <div className="flex h-[min(5rem,20dvh)] shrink-999 basis-[content] flex-col">
             <ComposerBanner.Scroll className="flex flex-col">
               <ComposerBanner.Body
                 id={questionTextId}
+                data-speech-start={0}
+                data-speech-end={activeQuestion.question.length}
                 className="ps-6 pe-4 wrap-anywhere sm:ps-5.5"
               >
                 <ChatMarkdown
                   text={activeQuestion.question}
+                  speechOffsets
                   cwd={cwd}
                   threadRef={threadRef}
                   lineBreaks
@@ -364,6 +370,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 className="-ms-2 mt-1.5 sm:-ms-1.5"
               >
                 {activeQuestion.options.map((option, index) => {
+                  const range = speech.options[index];
                   const optionValue = option.value ?? option.label;
                   const isOptimisticallySelected =
                     optimisticSingleSelect?.questionId === activeQuestion.id &&
@@ -388,13 +395,20 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         )}
                       </span>
                       <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                        <span className="text-sm font-medium" dir={textDirection(option.label)}>
+                        <span
+                          data-speech-start={range?.label.start}
+                          data-speech-end={range?.label.end}
+                          className="text-sm font-medium"
+                          dir={textDirection(option.label)}
+                        >
                           {option.label}
                         </span>
                         {option.description && option.description !== option.label ? (
                           <span
                             className="text-secondary-label text-2xs"
                             dir={textDirection(option.description)}
+                            data-speech-start={range?.description?.start}
+                            data-speech-end={range?.description?.end}
                           >
                             {option.description}
                           </span>
@@ -423,13 +437,20 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         {content}
                       </button>
                       {option.preview ? (
-                        <ChatMarkdown
-                          text={option.preview}
-                          cwd={cwd}
-                          threadRef={threadRef}
-                          lineBreaks
-                          className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
-                        />
+                        <div
+                          data-speech-base={range?.preview?.start}
+                          data-speech-start={0}
+                          data-speech-end={option.preview.length}
+                        >
+                          <ChatMarkdown
+                            speechOffsets
+                            text={option.preview}
+                            cwd={cwd}
+                            threadRef={threadRef}
+                            lineBreaks
+                            className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
+                          />
+                        </div>
                       ) : null}
                     </div>
                   );

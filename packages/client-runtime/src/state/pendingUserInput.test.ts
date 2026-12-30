@@ -1,7 +1,10 @@
+import { readAloudPosition, readAloudSpeech } from "@t3tools/shared/read-aloud";
+import { readAloudHighlightIn } from "../readAloud.ts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildPendingUserInputAnswers,
+  questionReadAloud,
   isPendingUserInputOptionSelected,
   resolvePendingUserInputAnswer,
   setPendingUserInputCustomAnswer,
@@ -30,6 +33,20 @@ const nativeChoiceQuestion = {
   allowCustomAnswer: false,
   multiSelect: false,
 } as const;
+
+it("only highlights the spoken answer when two labels are identical", () => {
+  const { id, text, options } = questionReadAloud("env", "thread", "request", nativeChoiceQuestion);
+  const speech = readAloudSpeech(text, true);
+  const start = speech.text.lastIndexOf("Result");
+  const position = readAloudPosition(speech, start, start + "Result".length);
+  if (!position) throw new Error("Missing word position");
+  const current = { id, ...position };
+  const highlights = options.map(({ label }) =>
+    readAloudHighlightIn(current, label.start, label.end - label.start),
+  );
+  expect(highlights[0]).toBeNull();
+  expect(highlights[1]).toMatchObject({ block: { start: 0, end: 6 }, word: { start: 0, end: 6 } });
+});
 
 describe("resolvePendingUserInputAnswer", () => {
   it("prefers a custom answer over selected options", () => {

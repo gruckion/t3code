@@ -11,8 +11,19 @@ import {
 } from "@t3tools/shared/textDirection";
 import { useNavigation } from "@react-navigation/native";
 import { T, useGT, plural, part } from "gt-react-native";
-import { useRef, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, View, type LayoutChangeEvent } from "react-native";
+import { useRef, type ReactNode, type ComponentProps } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  Text as NativeText,
+  type LayoutChangeEvent,
+  type ViewInstance,
+  type ScrollViewInstance,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -28,7 +39,10 @@ import { ControlPill } from "../../components/ui/ControlPill";
 import { ListSection } from "../../components/ui/ListSection";
 import { cn } from "../../lib/cn";
 import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
-import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
+import { ReadAloudMarkdownText, READ_ALOUD_TINT } from "../read-aloud/ReadAloudMarkdownText";
+import { readAloudHighlightIn } from "@t3tools/client-runtime/read-aloud";
+import { readAloudFollowDelta, type ReadAloudSpan } from "../read-aloud/readAloudFollow";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import {
@@ -39,7 +53,7 @@ import {
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useLiveThreadLinkLabels } from "./useLiveThreadLinkLabels";
 import { useAtomValue } from "@effect/atom-react";
-import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
+import { ReadAloudButton, useReadAloudHighlight } from "../read-aloud/ReadAloudButton";
 import { serverEnvironment } from "../../state/server";
 import {
   isPendingUserInputOptionSelected,
@@ -88,7 +102,85 @@ function proseDirectionStyle(text: string, setDirection: TextDirection | undefin
   } as const;
 }
 
+// A question and its answers scroll independently of the transcript behind the card.
+function useQuestionScroll() {
+  const ref = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const dragged = useRef<number | null>(null);
+  return {
+    scrollProps: {
+      ref,
+      scrollEventThrottle: 16,
+      onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        offset.current = event.nativeEvent.contentOffset.y;
+      },
+      onScrollBeginDrag: () => {
+        dragged.current = Date.now();
+      },
+    },
+    follow(target: ReadAloudSpan) {
+      ref.current?.measureInWindow((_x, top, _width, height) => {
+        const next = readAloudFollowDelta({
+          target,
+          view: { top, height },
+          userScrolledAt: dragged.current,
+          now: Date.now(),
+        });
+        if (!next.resumed) return;
+        dragged.current = null;
+        if (Math.abs(next.delta) >= 1)
+          ref.current?.scrollTo({ y: Math.max(0, offset.current + next.delta), animated: true });
+      });
+    },
+  };
+}
+
+function AnswerText({
+  id,
+  start,
+  children,
+  follow,
+  ...props
+}: ComponentProps<typeof Text> & {
+  id: string;
+  start: number | undefined;
+  children: string;
+  follow: (target: ReadAloudSpan) => void;
+}) {
+  const row = useRef<ViewInstance>(null);
+  const current = useReadAloudHighlight(id, start, children.length);
+  const { themeAppearance } = useAppearancePreferences();
+  const active = start === undefined ? null : readAloudHighlightIn(current, start, children.length);
+  const tint = READ_ALOUD_TINT[themeAppearance === "dark" ? "dark" : "light"];
+  if (!active) return <Text {...props}>{children}</Text>;
+  const { block, word } = active;
+  return (
+    <View
+      collapsable={false}
+      ref={row}
+      onLayout={() => {
+        row.current?.measureInWindow((_x, top, _width, height) => follow({ top, height }));
+      }}
+    >
+      <Text {...props}>
+        {children.slice(0, block.start)}
+        <NativeText style={{ backgroundColor: tint.block }}>
+          {children.slice(block.start, word.start)}
+          <NativeText style={{ backgroundColor: tint.word }}>
+            {children.slice(word.start, word.end)}
+          </NativeText>
+          {children.slice(word.end, block.end)}
+        </NativeText>
+        {children.slice(block.end)}
+      </Text>
+    </View>
+  );
+}
+
 function QuestionText(props: {
+  readonly id: string;
+  readonly offset: number;
+  readonly follow: (target: ReadAloudSpan) => void;
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -122,7 +214,14 @@ function QuestionText(props: {
     });
   };
   return (
-    <SelectableMarkdownText
+    <ReadAloudMarkdownText
+      readAloud={{
+        id: props.id,
+        markdown: props.markdown,
+        readable: false,
+        offset: props.offset,
+        onFollow: props.follow,
+      }}
       markdown={markdown}
       textStyle={styles.nativeTextStyle}
       writingDirection={markdownProseDirection(markdown)}
@@ -137,13 +236,14 @@ function QuestionText(props: {
 }
 
 function QuestionLayout(props: {
-  readonly text: ReactNode;
+  readonly renderText: (follow: (target: ReadAloudSpan) => void) => ReactNode;
   readonly cardMaxHeight: DerivedValue<number>;
   readonly footerHeight: SharedValue<number>;
   readonly hasNext: boolean;
   readonly children: ReactNode;
 }) {
   const { cardMaxHeight, footerHeight, hasNext } = props;
+  const scroll = useQuestionScroll();
   const answersHeight = useSharedValue(0);
   const textStyle = useAnimatedStyle(() => ({
     maxHeight: deriveQuestionTextMaxHeight({
@@ -156,12 +256,13 @@ function QuestionLayout(props: {
   return (
     <View className="gap-2 pt-1">
       <Animated.ScrollView
+        {...scroll.scrollProps}
         bounces={false}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         style={[{ flexGrow: 0 }, textStyle]}
       >
-        {props.text}
+        {props.renderText(scroll.follow)}
       </Animated.ScrollView>
       <View
         className="gap-2"
@@ -193,6 +294,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   );
 
   const { cardCoverage, cardProgress, maxHeight } = props;
+  const cardScroll = useQuestionScroll();
   const barHeightRef = useRef(0);
   const cardHeightRef = useRef(0);
   const cardHeight = useSharedValue(0);
@@ -285,6 +387,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
       style={cardAnimatedStyle}
     >
       <ScrollView
+        {...cardScroll.scrollProps}
         bounces={false}
         className="min-h-0"
         contentContainerClassName="gap-2.5 pb-1"
@@ -303,16 +406,25 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
         ) : null}
         {props.pendingUserInput.questions.map((question, index) => {
           const draft = props.drafts[question.id];
+          const speech = questionReadAloud(
+            props.environmentId,
+            props.threadId,
+            props.pendingUserInput.requestId,
+            question,
+          );
           return (
             <QuestionLayout
               key={question.id}
               cardMaxHeight={maxHeight}
               footerHeight={footerHeight}
               hasNext={index < count - 1}
-              text={
+              renderText={(follow) => (
                 <View className="flex-row items-start">
                   <View className="min-w-0 flex-1">
                     <QuestionText
+                      id={speech.id}
+                      offset={0}
+                      follow={follow}
                       markdown={question.question}
                       environmentId={props.environmentId}
                       threadId={props.threadId}
@@ -322,18 +434,14 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                     />
                   </View>
                   <ReadAloudButton
-                    {...questionReadAloud(
-                      props.environmentId,
-                      props.threadId,
-                      props.pendingUserInput.requestId,
-                      question,
-                    )}
+                    id={speech.id}
+                    text={speech.text}
                     buttonSize={48}
                     iconSize={17}
                     windowsDrivePaths={windowsDrivePaths}
                   />
                 </View>
-              }
+              )}
             >
               {question.header.trim() && question.header.trim() !== question.question.trim() ? (
                 <Text
@@ -351,6 +459,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
               ) : null}
               <ListSection>
                 {question.options.map((option, index) => {
+                  const range = speech.options[index];
                   const optionValue = option.value ?? option.label.trim();
                   const selected = isPendingUserInputOptionSelected(question, draft, optionValue);
                   const description =
@@ -377,20 +486,26 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                         }
                       >
                         <View className="min-w-0 flex-1 gap-0.5">
-                          <Text
+                          <AnswerText
+                            id={speech.id}
+                            start={range?.label.start}
+                            follow={cardScroll.follow}
                             textRole="body"
                             style={proseDirectionStyle(option.label, setDirection)}
                           >
                             {option.label}
-                          </Text>
+                          </AnswerText>
                           {description ? (
-                            <Text
+                            <AnswerText
+                              id={speech.id}
+                              start={range?.description?.start}
+                              follow={cardScroll.follow}
                               textRole="footnote"
                               className="text-foreground-secondary"
                               style={proseDirectionStyle(description, setDirection)}
                             >
                               {description}
-                            </Text>
+                            </AnswerText>
                           ) : null}
                         </View>
                         <View
@@ -412,6 +527,9 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
                       {option.preview ? (
                         <View className="px-4 pb-3">
                           <QuestionText
+                            id={speech.id}
+                            offset={range?.preview?.start ?? 0}
+                            follow={cardScroll.follow}
                             markdown={option.preview}
                             environmentId={props.environmentId}
                             threadId={props.threadId}

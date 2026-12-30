@@ -175,6 +175,22 @@ export function createSystemSpeech(input: {
 /** What a read-aloud message is reading now, for clients to highlight. */
 export type ReadAloudHighlight = ReadAloudPosition & { readonly id: string };
 
+/** Translate the current word into a separately rendered piece of the spoken document. */
+export function readAloudHighlightIn(
+  highlight: ReadAloudHighlight | null,
+  start: number,
+  length: number,
+): ReadAloudHighlight | null {
+  if (!highlight || highlight.word.start < start || highlight.word.start >= start + length)
+    return null;
+  const local = <T extends { start: number; end: number }>(range: T) => ({
+    ...range,
+    start: Math.max(0, range.start - start),
+    end: Math.min(length, range.end - start),
+  });
+  return { id: highlight.id, block: local(highlight.block), word: local(highlight.word) };
+}
+
 /** Index of the word being spoken at `seconds`: the last one started, or -1 before the first. */
 // A seek to a word's start can land up to an MP3 frame before it; that still counts as the word.
 const WORD_START_TOLERANCE_SECONDS = 0.06;
@@ -752,12 +768,7 @@ export function createReadAloudController(
           reading.settings.speed !== 1 &&
           active === owner
         ) {
-          ahead = prepare(
-            following.text,
-            reading.settings,
-            owner.signal,
-            blocksIn(following),
-          );
+          ahead = prepare(following.text, reading.settings, owner.signal, blocksIn(following));
           // A failed prefetch is reported when playback reaches that piece.
           void ahead.then((piece) => piece.finished).catch(() => {});
         }

@@ -6,16 +6,27 @@ export function questionReadAloud(
   requestId: string,
   question: ThreadUserInputQuestion,
 ) {
-  const paragraphs = [question.question];
-  for (const option of question.options) {
-    paragraphs.push(option.label);
-    if (option.description && option.description !== option.label)
-      paragraphs.push(option.description);
-    if (option.preview) paragraphs.push(option.preview);
+  // The speaker reads one document, but each answer field is rendered separately.
+  // Keep source offsets so identical words in different answers never share a highlight.
+  let text = question.question;
+  function append(value: string) {
+    text += "\n\n";
+    const start = text.length;
+    text += value;
+    return { start, end: text.length };
   }
+  const options = question.options.map((option) => ({
+    label: append(option.label),
+    description:
+      option.description && option.description !== option.label
+        ? append(option.description)
+        : undefined,
+    preview: option.preview ? append(option.preview) : undefined,
+  }));
   return {
     id: JSON.stringify(["question", environmentId, threadId, requestId, question.id]),
-    text: paragraphs.join("\n\n"),
+    text,
+    options,
   };
 }
 
