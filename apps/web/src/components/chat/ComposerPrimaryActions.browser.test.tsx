@@ -231,3 +231,23 @@ it("previews the action the held modifier selects after paste resets shortcut st
   await act(() => window.dispatchEvent(new KeyboardEvent("keyup", { key })));
   expect(send()).toHaveAccessibleName("Steer message");
 });
+
+it("uses the empty Send slot for a conversation without submitting the form", async () => {
+  const onStartVoice = vi.fn();
+  const props = { ...setup(), isRunning: false, canInterrupt: false, onStartVoice };
+  await using screen = await render(<ComposerPrimaryActions {...props} />);
+  const button = screen.getByRole("button", { name: "Start live voice" });
+  expect(button.element()).toHaveAttribute("type", "button");
+  await button.click();
+  expect(onStartVoice).toHaveBeenCalledOnce();
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+  await screen.rerender(<ComposerPrimaryActions {...props} hasSendableContent />);
+  expect(screen.getByRole("button", { name: "Submit message" }).element()).toHaveAttribute(
+    "type",
+    "submit",
+  );
+  await screen.rerender(<ComposerPrimaryActions {...props} canResume />);
+  expect(screen.getByRole("button", { name: "Resume thread" }).element()).toBeEnabled();
+  await screen.rerender(<ComposerPrimaryActions {...props} isRunning canInterrupt />);
+  expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBeEnabled();
+});

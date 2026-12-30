@@ -1,7 +1,7 @@
-import { useAtomValue } from "@effect/atom-react";
+import { usePreparedConnection } from "../../state/session";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import * as Atom from "effect/reactivity/Atom";
+import * as Option from "effect/Option";
 import { msg, useMessages } from "gt-react-native";
 import { useEffect } from "react";
 
@@ -9,8 +9,6 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { setThreadComposerError } from "../../state/thread-composer-error";
 import { environmentThreadDetails } from "../../state/threads";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
-import { voiceConnectionAtom, voiceGrantAtom } from "../voice-input/voiceDestination";
-import { isLiveAudioAvailable } from "./liveAudioSource";
 import { liveVoiceThread } from "./LiveVoiceThreadSync";
 import {
   liveVoiceThreadKey,
@@ -19,16 +17,6 @@ import {
   useLiveVoiceSnapshot,
 } from "./liveVoice";
 
-/** Live voice streams to a local transcription environment, which reports voice activity. */
-const liveVoiceRouteAtom = Atom.make((get) => {
-  const grant = get(voiceGrantAtom);
-  if (!grant || grant.destination.kind !== "environment" || !isLiveAudioAvailable()) return null;
-  const environmentId = grant.destination.environmentId;
-  const prepared = get(voiceConnectionAtom(environmentId));
-  return prepared ? { grant, environmentId, prepared } : null;
-});
-
-/** The thread header's Live voice toggle. The composer shows the running session's bar. */
 export function useThreadLiveVoice(input: {
   readonly thread: ScopedThreadRef | null;
   /** False for threads this connection cannot operate. */
@@ -38,7 +26,7 @@ export function useThreadLiveVoice(input: {
 }) {
   const m = useMessages();
   const threadKey = input.thread ? scopedThreadKey(input.thread) : null;
-  const route = useAtomValue(liveVoiceRouteAtom);
+  const route = Option.getOrNull(usePreparedConnection(input.thread?.environmentId ?? null));
   const readAloudSettings = useReadAloudSettings();
   const snapshot = useLiveVoiceSnapshot(threadKey);
   const active = snapshot.state !== "off";
@@ -53,18 +41,12 @@ export function useThreadLiveVoice(input: {
 
   const start = (thread: ScopedThreadRef, key: string) => {
     if (!route) {
-      setThreadComposerError(
-        key,
-        m(msg("Live voice needs an environment's speech model. Choose one in Settings → Voice.")),
-      );
+      setThreadComposerError(key, m(msg("Environment disconnected")));
       return;
     }
-    const { grant, environmentId, prepared } = route;
     void startLiveVoice({
       threadKey: key,
-      prepared,
-      environmentId,
-      canSend: () => appAtomRegistry.get(voiceGrantAtom) === grant,
+      prepared: route,
       readAloudSettings: () => readAloudSettings,
       // Replies already in the thread are not read; only those that arrive during the session.
       thread: liveVoiceThread(
