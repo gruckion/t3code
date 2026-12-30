@@ -38,9 +38,12 @@ import {
 } from "../files/filePath";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useLiveThreadLinkLabels } from "./useLiveThreadLinkLabels";
+import { useAtomValue } from "@effect/atom-react";
+import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { serverEnvironment } from "../../state/server";
 import {
   isPendingUserInputOptionSelected,
+  questionReadAloud,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
 import type { PendingUserInput } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -177,6 +180,10 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
   const canRespond = props.pendingUserInput.responseCapability !== "not_resumable";
   const isResponding = props.respondingUserInputId === props.pendingUserInput.requestId;
   const responseDisabled = !canRespond || isResponding;
+  const windowsDrivePaths = useAtomValue(
+    serverEnvironment.configValueAtom(props.environmentId),
+    (config) => config?.environment.capabilities.windowsDrivePaths,
+  );
   const setDirection = markdownFieldsDirection(
     props.pendingUserInput.questions.flatMap((question) => [
       question.header,
@@ -303,14 +310,29 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
               footerHeight={footerHeight}
               hasNext={index < count - 1}
               text={
-                <QuestionText
-                  markdown={question.question}
-                  environmentId={props.environmentId}
-                  threadId={props.threadId}
-                  workspaceRoot={props.workspaceRoot}
-                  setDirection={setDirection}
-                  preserveSoftBreaks
-                />
+                <View className="flex-row items-start">
+                  <View className="min-w-0 flex-1">
+                    <QuestionText
+                      markdown={question.question}
+                      environmentId={props.environmentId}
+                      threadId={props.threadId}
+                      workspaceRoot={props.workspaceRoot}
+                      setDirection={setDirection}
+                      preserveSoftBreaks
+                    />
+                  </View>
+                  <ReadAloudButton
+                    {...questionReadAloud(
+                      props.environmentId,
+                      props.threadId,
+                      props.pendingUserInput.requestId,
+                      question,
+                    )}
+                    buttonSize={40}
+                    iconSize={17}
+                    windowsDrivePaths={windowsDrivePaths}
+                  />
+                </View>
               }
             >
               {question.header.trim() && question.header.trim() !== question.question.trim() ? (

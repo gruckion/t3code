@@ -1,3 +1,24 @@
+import type { ThreadUserInputQuestion } from "./threadRequests.ts";
+
+export function questionReadAloud(
+  environmentId: string,
+  threadId: string,
+  requestId: string,
+  question: ThreadUserInputQuestion,
+) {
+  const paragraphs = [question.question];
+  for (const option of question.options) {
+    paragraphs.push(option.label);
+    if (option.description && option.description !== option.label)
+      paragraphs.push(option.description);
+    if (option.preview) paragraphs.push(option.preview);
+  }
+  return {
+    id: JSON.stringify(["question", environmentId, threadId, requestId, question.id]),
+    text: paragraphs.join("\n\n"),
+  };
+}
+
 /** The question fields answer handling reads. Web and mobile question types both fit it. */
 export interface PendingUserInputQuestion {
   readonly id: string;

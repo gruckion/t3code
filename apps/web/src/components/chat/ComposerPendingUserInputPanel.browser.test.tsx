@@ -9,6 +9,8 @@ import { render } from "../../../test/render";
 import type { PendingUserInput } from "../../session-logic";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
+import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
+import { readAloudController } from "../../speech/readAloud";
 import { useChatShortcuts } from "./useChatShortcuts";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
@@ -44,6 +46,27 @@ function panel(onToggleOption: (questionId: string, optionValue: string) => bool
     />
   );
 }
+
+it("reads the question and its choices without answering or collapsing the card", async () => {
+  const previous = getClientSettings().readAloud;
+  const toggle = vi.spyOn(readAloudController, "toggle").mockResolvedValue(undefined);
+  const onSelect = vi.fn(() => true);
+  try {
+    await updateClientSettings({ readAloud: { ...previous, provider: "system" } });
+    await using screen = await render(panel(onSelect));
+    const speaker = screen.getByRole("button", { name: "Read aloud" });
+    await speaker.click();
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(toggle.mock.calls[0]?.[1]).toBe(
+      "How should this ship?\n\nIncremental\n\nOne module at a time",
+    );
+    expect(onSelect).not.toHaveBeenCalled();
+    await expect.element(screen.getByRole("button", { name: /Incremental/ })).toBeVisible();
+  } finally {
+    toggle.mockRestore();
+    await updateClientSettings({ readAloud: previous });
+  }
+});
 
 it.each<{ focus: string; control: ReactNode; toggles: boolean }>([
   { focus: "a page button", control: <button type="button" aria-label="Focused" />, toggles: true },
