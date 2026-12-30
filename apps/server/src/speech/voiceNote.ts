@@ -14,9 +14,9 @@ with open(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as audio:
         "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"],
         stdin=audio, capture_output=True, check=True, timeout=20).stdout
 samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
-if not 36 <= len(samples) <= 16000 * 600:
+if not 120 <= len(samples) <= 16000 * 600:
     sys.exit(1)
-peaks = [float(np.max(np.abs(part))) for part in np.array_split(samples, 36)]
+peaks = [float(np.max(np.abs(part))) for part in np.array_split(samples, 120)]
 scale = max(0.001, max(peaks))
 import mlx_whisper
 result = mlx_whisper.transcribe(samples, path_or_hf_repo=model, word_timestamps=True,
@@ -37,7 +37,7 @@ for segment in result["segments"]:
             phrase = ""
     if phrase.strip():
         phrases.append({"start": start, "text": phrase.strip()})
-print(json.dumps({"phrases": phrases, "peaks": [round(p/scale, 3) for p in peaks]}))
+print(json.dumps({"phrases": phrases, "peaks": [round((p/scale)**0.65, 3) for p in peaks[::2]]}))
 `;
 
 const run = NodeUtil.promisify(NodeChildProcess.execFile);

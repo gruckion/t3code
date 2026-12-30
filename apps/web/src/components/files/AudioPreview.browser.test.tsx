@@ -62,7 +62,7 @@ describe("AudioPreview", () => {
           text: "Check what actually shipped in my daily build, and send me the link.",
         },
       ],
-      peaks: Array.from({ length: 36 }, () => 0.5),
+      peaks: Array.from({ length: 60 }, () => 0.5),
     };
     const source = "https://example.test/api/assets/signed/recording.wav";
     const request = vi.spyOn(window, "fetch").mockImplementation(async () => Response.json(note));

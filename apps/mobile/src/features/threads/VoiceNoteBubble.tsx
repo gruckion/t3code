@@ -2,16 +2,16 @@ import {
   activeVoicePhrase,
   fetchVoiceNote,
   nextVoiceSpeed,
+  voiceNoteBars,
   type VoiceNote,
 } from "@t3tools/client-runtime/voice-note";
 import { useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { CopyTextButton } from "./CopyTextButton";
-
-const barKeys = Array.from({ length: 36 }, (_, index) => `bar-${index}`);
 
 export function VoiceNoteBubble(props: {
   readonly url: string;
@@ -53,13 +53,29 @@ export function VoiceNoteBubble(props: {
       style={{
         maxWidth: "100%",
         width: 460,
-        backgroundColor: "#3164ed",
+        backgroundColor: "#356ef9",
+        overflow: "hidden",
         borderRadius: 19,
         paddingHorizontal: 14,
-        paddingVertical: 10,
-        gap: 8,
+        paddingVertical: 14,
+        gap: 12,
       }}
     >
+      <Svg
+        width="100%"
+        height="100%"
+        pointerEvents="none"
+        style={{ position: "absolute", top: 0, left: 0 }}
+      >
+        <Defs>
+          <LinearGradient id="voice" x1="0%" y1="25%" x2="100%" y2="75%">
+            <Stop offset="0%" stopColor="#2655da" />
+            <Stop offset="75%" stopColor="#356ef9" />
+            <Stop offset="100%" stopColor="#366af2" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#voice)" />
+      </Svg>
       <View className="flex-row items-center gap-2">
         <Pressable
           accessibilityRole="button"
@@ -78,7 +94,7 @@ export function VoiceNoteBubble(props: {
           />
         </Pressable>
         <Pressable
-          className="h-11 min-w-0 flex-1 flex-row items-center justify-between"
+          className="h-11 min-w-0 flex-1 flex-row items-center justify-center gap-px"
           accessibilityRole="adjustable"
           accessibilityLabel={gt`Audio`}
           accessibilityValue={{ text: props.clock }}
@@ -94,15 +110,14 @@ export function VoiceNoteBubble(props: {
           {note ? (
             note.peaks.map((peak, index) => (
               <View
-                key={barKeys[index]}
+                key={voiceNoteBars[index]}
                 pointerEvents="none"
                 style={{
-                  width: "2%",
-                  maxWidth: 3,
+                  flex: 1,
                   borderRadius: 2,
-                  height: 3 + peak * 24,
+                  height: 3 + peak * 30,
                   backgroundColor: "#fff",
-                  opacity: index / note.peaks.length < progress ? 1 : 0.36,
+                  opacity: index / note.peaks.length < progress ? 1 : 0.32,
                 }}
               />
             ))
@@ -111,19 +126,19 @@ export function VoiceNoteBubble(props: {
           )}
         </Pressable>
         <Pressable onPress={props.onOpen} onLongPress={props.onLongPress} hitSlop={6}>
-          <Text className="text-xs tabular-nums text-white">{props.clock}</Text>
+          <Text className="font-mono text-xs tabular-nums text-[#e4edff]">{props.clock}</Text>
         </Pressable>
       </View>
       {note ? (
-        <Text className="text-base leading-6 text-white">
+        <Text className="text-[15px] leading-[25.5px] text-[#d2dfff]">
           {note.phrases.map((phrase, index) => (
             <Text
               key={`${phrase.start}:${phrase.text}`}
               accessibilityRole="button"
               onPress={() => props.onSeek(phrase.start)}
               style={{
-                color: "white",
-                backgroundColor: index === current ? "#ffffff38" : "transparent",
+                color: index === current ? "white" : "#d2dfff",
+                backgroundColor: index === current ? "#ffffff26" : "transparent",
               }}
             >
               {index ? " " : ""}
@@ -146,26 +161,26 @@ export function VoiceNoteBubble(props: {
         <Text className="text-sm text-white">{gt`Transcribing`}…</Text>
       )}
       <View className="flex-row items-center gap-2">
-        <SymbolView name="mic" size={14} tintColor="#ffffff" />
-        <Text className="flex-1 text-xs text-white">{gt`Voice`}</Text>
+        <SymbolView name="mic" size={17} tintColor="#e4edff" />
+        <Text className="flex-1 text-xs text-[#e4edff]">{gt`Voice note`}</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Playback speed`}
           accessibilityValue={{ text: `${props.rate}×` }}
-          className="rounded-full bg-white/15 px-2 py-1"
+          className="rounded-full bg-white/10 px-2 py-1"
           hitSlop={6}
           onPress={() => props.onSpeed(nextVoiceSpeed(props.rate))}
         >
-          <Text className="text-xs text-white">{props.rate}×</Text>
+          <Text className="text-xs text-[#e4edff]">{props.rate}×</Text>
         </Pressable>
         {note ? (
           <CopyTextButton
             accessibilityLabel={gt`Copy message`}
             text={note.phrases.map((p) => p.text).join(" ")}
-            tintColor="#ffffff"
-            copiedTintColor="#ffffff"
+            tintColor="#e4edff"
+            copiedTintColor="#e4edff"
             buttonSize={32}
-            iconSize={16}
+            iconSize={17}
           />
         ) : null}
       </View>

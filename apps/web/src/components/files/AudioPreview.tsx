@@ -19,6 +19,7 @@ import {
   activeVoicePhrase,
   fetchVoiceNote,
   nextVoiceSpeed,
+  voiceNoteBars,
   type VoiceNote,
 } from "@t3tools/client-runtime/voice-note";
 import { MessageCopyButton } from "../chat/MessageCopyButton";
@@ -233,6 +234,7 @@ function AudioChip(props: AudioPreviewProps) {
     const bubble = follow || props.variant === "bubble";
     const remove = props.voice.remove;
     const bars = note?.peaks ?? props.voice.peaks;
+    const barKeys = note ? voiceNoteBars : waveformBars;
     const selected = note && (position > 0 || playing) ? activeVoicePhrase(note, position) : -1;
     const Control = props.failed ? TriangleAlertIcon : playing ? PauseIcon : PlayIcon;
     const controls = (
@@ -242,7 +244,7 @@ function AudioChip(props: AudioPreviewProps) {
         className={cn(
           "inline-flex max-w-full items-center gap-2.5 rounded-full align-middle font-medium select-none",
           follow
-            ? "w-full text-white"
+            ? "w-full gap-3 text-white"
             : bubble
               ? "w-60 bg-message-action py-2 pr-4 pl-2 text-message-action-foreground"
               : remove
@@ -258,7 +260,7 @@ function AudioChip(props: AudioPreviewProps) {
           className={cn(
             "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform active:scale-90 disabled:cursor-default",
             follow
-              ? "size-10 bg-white text-message-action"
+              ? "size-10 bg-white text-voice-play"
               : bubble
                 ? "bg-message-action-foreground text-message-action"
                 : "bg-message-action text-message-action-foreground",
@@ -273,25 +275,32 @@ function AudioChip(props: AudioPreviewProps) {
         >
           <Control
             className={cn(
-              "size-4",
+              follow ? "size-[21px]" : "size-4",
               !props.failed && "fill-current",
               !playing && !props.failed && "ml-0.5",
             )}
             aria-hidden
           />
         </button>
-        <span className="relative flex h-8 min-w-0 flex-1 items-center justify-between rounded-sm has-focus-visible:outline-2">
-          {waveformBars.map((id, i) => (
+        <span
+          className={cn(
+            "relative flex h-8 min-w-0 flex-1 items-center justify-between rounded-sm has-focus-visible:outline-2",
+            follow && "h-9 voice-waveform",
+          )}
+        >
+          {barKeys.map((id, i) => (
             <span
               key={id}
               aria-hidden
-              className="w-[2%] max-w-[3px] rounded-full bg-current"
+              className={cn("rounded-full bg-current", follow ? "flex-1" : "w-[2%] max-w-[3px]")}
               style={{
-                height: 3 + (bars?.[i] ?? 0) * 23,
+                height: 3 + (bars?.[i] ?? 0) * (follow ? 30 : 23),
                 opacity:
-                  (!follow && position === 0) || i / waveformBars.length < position / total
+                  (!follow && position === 0) || i / barKeys.length < position / total
                     ? 1
-                    : 0.36,
+                    : follow
+                      ? 0.32
+                      : 0.36,
               }}
             />
           ))}
@@ -329,7 +338,10 @@ function AudioChip(props: AudioPreviewProps) {
           }}
           disabled={!open}
           aria-label={gt`Audio preview`}
-          className="shrink-0 cursor-pointer rounded-sm text-xs tabular-nums"
+          className={cn(
+            "shrink-0 cursor-pointer rounded-sm text-xs tabular-nums",
+            follow && "font-mono font-normal text-voice-detail",
+          )}
         >
           {props.failed
             ? gt`Unavailable`
@@ -351,10 +363,10 @@ function AudioChip(props: AudioPreviewProps) {
     );
     if (!follow) return controls;
     return (
-      <span className="flex w-[34rem] max-w-full flex-col gap-3 rounded-3xl bg-message-action bg-linear-to-br from-black/15 to-transparent px-4 py-3.5 text-white">
+      <span className="flex w-[545px] max-w-full flex-col gap-3.5 voice-note px-4.75 py-4.25 text-white max-[480px]:p-3.5">
         {controls}
         {note ? (
-          <span dir="auto" className="block text-balance leading-relaxed whitespace-normal">
+          <span dir="auto" className="block voice-transcript font-normal whitespace-normal">
             {note.phrases.map((phrase, index) => (
               <span key={`${phrase.start}:${phrase.text}`}>
                 {index > 0 ? " " : null}
@@ -362,7 +374,7 @@ function AudioChip(props: AudioPreviewProps) {
                   role="button"
                   tabIndex={0}
                   aria-current={index === selected ? "true" : undefined}
-                  className="cursor-pointer rounded-sm box-decoration-clone hover:underline focus-visible:outline-2 aria-[current=true]:bg-white/20 aria-[current=true]:ring-2 aria-[current=true]:ring-white/20"
+                  className="cursor-pointer rounded-sm box-decoration-clone hover:underline focus-visible:outline-2 aria-[current=true]:bg-white/15 aria-[current=true]:text-white aria-[current=true]:ring-2 aria-[current=true]:ring-white/15"
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
@@ -401,13 +413,13 @@ function AudioChip(props: AudioPreviewProps) {
         ) : (
           <span className="text-sm text-white/85">{gt`Transcribing…`}</span>
         )}
-        <span className="flex items-center gap-1.5 text-xs text-white/90 [--color-muted-foreground:var(--color-white)]">
-          <MicIcon className="size-3.5" aria-hidden />
-          {gt`Voice`}
+        <span className="flex items-center gap-2 text-xs font-normal text-voice-detail">
+          <MicIcon className="size-[17px]" strokeWidth={1.7} aria-hidden />
+          {gt`Voice note`}
           <button
             type="button"
             aria-label={gt`Playback speed.`}
-            className="ml-auto cursor-pointer rounded-full bg-white/15 px-2 py-1 font-medium hover:bg-white/25"
+            className="ml-auto min-w-8 cursor-pointer rounded-full bg-white/10 px-1.5 py-0.75 font-semibold hover:bg-white/25"
             onClick={() => {
               const next = nextVoiceSpeed(rate);
               if (audio.current) audio.current.playbackRate = next;
@@ -418,7 +430,9 @@ function AudioChip(props: AudioPreviewProps) {
           </button>
           {note && (
             <MessageCopyButton
-              variant="ghost"
+              variant="media-action"
+              size="icon-xs"
+              className="ml-0.75 size-6.5"
               text={note.phrases.map((phrase) => phrase.text).join(" ")}
             />
           )}

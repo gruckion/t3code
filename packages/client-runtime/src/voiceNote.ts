@@ -1,5 +1,7 @@
 import * as Schema from "effect/Schema";
 
+export const voiceNoteBars = Array.from({ length: 60 }, (_, i) => `bar-${i}`);
+
 const decode = Schema.decodeUnknownSync(
   Schema.Struct({
     phrases: Schema.Array(Schema.Struct({ start: Schema.Finite, text: Schema.String })),

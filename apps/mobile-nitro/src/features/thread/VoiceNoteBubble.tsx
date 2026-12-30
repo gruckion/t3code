@@ -77,7 +77,7 @@ export function VoiceNoteBubble(props: {
   return (
     <View
       layout={{ width: Math.min(420, props.maxWidth), gap: 8, padding: 14 }}
-      style={{ background: "#3164ed", cornerRadius: 19 }}
+      style={{ background: "#356ef9", cornerRadius: 19 }}
     >
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <Pressable
@@ -103,7 +103,7 @@ export function VoiceNoteBubble(props: {
             onPress={() => copyText(note.phrases.map((p) => p.text).join(" "))}
             layout={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
           >
-            <Icon name="doc.on.doc" size={15} color="#ffffff" />
+            <Icon name="doc.on.doc" size={17} color="#e4edff" />
           </Pressable>
         ) : null}
       </View>

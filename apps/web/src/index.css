@@ -324,6 +324,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-background: var(--background);
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
+  --color-voice-play: #3164ed;
+  --color-voice-detail: #e4edff;
   --color-message-action: var(--message-action);
   --color-message-action-foreground: var(--message-action-foreground);
   --color-message-action-hover: var(--message-action-hover);
@@ -943,6 +945,24 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @layer components {
+  .voice-note {
+    border-radius: 19px;
+    background: linear-gradient(115deg, #2655da, #356ef9 75%, #366af2);
+  }
+
+  .voice-waveform {
+    gap: min(2px, 0.55%);
+  }
+
+  .voice-transcript {
+    color: #d2dfff;
+    font-size: 16.5px;
+    line-height: 1.7;
+    @media (width < 480px) {
+      font-size: 15px;
+    }
+  }
+
   /* AnimatedHeight owns resizing for its contents. Nested collapsibles must
      expose their final layout immediately, otherwise each animation frame
      restarts the parent's transition and the dialog trails behind its content. */
