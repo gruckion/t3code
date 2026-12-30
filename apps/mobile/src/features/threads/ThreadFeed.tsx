@@ -2386,6 +2386,16 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
   // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
   const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
   const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
+  const readable = !message.streaming && renderedText.trim().length > 0;
+  const readAloudButton = readable ? (
+    <ReadAloudButton
+      id={readAloudId}
+      text={renderedText}
+      buttonSize={props.replyActionSize.button}
+      iconSize={props.replyActionSize.icon}
+      windowsDrivePaths={props.markdownLinkHandlers.windowsDrivePaths}
+    />
+  ) : null;
   const enterAnimated = isFreshTimestamp(message.createdAt);
   const content = (
     <Animated.View
@@ -2411,7 +2421,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
             renderImage={props.renderMarkdownImage}
             skills={props.skills}
             readAloudId={readAloudId}
-            readAloudReadable={showAssistantMeta}
+            readAloudReadable={readable}
           />
         </MarkdownImageAvailableWidthContext>
       ) : null}
@@ -2447,18 +2457,14 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
               sourceTitle={props.threadTitle}
             />
           ) : null}
-          <ReadAloudButton
-            id={readAloudId}
-            text={renderedText}
-            buttonSize={props.replyActionSize.button}
-            iconSize={props.replyActionSize.icon}
-            windowsDrivePaths={props.markdownLinkHandlers.windowsDrivePaths}
-          />
+          {readAloudButton}
           <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
             {props.formatMessageTime(message.updatedAt)}
           </Text>
         </View>
-      ) : null}
+      ) : (
+        readAloudButton
+      )}
     </Animated.View>
   );
 

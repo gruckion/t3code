@@ -226,7 +226,9 @@ export function ModBand(props: { readonly isWorking: boolean }) {
       <ScrollView
         style={{ maxHeight: BAND_MAX_HEIGHT, borderRadius: 12 }}
         contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 8 }}
-        className="bg-adaptive-black-a2p5-white-a2p5"
+        // The chat scrolls behind the band, so the tint sits on the screen's solid colour.
+        className="bg-screen"
+        contentContainerClassName="bg-adaptive-black-a2p5-white-a2p5"
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

@@ -142,6 +142,18 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             showCopyButton={row.showAssistantCopyButton}
             copyStreaming={row.assistantCopyStreaming}
           />
+        ) : ctx.readAloudEnabled &&
+          !row.assistantMetaBelow &&
+          !row.message.streaming &&
+          !emptyResponse ? (
+          <div className={cn("mt-1.5 flex", HOVER_REVEAL_CLASS)}>
+            <ReadAloudButton
+              id={readAloudId}
+              text={text}
+              environmentId={ctx.activeThreadEnvironmentId}
+              windowsDrivePaths={ctx.windowsDrivePaths}
+            />
+          </div>
         ) : null}
       </div>
     </>

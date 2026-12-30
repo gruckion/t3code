@@ -3032,8 +3032,11 @@ code {
    look the same as in Claude Desktop. */
 
 /* The composer band: shared-44 `FR()` with the engine's `Ag` site classes. A 40 px line inside
-   a rounded tint, at most 11 lines tall, set in the body size. */
+   a rounded tint, at most 11 lines tall, set in the body size. The chat scrolls behind it here,
+   so the tint sits on page-coloured glass, and the shadow covers the gap down to the composer. */
 @utility mod-band {
+  --mod-band-tint: rgba(11, 11, 11, 0.05);
+  --mod-band-surface: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
   box-sizing: border-box;
   display: block;
   width: 100%;
@@ -3045,11 +3048,17 @@ code {
   scrollbar-width: none;
   user-select: text;
   border-radius: 10px;
-  background: rgba(11, 11, 11, 0.05);
+  background: linear-gradient(var(--mod-band-tint), var(--mod-band-tint)), var(--mod-band-surface);
+  box-shadow: 0 0.5rem 0 var(--mod-band-surface);
+  @apply glass-backdrop;
   font-size: 0.875rem;
   line-height: 1.25rem;
   &:is(.dark *) {
-    background: rgba(255, 255, 255, 0.05);
+    --mod-band-tint: rgba(255, 255, 255, 0.05);
+  }
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    --mod-band-surface: var(--background);
   }
 }
 
