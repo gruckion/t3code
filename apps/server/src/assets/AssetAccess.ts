@@ -16,6 +16,8 @@ import {
   SOURCE_CONTROL_MEDIA_ASSET,
   NativeAppIconReference,
 } from "@t3tools/contracts/assets";
+import { voiceMessageDuration } from "@t3tools/shared/speech";
+import { voiceNoteTranscript } from "../speech/voiceNote.ts";
 import { ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { EnvironmentThemeId } from "@t3tools/contracts/server";
 import {
@@ -1011,6 +1013,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
 export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   token: string,
   relativePath: string,
+  transcript = false,
 ) {
   const [encodedPayload, signature] = token.split(".");
   if (!encodedPayload || !signature) return null;
@@ -1025,6 +1028,7 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   const claims = decodeClaims(encodedPayload);
   if (!claims || claims.expiresAt <= (yield* Clock.currentTimeMillis)) return null;
 
+  if (transcript && claims.kind !== "attachment") return null;
   if (claims.kind === "attachment") {
     const config = yield* ServerConfig.ServerConfig;
     const attachmentPath = resolveAttachmentPathById({
@@ -1046,6 +1050,32 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       Effect.orElseSucceed(() => Option.none()),
     );
     if (Option.isNone(info) || info.value.type !== "File") return null;
+    if (transcript) {
+      const name = claims.fileName;
+      const sizeBytes = Number(info.value.size);
+      if (
+        !name ||
+        sizeBytes > 50 * 1024 * 1024 ||
+        voiceMessageDuration({ name, sizeBytes, mimeType: claims.mimeType }) === null
+      )
+        return null;
+      const revision = [sizeBytes, Option.getOrNull(info.value.mtime)?.getTime()].join(":");
+      return yield* Effect.tryPromise({
+        try: () =>
+          voiceNoteTranscript(attachmentPath, revision, name.endsWith(".wav") ? "wav" : "mov"),
+        catch: () => "transcript unavailable" as const,
+      }).pipe(
+        Effect.map(
+          (json) =>
+            ({
+              kind: "bytes",
+              bytes: new TextEncoder().encode(json),
+              mimeType: "application/json",
+            }) satisfies ResolvedAsset,
+        ),
+        Effect.orElseSucceed(() => null),
+      );
+    }
     const mcpAppDocumentProof =
       claims.mcpAppDocumentId !== undefined
         ? yield* signer.sign(`mcp-app-document:${encodedPayload}`).pipe(Effect.option)

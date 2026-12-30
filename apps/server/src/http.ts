@@ -867,14 +867,22 @@ export const layerAssetRoute = HttpRouter.add(
       return HttpServerResponse.text("Not Found", { status: 404 });
     }
 
+    const transcript = url.value.searchParams.get("voice-transcript") === "1";
+    if (transcript && request.method !== "GET") return HttpServerResponse.empty({ status: 405 });
     const asset = yield* resolveAsset(
       suffix.slice(0, separatorIndex),
       suffix.slice(separatorIndex + 1),
+      transcript,
     );
     if (!asset) {
       return HttpServerResponse.text("Not Found", { status: 404 });
     }
     if (asset.kind === "bytes") {
+      if (transcript)
+        return HttpServerResponse.uint8Array(asset.bytes, {
+          contentType: "application/json",
+          headers: { "cache-control": "private, no-store", "x-content-type-options": "nosniff" },
+        });
       const digest = yield* Digest.Digest;
       const hash = yield* digest.digestHex(Digest.sha256, asset.bytes);
       const etag = `W/"b-${hash.slice(0, 32)}"`;

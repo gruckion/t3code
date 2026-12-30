@@ -23,6 +23,7 @@ import { shareUrl } from "../../ui/uikit.ts";
 import { MediaMenu, shareMediaUrl } from "../files/FilePreviews.tsx";
 import { openAttachment } from "../files/openAttachment.ts";
 import { VideoFilePreview } from "../files/VideoFilePreview.tsx";
+import { VoiceNoteBubble } from "./VoiceNoteBubble.tsx";
 import { VoiceMessage } from "./AttachmentStrip.tsx";
 import { cachedImageDimensions, displaySize, rememberImageDimensions } from "./ViewedImages.tsx";
 
@@ -295,12 +296,23 @@ export function AttachmentFileCard(props: {
   const locale = useFormattingLocale();
   const { attachment } = props;
   const open = useOpenAttachment(props.threadRef);
+  const duration = voiceMessageDuration(attachment);
   const url = useAssetUrlState(
-    props.download ? props.threadRef.environmentId : null,
+    props.download || duration !== null ? props.threadRef.environmentId : null,
     attachmentResource(attachment),
   );
-  const duration = voiceMessageDuration(attachment);
   if (duration !== null) {
+    if (url._tag === "Success") {
+      return (
+        <VoiceNoteBubble
+          key={url.url}
+          url={url.url}
+          duration={duration}
+          maxWidth={props.maxWidth}
+          open={() => open(attachment)}
+        />
+      );
+    }
     return (
       <Pressable onPress={() => open(attachment)} layout={{ alignSelf: "flex-start" }}>
         <VoiceMessage duration={duration} />
