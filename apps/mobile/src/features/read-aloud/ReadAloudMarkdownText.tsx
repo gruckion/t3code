@@ -65,10 +65,10 @@ export function ReadAloudMarkdownText(
   const [shown, setShown] = useState<RenderedTextChangeEvent | null>(null);
   const container = useRef<ViewInstance>(null);
   const ranges = highlight && shown ? locator(readAloud.markdown, shown, math)(highlight) : null;
-  // Code blocks and tables are tinted whole, so only the paragraph tint marks them.
+  // Code blocks are tinted whole, so only the paragraph tint marks them.
   const opaque = shown?.blocks.find(
     (block) =>
-      block.kind !== "text" &&
+      block.kind === "code" &&
       ranges?.word &&
       ranges.word.start < block.end &&
       ranges.word.end > block.start,

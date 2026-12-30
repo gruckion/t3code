@@ -72,7 +72,9 @@ it("reads file chips as they show, and bare addresses as a person would say them
       "Open `apps/server/src/SpeechAligner.ts:120`, [`a.ts:4`](/repo/a.ts#L4), `b.ts:10-20`, and [the reader](src/reader.ts).",
       true,
     ),
-  ).toBe("Open SpeechAligner dot ts line 120, a dot ts line 4, b dot ts lines 10 to 20, and the reader.");
+  ).toBe(
+    "Open SpeechAligner dot ts line 120, a dot ts line 4, b dot ts lines 10 to 20, and the reader.",
+  );
   expect(
     readAloudText(
       [
@@ -189,7 +191,8 @@ it("maps each spoken word back to its markdown, leaving added punctuation unmapp
       "Use **readAloud** and `message.id`.\nNext  line",
     ],
     ["Tom & Jerry.", "Tom &amp; Jerry"],
-    ["a, b.\nc, d.", "| a | b |\n| - | - |\n| c | d |"],
+    ["a, b.", "| a | b |"],
+    ["c, d.", "| c | d |"],
     ["code();", "```ts\ncode();\n```"],
   ]);
   // Each block's markdown reads as the block on its own, so it can be rewritten for speech alone.
@@ -416,8 +419,7 @@ it("finds the block and word being read in text a renderer shows", () => {
   expect(at("docs.")).toEqual({ block: "Use readAloud and see the docs.", word: "docs." });
   // The block is its whole line, marker included.
   expect(at("Second")).toEqual({ block: "• Second item", word: "Second" });
-  // A table is one block, so the narration model can summarise it.
-  expect(at("Adds")).toEqual({ block: "File\tChange\na.ts\tAdds x", word: "Adds" });
+  expect(at("Adds")).toEqual({ block: "a.ts\tAdds x", word: "Adds" });
   expect(at("cat.")).toEqual({ block: "The cat saw the cat.", word: "cat." });
 
   // A renderer that shows only part of the reply still finds the words it shows.
