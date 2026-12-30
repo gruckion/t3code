@@ -1,5 +1,12 @@
 import { T } from "gt-react-native";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import {
   Pressable,
   View,
@@ -8,6 +15,7 @@ import {
   type ViewInstance,
 } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { readAloudController } from "../read-aloud/playback";
 import { AppText as Text } from "../../components/ui/AppText";
 
 const FOLDED_HEIGHT = 176;
@@ -50,6 +58,7 @@ function recordFoldHeight(
 }
 
 export function CollapsibleUserMessageBody(props: {
+  readonly readAloudId?: string | undefined;
   readonly foldKey: string | null;
   readonly availableWidth: number;
   readonly typographyKey: string;
@@ -75,11 +84,15 @@ export function CollapsibleUserMessageBody(props: {
     tallEnough: cachedDecision,
   });
   const tallEnough = measurement.cacheKey === cacheKey ? measurement.tallEnough : cachedDecision;
-  const canCollapse = props.collapsible && tallEnough === true;
+  const reading = useSyncExternalStore(
+    readAloudController.subscribe,
+    () => props.readAloudId !== undefined && readAloudController.isReading(props.readAloudId),
+  );
+  const canCollapse = props.collapsible && !reading && tallEnough === true;
   const collapsed = canCollapse && !props.expanded;
   // Clip unmeasured and folded bodies at FOLDED_HEIGHT with overflow: "scroll" so Yoga clips the
   // outer box without constraining the child's main-axis height; rows never unfold then shrink.
-  const clipped = props.collapsible && !props.expanded && tallEnough !== false;
+  const clipped = props.collapsible && !reading && !props.expanded && tallEnough !== false;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the fold depends on the rendered height; measuring before paint avoids one unfolded frame
   useLayoutEffect(() => {

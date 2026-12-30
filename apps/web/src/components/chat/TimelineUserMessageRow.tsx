@@ -20,6 +20,7 @@ import {
   resolveUserMessageDelivery,
   resolveUserMessagePresentation,
   splitUserMessageFileQuotes,
+  userMessageReadAloudText,
 } from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import { SideThreadsOpenContext } from "../../hooks/useSideThreadTrigger";
@@ -31,7 +32,15 @@ import { serverEnvironment } from "../../state/server";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { splitAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
-import { memo, use, useState, type ReactNode } from "react";
+import { readAloudController } from "../../speech/readAloud";
+import {
+  clearReadAloudHover,
+  hoverReadAloudWord,
+  jumpReadAloudOnClick,
+  readAloudHighlightRoot,
+} from "../../speech/readAloudHighlight";
+import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
+import { memo, use, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   createMessageAttachmentPreviewProjector,
   selectMessageImageResources,
@@ -764,6 +773,9 @@ function UserTimelineRow({
   const resolvedContext = resolveUserMessageContext({ ...row.message, text: userMessage.text });
   const body = splitUserMessageFileQuotes(resolvedContext.text, resolvedContext.records);
   const { text: prompt, citations } = splitAssistantCitations(body.text);
+  const promptText = citations.length > 0 ? prompt.trim() : prompt;
+  const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
+  const speechText = ctx.readAloudEnabled ? userMessageReadAloudText(promptText) : "";
   const citationsOnly =
     citations.length > 0 &&
     prompt.trim().length === 0 &&
@@ -1173,6 +1185,14 @@ function UserTimelineRow({
             variant="ghost"
           />
         )}
+        {!fileCardsOnly && !audioOnly && speechText.trim() && (
+          <ReadAloudButton
+            id={readAloudId}
+            text={speechText}
+            environmentId={ctx.activeThreadEnvironmentId}
+            windowsDrivePaths={ctx.windowsDrivePaths}
+          />
+        )}
         {promptLink !== null && (
           <MessageCopyButton
             text={promptLink}
@@ -1412,9 +1432,26 @@ function UserTimelineRow({
                 </div>
               ) : null}
               {fileCardsOnly || audioOnly ? null : (
-                <div onCopyCapture={onBodyCopyCapture}>
+                <div
+                  onCopyCapture={onBodyCopyCapture}
+                  ref={readAloudHighlightRoot(readAloudId)}
+                  onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
+                  onMouseLeave={() => clearReadAloudHover(readAloudId)}
+                  onClick={(event) => {
+                    const reading = jumpReadAloudOnClick(
+                      readAloudId,
+                      speechText,
+                      event.nativeEvent,
+                    );
+                    if (reading)
+                      void reading.then(() =>
+                        toastReadAloudError(readAloudId, gt`Could not read aloud`),
+                      );
+                  }}
+                >
                   <CollapsibleUserMessageBody
-                    text={citations.length > 0 ? prompt.trim() : prompt}
+                    readAloudId={readAloudId}
+                    text={promptText}
                     quotes={body.quotes}
                     renderContextReference={renderContextReference}
                     skills={ctx.skills}
@@ -1537,6 +1574,7 @@ const COLLAPSED_USER_MESSAGE_FADE_HEIGHT_REM = 1.75;
 const COLLAPSED_USER_MESSAGE_FADE_MASK = `linear-gradient(to bottom, black calc(100% - ${COLLAPSED_USER_MESSAGE_FADE_HEIGHT_REM}rem), transparent)`;
 
 const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBody(props: {
+  readAloudId: string;
   text: string;
   quotes: ReturnType<typeof splitUserMessageFileQuotes>["quotes"];
   renderContextReference: (reference: ChatMarkdownContextReference) => ReactNode;
@@ -1551,8 +1589,11 @@ const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBody(prop
   const { ref: contentRef, tallEnough: canCollapse } = useTallEnoughToFold(
     props.collapsible !== false && hasVisibleBody,
   );
-  const isCollapsed = canCollapse && !expanded;
-  const showCollapseControl = canCollapse;
+  const reading = useSyncExternalStore(readAloudController.subscribe, () =>
+    readAloudController.isReading(props.readAloudId),
+  );
+  const showCollapseControl = canCollapse && !reading;
+  const isCollapsed = showCollapseControl && !expanded;
 
   return (
     <div>
@@ -1651,6 +1692,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
       className="text-message-foreground user-message-markdown"
       lineBreaks
       parseRawHtml={false}
+      speechOffsets={ctx.readAloudEnabled}
       extensions={USER_MESSAGE_MARKDOWN}
       renderContextReference={secrets.length ? renderReference : props.renderContextReference}
       headingLevelOffset={MESSAGE_HEADING_LEVEL}

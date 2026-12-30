@@ -60,6 +60,7 @@ import { thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { wordsHast } from "~/markdown/wordsHast";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { collectThreadFindRanges } from "./threadFindHighlights";
+import { readAloudController } from "../../speech/readAloud";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
@@ -372,7 +373,8 @@ describe("MessagesTimeline work rows", () => {
     const initialInset = 500;
     const shrunkInset = 275;
     const timeline = (inset: number) => (
-      <div style={{ height: 748, width: 900, display: "flex", flexDirection: "column" }}>
+      // Fit the progress updates and their actions, with the earlier reply just outside the rendered rows.
+      <div style={{ height: 1138, width: 900, display: "flex", flexDirection: "column" }}>
         <MessagesTimeline
           {...props}
           timelineEntries={entries}
@@ -391,6 +393,7 @@ describe("MessagesTimeline work rows", () => {
       expect(viewport.scrollTop).toBeGreaterThan(0);
       expect(distance()).toBeLessThanOrEqual(1);
     });
+    expect(viewport.textContent).not.toContain("Previous result.");
     const shortfalls: number[] = [];
     // Scroll events dispatch a frame late, so one can read the content after the revealed reply
     // grew it but before Legend pins the end. Skip the two positions that were the end when set:
@@ -1323,6 +1326,90 @@ describe("MessagesTimeline messages", () => {
     });
     expect(button.getAttribute("aria-describedby")).toBe(popup.id);
     expect(getComputedStyle(actions).opacity).toBe("1");
+  });
+
+  it("reads the user's own words and replies to the chosen intermediate response", async () => {
+    setup();
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" },
+    });
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const speak = vi.spyOn(window.speechSynthesis, "speak").mockImplementation(() => {});
+    try {
+      const at = DateTime.makeUnsafe(CREATED_AT);
+      const replies: ResponseContextRecord[] = [];
+      const timelineEntries = deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: [
+          v2Item("user_message", {
+            id: "prompt",
+            messageId: MessageId.make("prompt"),
+            text: "Listen to this paragraph.",
+            startedAt: at,
+            updatedAt: at,
+            createdBy: "user",
+            inputIntent: "turn_start",
+          }),
+          ...["Checking the **first** result.", "Everything passed."].map((text, index) =>
+            v2Item("assistant_message", {
+              id: "reply-" + index,
+              ordinal: index + 1,
+              messageId: MessageId.make("reply-" + index),
+              text,
+              streaming: false,
+              startedAt: at,
+              completedAt: at,
+              updatedAt: at,
+            }),
+          ),
+        ],
+        optimisticMessages: [],
+      });
+      await using screen = await renderElement(
+        <SharedTooltipProvider>
+          <MessagesTimeline
+            {...baseProps()}
+            timelineEntries={timelineEntries}
+            onReplyToResponse={(record) => {
+              replies.push(record);
+              return true;
+            }}
+          />
+        </SharedTooltipProvider>,
+      );
+      await screen.getByRole("button", { name: /^Worked for/ }).click();
+      await vi.waitFor(() => expect(screen.buttons("Read aloud")).toHaveLength(3));
+      await userEvent.hover(page.getByText("Listen to this paragraph."));
+      await click(screen.button("Read aloud"));
+      await vi.waitFor(() => expect(speak).toHaveBeenCalled());
+      const utterance = speak.mock.calls[0]![0];
+      expect(utterance.text).toContain("Listen to this paragraph");
+      await act(() => {
+        utterance.dispatchEvent(
+          new SpeechSynthesisEvent("boundary", {
+            utterance,
+            name: "word",
+            charIndex: utterance.text.indexOf("this"),
+          }),
+        );
+      });
+      expect([...(CSS.highlights.get("t3-read-aloud-word") ?? [])].map(String)).toEqual(["this"]);
+      await click(screen.button("Stop reading"));
+      await userEvent.hover(page.getByText("Checking the first result."));
+      expect(screen.buttons("Copy message")).toHaveLength(3);
+      expect(screen.buttons("Reply to this response")).toHaveLength(2);
+      await click(screen.buttons("Copy message")[1]!);
+      await vi.waitFor(() => expect(write).toHaveBeenCalledWith("Checking the **first** result."));
+      await click(screen.button("Reply to this response"));
+      expect(replies[0]?.citation).toMatchObject({
+        messageId: "reply-0",
+        text: "Checking the first result.",
+      });
+    } finally {
+      readAloudController.stop();
+      speak.mockRestore();
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    }
   });
 
   it("renders unsafe user HTML as inert source text", async () => {

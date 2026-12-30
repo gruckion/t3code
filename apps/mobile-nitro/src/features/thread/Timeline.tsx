@@ -898,8 +898,7 @@ const UserMessage = memo(function UserMessage(props: {
           />
         ))}
         <UserMessageCitationList citations={citations} />
-        {fileCards === null &&
-        (text.length > 0 || hasAttachments || body.quotes.length > 0) ? (
+        {fileCards === null && (text.length > 0 || hasAttachments || body.quotes.length > 0) ? (
           <View
             layout={voiceOnly ? { gap: 8 } : USER_BUBBLE_LAYOUT}
             style={voiceOnly ? undefined : styles.userBubble}
@@ -1027,7 +1026,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
           />
         ),
       )}
-      {props.showMeta ? (
+      {props.showMeta || (hasText && !message.streaming) ? (
         <View layout={ASSISTANT_META_LAYOUT}>
           <CopyButton text={text} size={30} />
           {canQuote && hasText ? (
@@ -1047,12 +1046,14 @@ const AssistantMessage = memo(function AssistantMessage(props: {
               <Icon name="text.bubble" size={13} color={theme.iconSubtle} />
             </Pressable>
           ) : null}
-          {message.projectedItem ? (
+          {props.showMeta && message.projectedItem ? (
             <ForkButton threadRef={threadRef} projectedItem={message.projectedItem} />
           ) : null}
-          <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
-            {formatMessageTime(message.updatedAt)}
-          </Text>
+          {props.showMeta ? (
+            <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
+              {formatMessageTime(message.updatedAt)}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </View>
