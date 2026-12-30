@@ -64,6 +64,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   readAloudController.stop();
   liveVoiceLevels.value = SILENT_LEVELS;
   const session = createRealtimeSession({
+    threadKey: input.threadKey,
     url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
     level(level) {

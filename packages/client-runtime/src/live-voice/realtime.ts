@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
+import { createVoiceTranscript } from "./transcript.ts";
 import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
 
 type Peer = {
@@ -15,11 +16,13 @@ export type VoiceEvents = {
 };
 
 export function createRealtimeSession(input: {
+  threadKey: string;
   connect: (events: VoiceEvents, signal: AbortSignal) => Promise<Peer>;
   url: () => Promise<string>;
   send: (text: string) => Promise<void>;
-  level: (level: number) => void;
+  level?: (level: number) => void;
 }): LiveVoiceSession {
+  const transcript = createVoiceTranscript(input.threadKey);
   let snapshot: LiveVoiceSnapshot = {
     state: "off",
     muted: false,
@@ -43,12 +46,13 @@ export function createRealtimeSession(input: {
   const stop = (error: string | null = null) => {
     if (signal.aborted) return;
     owner.abort();
+    transcript.finish();
     clearTimeout(timeout);
     clearTimeout(silence);
     clearInterval(heartbeat);
     socket?.close();
     peer?.close();
-    input.level(0);
+    input.level?.(0);
     publish({ state: "off", muted: false, error });
   };
   const disconnect = () => stop("Voice disconnected. Start another conversation to reconnect.");
@@ -67,14 +71,15 @@ export function createRealtimeSession(input: {
       } catch {
         return;
       }
+      transcript.receive(event);
       if (event?.type === "session.started") events.connected();
       if (event?.type === "output_transcript.added" || event?.type === "input_transcript.added") {
         const speaking = event.type === "output_transcript.added";
-        input.level(snapshot.muted ? 0 : 0.65);
+        input.level?.(snapshot.muted ? 0 : 0.65);
         if (!snapshot.muted) publish({ state: speaking ? "speaking" : "listening" });
         clearTimeout(silence);
         silence = setTimeout(() => {
-          input.level(0);
+          input.level?.(0);
           if (!signal.aborted) publish({ state: "listening" });
         }, 950);
       }

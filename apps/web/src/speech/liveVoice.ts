@@ -13,12 +13,14 @@ import { readAloudController } from "./readAloud";
 import { requestMicrophone } from "./requestMicrophone";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
-type ActiveLiveVoice = { readonly threadKey: string; readonly session: LiveVoiceSession };
+type ActiveLiveVoice = {
+  readonly threadKey: string;
+  readonly session: LiveVoiceSession;
+  readonly player: HTMLAudioElement;
+};
 
 let active: ActiveLiveVoice | null = null;
-let level = 0;
 const listeners = new Set<() => void>();
-const levelListeners = new Set<() => void>();
 const latestThreads = new Map<string, LiveVoiceThread>();
 // Client-only: what each reply the user talked over left unread, kept after the session ends.
 let interrupted: ReadonlyMap<string, number> = new Map();
@@ -56,19 +58,16 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
   // One voice at a time: a reply being read aloud would talk over the conversation.
   readAloudController.stop();
+  const player = new Audio();
   const session = createRealtimeSession({
+    threadKey: input.threadKey,
     url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
-    level(next) {
-      level = next;
-      for (const listener of levelListeners) listener();
-    },
     async connect(events, signal) {
       const mic = await chooseRecordingMicrophone();
       signal.throwIfAborted();
       const stream = await requestMicrophone(mic, signal, true);
       const pc = new RTCPeerConnection();
-      const player = new Audio();
       const close = () => {
         pc.close();
         stream.getTracks().forEach((t) => t.stop());
@@ -105,7 +104,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
       }
     },
   });
-  const entry = { threadKey: input.threadKey, session };
+  const entry = { threadKey: input.threadKey, session, player };
   active = entry;
   let reportedError: string | null = null;
   session.subscribe(() => {
@@ -157,16 +156,14 @@ export function useLiveVoiceSnapshot(threadKey: string | null): LiveVoiceSnapsho
   );
 }
 
-export function useLiveVoiceLevel(): number {
-  return useSyncExternalStore(
-    (listener) => {
-      levelListeners.add(listener);
-      return () => {
-        levelListeners.delete(listener);
-      };
-    },
-    () => level,
-  );
+export function useVoiceSpeakerMuted() {
+  return useSyncExternalStore(subscribe, () => active?.player.muted ?? false);
+}
+
+export function toggleVoiceSpeaker() {
+  if (!active) return;
+  active.player.muted = !active.player.muted;
+  notify();
 }
 
 /** Where the unread rest of reply `messageId` starts, when the user talked over it. */
