@@ -388,7 +388,7 @@ export interface ThreadDetailScreenProps {
     onWillEnqueue?: () => void,
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
-  readonly onSendCommand: (text: string) => Promise<MessageId | null>;
+  readonly onSendCommand: (text: string, queue?: boolean) => Promise<MessageId | null>;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
   readonly onRespondToApproval: ApprovalResponder;
@@ -2440,6 +2440,10 @@ function ThreadDetailBody(
                         onStopThread={props.onStopThread}
                         onResumeQueue={props.onResumeQueue}
                         onSendMessage={handleSendMessage}
+                        onLiveMessage={async (text) => {
+                          if (!(await props.onSendCommand(text, true)))
+                            throw new Error("Message not sent");
+                        }}
                         onShowUsageLimits={showUsageLimits}
                         canSwitchProvider={props.canSwitchThreadProvider}
                         onHeightChange={handleComposerHeightChange}

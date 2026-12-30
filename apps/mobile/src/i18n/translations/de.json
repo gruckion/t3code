@@ -28269,6 +28269,7 @@
   "c662b3cfe97094fa": "Close pane",
   "9c1c3b2fbd2fabfd": "Aus „In Review“ entfernen",
   "60869027ab815a98": "Erlaube den Mikrofonzugriff, um Live-Sprache zu verwenden.",
+  "dfbb301a7642e809": "Verbindung zur Umgebung getrennt",
   "6f7afa24cd7fc7c1": "Thread-Aktivität",
   "da2d76003ad10b3a": "Ticket im Titel ausblenden",
   "29117ffa9a329f69": "Panes",
@@ -28326,7 +28327,6 @@
   "57bd94f6f6554806": "Kompakte Zeilen",
   "04e12c095de320ac": "kompakt",
   "49bcc0eedde47865": "Kurzes Ticket",
-  "57a555ea9bc0e028": "Heute",
   "49159ab710d120ab": "Eine andere App oder Aufnahme hat das Mikrofon übernommen.",
   "ceae41362a55fcb5": "In Zeilen anzeigen",
   "f252a80e7d4c2df6": "In Review",
@@ -28337,8 +28337,6 @@
   "5dffebcef78e85e0": "Letzte Woche",
   "4ff600596266cb84": "Anzeigeoptionen der Thread-Liste",
   "239e02315a53e240": "Nachricht",
-  "40136df83a0f869d": "Live-Sprache braucht das Sprachmodell einer Umgebung. Wähle eines unter Einstellungen → Sprache.",
-  "f1eb843a33b539c9": "Tagesfilter entfernen",
   "db6a283902ee7d3f": [
     [
       "count",
@@ -28413,6 +28411,5 @@
       }
     ]
   ],
-  "ca6c28c7b2cbbce5": "Entfernen",
   "5adb9cf5be45891e": "Klappt die Threads in Review aus."
 }

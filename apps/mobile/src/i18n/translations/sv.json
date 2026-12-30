@@ -28362,6 +28362,7 @@
   "027122edb0efe04d": "Igår",
   "9c1c3b2fbd2fabfd": "Ta bort från Under granskning",
   "60869027ab815a98": "Tillåt mikrofonåtkomst för att använda live-röst.",
+  "dfbb301a7642e809": "Anslutningen till miljön bröts",
   "ddc0e9e9ac4017ec": "Open mod panes",
   "5adb9cf5be45891e": "Fäller ut trådarna under granskning.",
   "333462e0353dd2eb": "Idag",
@@ -28395,7 +28396,6 @@
     ],
     " ej avslutade"
   ],
-  "57a555ea9bc0e028": "Idag",
   "736b5d324bb50d80": "Statustext",
   "f78565db1bae9fbb": "Gruppera efter datum",
   "6f7afa24cd7fc7c1": "Trådaktivitet",
@@ -28495,7 +28495,6 @@
   "da2d76003ad10b3a": "Dölj ärende i titeln",
   "c662b3cfe97094fa": "Close pane",
   "5dffebcef78e85e0": "Förra veckan",
-  "f1eb843a33b539c9": "Rensa dagfilter",
   "3c30f5e23124d1e5": "Alla datum",
   "1a0a88adffb2d796": "Kunde inte uppdatera granskningen",
   "afaf5d1cdbbb7e0e": "Förbereder modellen för live-röst…",
@@ -28505,9 +28504,7 @@
   "29117ffa9a329f69": "Panes",
   "49159ab710d120ab": "En annan app eller inspelning tog mikrofonen.",
   "d28eacd5eb3629e3": "Avsluta live-röst",
-  "ca6c28c7b2cbbce5": "Rensa",
   "a40a3326fc761e9d": "Minimera meddelande",
-  "40136df83a0f869d": "Live-röst behöver en miljös talmodell. Välj en under Inställningar → Röst.",
   "077f9ec884e17e9e": "Slå på mikrofonen",
   "00305f5d8de99b40": "Lyssnar…",
   "364701b449086907": "Expandera meddelande"

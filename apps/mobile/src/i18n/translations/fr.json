@@ -28341,10 +28341,9 @@
   "c662b3cfe97094fa": "Close pane",
   "5adb9cf5be45891e": "Développe les fils en revue.",
   "6f7afa24cd7fc7c1": "Activité des fils",
-  "ca6c28c7b2cbbce5": "Effacer",
   "afaf5d1cdbbb7e0e": "Préparation du modèle de voix en direct…",
   "60869027ab815a98": "Autorise l’accès au micro pour utiliser la voix en direct.",
-  "40136df83a0f869d": "La voix en direct a besoin du modèle vocal d’un environnement. Choisis-en un dans Réglages → Voix.",
+  "dfbb301a7642e809": "Environnement déconnecté",
   "88c19bf6bc028943": [
     [
       "working"
@@ -28387,7 +28386,6 @@
   ],
   "ddc0e9e9ac4017ec": "Open mod panes",
   "4e6f7b8a383477e2": "Réduit les fils en revue.",
-  "57a555ea9bc0e028": "Aujourd’hui",
   "00305f5d8de99b40": "Écoute…",
   "f78565db1bae9fbb": "Regrouper par date",
   "57bd94f6f6554806": "Lignes compactes",
@@ -28432,7 +28430,6 @@
     ],
     " has not drawn in this pane"
   ],
-  "f1eb843a33b539c9": "Effacer le filtre de jour",
   "83d2120a7dbf7e78": "Shows every mod status line",
   "cc68969039502339": "carte de chaleur",
   "04e12c095de320ac": "compact",

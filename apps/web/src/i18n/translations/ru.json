@@ -46578,7 +46578,6 @@
   "b971c34c2a6001c1": "Скорость",
   "b406fdff78ca6204": "Скорость воспроизведения.",
   "06159fe223ae0433": "Пропускать блоки кода",
-  "8e581086faee8a75": "Читает текст и встроенные идентификаторы, не озвучивая блоки кода.",
   "a7ed9f047a895afc": "Пропускать блоки кода при чтении",
   "c4bc14284dfb850e": "Предпрослушивание",
   "327315889483ee44": "Воспроизводит короткий пример с выбранным провайдером речи.",
@@ -47793,6 +47792,9 @@
   ],
   "945d51eefb352167": "Гость отправил сообщение в этот тред. Просмотрите его, прежде чем откладывать тред.",
   "1e7db752035af50b": "Этот тред ещё начинает ход. Попробуйте снова, когда он запустится.",
+  "333462e0353dd2eb": "Сегодня",
+  "027122edb0efe04d": "Вчера",
+  "5dffebcef78e85e0": "На прошлой неделе",
   "0a3aced20df43c2c": "Добавить машину в T3 Connect?",
   "a45e9ac0fee48bf8": "Проверить",
   "c92bbabf1eecd3d7": "Запросы на подключение к T3 Connect",
@@ -51398,7 +51400,6 @@
   "5ceb61bc2f216833": "Тепловая карта активности",
   "1385dbf1d12edecf": "Medium",
   "cdaf800cb6a5cd02": "Plugin status lines",
-  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
   "9b7e0799c49059d9": "боковая панель компактно готово проснулся работает подпись точка",
   "d954b8e0dec8fb2c": "Вчера",
   "2d72c0064c464437": "Перейти к сообщению",
@@ -51411,7 +51412,6 @@
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",
   "bca5490aad8d0f6a": "Текст статуса",
   "736b5d324bb50d80": "Текст статуса",
-  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "a363fb2ccc63b2a6": [
     "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets ",
     [
@@ -51419,7 +51419,6 @@
     ],
     "."
   ],
-  "70c601990cc16cdc": "Для живого голоса нужна локальная расшифровка",
   "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
   "da48a0467d89cc1b": "Month names",
   "0c8c227ddb93e141": "Read short month names in dates, such as 11 Nov, as 11th November.",
@@ -51493,12 +51492,10 @@
   ],
   "642075e1392a39b9": "Остановить живой голос",
   "5d0049730d9679bb": "Jev API key",
-  "ebab53aedbe5a3f0": "Month names",
   "b8a476b047eed214": "High",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
   "d216ac187b17ae3c": "Read a database migration filename as its revision suffix.",
   "edafaa5c95ede90b": "Install plugin",
-  "7e6744d8b6db5d3b": "Выберите речевую модель окружения в Настройки → Голос.",
   "5299b2286ac207e3": "Показывает каждый тред боковой панели одной короткой строкой: точка статуса, название, привязанная задача и время.",
   "aa4548f6b500cc9e": "Короткий номер задачи",
   "7e1628e78b2e4870": "Options",
@@ -51510,7 +51507,6 @@
   "da2d76003ad10b3a": "Скрывать номер задачи в названии",
   "2095de010ee668a9": "File paths",
   "aeae9d7b223af7fd": "No mods installed",
-  "1c8425c1dd726b0a": "File and site names",
   "88c19bf6bc028943": [
     [
       "working"
@@ -51619,7 +51615,6 @@
   "bcf71e4ca97f320e": "Add marketplace",
   "8645583332ec940f": "Название проекта",
   "9c1c3b2fbd2fabfd": "Убрать из «На ревью»",
-  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
   "a546303645b40421": "Marketplace source",
   "cb274898a9dd146a": "more plugin status lines",
   "c1f57ac275e3cf3a": "Reading Claude's plugins…",
@@ -51639,6 +51634,5 @@
   "c42f83c7a57cbd4c": "Сегодня",
   "03621ad9fec6bc92": "Сегодня",
   "2605d384147be663": "Группировать по дате",
-  "5d90bee6bc773d1f": "Показывать в строках",
-  "8a44863c273efcb1": "Numbers and units"
+  "5d90bee6bc773d1f": "Показывать в строках"
 }

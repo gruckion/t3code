@@ -89,7 +89,7 @@ it.live.each([
       const connection = client(url, sent);
       try {
         expect(await connection.next()).toEqual({ type: "ready" });
-        expect(wire).toEqual(expected);
+        expect(wire).toEqual({ ...expected, voiceActivity: false });
       } finally {
         connection.socket.close();
       }

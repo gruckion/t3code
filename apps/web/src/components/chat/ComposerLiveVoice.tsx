@@ -3,16 +3,12 @@ import type { LiveVoiceSnapshot } from "@t3tools/client-runtime/live-voice";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
-import { resolveSpeechVocabulary } from "@t3tools/shared/speech";
-import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import { AudioLinesIcon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
+import { MicIcon, MicOffIcon, XIcon } from "lucide-react";
 import { use, useEffect } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { newMessageId } from "~/lib/utils";
-import { useClientSettings } from "../../hooks/useSettings";
-import { shortcutLabelForCommand } from "../../keybindings";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import {
@@ -21,19 +17,13 @@ import {
   startLiveVoice,
   stopLiveVoice,
   liveVoiceThreadKey,
-  toggleLiveVoice,
-  useCanToggleLiveVoice,
   useLiveVoiceLevel,
   useLiveVoiceSnapshot,
 } from "../../speech/liveVoice";
-import { useVoiceTranscriptionDestination } from "../../speech/useEnvironmentSpeechInput";
-import { bindAudioGrant } from "../../speech/voiceConsent";
-import { primaryServerKeybindingsAtom } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
 import { Button } from "../ui/button";
-import { Toggle } from "../ui/toggle";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
@@ -41,64 +31,29 @@ import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread
 import { isSideChatShortcutTarget } from "./useChatShortcuts";
 import { VoiceWaveform } from "./VoiceInputPill";
 
-/**
- * Hands-free conversation with the composer's thread. Needs a local transcription environment,
- * which reports the voice activity the loop turns on.
- */
+import * as Option from "effect/Option";
+import { usePreparedConnection } from "../../state/session";
 export function useComposerLiveVoice(input: {
   readonly threadRef: ScopedThreadRef;
-  /** False for drafts and threads this connection cannot operate. */
+
   readonly enabled: boolean;
   readonly runtimeMode: RuntimeMode;
-  readonly projectName: string | null | undefined;
+  readonly sendDraft: ((text: string) => void) | undefined;
 }) {
   const gt = useGT();
   const threadKey = scopedThreadKey(input.threadRef);
-  const destination = useVoiceTranscriptionDestination();
-  const settings = useClientSettings();
+  const prepared = Option.getOrNull(usePreparedConnection(input.threadRef.environmentId));
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   const snapshot = useLiveVoiceSnapshot(threadKey);
-  const { prepared, environmentId, grantId } = destination;
-  const available =
-    input.enabled &&
-    prepared !== null &&
-    environmentId !== null &&
-    grantId !== null &&
-    destination.cloudProvider === undefined &&
-    destination.device !== true;
-
+  const available = input.enabled && !!prepared;
   const start = useStableCallback(() => {
-    if (!available || !prepared || !environmentId || !grantId) {
-      toastManager.add({
-        type: "error",
-        title: gt`Live voice needs local transcription`,
-        description: gt`Choose an environment's speech model in Settings → Voice.`,
-      });
-      return;
-    }
+    if (!available || !prepared) return;
     const { threadRef, runtimeMode } = input;
     startLiveVoice({
       threadKey,
       prepared,
-      environmentId,
-      canSend: bindAudioGrant(grantId),
-      transcriptionOptions: () => {
-        const { speechCustomWords, speechHints } = resolveSpeechVocabulary({
-          personal: settings.speechCustomWords,
-          project: [],
-          hints: input.projectName ? [input.projectName] : [],
-        });
-        return {
-          speechLanguage: settings.speechLanguage,
-          speechTranslateToEnglish: settings.speechTranslateToEnglish,
-          speechCustomWords,
-          ...(speechHints.length > 0 ? { speechHints } : {}),
-          speechRemoveFillerWords: settings.speechRemoveFillerWords,
-          speechSilenceFiltering: settings.speechSilenceFiltering,
-        };
-      },
-      readAloudSettings: () => settings.readAloud,
       send: async (text) => {
+        if (input.sendDraft) return input.sendDraft(text);
         const result = await startTurn({
           environmentId: threadRef.environmentId,
           input: {
@@ -164,40 +119,7 @@ export function useComposerLiveVoice(input: {
     return () => view.removeEventListener("keydown", onKeyDown);
   }, [hiddenThread, snapshot.state, view]);
 
-  return { active: snapshot.state !== "off", snapshot };
-}
-
-/** Header toggle that starts live voice from the thread's composer, or ends it. */
-export function LiveVoiceHeaderToggle(props: { threadRef: ScopedThreadRef }) {
-  const gt = useGT();
-  const threadKey = scopedThreadKey(props.threadRef);
-  const active = useLiveVoiceSnapshot(threadKey).state !== "off";
-  const canToggle = useCanToggleLiveVoice(threadKey);
-  const shortcut = shortcutLabelForCommand(
-    useAtomValue(primaryServerKeybindingsAtom),
-    "composer.liveVoice",
-    { context: { terminalFocus: false, terminalOpen: false } },
-  );
-  if (!canToggle) return null;
-  const label = active ? gt`Stop live voice` : gt`Start live voice`;
-  return (
-    <SharedTooltipTrigger
-      render={<span className="flex shrink-0" />}
-      label={shortcut ? `${label} (${shortcut})` : label}
-      side="bottom"
-    >
-      <Toggle
-        className="shrink-0 [-webkit-app-region:no-drag]"
-        pressed={active}
-        onPressedChange={() => toggleLiveVoice(threadKey)}
-        aria-label={label}
-        variant="ghost"
-        size="sm"
-      >
-        <AudioLinesIcon className="size-4" />
-      </Toggle>
-    </SharedTooltipTrigger>
-  );
+  return { active: snapshot.state !== "off", snapshot, start: available ? start : undefined };
 }
 
 function LiveVoiceLevel() {

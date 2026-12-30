@@ -297,6 +297,7 @@ import {
 import {
   CollapsedComposerStopAction,
   ComposerPrimaryActions,
+  VoiceWaveIcon,
   type ComposerStopHandle,
 } from "./ComposerPrimaryActions";
 import { ComposerFooterPrimaryActions } from "./ComposerFooterControls";
@@ -2563,10 +2564,39 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const liveVoice = useComposerLiveVoice({
     threadRef: routeThreadRef,
-    enabled: routeKind === "server" && !dictationDisabled && !questionAttachmentTarget,
+    enabled:
+      !dictationDisabled &&
+      !questionAttachmentTarget &&
+      !voiceInputActive &&
+      !speechInput.preparing,
     runtimeMode,
-    projectName,
+    sendDraft:
+      routeKind === "draft"
+        ? (text) => {
+            if (
+              promptRef.current.trim() ||
+              composerDraftHasUserContent(getComposerDraft(composerDraftTarget))
+            )
+              throw new Error("Draft changed");
+            promptRef.current = text;
+            setPrompt(text);
+            if (!submitComposer()) throw new Error("Task not started");
+          }
+        : undefined,
   });
+  const startConversation =
+    !hasMessageToSend &&
+    !isEditingQueuedMessage &&
+    !showResumeAction &&
+    !composerSendHeld &&
+    !isSendBusy &&
+    !isPreparingWorktree &&
+    !canInterrupt &&
+    phase !== "running" &&
+    phase !== "connecting" &&
+    !activePendingProgress
+      ? liveVoice.start
+      : undefined;
   const submissionTarget = activePendingProgress ? "pending-user-input" : "provider-turn";
   const submissionBlocked = isComposerSubmissionBlocked({
     submissionTarget,
@@ -5276,7 +5306,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               composerProviderState.composerSurfaceClassName,
             )}
           >
-            {showCollapsedMobilePromptRow ? (
+            {showCollapsedMobilePromptRow && !liveVoice.active ? (
               <div className="flex items-center justify-between gap-2 px-3 py-2">
                 <button
                   type="button"
@@ -5322,13 +5352,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     type="button"
                     data-chat-composer-transition-actions="true"
                     className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
-                    disabled={collapsedComposerPrimaryActionDisabled}
-                    aria-label={collapsedComposerPrimaryActionLabel}
+                    disabled={!startConversation && collapsedComposerPrimaryActionDisabled}
+                    aria-label={
+                      startConversation ? gt`Start live voice` : collapsedComposerPrimaryActionLabel
+                    }
                     aria-busy={composerSendHeld || isSendBusy || undefined}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={(event) => {
                       event.stopPropagation();
-                      if (showResumeAction) onResume();
+                      if (startConversation) startConversation();
+                      else if (showResumeAction) onResume();
                       else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
                         expandMobileComposer();
                       else submitComposer();
@@ -5336,6 +5369,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerSendHeld || isSendBusy ? (
                       <Spinner size="sm" aria-hidden="true" />
+                    ) : startConversation ? (
+                      <VoiceWaveIcon />
                     ) : showResumeAction ? (
                       <PlayIcon className="size-4 fill-current" aria-hidden="true" />
                     ) : (
@@ -5373,7 +5408,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               className={cn(
                 "relative px-4 pb-2",
                 "pt-3.5 sm:pt-4",
-                isComposerCollapsedMobile && "hidden",
+                isComposerCollapsedMobile && !liveVoice.active && "hidden",
               )}
             >
               {isStashMenuOpen && !composerMenuOpen && (
@@ -5650,6 +5685,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}
                     compact={isComposerPrimaryActionsCompact}
+                    onStartVoice={startConversation}
                     canOperateThread={canOperateThread}
                     pendingAction={pendingPrimaryAction}
                     isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}

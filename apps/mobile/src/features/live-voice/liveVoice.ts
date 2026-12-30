@@ -1,34 +1,24 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
-  createLiveVoiceSession,
-  createLiveVoiceSynthesizer,
-  liveVoiceSpeechSettings,
-  openLiveVoiceStream,
-  prepareLiveVoiceModel,
+  createRealtimeSession,
   type LiveVoiceSession,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
 } from "@t3tools/client-runtime/live-voice";
 import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
-import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts/speech";
+
 import { msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { makeMutable } from "react-native-reanimated";
 
 import type { MessageResolver } from "../../i18n/messages";
-import { environmentReadAloud, readAloudController } from "../read-aloud/playback";
+import { readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
-import {
-  normalizeVoiceInputDecibels,
-  VOICE_WAVEFORM_SAMPLE_COUNT,
-} from "../voice-input/voiceInputMetering";
+import { VOICE_WAVEFORM_SAMPLE_COUNT } from "../voice-input/voiceInputMetering";
 import { createVoiceRecordingPermission } from "../voice-input/voiceRecordingPermission";
-import { createLiveAudioSource } from "./liveAudioSource";
-import { createLivePlayer } from "./livePlayer";
-
 type ActiveLiveVoice = {
   readonly threadKey: string;
   readonly session: LiveVoiceSession;
@@ -60,10 +50,7 @@ const notify = () => {
 
 export type LiveVoiceStartInput = {
   readonly threadKey: string;
-  /** The transcription environment chosen in Settings → Voice. */
   readonly prepared: PreparedConnection;
-  readonly environmentId: EnvironmentId;
-  readonly canSend: () => boolean;
   readonly readAloudSettings: () => ReadAloudSettings;
   readonly thread: LiveVoiceThread;
   readonly send: (text: string) => Promise<void>;
@@ -73,44 +60,57 @@ export type LiveVoiceStartInput = {
 
 export async function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
-  // Android's permission screen backgrounds the app, so ask before watching for background.
-  const permission = createVoiceRecordingPermission(() => {});
-  try {
-    if (!(await permission.requestPermission()).granted) {
-      input.onError(input.resolve(msg("Allow microphone access to use Live voice.")));
-      return;
-    }
-  } finally {
-    permission.dispose();
-  }
   // One voice at a time: a reply being read aloud would talk over the conversation.
   readAloudController.stop();
   liveVoiceLevels.value = SILENT_LEVELS;
-  const session = createLiveVoiceSession({
-    audioSource: createLiveAudioSource({
-      resolve: input.resolve,
-      backgroundAudio: () => input.readAloudSettings().backgroundPlayback,
-      onLevel: (rms) => {
-        const level = normalizeVoiceInputDecibels(rms > 0 ? 20 * Math.log10(rms) : undefined);
-        liveVoiceLevels.value = [...liveVoiceLevels.value.slice(1), level];
-      },
-      onInterrupted: (error) => {
-        input.onError(error.message);
-        stopLiveVoice();
-      },
-    }),
-    player: createLivePlayer(),
-    prepareModel: () => runSpeech(prepareLiveVoiceModel(input.prepared), undefined, input.canSend),
-    openStream: openLiveVoiceStream({
-      url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared), undefined, input.canSend),
-      options: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-      canSend: input.canSend,
-    }),
-    synthesize: createLiveVoiceSynthesizer({
-      readAloud: environmentReadAloud,
-      settings: () => liveVoiceSpeechSettings(input.readAloudSettings(), input.environmentId),
-    }),
+  const session = createRealtimeSession({
+    url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
+    level(level) {
+      liveVoiceLevels.value = [...liveVoiceLevels.value.slice(1), level];
+    },
+    async connect(events, signal) {
+      const permission = createVoiceRecordingPermission(() => {});
+      try {
+        if (!(await permission.requestPermission()).granted)
+          throw new Error(input.resolve(msg("Allow microphone access to use Live voice.")));
+      } finally {
+        permission.dispose();
+      }
+      if (signal.aborted) throw new Error("Cancelled");
+      const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+      const pc = new RTCPeerConnection({});
+      const close = () => {
+        pc.close();
+        stream.release();
+      };
+      try {
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === "connected") events.connected();
+          if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
+            events.disconnected();
+        };
+        const channel = pc.createDataChannel("oai-events");
+        channel.onmessage = (e) => {
+          if ("data" in e) events.data(e.data);
+        };
+        for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
+        const offer = await pc.createOffer();
+        if (!offer.sdp) throw new Error("No voice offer");
+        await pc.setLocalDescription(offer);
+        return {
+          offer: offer.sdp,
+          answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
+          mute: (muted) => {
+            for (const t of stream.getAudioTracks()) t.enabled = !muted;
+          },
+          close,
+        };
+      } catch (e) {
+        close();
+        throw e;
+      }
+    },
   });
   const appState = AppState.addEventListener("change", (state) => {
     if (state === "background" && !input.readAloudSettings().backgroundPlayback) stopLiveVoice();
