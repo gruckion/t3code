@@ -1,0 +1,18 @@
+import { shapes, picture, shader, table, vec4, vec2, int, unsigned, signed, sin, time, PI, buffer, Buffer } from 'claude-code/shader'
+const tint = table([[1, 0.9, 0.7], [0.7, 0.8, 1], [1, 1, 1]])
+const sky: Buffer = buffer({ scale: 0.5 })
+const dots = shapes({ count: 1, instances: 200, cover: 1, draw: 'points', into: sky, blend: 'add', clear: true }, (vertex, instance) => {
+  let h = int(instance) * 747796405 + 2891336453
+  h = (h >>> 16 ^ h) * 277803737
+  const x = unsigned(h & 65535) / 65535
+  const y = unsigned(h >>> 16) / 65535
+  return { at: vec2(x * 2 - 1, y * 2 - 1), size: 2 + 4 * x, a: vec4(tint.at(instance % 3), 1), b: vec4(signed(h ^ 3) * 0) }
+}, s => {
+  const r = 1 - min2(s.coord)
+  const tw = 0.6 + 0.4 * sin(time * 2 + s.a.x * PI * 7)
+  return vec4(s.a.rgb * r * tw, r * tw)
+})
+function min2(c: vec2) { const d = c - 0.5; return clampish(d.x * d.x + d.y * d.y) }
+function clampish(v: number) { return v > 0.25 ? 1 : v * 4 }
+const pic = picture(p => vec4(sky.sample(p.uv).rgb + vec4(0.01, 0.01, 0.03, 1).rgb, 1))
+export default shader({ fps: 30, passes: [sky, dots, pic] })

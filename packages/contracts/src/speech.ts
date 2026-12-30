@@ -367,6 +367,8 @@ export const SpeechTranscriptionOptions = Schema.Struct({
   /** Preserve this cue for separately consented transcript cleanup. */
   speechCorrectionWord: Schema.optionalKey(SpeechCorrectionCue),
   speechSilenceFiltering: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  /** A downloaded model for this recording instead of the environment's chosen one. */
+  speechModelId: Schema.optionalKey(SpeechModelId),
 });
 export type SpeechTranscriptionOptions = typeof SpeechTranscriptionOptions.Type;
 export const DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS: SpeechTranscriptionOptions = {
@@ -418,6 +420,8 @@ export const SpeechStreamCommand = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("start"),
     options: SpeechTranscriptionOptions,
+    /** Also report voice activity changes. */
+    voiceActivity: Schema.optionalKey(Schema.Boolean),
     audioEncoding: SpeechAudioEncoding.pipe(
       Schema.withDecodingDefault(Effect.succeed("float32" as const)),
     ),
@@ -433,6 +437,10 @@ export const SpeechStreamText = Schema.Struct({
 });
 export type SpeechStreamText = typeof SpeechStreamText.Type;
 
+/** Silero voice activity on a stream: the speaker started or stopped talking. */
+export const SpeechVoiceActivity = Schema.Literals(["speech-start", "speech-end"]);
+export type SpeechVoiceActivity = typeof SpeechVoiceActivity.Type;
+
 export const SpeechStreamEvent = Schema.Union([
   Schema.Struct({ type: Schema.Literal("ready") }),
   Schema.Struct({
@@ -442,5 +450,7 @@ export const SpeechStreamEvent = Schema.Union([
   }),
   Schema.Struct({ type: Schema.Literal("finished"), text: Schema.String }),
   Schema.Struct({ type: Schema.Literal("error"), message: Schema.String }),
+  /** Sent before the `update` that acknowledges the audio, only to streams that asked for it. */
+  Schema.Struct({ type: Schema.Literal("vad"), state: SpeechVoiceActivity }),
 ]);
 export type SpeechStreamEvent = typeof SpeechStreamEvent.Type;

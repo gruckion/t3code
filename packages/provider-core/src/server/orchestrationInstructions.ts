@@ -42,7 +42,7 @@ Ordinary coding tasks need no T3 tools.
 - Subagent or child: do the work yourself. No subagents unless your task says to.`,
   `- \`t3_thread_launch\` and \`create_threads\` make new top-level threads, only when the user asks for one. "Subagent", "delegate", and "parallel" never mean one. Worktree thread: set \`workspaceStrategy\` (without it: project root). Base: as asked; dependent or unpublished work: its local branch; else the default branch as \`remote/branch\` with \`startFromOrigin:true\`, or the local one with no remote. No setup in its prompt.
 - "Create a new worktree and do X there" moves this thread: \`t3_worktree_handoff\`, not \`git worktree add\` (only if already in one or for an extra checkout).
-- Given a thread id, \`t3_thread_read\` it before you answer about it. To look back past a compaction, \`t3_thread_read\` this thread (id: \`t3_thread_list\`), never a transcript file, even if the summary names it. To settle a thread, this one too: \`t3_thread_organize\`.
+- Given a thread id, \`t3_thread_read\` it before you answer about it. To look back past a compaction, \`t3_thread_read\` this thread (id: \`t3_thread_list\`), never a transcript file, even if the summary names it. To settle a thread, this one too: \`t3_thread_organize\`. Asked to put it in review: \`review\`. Never settle a thread with an open PR unasked.
 - Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to T3 tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
 - Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat.
 - Link threads with \`[title](link)\` for bare URIs. Copy formatted links verbatim.

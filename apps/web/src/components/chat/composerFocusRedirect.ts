@@ -25,6 +25,8 @@ const TYPE_TO_FOCUS_INTERACTIVE_SELECTOR = [
   '[role="radio"]',
   '[role="switch"]',
   '[role="tab"]',
+  // Keys pressed in a mod's site belong to the mod (its hotkeys and key events), as in Desktop.
+  "[data-engine-site]",
 ].join(",");
 
 export const TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR = [

@@ -248,6 +248,17 @@ export interface ClaudeAgentSdkQuerySession {
   >;
   readonly interrupt: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   readonly close: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
+  /** Sends one Claude Code mod UI control request (`ui_*`) and resolves to its raw answer. */
+  readonly uiRequest: (request: {
+    readonly subtype: `ui_${string}`;
+    readonly [field: string]: unknown;
+  }) => Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
+  /** Answers the CLI's mod UI asks (`ui_copy`, `ui_prompt_*`, `ui_read_selection`). */
+  readonly setUiHost: (handlers: ClaudeUiHostHandlers) => Effect.Effect<void>;
+  /** The session's slash commands now, mods' included (the SDK keeps the last `commands_changed`). */
+  readonly supportedCommands: Effect.Effect<unknown, ClaudeAgentSdkQueryRunnerError>;
+  /** The capabilities the CLI named when it started, before any turn's system/init. */
+  readonly startupCapabilities?: Effect.Effect<ReadonlySet<string>, ClaudeAgentSdkQueryRunnerError>;
   /** Completes once the CLI process has exited, after its last transcript write. */
   readonly exited?: Effect.Effect<void>;
   /**
@@ -258,6 +269,19 @@ export interface ClaudeAgentSdkQuerySession {
   /** User MCP servers left out after Claude never finished registering them. */
   readonly unavailableMcpServers?: ReadonlyArray<string>;
 }
+
+/** The SDK's runtime-only `Query.setUiHost` handler set; absent handlers fall back in the CLI. */
+export interface ClaudeUiHostHandlers {
+  readonly copy: ClaudeUiHostHandler;
+  readonly promptRead: ClaudeUiHostHandler;
+  readonly promptFill: ClaudeUiHostHandler;
+  readonly promptSuggest: ClaudeUiHostHandler;
+  readonly readSelection: ClaudeUiHostHandler;
+}
+type ClaudeUiHostHandler = (
+  request: unknown,
+  options: { readonly signal: AbortSignal },
+) => Promise<Record<string, unknown>>;
 
 export class ClaudeAgentSdkQueryRunnerError extends Schema.TaggedError<ClaudeAgentSdkQueryRunnerError>()(
   "ClaudeAgentSdkQueryRunnerError",

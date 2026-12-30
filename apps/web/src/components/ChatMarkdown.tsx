@@ -1,5 +1,6 @@
 import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import { useModMenu } from "~/claudeMods/useModContextMenu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
@@ -95,12 +96,18 @@ import React, {
   useState,
   type ReactNode,
 } from "react";
-import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
+import {
+  ASSISTANT_CITATION_REFERENCE_PREFIX,
+  parseAssistantCitationHref,
+} from "@t3tools/shared/assistantCitations";
 import { parseComposerContextHref } from "@t3tools/shared/composerContextReferences";
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { parseWorkflowRunHref } from "@t3tools/shared/workflowRunLinks";
 import { Link } from "@tanstack/react-router";
-import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
+import {
+  AssistantCitationEmbed,
+  AssistantCitationReferenceLink,
+} from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink, threadLinkOrigins } from "./chat/MarkdownThreadLink";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
 import {
@@ -1630,6 +1637,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
   a: function MarkdownAnchor({ node, href, children, title: _title, ...props }) {
     const m = useMessages();
     const gt = useGT();
+    const modMenu = useModMenu();
     const {
       canOperateHost,
       canOperatePreview,
@@ -1660,6 +1668,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
       renderContextReference,
       windowsDrivePaths,
     } = use(ChatMarkdownRendererContext);
+    if (href?.startsWith(ASSISTANT_CITATION_REFERENCE_PREFIX)) {
+      return threadRef ? (
+        <AssistantCitationReferenceLink href={href} threadRef={threadRef}>
+          {children}
+        </AssistantCitationReferenceLink>
+      ) : (
+        <>{children}</>
+      );
+    }
     const citation = href ? parseAssistantCitationHref(href) : null;
     const contextReference = href ? parseComposerContextHref(href) : null;
     // Only these embeds depend on the text around them. Reading it for every link would render
@@ -1913,6 +1930,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
             const api = readLocalApi();
             if (!api) return;
             const source = contextMenuSourceOf(event);
+            const withModRows = modMenu === null ? null : modMenu(event.target);
             const threadLinkAction = !canOperateHost
               ? undefined
               : linkedThreadPullRequestFor(href) !== null
@@ -1925,7 +1943,10 @@ const CHAT_MARKDOWN_COMPONENTS = {
               canOpenInPreview,
               threadLinkAction,
               position: { x: event.clientX, y: event.clientY },
-              showContextMenu: (items, position) => api.contextMenu.show(items, position, source),
+              showContextMenu: (items, position) =>
+                withModRows === null
+                  ? api.contextMenu.show(items, position, source)
+                  : withModRows(items, (all) => api.contextMenu.show(all, position, source)),
               openInPreview: async (target) => {
                 const result = await openExternalLinkInPreview(target);
                 if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

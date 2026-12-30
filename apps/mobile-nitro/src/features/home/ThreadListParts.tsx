@@ -43,6 +43,7 @@ import { chooseCustomSnooze } from "./threadListActions.ts";
 
 const SHELF_LABELS = {
   working: msg({ context: "thread list section" })`Working`,
+  review: msg({ context: "thread list section" })`In review`,
   snoozed: msg({ context: "thread list section" })`Snoozed`,
   settled: msg({ context: "thread list section" })`Settled`,
 } as const;

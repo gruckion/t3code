@@ -46,11 +46,14 @@ async function generateMobileThirdPartyLicenses() {
 }
 
 async function prepareStreamScripts() {
-  const { generateDeviceStreamScript, generatePreviewStreamScript } = await import(
-    pathToFileURL(path.join(__dirname, "scripts", "generate-device-stream.mts")).href
-  );
+  const { generateDeviceStreamScript, generatePreviewStreamScript, generateModShaderScript } =
+    await import(pathToFileURL(path.join(__dirname, "scripts", "generate-device-stream.mts")).href);
   const generateAll = () =>
-    Promise.all([generateDeviceStreamScript(), generatePreviewStreamScript()]);
+    Promise.all([
+      generateDeviceStreamScript(),
+      generatePreviewStreamScript(),
+      generateModShaderScript(),
+    ]);
   await generateAll();
   if (process.env.NODE_ENV !== "production") {
     let rebuild = Promise.resolve();
@@ -64,6 +67,12 @@ async function prepareStreamScripts() {
         "apps/mobile/src/features/browser",
         ["preview-stream.browser.ts"],
         generatePreviewStreamScript,
+      ],
+      ["apps/mobile/src/features/mods", ["modshader-stream.browser.ts"], generateModShaderScript],
+      [
+        "packages/client-runtime/src/modShader",
+        ["desktopShaderEngine.js"],
+        generateModShaderScript,
       ],
       ["packages/client-runtime/src/device", ["stream.ts", "hubAccess.ts"], generateAll],
       [

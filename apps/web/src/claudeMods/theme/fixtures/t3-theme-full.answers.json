@@ -1,0 +1,253 @@
+{
+  "backdrop": {
+    "tree": {
+      "type": "Shader",
+      "props": {
+        "ir": {
+          "fps": 30,
+          "pool": [0, 8, 0.125, 0.5, 0.15, 0.35, 0.85, 1],
+          "values": [
+            [0, 9],
+            [0, 1]
+          ],
+          "passes": [
+            {
+              "kind": "picture",
+              "color": [
+                [
+                  ["value", 0],
+                  ["value", 1],
+                  ["input", "uv"],
+                  ["sample", -1, 1, 0],
+                  ["swizzle", 2, 0],
+                  ["mul", 1, -1],
+                  ["mul", 6, -2],
+                  ["add", 2, 1],
+                  ["fract", 1],
+                  ["step", -3, 1],
+                  ["swizzle", 7, 0, 1, 2],
+                  ["vector", 3, -4, -5, -6],
+                  ["mul", 3, 11],
+                  ["mix", 3, 2, 1],
+                  ["vector", 4, 1, -7]
+                ],
+                [1]
+              ]
+            }
+          ]
+        },
+        "values": [0, 0.35]
+      },
+      "children": [
+        {
+          "type": "Svg",
+          "props": {
+            "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\"><rect width=\"4\" height=\"4\" fill=\"#ffffff\"/><rect width=\"2\" height=\"2\" fill=\"#ff8800\"/><rect x=\"2\" y=\"2\" width=\"2\" height=\"2\" fill=\"#ff8800\"/></svg>",
+            "alt": "orange and white checker"
+          }
+        }
+      ]
+    },
+    "props": {
+      "scene": "t3-grid",
+      "plugin": "t3-theme-full",
+      "glass": {
+        "blur": 8,
+        "opacity": 0.7,
+        "tint": "#101018"
+      },
+      "overrideColorScheme": "dark",
+      "isPointerHeard": true
+    },
+    "rewritten": false,
+    "hooked": true,
+    "drawn_by": ["t3-theme-full"]
+  },
+  "theme": {
+    "tree": {
+      "type": "engine",
+      "ref": 0
+    },
+    "props": {
+      "plugin": "t3-theme-full",
+      "overrideColorScheme": "dark",
+      "colors": {
+        "v": 1,
+        "id": "t3-theme-full",
+        "label": "T3 conformance",
+        "inputs": {
+          "dark": {
+            "surface-0": "#0b0b10",
+            "surface-1": "#14141c",
+            "surface-2": "#1d1d28",
+            "surface-3": "#262634",
+            "text-primary": "#f2f2f7",
+            "text-secondary": "#c4c4d0",
+            "text-muted": "#9a9aac",
+            "fill-accent": "#d000d0",
+            "text-accent": "#ff66ff",
+            "bg-user-message": "#2a2a00",
+            "text-user-message": "#ffff99"
+          },
+          "light": {
+            "surface-0": "#ffffff",
+            "text-primary": "#111111",
+            "fill-accent": "#a000a0"
+          }
+        },
+        "codeTheme": {
+          "dark": "monokai",
+          "light": "github"
+        },
+        "contrast": "more"
+      },
+      "soundHash": "d4635c3317ee77811678ea0b21ece66d3294f0ef83837cf32316701a4eb49534",
+      "styleHash": "574c06b7d4650b9f4b8946d3f6f483ffd71a97bf5c48b0569649288abfd0dafc"
+    },
+    "rewritten": false,
+    "hooked": true,
+    "drawn_by": []
+  },
+  "sound": {
+    "tree": {
+      "type": "engine",
+      "ref": 0
+    },
+    "props": {
+      "sound": {
+        "ambience": {
+          "layers": [
+            {
+              "wave": "pink",
+              "drone": true,
+              "gain": 0.1
+            }
+          ]
+        },
+        "cues": {
+          "send": {
+            "layers": [
+              {
+                "wave": "bell",
+                "notes": ["C5", "E5"],
+                "step": 0.08,
+                "gain": 0.3
+              }
+            ]
+          },
+          "tool": {
+            "layers": [
+              {
+                "wave": "bell",
+                "notes": ["C5", "E5"],
+                "step": 0.08,
+                "gain": 0.3
+              }
+            ]
+          },
+          "compact": {
+            "layers": [
+              {
+                "wave": "bell",
+                "notes": ["C5", "E5"],
+                "step": 0.08,
+                "gain": 0.3
+              }
+            ]
+          },
+          "done": {
+            "layers": [
+              {
+                "wave": "bell",
+                "notes": ["C5", "E5"],
+                "step": 0.08,
+                "gain": 0.3
+              }
+            ]
+          },
+          "ask": {
+            "layers": [
+              {
+                "wave": "bell",
+                "notes": ["C5", "E5"],
+                "step": 0.08,
+                "gain": 0.3
+              }
+            ]
+          },
+          "error": {
+            "layers": [
+              {
+                "wave": "bell",
+                "notes": ["C5", "E5"],
+                "step": 0.08,
+                "gain": 0.3
+              }
+            ]
+          },
+          "click": {
+            "layers": [
+              {
+                "wave": "sine",
+                "notes": ["C4", "G4", "C5"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "rewritten": false,
+    "hooked": true,
+    "drawn_by": []
+  },
+  "style": {
+    "tree": {
+      "type": "engine",
+      "ref": 0
+    },
+    "props": {
+      "style": {
+        "Text": {
+          "fontFamily": ["cursive"],
+          "fontSize": 16
+        },
+        "Heading": {
+          "fontFamily": ["serif"],
+          "fontWeight": "bold",
+          "color": "text-accent"
+        },
+        "UserMessage": [
+          {
+            "color": "#222200",
+            "backgroundColor": "#fde68a",
+            "rotate": -1,
+            "radius": 6,
+            "padding": 8
+          },
+          {
+            "color": "#002222",
+            "backgroundColor": "#a7f3d0",
+            "rotate": 1,
+            "radius": 6,
+            "padding": 8
+          }
+        ],
+        "AssistantMessage": {
+          "borderColor": "fill-accent",
+          "borderWidth": 1,
+          "radius": 4,
+          "paddingX": 6
+        },
+        "ToolUse": {
+          "borderColor": "#22aa22",
+          "borderWidth": 2,
+          "radius": 2,
+          "fontFamily": ["mono"]
+        }
+      }
+    },
+    "rewritten": false,
+    "hooked": true,
+    "drawn_by": []
+  }
+}

@@ -762,6 +762,7 @@ export function ThreadLinkedIssueBadgeControl({
   environmentId,
   threadRef,
   issues,
+  text,
   liveStatus = true,
   onOpenList,
   onActivate,
@@ -771,6 +772,8 @@ export function ThreadLinkedIssueBadgeControl({
   environmentId: EnvironmentId;
   threadRef: ScopedThreadRef;
   issues: ReadonlyArray<ThreadIssueLink>;
+  /** Replaces the key of a single issue, or the count of several. */
+  text?: string | undefined;
   /** When false, the badge renders from `issues` without the live state lookup. */
   liveStatus?: boolean | undefined;
   onOpenList: () => void;
@@ -815,7 +818,7 @@ export function ThreadLinkedIssueBadgeControl({
       control={control}
       Icon={issueStatus?.Icon ?? IssueGlyph.issue}
       toneClassName={issueStatus?.toneClassName ?? "text-muted-foreground"}
-      text={issueCount === 1 ? firstIssue.displayKey.replace(/^#/, "") : `+${issueCount}`}
+      text={text ?? (issueCount === 1 ? firstIssue.displayKey.replace(/^#/, "") : `+${issueCount}`)}
       capText={false}
       side={side}
     >

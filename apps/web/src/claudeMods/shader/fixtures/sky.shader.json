@@ -1,0 +1,29 @@
+{
+  "ir": {
+    "fps": 30,
+    "pool": [6, 0.1, 0.2, 0.3, 0.5, 1],
+    "values": [],
+    "passes": [
+      {
+        "kind": "picture",
+        "color": [
+          [
+            ["input", "uv"],
+            ["input", "time"],
+            ["swizzle", 2, 0],
+            ["mul", 1, 0],
+            ["add", 3, 1],
+            ["sin", 1],
+            ["mul", -1, 1],
+            ["add", -2, 1],
+            ["vector", 3, -3, -4, -5],
+            ["mul", 1, 2],
+            ["vector", 4, 1, 3]
+          ],
+          [1]
+        ]
+      }
+    ]
+  },
+  "values": []
+}
