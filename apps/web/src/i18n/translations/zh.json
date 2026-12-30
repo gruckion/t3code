@@ -15423,6 +15423,10 @@
   "5c40f1cc9782862d": "点击显示账户",
   "e8077c880effb48e": "点击隐藏账户",
   "6df4c22a9ae17336": "管理用量",
+  "b650adefbbca480a": "取消扬声器静音",
+  "852671dd882a875b": "将扬声器静音",
+  "077f9ec884e17e9e": "取消麦克风静音",
+  "7777229329a92acb": "将麦克风静音",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -39214,7 +39218,6 @@
   ],
   "e093287cf174e3bb": "无权更改",
   "2b2a670d42a82cb0": "已关闭",
-  "fdacfa462e6fa207": "静音",
   "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
   "6f7afa24cd7fc7c1": "会话活动",
   "24f86d2583eb1d25": [
@@ -39398,7 +39401,6 @@
   "5ceb61bc2f216833": "活动热力图",
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
   "2605d384147be663": "按日期分组",
-  "fa081cfca6657e83": "取消静音",
   "0c8c227ddb93e141": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "a363fb2ccc63b2a6": [
     "Add a Jev API key to rewrite replies for speech. Without one, replies read as written, unless the environment sets ",

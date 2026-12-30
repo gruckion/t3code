@@ -15286,6 +15286,10 @@
   "5c40f1cc9782862d": "クリックしてアカウントを表示",
   "e8077c880effb48e": "クリックしてアカウントを非表示",
   "6df4c22a9ae17336": "使用量を管理",
+  "b650adefbbca480a": "スピーカーのミュートを解除",
+  "852671dd882a875b": "スピーカーをミュート",
+  "077f9ec884e17e9e": "マイクのミュートを解除",
+  "7777229329a92acb": "マイクをミュート",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -38898,7 +38902,6 @@
   "b23ccd544e9bffd7": "An OpenAI-compatible model that summarizes code blocks and tables. Leave it empty to read them as written.",
   "e7f0726d3c7fdfbe": "Plugin to install",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
-  "fdacfa462e6fa207": "ミュート",
   "0c8c227ddb93e141": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "24f86d2583eb1d25": [
     "At least ",
@@ -38991,7 +38994,6 @@
   "e109b5e284006128": "Hashes",
   "f396dd3c4f0fd2be": "Volume",
   "be0ed48aab54a835": "Code blocks",
-  "fa081cfca6657e83": "ミュート解除",
   "eb2225c467a0df36": "サイドバー カレンダー グリッド 日 週 フィルター 履歴",
   "2796a1f0bd2aad7d": "Tables",
   "1dd1ec6d11de076a": "Turn on theme sound",

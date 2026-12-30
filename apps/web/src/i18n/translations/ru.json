@@ -22660,6 +22660,10 @@
   "5c40f1cc9782862d": "Нажмите, чтобы показать аккаунт",
   "e8077c880effb48e": "Нажмите, чтобы скрыть аккаунт",
   "6df4c22a9ae17336": "Управление использованием",
+  "b650adefbbca480a": "Включить звук",
+  "852671dd882a875b": "Выключить звук",
+  "077f9ec884e17e9e": "Включить микрофон",
+  "7777229329a92acb": "Выключить микрофон",
   "afdcf9a76edcdcff": [
     "Добавлено строк: ",
     [
@@ -51403,10 +51407,8 @@
   "9b7e0799c49059d9": "боковая панель компактно готово проснулся работает подпись точка",
   "d954b8e0dec8fb2c": "Вчера",
   "2d72c0064c464437": "Перейти к сообщению",
-  "fa081cfca6657e83": "Включить микрофон",
   "d093ab172775bb79": "File and site names",
   "2f659dc7a0e46fc4": "Говорит… начните говорить, чтобы прервать",
-  "fdacfa462e6fa207": "Выключить микрофон",
   "94b29e3b4cdb6de9": "Narration model",
   "0ca3b9fdd2b079f2": "боковая панель тред название задача ключ тикет префикс убрать linear jira",
   "3fd5f65468914db7": "Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.",

@@ -17716,6 +17716,10 @@
   "5c40f1cc9782862d": "Klicka för att visa kontot",
   "e8077c880effb48e": "Klicka för att dölja kontot",
   "6df4c22a9ae17336": "Hantera användning",
+  "b650adefbbca480a": "Slå på högtalaren",
+  "852671dd882a875b": "Stäng av högtalaren",
+  "077f9ec884e17e9e": "Slå på mikrofonen",
+  "7777229329a92acb": "Stäng av mikrofonen",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -43118,7 +43122,6 @@
   "556f23b082be9a7d": "Narration base URL",
   "ed977dccee4fdf71": "Förra veckan",
   "cb274898a9dd146a": "more plugin status lines",
-  "fdacfa462e6fa207": "Stäng av ljud",
   "3002643bba9a3c1d": "Avsluta liveröst (Esc)",
   "ac40ecf63bda42be": "Arrows",
   "49bcc0eedde47865": "Kort ärendenummer",
@@ -43148,7 +43151,6 @@
   "864a3c4e018e6a72": "Low",
   "94b29e3b4cdb6de9": "Narration model",
   "553b71a8947b58d6": "Listar varje avsnitt i sidofältet med de nyaste först under rubriker som I dag, I går och tidigare. Fästa behåller din ordning. Stäng av för att få tillbaka din ordning i Aktiva.",
-  "fa081cfca6657e83": "Slå på ljud",
   "da2d76003ad10b3a": "Dölj ärende i titeln",
   "b99a29f5b17c2379": "Mods",
   "667271ed54c1fc86": "Layout",

@@ -17591,6 +17591,10 @@
   "5c40f1cc9782862d": "Cliquez pour afficher le compte",
   "e8077c880effb48e": "Cliquez pour masquer le compte",
   "6df4c22a9ae17336": "Gérer l’utilisation",
+  "b650adefbbca480a": "Activer le haut-parleur",
+  "852671dd882a875b": "Couper le haut-parleur",
+  "077f9ec884e17e9e": "Activer le micro",
+  "7777229329a92acb": "Couper le micro",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -43114,7 +43118,6 @@
   "974b11c1e26e20b5": "Déplacer vers En revue",
   "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
   "bd80cbc022d1983b": "more plugin status line",
-  "fdacfa462e6fa207": "Couper le micro",
   "4ebb0015542b3d8d": "Voix en direct arrêtée",
   "f98d069c2f236017": "barre latérale une ligne dense petit fil ligne état point",
   "4ee0159d5c590771": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
@@ -43136,6 +43139,5 @@
   "2b9c5e85ef930e1e": "Commentaire",
   "c1f57ac275e3cf3a": "Reading Claude's plugins…",
   "7b737fb8683f129b": "Narrate whole Markdown tables with the narration model.",
-  "fa081cfca6657e83": "Réactiver le micro",
   "cb274898a9dd146a": "more plugin status lines"
 }

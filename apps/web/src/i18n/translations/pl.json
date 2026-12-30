@@ -22594,6 +22594,10 @@
   "5c40f1cc9782862d": "Kliknij, aby pokazać konto",
   "e8077c880effb48e": "Kliknij, aby ukryć konto",
   "6df4c22a9ae17336": "Zarządzaj użyciem",
+  "b650adefbbca480a": "Włącz głośnik",
+  "852671dd882a875b": "Wycisz głośnik",
+  "077f9ec884e17e9e": "Włącz mikrofon",
+  "7777229329a92acb": "Wycisz mikrofon",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -51527,12 +51531,10 @@
   "bca5490aad8d0f6a": "Tekst stanu",
   "2d2aec3f669466d0": "Nie udało się zaktualizować recenzji",
   "667271ed54c1fc86": "Układ",
-  "fa081cfca6657e83": "Wyłącz wyciszenie",
   "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
   "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
   "d954b8e0dec8fb2c": "Wczoraj",
   "cb274898a9dd146a": "more plugin status lines",
-  "fdacfa462e6fa207": "Wycisz",
   "2f659dc7a0e46fc4": "Mówi… mów, aby przerwać",
   "bd1b7dcaebc94718": "Links",
   "7db402784658e936": "Enter a number",

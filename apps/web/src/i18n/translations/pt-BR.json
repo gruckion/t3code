@@ -17730,6 +17730,10 @@
   "5c40f1cc9782862d": "Clique para revelar a conta",
   "e8077c880effb48e": "Clique para ocultar a conta",
   "6df4c22a9ae17336": "Gerenciar uso",
+  "b650adefbbca480a": "Ativar alto-falante",
+  "852671dd882a875b": "Silenciar alto-falante",
+  "077f9ec884e17e9e": "Ativar microfone",
+  "7777229329a92acb": "Silenciar microfone",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -43270,7 +43274,6 @@
   ],
   "fd529918bd5dfe3a": "barra lateral cabeçalhos hoje ontem semana mês ano concluídas pastas",
   "4ccdfafcfe5a744f": "Encerrar voz ao vivo",
-  "fa081cfca6657e83": "Ativar som",
   "b8480c6dfd09d39c": "Ocultar ticket no título",
   "6f7afa24cd7fc7c1": "Atividade das threads",
   "c1f57ac275e3cf3a": "Reading Claude's plugins…",
@@ -43384,7 +43387,6 @@
   "736b5d324bb50d80": "Texto de status",
   "d06628033e8cf69c": "The key for the narration model.",
   "7e1628e78b2e4870": "Options",
-  "fdacfa462e6fa207": "Silenciar",
   "717adb76e87c2058": "Comparisons",
   "edafaa5c95ede90b": "Install plugin"
 }

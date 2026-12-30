@@ -17704,6 +17704,10 @@
   "5c40f1cc9782862d": "Klicken, um das Konto anzuzeigen",
   "e8077c880effb48e": "Klicken, um das Konto auszublenden",
   "6df4c22a9ae17336": "Nutzung verwalten",
+  "b650adefbbca480a": "Lautsprecher einschalten",
+  "852671dd882a875b": "Lautsprecher stummschalten",
+  "077f9ec884e17e9e": "Mikrofon einschalten",
+  "7777229329a92acb": "Mikrofon stummschalten",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -43206,10 +43210,8 @@
   "974b11c1e26e20b5": "In „In Prüfung“ verschieben",
   "e109b5e284006128": "Hashes",
   "bd1b7dcaebc94718": "Links",
-  "fa081cfca6657e83": "Stummschaltung aufheben",
   "b7672f67121b4d1b": "Turn off theme sound",
   "5479be0be707a237": "Live-Sprache starten",
-  "fdacfa462e6fa207": "Stummschalten",
   "9b7e0799c49059d9": "Seitenleiste kompakt fertig geweckt arbeitet Beschriftung Punkt",
   "cb274898a9dd146a": "more plugin status lines",
   "a371e53b1ef3a7f0": "Beginnt ein Thread-Titel mit dem Schlüssel eines verknüpften Issues, wird der Schlüssel im Titel in der Seitenleiste weggelassen.",

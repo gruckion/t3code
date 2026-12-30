@@ -17723,6 +17723,10 @@
   "5c40f1cc9782862d": "Click to reveal account",
   "e8077c880effb48e": "Click to hide account",
   "6df4c22a9ae17336": "Manage usage",
+  "b650adefbbca480a": "Unmute speaker",
+  "852671dd882a875b": "Mute speaker",
+  "077f9ec884e17e9e": "Unmute microphone",
+  "7777229329a92acb": "Mute microphone",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -43309,7 +43313,6 @@
   "edafaa5c95ede90b": "Install plugin",
   "e109b5e284006128": "Hashes",
   "0c8c227ddb93e141": "Read short month names in dates, such as 11 Nov, as 11th November.",
-  "fdacfa462e6fa207": "Mute",
   "fd8c7c8efccc6d9f": "Nothing to show yet",
   "bd1b7dcaebc94718": "Links",
   "642075e1392a39b9": "Stop live voice",
@@ -43328,7 +43331,6 @@
   "da2d76003ad10b3a": "Hide ticket in title",
   "9bbb4228925820fb": "Mod widgets",
   "1691f316af02e210": "Read web addresses as their site name, without the path.",
-  "fa081cfca6657e83": "Unmute",
   "c1f57ac275e3cf3a": "Reading Claude's plugins…",
   "6568de29b404428c": "Show a grid of the last 13 weeks above the sidebar threads, one cell per day. Click a day to list only its threads.",
   "9c1c3b2fbd2fabfd": "Remove from review",

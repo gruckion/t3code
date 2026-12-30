@@ -17753,6 +17753,10 @@
   "5c40f1cc9782862d": "Clic para mostrar la cuenta",
   "e8077c880effb48e": "Clic para ocultar la cuenta",
   "6df4c22a9ae17336": "Gestionar uso",
+  "b650adefbbca480a": "Activar altavoz",
+  "852671dd882a875b": "Silenciar altavoz",
+  "077f9ec884e17e9e": "Activar micrófono",
+  "7777229329a92acb": "Silenciar micrófono",
   "afdcf9a76edcdcff": [
     [
       "additions"
@@ -43322,7 +43326,6 @@
       "number"
     ]
   ],
-  "fdacfa462e6fa207": "Silenciar",
   "2095de010ee668a9": "File paths",
   "e109b5e284006128": "Hashes",
   "2d72c0064c464437": "Ir al mensaje",
@@ -43432,7 +43435,6 @@
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
   "642075e1392a39b9": "Detener voz en vivo",
   "bd80cbc022d1983b": "more plugin status line",
-  "fa081cfca6657e83": "Activar sonido",
   "94eb1e2ca5841177": "Names and identifiers",
   "667271ed54c1fc86": "Diseño",
   "bcf71e4ca97f320e": "Add marketplace",
