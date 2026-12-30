@@ -1095,8 +1095,27 @@ describe("MessagesTimeline work rows", () => {
   });
 });
 
+function observeVisibleAudio() {
+  const NativeObserver = IntersectionObserver;
+  return stubGlobal(
+    "IntersectionObserver",
+    class extends NativeObserver {
+      constructor(
+        private readonly notify: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        super(notify, options);
+      }
+      override observe(target: Element) {
+        this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+      }
+    },
+  );
+}
+
 describe("MessagesTimeline messages", () => {
   it("keeps a voice note above its typed caption with one shared action row", async () => {
+    using _observer = observeVisibleAudio();
     const caption = "Here is the recording.";
     const transcript = "Testing the recording and its caption.";
     stubbedAsset.url = "https://example.test/voice.wav";
@@ -2255,21 +2274,7 @@ describe("MessagesTimeline attachments", () => {
   );
 
   it.each(["pause"])("unpins audio after %s", async (event) => {
-    const NativeObserver = IntersectionObserver;
-    using _observer = stubGlobal(
-      "IntersectionObserver",
-      class extends NativeObserver {
-        constructor(
-          private readonly notify: IntersectionObserverCallback,
-          options?: IntersectionObserverInit,
-        ) {
-          super(notify, options);
-        }
-        override observe(target: Element) {
-          this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
-        }
-      },
-    );
+    using _observer = observeVisibleAudio();
     const src =
       "data:audio/wav;base64,UklGRiUAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQEAAACA";
     stubbedAsset.url = src;
