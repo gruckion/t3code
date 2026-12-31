@@ -156,7 +156,7 @@ export function voiceHistory(stateDir: string, threadId: string) {
       if (!isVoiceTurn(entry)) continue;
       budget -= Buffer.byteLength(entry.text);
       if (budget < 0) break;
-      turns.unshift(entry);
+      turns.unshift({ ...entry, text: entry.text.trim() });
       if (turns.length === 60) break;
     }
     return turns;

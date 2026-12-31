@@ -19,6 +19,7 @@ export function withMineUpdates(config: ExpoConfig): ExpoConfig {
         ],
       },
     },
+    plugins: [...(mine.plugins ?? []), "./plugins/withMineShowWorkIcon.cjs"],
     extra: { ...mine.extra, eas: local },
     updates: {
       ...mine.updates,

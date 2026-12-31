@@ -10,6 +10,21 @@ type AudioSessionToken = {
 
 let owner: AudioSessionToken | null = null;
 let pending = Promise.resolve();
+const calls = new Set<symbol>();
+
+/**
+ * Marks the iOS session as held by a WebRTC call until the returned function runs. Playback then
+ * shares the call's session: iOS refuses a category change here, and one that succeeded would take
+ * the microphone. This never configures the session.
+ */
+export function holdAudioSessionForCall(): () => void {
+  const call = Symbol();
+  calls.add(call);
+  AudioModule.setAudioSessionOwner?.(true);
+  return () => {
+    if (calls.delete(call) && calls.size === 0 && !owner) AudioModule.setAudioSessionOwner?.(false);
+  };
+}
 
 // Native session calls are async. Finish an old activation before releasing it
 // or configuring its successor, so it cannot reactivate a released session.
@@ -74,6 +89,12 @@ export function activateAudioSession(
     if (!isAudioSessionOwner(token)) return false;
     // Video configures and activates its own native session, including moviePlayback on iOS.
     if (options.nativePlayback) return true;
+    if (token.kind === "playback" && calls.size > 0) {
+      // Reopens Expo's playback gate, which an earlier recording may have closed. The call has
+      // already activated the session, so iOS refusing to activate it again is harmless.
+      await setIsAudioActiveAsync(true).catch(() => {});
+      return isAudioSessionOwner(token);
+    }
     await setAudioModeAsync({
       allowsRecording: token.kind !== "playback",
       ...(token.kind !== "playback" && options.allowBluetoothRecording === false
@@ -102,7 +123,8 @@ export function releaseAudioSession(token: AudioSessionToken): Promise<void> {
         // Repeat it after any pending activation, even if playback never started.
         token.onRelease?.();
         if (owner === token) {
-          AudioModule.setAudioSessionOwner?.(false);
+          // Expo deactivates an unowned session, which would cut off a call.
+          AudioModule.setAudioSessionOwner?.(calls.size > 0);
           owner = null;
         }
       }

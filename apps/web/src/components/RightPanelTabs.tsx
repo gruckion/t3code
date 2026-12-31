@@ -68,7 +68,7 @@ import {
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
-import { ASTRA_PANEL_TITLE, isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -80,7 +80,7 @@ import {
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
-import { AndroidIcon, AppleIcon } from "~/components/Icons";
+import { AndroidIcon, AppleIcon, MessageBrainIcon } from "~/components/Icons";
 import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
@@ -684,7 +684,7 @@ function surfaceTitle(
     case "pull-requests":
       return resolve(msg("Linked items"));
     case "astra":
-      return ASTRA_PANEL_TITLE;
+      return resolve(msg("Work"));
     case "subagents":
       return resolve(msg("Subagents"));
     case "issue":
@@ -810,6 +810,7 @@ function SurfaceIcon({
     case "thread":
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
     case "astra":
+      return <MessageBrainIcon className="size-3 shrink-0" />;
     case "linked-thread":
       return <MessagesSquare className="size-3 shrink-0" />;
     case "mod-pane":

@@ -1,21 +1,13 @@
 import type { LiveVoiceSnapshot, LiveVoiceState } from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react";
-import {
-  BrainIcon,
-  MessagesSquareIcon,
-  MicIcon,
-  MicOffIcon,
-  PhoneIcon,
-  Volume2Icon,
-  VolumeXIcon,
-} from "lucide-react";
+import { BrainIcon, MicIcon, MicOffIcon, PhoneIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import { useRef, useState, type ComponentProps } from "react";
 import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { MessageBrainIcon } from "../Icons";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Spinner } from "../ui/spinner";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { HoldAction } from "./HoldAction";
 
@@ -74,8 +66,42 @@ export function LiveVoiceButton({
             />
           }
         >
-          {phase === "idle" ? (
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          {phase !== "idle" && (
+            <svg
+              ref={observeVisibleAnimation}
+              viewBox="0 0 32 32"
+              fill="none"
+              aria-hidden="true"
+              // Paused rather than removed, so the dashes fade out where they stopped.
+              className={cn(
+                "absolute inset-0 size-full transition-opacity duration-300 [--animate-spin:spin_3s_linear_infinite] motion-safe:visible-animate-spin motion-reduce:transition-none",
+                phase === "connecting" || thinking
+                  ? "opacity-100"
+                  : "opacity-0 will-change-auto! [animation-play-state:paused]!",
+              )}
+            >
+              <circle
+                cx="16"
+                cy="16"
+                r="14.75"
+                pathLength="80"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeDasharray="5 5"
+              />
+            </svg>
+          )}
+          {phase !== "ready" ? (
+            <svg
+              ref={phase === "connecting" ? observeVisibleAnimation : undefined}
+              className={phase === "connecting" ? "motion-safe:animate-voice-connect" : undefined}
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
               <path
                 d="M3 10v4M9 3v18M15 7v10M21 10v4"
                 stroke="currentColor"
@@ -83,38 +109,12 @@ export function LiveVoiceButton({
                 strokeLinecap="round"
               />
             </svg>
-          ) : phase === "connecting" ? (
-            <Spinner size="md" aria-hidden="true" />
           ) : (
             <>
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute -inset-[3px] rounded-full border-2 border-voice-play/60"
               />
-              <svg
-                ref={observeVisibleAnimation}
-                viewBox="0 0 32 32"
-                fill="none"
-                aria-hidden="true"
-                // Paused rather than removed, so the dashes fade out where they stopped.
-                className={cn(
-                  "absolute inset-0 size-full transition-opacity duration-300 [--animate-spin:spin_3s_linear_infinite] motion-safe:visible-animate-spin motion-reduce:transition-none",
-                  thinking
-                    ? "opacity-100"
-                    : "opacity-0 will-change-auto! [animation-play-state:paused]!",
-                )}
-              >
-                <circle
-                  cx="16"
-                  cy="16"
-                  r="14.75"
-                  pathLength="80"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeDasharray="5 5"
-                />
-              </svg>
               <PhoneIcon
                 className={cn(
                   "absolute size-4 fill-current transition-[opacity,rotate,scale] duration-300 ease-out motion-reduce:transition-none",
@@ -145,8 +145,8 @@ export function LiveVoiceButton({
             {...composerFloatingLayerProps}
           >
             <MenuItem onClick={onOpenDelegate}>
-              <MessagesSquareIcon />
-              {gt`View delegate conversation`}
+              <MessageBrainIcon />
+              {gt`Show work`}
             </MenuItem>
           </MenuPopup>
         </Menu>

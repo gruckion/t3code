@@ -21,6 +21,25 @@ class Socket {
   }
 }
 
+it("keeps whitespace deltas between words and paragraphs without displaying trailing gaps", () => {
+  const key = "env:spacing";
+  const live = createVoiceTranscript(key);
+  const reply = { id: "answer", role: "assistant" };
+  const delta = (text: string) =>
+    live.receive({ type: "turn.delta", turn_id: reply.id, delta: text });
+  live.receive({ type: "turn.created", turn: { ...reply, transcript: "  First" } });
+  delta(" ");
+  expect(voiceMessages(key)[0]?.text).toBe("First");
+  delta("sentence.");
+  delta("\n");
+  delta("\n");
+  delta("Second.");
+  delta("\n\n\n\n\n\n");
+  const text = "First sentence.\n\nSecond.";
+  expect(voiceMessages(key)[0]?.text).toBe(text);
+  expect(live.finish()).toMatchObject([{ text, interrupted: true }]);
+});
+
 describe("fetchVoiceTranscript", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -43,8 +62,13 @@ describe("fetchVoiceTranscript", () => {
       mode: "voice-history",
       threadId: "thread:a & b",
     });
-    const saved = { ...turn, createdAt: "2026-03-01T00:00:00Z", interrupted: true };
-    socket!.receive({ ...history, items: [saved] });
+    const saved = {
+      ...turn,
+      text: "Hello\n\nThere",
+      createdAt: "2026-03-01T00:00:00Z",
+      interrupted: true,
+    };
+    socket!.receive({ ...history, items: [{ ...saved, text: "\nHello\n\nThere\n\n\n\n\n\n" }] });
     expect(voiceMessages(key)).toMatchObject([{ ...saved, streaming: false }]);
     expect(voiceMessages("other:thread:a & b")).toEqual([]);
     expect(socket!.close).toHaveBeenCalledOnce();

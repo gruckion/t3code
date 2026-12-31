@@ -21,6 +21,12 @@ public class T3VoiceTranscriptionModule: Module {
       self.callAudio.setEnabled(enabled)
     }.runOnQueue(.main)
 
+    AsyncFunction("scheduleVoiceCallback") { (id: String, promise: Promise) in
+      self.callback.schedule(id) { error in
+        if let error { promise.reject(error) } else { promise.resolve() }
+      }
+    }.runOnQueue(.main)
+
     AsyncFunction("showVoiceCallback") { (id: String, promise: Promise) in
       self.callback.show(id) { error in
         if let error { promise.reject(error) } else { promise.resolve() }

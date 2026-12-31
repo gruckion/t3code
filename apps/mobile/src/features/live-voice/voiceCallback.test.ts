@@ -41,7 +41,11 @@ function snapshot(status: string, item?: Record<string, unknown>, blocking = tru
 
 function phone(
   initial = snapshot("running"),
-  options: { requested?: boolean; restart?: (ready: () => void) => () => void } = {},
+  options: {
+    schedule?: (id: string) => Promise<void>;
+    requested?: boolean;
+    restart?: (ready: () => void) => () => void;
+  } = {},
 ) {
   vi.useFakeTimers();
   let update: ((thread: EnvironmentThread | null) => void) | undefined;
@@ -51,8 +55,13 @@ function phone(
   const stop = vi.fn();
   const show = vi.fn(async () => {});
   const end = vi.fn();
-  const clear = watchVoiceCallback({
+  const onError = vi.fn();
+  const report = vi.fn();
+  const watch = watchVoiceCallback({
+    onError,
+    report,
     native: {
+      ...(options.schedule && { scheduleVoiceCallback: options.schedule }),
       showVoiceCallback: show,
       endVoiceCallback: end,
       addListener: (_, receive) => {
@@ -83,7 +92,10 @@ function phone(
     stop,
     show,
     end,
-    clear,
+    clear: watch.clear,
+    pending: () => watch.pending,
+    onError,
+    report,
     send: (thread: EnvironmentThread | null) => update?.(thread),
     event: (action: CallbackEvent["action"], id = "ABC") => listener?.({ id, action }),
   };
@@ -91,6 +103,22 @@ function phone(
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("hands off the countdown at hang-up and never adds a second JavaScript ring", async () => {
+  const schedule = vi.fn(async (_id: string) => {});
+  const call = phone(undefined, { requested: true, schedule });
+  expect(schedule).toHaveBeenCalledExactlyOnceWith("abc");
+  call.clear("leave");
+  call.clear("disconnect");
+  expect(call.end).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(65000);
+  expect(call.show).not.toHaveBeenCalled();
+  expect(call.report).toHaveBeenCalledWith("accepted");
+  call.event("answer");
+  expect(call.answer).toHaveBeenCalledOnce();
+  call.clear();
+  expect(call.end).toHaveBeenCalledExactlyOnceWith("abc");
 });
 
 it("rings once five seconds after hang-up when requested, even if a reply arrives", () => {
@@ -107,10 +135,32 @@ it("rings once five seconds after hang-up when requested, even if a reply arrive
   expect(call.show).toHaveBeenCalledOnce();
 });
 
+it("keeps an explicit request across composer cleanup until CallKit ends it", async () => {
+  const call = phone(undefined, { requested: true });
+  expect(call.pending()).toBe(true);
+  call.clear("disconnect");
+  call.clear("leave");
+  vi.advanceTimersByTime(4999);
+  expect(call.show).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(call.show).toHaveBeenCalledExactlyOnceWith("abc");
+  expect(call.report.mock.calls).toEqual([["scheduled"], ["presenting"], ["accepted"]]);
+  call.clear("leave");
+  expect(call.pending()).toBe(true);
+  expect(call.end).not.toHaveBeenCalled();
+  call.event("answer");
+  expect(call.answer).toHaveBeenCalledOnce();
+  expect(call.pending()).toBe(false);
+  call.event("end");
+  expect(call.stop).toHaveBeenCalledOnce();
+  expect(call.report.mock.calls.slice(-2)).toEqual([["answered"], ["ended"]]);
+});
+
 it("cancels a requested callback right up to the five-second deadline", () => {
   const call = phone(undefined, { requested: true });
   vi.advanceTimersByTime(4999);
   call.clear();
+  expect(call.pending()).toBe(false);
   vi.advanceTimersByTime(5000);
   expect(call.show).not.toHaveBeenCalled();
 });
@@ -229,9 +279,13 @@ it("re-arms on the next hang-up without calling again for the same decision or e
 
 it("never retries a failed CallKit presentation", async () => {
   const call = phone();
+  expect(call.pending()).toBe(false);
   call.show.mockRejectedValueOnce(new Error("busy"));
   call.send(snapshot("failed"));
   await vi.advanceTimersByTimeAsync(5000);
+  expect(call.report.mock.calls).toEqual([["waiting-for-reply"], ["presenting"], ["failed"]]);
+  expect(call.onError).toHaveBeenCalledExactlyOnceWith("busy");
+  expect(call.pending()).toBe(false);
   call.event("answer");
   call.send(snapshot("completed", {}));
   vi.advanceTimersByTime(5000);
@@ -243,6 +297,8 @@ it("waits for a restarting Mac even if a callback was requested or a reply arriv
   const cancel = vi.fn();
   const restart = vi.fn<(ready: () => void) => () => void>(() => cancel);
   const call = phone(undefined, { restart, requested: true });
+  expect(call.pending()).toBe(false);
+  call.clear("disconnect");
   call.send(snapshot("completed", {}));
   vi.advanceTimersByTime(5000);
   call.send(snapshot("failed"));
@@ -269,7 +325,7 @@ it("ignores a late restart signal after leaving the thread", () => {
   const cancel = vi.fn();
   const restart = vi.fn<(ready: () => void) => () => void>(() => cancel);
   const call = phone(undefined, { restart });
-  call.clear();
+  call.clear("leave");
   expect(cancel).toHaveBeenCalledOnce();
   restart.mock.calls[0]![0]();
   expect(call.show).not.toHaveBeenCalled();

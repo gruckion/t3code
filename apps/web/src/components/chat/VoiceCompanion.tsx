@@ -4,14 +4,7 @@ import {
   type LiveVoiceSnapshot,
 } from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react";
-import {
-  AudioLinesIcon,
-  BrainIcon,
-  MinusIcon,
-  Maximize2Icon,
-  Minimize2Icon,
-  XIcon,
-} from "lucide-react";
+import { AudioLinesIcon, MinusIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
 import {
   useId,
   useImperativeHandle,
@@ -22,6 +15,7 @@ import {
   type Ref,
 } from "react";
 
+import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { Button } from "../ui/button";
 
 export interface VoiceCompanionHandle {
@@ -33,11 +27,13 @@ export function VoiceCompanion({
   ref,
   threadKey,
   snapshot,
+  speakerMuted,
   onDismiss,
 }: {
   ref?: Ref<VoiceCompanionHandle | null>;
   threadKey: string;
   snapshot: LiveVoiceSnapshot;
+  speakerMuted: boolean;
   /** Closes the saved transcript. Absent during a call. */
   onDismiss: (() => void) | undefined;
 }) {
@@ -87,6 +83,24 @@ export function VoiceCompanion({
   const requested = typeof size === "number" ? size : size === "large" ? max : compact;
   const height = Math.max(min, Math.min(requested, max));
   const resize = (next: number) => setSize(next >= max ? "large" : Math.max(min, next));
+  const waveform =
+    snapshot.assistantPlaying && !speakerMuted ? (
+      <span
+        ref={observeVisibleAnimation}
+        aria-hidden
+        className="pointer-events-none mx-1 flex size-4 items-center justify-center gap-px text-foreground"
+      >
+        {[8, 13, 16, 11, 7].map((height, index) => (
+          <span
+            key={height}
+            className="w-0.5 rounded-full bg-current motion-safe:animate-voice-connect"
+            style={{ height, animationDuration: "520ms", animationDelay: `-${index * 130}ms` }}
+          />
+        ))}
+      </span>
+    ) : (
+      <AudioLinesIcon aria-hidden className="mx-1 size-4" />
+    );
   return (
     <aside
       ref={panel}
@@ -118,7 +132,7 @@ export function VoiceCompanion({
           </Button>
         </div>
         {collapsed ? (
-          <AudioLinesIcon aria-hidden className="size-4 text-muted-foreground/70" />
+          <span className="text-muted-foreground/70">{waveform}</span>
         ) : (
           <div
             role="separator"
@@ -157,19 +171,11 @@ export function VoiceCompanion({
             }}
           >
             <span className="h-0.5 w-3 rounded-full bg-current" />
-            <AudioLinesIcon aria-hidden className="mx-1 size-4" />
+            {waveform}
             <span className="h-0.5 w-3 rounded-full bg-current" />
           </div>
         )}
         <div className="flex min-w-0 items-center justify-end -my-1 -mr-2">
-          <span role="status" className="mr-2 flex min-w-0 items-center gap-1.5">
-            {snapshot.investigating && (
-              <>
-                <BrainIcon className="size-4 shrink-0" aria-hidden />
-                <span className="truncate">{gt`Thinking…`}</span>
-              </>
-            )}
-          </span>
           {onDismiss && (
             <Button
               type="button"
@@ -183,6 +189,9 @@ export function VoiceCompanion({
           )}
         </div>
       </div>
+      <span role="status" className="sr-only">
+        {snapshot.investigating && gt`Thinking…`}
+      </span>
       {!collapsed && (
         <div
           ref={transcript}

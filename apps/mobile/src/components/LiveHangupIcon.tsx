@@ -22,24 +22,25 @@ const dashes = Array.from({ length: 12 }, (_, index) => (
 export function LiveHangupIcon({
   diameter,
   size,
-  investigating,
+  state,
 }: {
   readonly diameter: number;
   readonly size: number;
-  readonly investigating: boolean;
+  readonly state: "connecting" | "thinking" | "ready";
 }) {
+  const showRing = state !== "ready";
   const reducedMotion = useReduceMotionEnabled();
   const active = useAppActive();
   const focused = useIsFocused();
   const animate = active && focused && !reducedMotion;
-  const progress = useAnimatedValue(investigating ? 1 : 0, { useNativeDriver: true });
+  const progress = useAnimatedValue(showRing ? 1 : 0, { useNativeDriver: true });
   const rotation = useAnimatedValue(0, { useNativeDriver: true });
-  const previous = useRef(investigating);
+  const previous = useRef(showRing);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drive the native icon transition and stop the loop when hidden or interrupted
   useEffect(() => {
-    const target = investigating ? 1 : 0;
-    if (!animate || previous.current === investigating) {
+    const target = showRing ? 1 : 0;
+    if (!animate || previous.current === showRing) {
       progress.setValue(target);
     } else {
       Animated.timing(progress, {
@@ -50,8 +51,8 @@ export function LiveHangupIcon({
         isInteraction: false,
       }).start();
     }
-    previous.current = investigating;
-    if (!animate || !investigating) return;
+    previous.current = showRing;
+    if (!animate || !showRing) return;
     rotation.setValue(0);
     const spin = Animated.loop(
       Animated.timing(rotation, {
@@ -64,7 +65,7 @@ export function LiveHangupIcon({
     );
     spin.start();
     return () => spin.stop();
-  }, [animate, investigating, progress, rotation]);
+  }, [animate, showRing, progress, rotation]);
 
   const phone = Animated.subtract(1, progress);
   return (
@@ -112,12 +113,20 @@ export function LiveHangupIcon({
         style={{
           opacity: progress,
           transform: [
-            { scaleY: progress.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }) },
+            {
+              scaleY:
+                state === "connecting" && animate
+                  ? rotation.interpolate({
+                      inputRange: [0, 0.25, 0.5, 0.75, 1],
+                      outputRange: [1, 0.55, 1, 0.55, 1],
+                    })
+                  : progress.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
+            },
           ],
         }}
       >
         <SymbolView
-          name="brain"
+          name={state === "connecting" ? "waveform" : "brain"}
           size={size}
           weight="medium"
           tintColorClassName="accent-primary-foreground"

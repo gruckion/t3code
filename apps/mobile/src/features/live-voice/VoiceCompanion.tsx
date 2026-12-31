@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react-native";
 import {
+  memo,
   type ComponentRef,
   type Ref,
   useEffectEvent,
@@ -15,7 +16,7 @@ import {
 } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { runOnJS } from "react-native-reanimated";
+import Animated, { runOnJS, useReducedMotion } from "react-native-reanimated";
 import {
   COMPOSER_BOTTOM_GUTTER,
   useComposerBottomInset,
@@ -27,8 +28,7 @@ import { WorkspaceInspectorSheet } from "../layout/workspace-inspector-sheet";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { usePageKeyboardHeight } from "../keyboard/usePageKeyboardHeight";
 import { AppText as Text } from "../../components/ui/AppText";
-
-const ASTRA = "Astra";
+import { VoiceWorkFeed } from "./VoiceWorkFeed";
 
 /** Releasing the handle below this height collapses the transcript. */
 const MIN_TRANSCRIPT_HEIGHT = 56;
@@ -37,6 +37,33 @@ const ACCESSIBILITY_RESIZE_STEP = 80;
 const CARD_CHROME = 54;
 /** The compact composer row 44, the composer's top padding 6, this card's bottom margin 8, a gap 8. */
 const COMPOSER_CHROME = 66;
+
+const PlaybackWaveform = memo(function PlaybackWaveform() {
+  const reducedMotion = useReducedMotion();
+  return (
+    <View pointerEvents="none" className="size-[15px] flex-row items-center justify-center gap-px">
+      {[7, 12, 15, 11, 8].map((height, index) => (
+        <Animated.View
+          key={height}
+          className="w-0.5 rounded-full bg-foreground"
+          style={{
+            height,
+            ...(!reducedMotion && {
+              animationName: {
+                from: { transform: [{ scaleY: 0.35 }] },
+                to: { transform: [{ scaleY: 1 }] },
+              },
+              animationDuration: 280,
+              animationDelay: -index * 110,
+              animationDirection: "alternate",
+              animationIterationCount: "infinite",
+            }),
+          }}
+        />
+      ))}
+    </View>
+  );
+});
 
 export function VoiceCompanion({
   ref,
@@ -173,7 +200,11 @@ export function VoiceCompanion({
             className="h-11 w-16 flex-row items-center justify-center gap-1"
           >
             <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
-            <SymbolView name="waveform" size={15} tintColorClassName="accent-foreground-muted" />
+            {!onClose && snapshot.assistantPlaying ? (
+              <PlaybackWaveform />
+            ) : (
+              <SymbolView name="waveform" size={15} tintColorClassName="accent-foreground-muted" />
+            )}
             <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
           </View>
         </GestureDetector>
@@ -189,21 +220,11 @@ export function VoiceCompanion({
             </Pressable>
           ) : snapshot.investigating ? (
             <View
+              accessible
+              accessibilityLabel={gt`Thinking…`}
               accessibilityLiveRegion="polite"
-              className="mr-2 shrink flex-row items-center gap-1.5"
-            >
-              <SymbolView
-                name="brain"
-                size={14}
-                weight="medium"
-                tintColorClassName="accent-foreground-muted"
-                type="monochrome"
-              />
-              <Text
-                numberOfLines={1}
-                className="shrink text-xs text-foreground-muted"
-              >{gt`Thinking…`}</Text>
-            </View>
+              className="h-11 flex-1"
+            />
           ) : null}
         </View>
       </View>
@@ -256,8 +277,8 @@ export function VoiceCompanion({
                 key: "astra",
                 render: () => (
                   <View className="flex-1 bg-background">
-                    <SheetHeader title={ASTRA} presentation="inline" onClose={close} />
-                    <AstraActivity items={snapshot.delegateActivity} />
+                    <SheetHeader title={gt`Work`} presentation="inline" onClose={close} />
+                    <VoiceWorkFeed threadKey={threadKey} snapshot={snapshot} />
                   </View>
                 ),
               },
@@ -266,66 +287,5 @@ export function VoiceCompanion({
         />
       )}
     </View>
-  );
-}
-
-function AstraActivity({ items = [] }: { items: LiveVoiceSnapshot["delegateActivity"] }) {
-  const gt = useGT();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const follow = useRef(true);
-  return (
-    <ScrollView
-      ref={scroll}
-      className="flex-1"
-      contentContainerStyle={{ padding: 16, paddingBottom: 44, gap: 14 }}
-      onScroll={({ nativeEvent: e }) => {
-        follow.current = e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 40;
-      }}
-      onContentSizeChange={() => {
-        if (follow.current) scroll.current?.scrollToEnd({ animated: false });
-      }}
-    >
-      {items.length === 0 && (
-        <Text className="text-sm text-foreground-muted">{gt`No activity yet.`}</Text>
-      )}
-      {items.map((item) => {
-        if (item.kind === "tool") {
-          const status =
-            item.status === "running"
-              ? gt`Running`
-              : item.status === "completed"
-                ? gt`Completed`
-                : item.status === "failed"
-                  ? gt`Failed`
-                  : undefined;
-          return (
-            <Text
-              key={item.kind + ":" + item.id}
-              selectable
-              className="text-xs text-foreground-muted"
-            >
-              {gt`Tool`} · {item.text}
-              {status && <> · {status}</>}
-            </Text>
-          );
-        }
-        const request = item.kind === "request";
-        return (
-          <View
-            key={item.kind + ":" + item.id}
-            className={
-              request ? "max-w-[90%] self-end rounded-xl bg-muted px-3 py-2" : "self-start"
-            }
-          >
-            <Text className="text-xs text-foreground-muted">
-              {request ? gt`Live voice` : ASTRA}
-            </Text>
-            <Text selectable className="text-sm text-foreground">
-              {item.text}
-            </Text>
-          </View>
-        );
-      })}
-    </ScrollView>
   );
 }

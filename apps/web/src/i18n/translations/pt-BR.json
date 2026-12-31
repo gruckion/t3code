@@ -13929,6 +13929,7 @@
   "1764defd1d3b1deb": "Dispositivo",
   "c3117cc485d775d5": "Acompanhe um iOS Simulator ou Android Emulator.",
   "e00d3a5841d2ccdc": "Faça uma pergunta paralela enquanto esta thread continua trabalhando.",
+  "53f9c8e2d790a3a5": "Trabalho",
   "39727ba5f67a4a40": [
     "Thread em ",
     [
@@ -43370,7 +43371,7 @@
     ]
   ],
   "4ccdfafcfe5a744f": "Encerrar voz ao vivo",
-  "ec5d275f67410b58": "Ver conversa do agente delegado",
+  "13eb31afbac15719": "Mostrar trabalho",
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
   "1691f316af02e210": "Read web addresses as their site name, without the path.",
   "974b11c1e26e20b5": "Mover para Em revisão",

@@ -500,19 +500,19 @@ it("ends the call while thinking, mid animation, without moving the Live voice b
   const end = screen.getByRole("button", { name: "End live voice", exact: true });
   const button = end.element();
   const box = button.getBoundingClientRect();
-  const running = () =>
+  const running = (name: string) =>
     button
       .getAnimations({ subtree: true })
       .filter(
         (animation) =>
           animation instanceof CSSAnimation &&
-          animation.animationName === "spin" &&
+          animation.animationName === name &&
           animation.playState === "running",
       ).length;
-  expect(running()).toBe(0);
+  expect(running("spin")).toBe(0);
 
   await screen.rerender(view("working", true));
-  await expect.poll(running).toBe(1);
+  await expect.poll(() => running("spin")).toBe(1);
   expect(end.element()).toBe(button);
   expect(button.getBoundingClientRect()).toEqual(box);
   await end.click();
@@ -522,11 +522,15 @@ it("ends the call while thinking, mid animation, without moving the Live voice b
   expect(onStopVoice).toHaveBeenCalledOnce();
 
   await screen.rerender(view("listening", false));
-  await expect.poll(running).toBe(0);
+  await expect.poll(() => running("spin")).toBe(0);
   await end.click();
   expect(onStopVoice).toHaveBeenCalledTimes(2);
 
-  // A stale flag must not animate a call that is connecting or over.
+  // Connecting uses the same ring with the waveform, even if a stale thinking flag arrives.
+  await screen.rerender(view("preparing", false));
+  await expect.poll(() => running("spin")).toBe(1);
+  expect(button.querySelector("circle[stroke-dasharray]")).not.toBeNull();
+  await expect.poll(() => running("voice-connect")).toBe(1);
   await screen.rerender(view("preparing", true));
   expect(button.querySelector(".lucide-brain")).toBeNull();
   await screen.rerender(view("off", true));
@@ -555,7 +559,7 @@ it("opens the delegate conversation from a hold or right click on End, and a tap
   );
   await using screen = await render(view("listening"));
   const end = screen.getByRole("button", { name: "End live voice", exact: true });
-  const item = screen.getByRole("menuitem", { name: "View delegate conversation" });
+  const item = screen.getByRole("menuitem", { name: "Show work" });
 
   await end.click({ delay: 700 });
   await item.click();

@@ -2,6 +2,7 @@ import { AppState } from "react-native";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  applyMineUpdate,
   createAppUpdateDeferral,
   installAppUpdateChecks,
   runAppUpdateCheck,
@@ -9,6 +10,8 @@ import {
   type AppUpdateClient,
   type AppUpdateEnvironment,
 } from "./app-updates";
+
+import { nativeUpdateUrl, newerNativeRelease, requestNativeUpdate } from "./mine-updates";
 
 vi.mock("expo-updates", () => ({
   isEnabled: true,
@@ -173,5 +176,63 @@ describe("installAppUpdateChecks", () => {
     dispose();
 
     expect(remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Mine update accessory", () => {
+  const url = "https://mine.example/updates/manifest";
+  const release = "b57f1921-9883-4995-b4a3-4dcf2baa9338";
+
+  it("keeps the private native installer out of upstream builds and rejects stale offers", () => {
+    expect(nativeUpdateUrl("com.t3tools.t3code", url)).toBeNull();
+    expect(
+      nativeUpdateUrl("com.gruckion.t3code", "http://mine.example/updates/manifest"),
+    ).toBeNull();
+    expect(nativeUpdateUrl("com.gruckion.t3code", url)).toBe("https://mine.example/updates/native");
+    expect(newerNativeRelease("6", { build: "7", release })).toBe(release);
+    for (const build of ["4", "6", "7a", "7.0", ""]) {
+      expect(newerNativeRelease("6", { build, release })).toBeNull();
+    }
+  });
+
+  it("only submits the exact release on tap and propagates installer rejection", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ release, build: "7" }) })
+      .mockResolvedValueOnce({ ok: false, status: 409 });
+    vi.stubGlobal("fetch", fetcher);
+    try {
+      const offer = await requestNativeUpdate(url);
+      expect(newerNativeRelease("6", offer)).toBe(release);
+      expect(fetcher.mock.calls[0]?.[1].method).toBe("GET");
+      await expect(requestNativeUpdate(url, release)).rejects.toThrow();
+      expect(fetcher.mock.calls[1]?.[1]).toMatchObject({
+        method: "POST",
+        headers: { "x-mine-client": "ios", "x-mine-release": release },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("flushes once, refuses a second tap, and preserves the update if voice starts during the flush", async () => {
+    const deferral = createAppUpdateDeferral();
+    deferral.pendingInstall = true;
+    const { environment } = makeUpdateEnvironment();
+    const apply = vi.fn(async () => {});
+    let safe = true;
+    const tap = () => applyMineUpdate(apply, () => safe, environment, deferral);
+    const first = tap();
+    const second = tap();
+    safe = false;
+    expect(await first).toBe(false);
+    expect(await second).toBe(false);
+    expect(environment.flushPendingWrites).toHaveBeenCalledOnce();
+    expect(apply).not.toHaveBeenCalled();
+    expect(deferral.pendingInstall).toBe(true);
+    safe = true;
+    expect(await tap()).toBe(true);
+    expect(apply).toHaveBeenCalledOnce();
+    expect(deferral.pendingInstall).toBe(false);
   });
 });

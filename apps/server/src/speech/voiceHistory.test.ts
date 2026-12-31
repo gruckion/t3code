@@ -56,6 +56,24 @@ it("restores legacy speech, pages past newer calls and keeps diagnostics out of 
   }
 });
 
+it("trims turn boundaries on restore without changing paragraphs or diagnostic records", () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-"));
+  try {
+    const history = voiceHistory(dir, "main");
+    const turn = {
+      role: "assistant" as const,
+      text: " \nFirst.\n\nSecond.\n\n\n\n\n\n",
+      interrupted: true,
+    };
+    history.append(turn);
+    expect(history.restore()).toMatchObject([{ ...turn, text: "First.\n\nSecond." }]);
+    expect(history.read()).toEqual([{ role: turn.role, text: "First.\n\nSecond." }]);
+    expect(history.page({}).entries).toMatchObject([turn]);
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it("only revises a matching voice receipt and reports denied, stale and ambiguous requests", async () => {
   const { voiceReceipts } = await import("./voiceReceipts.ts");
   const seen: string[] = [];

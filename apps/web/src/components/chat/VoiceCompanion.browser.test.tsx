@@ -39,7 +39,10 @@ function Companion({
   threadKey,
   session,
   handle,
-}: { threadKey: string; handle?: Ref<VoiceCompanionHandle> } & ReturnType<typeof startCall>) {
+  speakerMuted = false,
+}: { threadKey: string; handle?: Ref<VoiceCompanionHandle>; speakerMuted?: boolean } & ReturnType<
+  typeof startCall
+>) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [open, setOpen] = useState(true);
   return (
@@ -50,6 +53,7 @@ function Companion({
           {...(handle && { ref: handle })}
           threadKey={threadKey}
           snapshot={snapshot}
+          speakerMuted={speakerMuted}
           onDismiss={snapshot.state === "off" ? () => setOpen(false) : undefined}
         />
       )}
@@ -57,7 +61,7 @@ function Companion({
   );
 }
 
-it("shows thinking only while investigating, then keeps the ended call until dismissed", async () => {
+it("announces thinking to screen readers and keeps the ended call until dismissed", async () => {
   const threadKey = "env:voice-companion";
   using call = startCall(threadKey);
   await using screen = await render(<Companion threadKey={threadKey} {...call} />);
@@ -72,10 +76,8 @@ it("shows thinking only while investigating, then keeps the ended call until dis
     turn: { id: "question", role: "user", transcript: "What broke the build?" },
   });
   await expect.element(question).toBeVisible();
-  const grip = screen
-    .getByRole("separator", { name: "Live voice" })
-    .element()
-    .getBoundingClientRect();
+  const separator = screen.getByRole("separator", { name: "Live voice" });
+  const grip = separator.element().getBoundingClientRect();
   const minimize = screen
     .getByRole("button", { name: "Show less" })
     .element()
@@ -92,6 +94,10 @@ it("shows thinking only while investigating, then keeps the ended call until dis
   await expect.element(dismiss).not.toBeInTheDocument();
   call.receive({ type: "delegation.created" });
   await expect.element(status).toHaveTextContent("Thinking…");
+  await expect.element(status).toHaveClass("sr-only");
+  const panel = card.element().getBoundingClientRect();
+  const handle = separator.element().getBoundingClientRect();
+  expect(Math.abs(handle.left + handle.width / 2 - panel.left - panel.width / 2)).toBeLessThan(1);
   call.receive({ type: "delegation.cancelled" });
   await expect.element(status).toBeEmptyDOMElement();
   call.receive({
@@ -144,4 +150,29 @@ it("restores a minimized transcript during a call", async () => {
   await expect.element(question).not.toBeInTheDocument();
   await act(() => handle.current?.expand());
   await expect.element(question).toBeVisible();
+});
+
+it("animates the resize grip only during audible assistant playback", async () => {
+  const threadKey = "env:voice-companion-playback";
+  using call = startCall(threadKey);
+  const view = (speakerMuted: boolean) => (
+    <Companion threadKey={threadKey} {...call} speakerMuted={speakerMuted} />
+  );
+  await using screen = await render(view(false));
+  const grip = screen.getByRole("separator", { name: "Live voice" }).element();
+  const animations = () => grip.getAnimations({ subtree: true });
+  const playing = () => animations().some((animation) => animation.playState === "running");
+
+  call.receive({ type: "delegation.created" });
+  await expect.element(screen.getByRole("status")).toHaveTextContent("Thinking…");
+  expect(animations()).toEqual([]);
+  call.receive({ type: "turn.created", turn: { id: "reply", role: "assistant" } });
+  call.receive({ type: "output_audio_buffer.started" });
+  await expect.poll(playing).toBe(true);
+  await screen.rerender(view(true));
+  expect(animations()).toEqual([]);
+  await screen.rerender(view(false));
+  await expect.poll(playing).toBe(true);
+  call.receive({ type: "output_audio_buffer.stopped" });
+  await expect.poll(animations).toEqual([]);
 });

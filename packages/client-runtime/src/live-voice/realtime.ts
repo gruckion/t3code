@@ -108,7 +108,7 @@ export function createRealtimeSession(input: {
         error = "Could not confirm that voice stopped.";
       }
       input.level?.(0);
-      publish({ state: "off", muted: false, error });
+      publish({ state: "off", muted: false, assistantPlaying: false, error });
       try {
         if (callId && socket?.readyState === 1)
           socket.send(JSON.stringify({ type: "result", callId, ok: ended, ended }));
@@ -139,6 +139,7 @@ export function createRealtimeSession(input: {
     updateCue();
     peer?.silenceOutput(silent);
     if (silent) {
+      transcript.finish("assistant").forEach(save);
       clearTimeout(silence);
       input.level?.(0);
       if (started && connected) publish({ state: "listening" });
@@ -147,7 +148,6 @@ export function createRealtimeSession(input: {
   // The UI's speaking indicator times out between words and is hidden while the mic is muted.
   // Keep the whole assistant turn quiet, then allow time for the remote audio buffer to drain.
   let assistantTurn: string | undefined;
-  let playingOutput = false;
   let cueTimer: ReturnType<typeof setTimeout> | undefined;
   let cueStarted = false;
   function updateCue(speech = false) {
@@ -157,7 +157,7 @@ export function createRealtimeSession(input: {
       connected &&
       snapshot.investigating &&
       !output.silent &&
-      !playingOutput &&
+      !output.playing &&
       assistantTurn === undefined;
     if (!enabled || speech) {
       clearTimeout(cueTimer);
@@ -194,19 +194,22 @@ export function createRealtimeSession(input: {
         return;
       }
       output.receive(event);
+      const assistantPlaying = output.playing && !output.silent;
+      if (assistantPlaying !== Boolean(snapshot.assistantPlaying)) publish({ assistantPlaying });
       if (event?.type === "turn.created" && event.turn?.role === "assistant") {
         assistantTurn = event.turn.id;
       } else if (event?.type === "turn.done" && event.turn?.id === assistantTurn) {
         assistantTurn = undefined;
       }
-      if (event?.type === "output_audio_buffer.started") {
-        playingOutput = true;
-        updateCue();
-      } else if (
+      if (
+        event?.type === "output_audio_buffer.started" ||
         event?.type === "output_audio_buffer.stopped" ||
         event?.type === "output_audio_buffer.cleared"
       ) {
-        playingOutput = false;
+        if (event.type === "output_audio_buffer.cleared") {
+          transcript.finish("assistant").forEach(save);
+          assistantTurn = undefined;
+        }
         updateCue();
       } else if (
         event?.type === "turn.created" ||
@@ -216,9 +219,8 @@ export function createRealtimeSession(input: {
         event?.type === "input_transcript.added"
       )
         updateCue(true);
-      const final = transcript.receive(event);
-      if (final)
-        save(output.silent && final.role === "assistant" ? { ...final, interrupted: true } : final);
+      const final = transcript.receive(event, output.silent);
+      if (final) save(final);
       if (event?.type === "delegation.created") {
         publish({ investigating: true });
         const item = event.item;

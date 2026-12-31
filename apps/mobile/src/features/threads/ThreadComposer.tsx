@@ -8,6 +8,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import Constants from "expo-constants";
 import { skillReloadRefresh } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -255,6 +256,12 @@ export interface ThreadComposerProps {
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
 }
+
+// Only the Mine build's asset catalog has the custom image; see plugins/withMineShowWorkIcon.cjs.
+const SHOW_WORK_IMAGE =
+  Platform.OS === "ios" && Constants.expoConfig?.ios?.bundleIdentifier === "com.gruckion.t3code"
+    ? "mine.message.brain"
+    : "bubble.left.and.bubble.right";
 
 const COMPOSER_ATTACHMENT_ENTERING =
   Platform.OS === "android"
@@ -978,8 +985,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         actions={[
           {
             id: "delegate",
-            title: gt`View delegate conversation`,
-            image: "bubble.left.and.bubble.right",
+            title: gt`Show work`,
+            image: SHOW_WORK_IMAGE,
           },
         ]}
         onPressAction={({ nativeEvent }) => {

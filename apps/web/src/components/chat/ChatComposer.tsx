@@ -5296,6 +5296,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           ref={voiceCompanionRef}
           threadKey={voiceThreadKey}
           snapshot={liveSnapshot}
+          speakerMuted={liveVoice.speakerMuted}
           onDismiss={liveVoiceActive ? undefined : () => setVoiceTranscriptKey(null)}
         />
       )}

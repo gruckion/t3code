@@ -34,6 +34,9 @@ import type { NativeLayoutMetrics } from "../../../lib/reserved-regions";
 import { useCompactWorkspaceTabs, useSystemWorkspaceTabBar } from "./useSystemWorkspaceTabBar";
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { useDeviceType } from "../../../native/native-layout-metrics";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GlassSurface } from "../../../components/ui/GlassSurface";
+import { useMineUpdateAccessory } from "../../updates/MineUpdateAccessory.ios";
 import { WorkspaceTabDock } from "./WorkspaceTabDock";
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
@@ -211,6 +214,10 @@ export function WorkspaceNativeTabs(props: {
     const handle = requestIdleCallback(() => setPrewarm(true), { timeout: 2_000 });
     return () => cancelIdleCallback(handle);
   }, [prewarmReady, prewarm]);
+  const insets = useSafeAreaInsets();
+  const updateAccessory = useMineUpdateAccessory(
+    !props.hidden && (compactTabs || systemTabBar) && !props.tabsInSidebarColumn,
+  );
   const request = { selectedScreenKey, baseProvenance: provenance };
   return (
     <View style={{ flex: 1 }}>
@@ -219,6 +226,7 @@ export function WorkspaceNativeTabs(props: {
           navStateRequest={request}
           tabBarHidden={props.hidden || !systemTabBar}
           ios={{
+            ...(systemTabBar && updateAccessory ? { bottomAccessory: () => updateAccessory } : {}),
             tabBarControllerMode: "tabBar",
             tabBarMinimizeBehavior: "never",
             tabBarTintColor: colors["--color-primary"],
@@ -295,7 +303,17 @@ export function WorkspaceNativeTabs(props: {
       !props.hidden &&
       !props.tabsInSidebarColumn &&
       !hiddenWithSidebar ? (
-        <WorkspaceTabDock placement="window" />
+        <>
+          <WorkspaceTabDock placement="window" />
+          {compactTabs && updateAccessory ? (
+            <GlassSurface
+              className="absolute inset-x-3 rounded-full"
+              style={{ bottom: Math.max(insets.bottom + 60, 88), borderRadius: 24 }}
+            >
+              {updateAccessory}
+            </GlassSurface>
+          ) : null}
+        </>
       ) : null}
     </View>
   );

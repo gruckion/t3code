@@ -12,20 +12,23 @@ import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 
 import { requireOptionalNativeModule } from "expo";
 import Constants from "expo-constants";
+import { File, Paths } from "expo-file-system";
 import { createThinkingCuePlayer } from "./livePlayer";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
+import { holdAudioSessionForCall } from "../../lib/audioSession";
 import { readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { createVoiceRecordingPermission } from "../voice-input/voiceRecordingPermission";
 import {
   watchVoiceCallback,
+  type CallbackStatus,
   type VoiceCallbackModule,
   type VoiceCallbackWatch,
 } from "./voiceCallback";
@@ -49,14 +52,31 @@ type ActiveLiveVoice = {
 };
 
 let active: ActiveLiveVoice | null = null;
-let callback: { restarting: boolean; threadKey: string; clear: () => void } | null = null;
+let callback: { threadKey: string; watch: ReturnType<typeof watchVoiceCallback> } | null = null;
+
+export function hasPendingVoiceCallback() {
+  return callback?.watch.pending ?? false;
+}
 
 export function clearVoiceCallback(threadKey?: string, disconnect = false) {
-  if (disconnect && callback?.restarting) return;
   if (!callback || (threadKey && callback.threadKey !== threadKey)) return;
-  const current = callback;
-  callback = null;
-  current.clear();
+  callback.watch.clear(threadKey ? (disconnect ? "disconnect" : "leave") : undefined);
+}
+
+// The voice socket is gone before CallKit reports its result. Keep only times and outcomes.
+function reportCallback(status: CallbackStatus) {
+  if (Constants.expoConfig?.ios?.bundleIdentifier !== "com.gruckion.t3code") return;
+  const line = new Date().toISOString() + " " + status;
+  queueMicrotask(() => {
+    try {
+      const file = new File(Paths.cache, "mine-voice-callback.log");
+      const lines =
+        file.exists && file.size > 0 ? file.textSync().trimEnd().split("\n").slice(-63) : [];
+      file.writeSync([...lines, line, ""].join("\n"));
+    } catch {
+      // The cache can be unavailable while the phone is locked.
+    }
+  });
 }
 
 const listeners = new Set<() => void>();
@@ -102,7 +122,11 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     send: input.send,
     ...(callbackModule && {
       onCallbackRequest() {
-        if (!callbackModule || !connected || active !== entry) return false;
+        if (!connected || active !== entry) {
+          reportCallback("request-refused");
+          return false;
+        }
+        if (!callbackRequested) reportCallback("armed");
         callbackRequested = true;
         return true;
       },
@@ -122,6 +146,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       const pc = new RTCPeerConnection({});
       const cue = createThinkingCuePlayer();
+      const releaseHold = Platform.OS === "ios" ? holdAudioSessionForCall() : undefined;
       const close = () => {
         void callAudio?.setLiveVoiceAudio?.(false).catch(() => {});
         try {
@@ -129,6 +154,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           stream.release();
         } finally {
           cue.release();
+          releaseHold?.();
         }
       };
       try {
@@ -189,6 +215,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     const snapshot = session.getSnapshot();
     if (snapshot.state === "listening" && !connected) {
       connected = true;
+      reportCallback(input.callback ? "callback-connected" : "manual-connected");
       const config = Constants.expoConfig;
       if (config?.ios?.bundleIdentifier === "com.gruckion.t3code" && callbackModule) {
         leave = listenForMineRestart(config.updates?.url, input.environmentId, (subscribe) => {
@@ -218,11 +245,16 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       appState.remove();
       unsubscribe();
       clearVoiceCallback();
+      if (connected && !callbackModule) reportCallback("unavailable");
       if (connected && callbackModule) {
         callback = {
-          restarting: Boolean(restart),
           threadKey: input.threadKey,
-          clear: watchVoiceCallback({
+          watch: watchVoiceCallback({
+            report: reportCallback,
+            onError: input.onError,
+            onFinish: () => {
+              callback = null;
+            },
             native: callbackModule,
             requested: callbackRequested,
             ...(restart && { restart }),

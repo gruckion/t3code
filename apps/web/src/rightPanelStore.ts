@@ -20,8 +20,6 @@ import {
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
-export const ASTRA_PANEL_TITLE = "Astra";
-
 const RIGHT_PANEL_KINDS = [
   "diff",
   "files",

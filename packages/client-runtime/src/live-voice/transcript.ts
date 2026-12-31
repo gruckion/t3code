@@ -98,6 +98,14 @@ export function fetchVoiceTranscript(
 export function createVoiceTranscript(threadKey: string) {
   // A new call owns the transcript even before its first turn arrives.
   pendingHistory.get(threadKey)?.();
+  // Whitespace-only deltas can separate words or paragraphs once more speech arrives.
+  const pendingText = new WeakMap<VoiceMessage, string>();
+  // Muted turns can finish after output resumes, even if no words reached the transcript.
+  const suppressed = new Set<MessageId>();
+  function suppress(id: MessageId) {
+    suppressed.add(id);
+    if (suppressed.size > 200) suppressed.delete(suppressed.values().next().value!);
+  }
   function publish(messages: readonly VoiceMessage[]) {
     histories.delete(threadKey);
     histories.set(threadKey, messages.slice(-200));
@@ -110,7 +118,7 @@ export function createVoiceTranscript(threadKey: string) {
       publish(
         items.map(({ role, text, id, createdAt, interrupted }, index) => ({
           role,
-          text,
+          text: text.trim(),
           id: MessageId.make(id || "voice:history:" + index),
           ...(interrupted ? { interrupted: true } : {}),
           runId: null,
@@ -120,7 +128,7 @@ export function createVoiceTranscript(threadKey: string) {
         })),
       );
     },
-    receive(event: unknown) {
+    receive(event: unknown, silent = false) {
       if (!event || typeof event !== "object" || !("type" in event)) return;
       const delta = event.type === "turn.delta";
       const done = event.type === "turn.done";
@@ -131,48 +139,63 @@ export function createVoiceTranscript(threadKey: string) {
         delta && "turn_id" in event ? event.turn_id : turn && "id" in turn ? turn.id : null;
       if (typeof key !== "string" || !key) return;
       const id = MessageId.make("voice:" + key);
+      if (suppressed.has(id)) return;
       const messages = voiceMessages(threadKey);
       const previous = messages.find((m) => m.id === id);
       if (previous && (!previous.streaming || event.type === "turn.created")) return;
       const role = previous?.role ?? (turn && "role" in turn ? turn.role : null);
       if (role !== "user" && role !== "assistant") return;
+      if (silent && role === "assistant") {
+        suppress(id);
+        return;
+      }
       // V3 also emits *_transcript.added for each fragment. Use only the turn stream,
       // including its initial words and authoritative final transcription.
-      const text =
-        delta && "delta" in event && typeof event.delta === "string"
-          ? (previous?.text ?? "") + event.delta
-          : turn && "transcript" in turn && typeof turn.transcript === "string"
-            ? turn.transcript
-            : (previous?.text ?? "");
+      const interrupted =
+        turn &&
+        (("interrupted" in turn && turn.interrupted === true) ||
+          ("status" in turn && (turn.status === "interrupted" || turn.status === "cancelled")));
+      let text = previous ? (pendingText.get(previous) ?? previous.text) : "";
+      if (delta && "delta" in event && typeof event.delta === "string") {
+        text += event.delta;
+      } else if (turn && "transcript" in turn && typeof turn.transcript === "string") {
+        if (!interrupted || turn.transcript.trim()) text = turn.transcript;
+      }
+      text = text.trimStart();
+      const speech = text.trimEnd();
+      if (done && !speech) {
+        suppress(id);
+        if (previous) publish(messages.filter((message) => message !== previous));
+        return;
+      }
       const now = DateTime.formatIso(DateTime.nowUnsafe());
       const next: VoiceMessage = {
         id,
         role,
-        text: text.trimStart(),
+        text: speech,
         runId: null,
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
         streaming: !done,
-        ...(turn &&
-        (("interrupted" in turn && turn.interrupted === true) ||
-          ("status" in turn && (turn.status === "interrupted" || turn.status === "cancelled")))
-          ? { interrupted: true }
-          : {}),
+        ...(interrupted ? { interrupted: true } : {}),
       };
+      if (!done && text !== speech) pendingText.set(next, text);
       publish(previous ? messages.map((m) => (m === previous ? next : m)) : [...messages, next]);
-      return done && next.text.trim() ? next : undefined;
+      return done ? next : undefined;
     },
-    finish() {
+    finish(role?: "assistant") {
       const messages = voiceMessages(threadKey);
-      const partial = messages.filter((m) => m.streaming && m.text.trim());
-      if (messages.some((m) => m.streaming)) {
-        publish(
-          messages
-            .filter((m) => !m.streaming || m.text.trim())
-            .map((m) => (m.streaming ? { ...m, streaming: false, interrupted: true } : m)),
-        );
-      }
-      return partial.map((m) => ({ ...m, streaming: false, interrupted: true }));
+      const partial: VoiceMessage[] = [];
+      const keep = messages.flatMap((message) => {
+        if (!message.streaming || (role && message.role !== role)) return message;
+        if (role) suppress(message.id);
+        if (!message.text) return [];
+        const final = { ...message, streaming: false, interrupted: true };
+        partial.push(final);
+        return final;
+      });
+      if (partial.length || keep.length !== messages.length) publish(keep);
+      return partial;
     },
   };
 }

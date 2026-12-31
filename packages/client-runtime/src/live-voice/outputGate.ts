@@ -2,6 +2,8 @@
 // acknowledgement while the caller is thinking, leaving the microphone available.
 export function createOutputGate(change: (silent: boolean) => void) {
   let silent = false;
+  let playing = false;
+  let resumeAfterPlayback = false;
   let current = "";
   let words = "";
   let partial = "";
@@ -11,6 +13,9 @@ export function createOutputGate(change: (silent: boolean) => void) {
     change(silent);
   }
   return {
+    get playing() {
+      return playing;
+    },
     get silent() {
       return silent;
     },
@@ -23,6 +28,15 @@ export function createOutputGate(change: (silent: boolean) => void) {
         turn?: { id?: string; role?: string; transcript?: string };
       } | null,
     ) {
+      if (event?.type === "output_audio_buffer.started") playing = true;
+      if (
+        event?.type === "output_audio_buffer.stopped" ||
+        event?.type === "output_audio_buffer.cleared"
+      ) {
+        playing = false;
+        if (resumeAfterPlayback) update(false);
+        resumeAfterPlayback = false;
+      }
       const turn = event?.turn;
       // Some connections deliver input words before a turn ID is assigned.
       const input =
@@ -54,12 +68,17 @@ export function createOutputGate(change: (silent: boolean) => void) {
         /\b(?:stop (?:speaking|talking|reading|murmuring)|shut (?:the fuck )?up|be quiet|stay (?:quiet|silent)|stop stop)\b/.test(
           text,
         ) || /^(?:(?:please|okay|ok|just|can you|could you|no) )*stop(?: please| now)?$/.test(text);
-      if (stop) update(true);
-      else if (
+      if (stop) {
+        resumeAfterPlayback = false;
+        update(true);
+      } else if (
         event?.type === "turn.done" &&
         !/^(?:uh|um|hmm|mm|ah|okay|ok|yeah|no|lip smack|breathing|silence|noise)$/.test(text)
-      )
-        update(false);
+      ) {
+        // Never unmute the tail of a reply that was playing when the caller asked us to stop.
+        resumeAfterPlayback = silent && playing;
+        if (!resumeAfterPlayback) update(false);
+      }
       if (event?.type === "turn.done") current = "";
     },
   };

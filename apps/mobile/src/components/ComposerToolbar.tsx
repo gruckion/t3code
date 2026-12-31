@@ -332,14 +332,14 @@ export function ComposerActionButton(props: {
           className={fadeIcon ? "opacity-38" : undefined}
           needsOffscreenAlphaCompositing={fadeIcon}
         >
-          {props.loading ? (
-            <AppActivityIndicator size="small" color="#fff" accessible={false} />
-          ) : props.icon === "phone.down.fill" && props.investigating !== undefined ? (
+          {props.icon === "phone.down.fill" && props.investigating !== undefined ? (
             <LiveHangupIcon
               diameter={circleSize}
               size={iconSize}
-              investigating={props.investigating}
+              state={props.loading ? "connecting" : props.investigating ? "thinking" : "ready"}
             />
+          ) : props.loading ? (
+            <AppActivityIndicator size="small" color="#fff" accessible={false} />
           ) : (
             <SymbolView
               name={props.icon}

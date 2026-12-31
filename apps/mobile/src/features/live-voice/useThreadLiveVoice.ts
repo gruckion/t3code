@@ -8,7 +8,12 @@ import { msg, useMessages } from "gt-react-native";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { appAtomRegistry } from "../../state/atom-registry";
-import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
+import {
+  environmentSession,
+  readEnvironmentScope,
+  useEnvironmentScope,
+  usePreparedConnection,
+} from "../../state/session";
 import { setThreadComposerError } from "../../state/thread-composer-error";
 import { environmentThreadDetails } from "../../state/threads";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
@@ -44,9 +49,9 @@ export function useThreadLiveVoice(input: {
   );
   const canCall = canOperate && route !== null && threadKey !== null;
   const available = input.enabled && canCall;
-  const answer = useRef<() => boolean>(() => false);
+  const answer = useRef<(key: string) => boolean | undefined>(() => undefined);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- revoke native actions when this thread or its signed-in connection goes away
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stop capture and passive watches when the composer loses access
   useLayoutEffect(() => {
     if (!threadKey || !canCall) return;
     return () => {
@@ -64,11 +69,21 @@ export function useThreadLiveVoice(input: {
   );
 
   const start = (thread: ScopedThreadRef, key: string, callback = false) => {
-    if (!route) {
-      setThreadComposerError(key, m(msg("Environment disconnected")));
-      return;
+    // An explicit callback may outlive this composer. Recheck the original host before opening the mic.
+    if (callback && !readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) {
+      setThreadComposerError(key, m(msg("Live voice is not available here.")));
+      return false;
     }
-    setTranscriptKey(null);
+    const prepared = callback
+      ? Option.getOrNull(
+          appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(thread.environmentId)),
+        )
+      : route;
+    if (!prepared) {
+      setThreadComposerError(key, m(msg("Environment disconnected")));
+      return false;
+    }
+    if (!callback) setTranscriptKey(null);
     void startLiveVoice({
       environmentId: thread.environmentId,
       threadKey: key,
@@ -77,8 +92,9 @@ export function useThreadLiveVoice(input: {
         appAtomRegistry.subscribe(environmentThreadDetails.threadAtom(thread), update, {
           immediate: true,
         }),
-      answer: () => answer.current(),
-      prepared: route,
+      // If the same component now shows a different thread, retain this call's recipient.
+      answer: () => answer.current(key) ?? start(thread, key, true),
+      prepared,
       readAloudSettings: () => readAloudSettings,
       // Replies already in the thread are not read; only those that arrive during the session.
       thread: liveVoiceThread(
@@ -89,11 +105,13 @@ export function useThreadLiveVoice(input: {
       resolve: m,
       onError: (message) => setThreadComposerError(key, message),
     });
+    return true;
   };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- CallKit can answer long after hang-up, with a new connection and send handler
   useLayoutEffect(() => {
-    answer.current = () => {
+    answer.current = (key) => {
+      if (key !== threadKey) return undefined;
       if (!canCall || !input.thread || !threadKey) return false;
       if (!input.enabled) {
         const detail = appAtomRegistry.get(environmentThreadDetails.threadAtom(input.thread));
@@ -107,8 +125,8 @@ export function useThreadLiveVoice(input: {
         )
           return false;
       }
-      start(input.thread, threadKey, true);
-      return true;
+      setTranscriptKey(null);
+      return start(input.thread, threadKey, true);
     };
   });
 

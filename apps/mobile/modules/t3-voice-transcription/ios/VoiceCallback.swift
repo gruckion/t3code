@@ -1,6 +1,7 @@
 import AVFoundation
 import CallKit
 import Foundation
+import UIKit
 import WebRTC
 
 /// Reports one incoming Live voice call to the system. Use it on the main queue only.
@@ -32,6 +33,8 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   private var call: Call?
   private var timeout: DispatchWorkItem?
   private var audioActive = false
+  private var scheduled: (id: String, completion: (Error?) -> Void)?
+  private var countdown: UIBackgroundTaskIdentifier = .invalid
 
   init(
     onAction: @escaping (String, Action) -> Void, onAnsweredChange: @escaping (Bool) -> Void
@@ -40,9 +43,38 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     self.onAnsweredChange = onAnsweredChange
   }
 
+  // The JS clock can pause when the phone locks immediately after hang-up.
+  func schedule(_ id: String, completion: @escaping (Error?) -> Void) {
+    guard call == nil, scheduled == nil else { return completion(Failure.busy) }
+    scheduled = (id, completion)
+    countdown = UIApplication.shared.beginBackgroundTask(withName: "Live voice callback") {
+      [weak self] in
+      self?.cancelCountdown(id)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+      guard let self, let pending = self.scheduled, pending.id == id else { return }
+      self.scheduled = nil
+      self.show(id, completion: pending.completion)
+      self.finishCountdown()
+    }
+  }
+
+  private func finishCountdown() {
+    guard countdown != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(countdown)
+    countdown = .invalid
+  }
+
+  private func cancelCountdown(_ id: String) {
+    guard let pending = scheduled, pending.id == id else { return }
+    scheduled = nil
+    finishCountdown()
+    pending.completion(Failure.ended)
+  }
+
   func show(_ id: String, completion: @escaping (Error?) -> Void) {
     guard let uuid = UUID(uuidString: id) else { return completion(Failure.invalidID) }
-    guard call == nil else { return completion(Failure.busy) }
+    guard call == nil, scheduled == nil else { return completion(Failure.busy) }
     call = Call(id: id, uuid: uuid)
 
     let update = CXCallUpdate()
@@ -74,12 +106,14 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   /// The app ended the call, so this sends no `end` action back.
   func end(_ id: String) {
+    cancelCountdown(id)
     guard let call, call.uuid == UUID(uuidString: id) else { return }
     provider?.reportCall(with: call.uuid, endedAt: nil, reason: .remoteEnded)
     clear()
   }
 
   func invalidate() {
+    if let scheduled { cancelCountdown(scheduled.id) }
     if let call { end(call.id) }
     provider?.invalidate()
     provider = nil

@@ -4,9 +4,19 @@ import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
 import { expect, it, vi } from "vite-plus/test";
 import * as Speech from "expo-speech";
 import { AppState, Platform } from "react-native";
-import { createAudioPlayer, setAudioModeAsync, type AudioStatus } from "expo-audio";
+import {
+  AudioModule,
+  createAudioPlayer,
+  setAudioModeAsync,
+  setIsAudioActiveAsync,
+  type AudioStatus,
+} from "expo-audio";
 import { File } from "expo-file-system";
-import { acquireAudioSession, releaseAudioSession } from "../../lib/audioSession";
+import {
+  acquireAudioSession,
+  holdAudioSessionForCall,
+  releaseAudioSession,
+} from "../../lib/audioSession";
 import { readAloudController } from "./playback";
 
 vi.mock("react-native", () => ({
@@ -429,3 +439,61 @@ it("keeps its place on a speed change when the Android engine reports no word ra
     vi.useRealTimers();
   }
 });
+
+it.each(["system", "xai"] as const)(
+  "reads aloud with %s inside a live call without touching its session",
+  async (provider) => {
+    const refused = new Error("The operation couldn’t be completed. (OSStatus error 561017449.)");
+    const setOwner = vi.fn();
+    AudioModule.setAudioSessionOwner = setOwner;
+    const play = vi.fn();
+    vi.mocked(createAudioPlayer).mockReturnValue({
+      play,
+      pause: vi.fn(),
+      release: vi.fn(),
+      setActiveForLockScreen: vi.fn(),
+      addListener: vi.fn(),
+    } as unknown as ReturnType<typeof createAudioPlayer>);
+    vi.mocked(Speech.speak).mockReset();
+    const read = async () => {
+      const settled = Promise.withResolvers<string>();
+      const unsubscribe = readAloudController.subscribe(() => {
+        const { status } = readAloudController.getSnapshot();
+        if (status === "playing" || status === "error") settled.resolve(status);
+      });
+      const run = readAloudController.start("call", "reply", {
+        ...DEFAULT_READ_ALOUD_SETTINGS,
+        provider,
+        environmentId: EnvironmentId.make("host"),
+      });
+      try {
+        return await settled.promise;
+      } finally {
+        unsubscribe();
+        readAloudController.stop();
+        await run;
+        // Runs after the release that stop() queued.
+        await releaseAudioSession(acquireAudioSession("playback"));
+      }
+    };
+    const endCall = holdAudioSessionForCall();
+    try {
+      vi.mocked(setAudioModeAsync).mockReset().mockRejectedValue(refused);
+      vi.mocked(setIsAudioActiveAsync).mockReset().mockRejectedValue(refused);
+      expect(await read()).toBe("playing");
+      expect(provider === "system" ? Speech.speak : play).toHaveBeenCalledOnce();
+      expect(setAudioModeAsync).not.toHaveBeenCalled();
+      expect(setIsAudioActiveAsync).not.toHaveBeenCalledWith(false);
+      expect(setOwner).not.toHaveBeenCalledWith(false);
+    } finally {
+      vi.mocked(setAudioModeAsync).mockReset().mockResolvedValue(undefined);
+      vi.mocked(setIsAudioActiveAsync).mockReset().mockResolvedValue(undefined);
+      endCall();
+    }
+    expect(setOwner).toHaveBeenLastCalledWith(false);
+    expect(await read()).toBe("playing");
+    expect(setAudioModeAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ allowsRecording: false, interruptionMode: "doNotMix" }),
+    );
+  },
+);

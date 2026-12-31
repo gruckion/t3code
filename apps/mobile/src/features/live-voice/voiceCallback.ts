@@ -7,7 +7,26 @@ export type CallbackEvent = {
   readonly action: "answer" | "end" | "mute" | "unmute";
 };
 
+export type CallbackStatus =
+  | "manual-connected"
+  | "callback-connected"
+  | "request-refused"
+  | "armed"
+  | "unavailable"
+  | "waiting-for-reply"
+  | "waiting-for-restart"
+  | "scheduled"
+  | "presenting"
+  | "accepted"
+  | "failed"
+  | "answered"
+  | "answer-unavailable"
+  | "ended"
+  | "cancelled"
+  | "end-failed";
+
 export type VoiceCallbackModule = {
+  scheduleVoiceCallback?(id: string): Promise<void>;
   showVoiceCallback(id: string): Promise<void>;
   endVoiceCallback(id: string): void | Promise<void>;
   addListener(
@@ -112,6 +131,9 @@ export function watchVoiceCallback(
     readonly native: VoiceCallbackModule;
     readonly requested?: boolean;
     readonly restart?: (ready: () => void) => () => void;
+    readonly onError: (message: string) => void;
+    readonly report: (status: CallbackStatus) => void;
+    readonly onFinish?: () => void;
     readonly uuid: () => string;
     readonly stop: () => void;
     readonly mute: (muted: boolean) => void;
@@ -125,6 +147,14 @@ export function watchVoiceCallback(
   let listener: { remove(): void } | undefined;
   let unsubscribe: (() => void) | undefined;
   let watching = true;
+  let finished = false;
+  const timed = Boolean(input.requested && !input.restart);
+  const watch = {
+    clear,
+    get pending() {
+      return (watching && timed) || (incoming !== undefined && !answered);
+    },
+  };
 
   function stopWatching() {
     watching = false;
@@ -133,51 +163,84 @@ export function watchVoiceCallback(
     unsubscribe = undefined;
   }
 
-  function clear() {
+  async function dismiss(id: string) {
+    try {
+      await input.native.endVoiceCallback(id);
+    } catch (error) {
+      input.report("end-failed");
+      input.onError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function clear(reason?: "disconnect" | "leave") {
+    // A requested phone call belongs to the session, even if the composer unmounts.
+    if (finished || (reason && timed) || (reason === "disconnect" && input.restart)) return;
+    if (watch.pending) input.report("cancelled");
+    finished = true;
     stopWatching();
     listener?.remove();
     listener = undefined;
     const id = incoming;
     incoming = undefined;
-    if (id) void Promise.resolve(input.native.endVoiceCallback(id)).catch(() => {});
+    if (id) void dismiss(id);
+    input.onFinish?.();
   }
 
-  function ring() {
+  async function ring() {
     if (!watching) return;
     stopWatching();
-    const id = input.uuid();
-    incoming = id;
-    listener = input.native.addListener("onVoiceCallback", (event) => {
-      if (event.id.toLowerCase() !== incoming?.toLowerCase()) return;
-      if (event.action === "end") {
-        incoming = undefined;
-        clear();
-        if (answered) input.stop();
-      } else if (event.action === "answer" && !answered) {
-        answered = true;
-        if (!input.answer()) clear();
-      } else if (answered && (event.action === "mute" || event.action === "unmute")) {
-        input.mute(event.action === "mute");
-      }
-    });
-    void input.native.showVoiceCallback(id).catch(() => {
-      if (!answered) clear();
-    });
+    if (!timed || !input.native.scheduleVoiceCallback) input.report("presenting");
+    try {
+      const id = input.uuid();
+      incoming = id;
+      listener = input.native.addListener("onVoiceCallback", (event) => {
+        if (event.id.toLowerCase() !== incoming?.toLowerCase()) return;
+        if (event.action === "end") {
+          input.report("ended");
+          incoming = undefined;
+          clear();
+          if (answered) input.stop();
+        } else if (event.action === "answer" && !answered) {
+          answered = true;
+          input.report("answered");
+          if (!input.answer()) {
+            input.report("answer-unavailable");
+            clear();
+          }
+        } else if (answered && (event.action === "mute" || event.action === "unmute")) {
+          input.mute(event.action === "mute");
+        }
+      });
+      if (timed && input.native.scheduleVoiceCallback) await input.native.scheduleVoiceCallback(id);
+      else await input.native.showVoiceCallback(id);
+      // CallKit accepted the report. Only a native action can confirm an answer.
+      if (!finished && !answered) input.report("accepted");
+    } catch (error) {
+      if (finished || answered) return;
+      input.report("failed");
+      incoming = undefined;
+      clear();
+      input.onError(error instanceof Error ? error.message : String(error));
+    }
   }
 
   if (input.restart) {
-    const cancel = input.restart(ring);
+    input.report("waiting-for-restart");
+    const cancel = input.restart(() => void ring());
     // The Mac may already be ready when the subscription starts.
     if (watching) unsubscribe = cancel;
     else cancel();
-    return clear;
+    return watch;
   }
 
   if (input.requested) {
-    timer = setTimeout(ring, 5000);
-    return clear;
+    input.report("scheduled");
+    if (input.native.scheduleVoiceCallback) void ring();
+    else timer = setTimeout(() => void ring(), 5000);
+    return watch;
   }
 
+  input.report("waiting-for-reply");
   unsubscribe = input.subscribeThread((thread) => {
     if (!baseline && thread) {
       const run = latestRun(thread.projection);
@@ -198,7 +261,7 @@ export function watchVoiceCallback(
     if (candidate?.key === next?.key && candidate?.content === next?.content) return;
     clearTimeout(timer);
     candidate = next;
-    if (candidate) timer = setTimeout(ring, 5000);
+    if (candidate) timer = setTimeout(() => void ring(), 5000);
   });
-  return clear;
+  return watch;
 }

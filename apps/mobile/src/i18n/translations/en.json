@@ -23169,6 +23169,10 @@
   ],
   "bd3eb121e41826a9": "Drafts could not be loaded.",
   "2fb50136186574af": "Triage",
+  "a01ad24f818c3899": "Wait for Live Voice to finish before updating.",
+  "2765a0a97094f78c": "Keep your iPhone unlocked and connected to your Mac, then try again.",
+  "a85855412816b05e": "Could not restart the app.",
+  "1f72961e36990fdf": "App update ready",
   "ca910cc23088a216": "Could not download the update.",
   "2c04f3c4fc32a199": "Could not save pending state.",
   "e73066565ec617af": "Downloaded, but could not restart the app.",
@@ -28521,9 +28525,8 @@
   "7777229329a92acb": "Mute microphone",
   "11ca147c32d60cdb": "Live voice",
   "c934da5324458f35": "Thinking…",
+  "53f9c8e2d790a3a5": "Work",
   "a3435d5c197c7985": "No activity yet.",
-  "8e87a705b94895b2": "Running",
-  "19b5de43dfdebc14": "Tool",
   "4e6f7b8a383477e2": "Collapses the threads in review.",
   "db6a283902ee7d3f": [
     [
@@ -28568,7 +28571,7 @@
   "7656de20fdc1dabd": "Live voice is not available here.",
   "fcdb8acf1020c425": "Last 13 weeks",
   "7edc0db39bb8539c": "Start Live voice",
-  "ec5d275f67410b58": "View delegate conversation",
+  "13eb31afbac15719": "Show work",
   "333462e0353dd2eb": "Today",
   "9c1c3b2fbd2fabfd": "Remove from review",
   "88c19bf6bc028943": [

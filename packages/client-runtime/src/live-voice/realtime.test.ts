@@ -114,6 +114,88 @@ describe("createRealtimeSession", () => {
     expect(live.peer.silenceOutput).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the caller’s whole request and never shows or saves muted replies after stop", async () => {
+    const key = "env:stop-mid-request";
+    const live = await start(key);
+    live.receive({ type: "history", protocol: 2, items: [] });
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const user = {
+      id: "request",
+      role: "user",
+      transcript: "Stop talking. Can you use as many sub-agents as needed?",
+    };
+    data({
+      type: "turn.created",
+      turn: { id: "first", role: "assistant", transcript: "Go ahead—" },
+    });
+    data({ type: "turn.created", turn: { id: user.id, role: user.role } });
+    data({ type: "input_transcript.added", item: { text: "Stop talking." } });
+    expect(live.peer.silenceOutput).toHaveBeenCalledWith(true);
+    const partial = { role: "assistant", text: "Go ahead—", interrupted: true };
+    expect(voiceMessages(key)[0]).toMatchObject({ ...partial, streaming: false });
+    data({ type: "turn.delta", turn_id: "first", delta: " more" });
+    data({
+      type: "turn.done",
+      turn: { id: "first", role: "assistant", transcript: "Go ahead— more" },
+    });
+    data({ type: "turn.done", turn: user });
+    data({
+      type: "turn.done",
+      turn: { id: "echo", role: "assistant", transcript: "as many sub-agents" },
+    });
+    const muted = { id: "muted", role: "assistant" };
+    data({ type: "turn.created", turn: muted });
+    data({ type: "turn.delta", turn_id: muted.id, delta: "I'll pass it along.\n\n\n\n Got it." });
+    const request = { role: "user", text: user.transcript };
+    expect(voiceMessages(key)).toMatchObject([partial, request]);
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true]]);
+    data({ type: "output_audio_buffer.started" });
+    const next = { id: "next", role: "user", transcript: "Can you still hear me?" };
+    data({ type: "turn.done", turn: next });
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true]]);
+    data({ type: "output_audio_buffer.cleared" });
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true], [false]]);
+    data({ type: "turn.done", turn: { ...muted, transcript: "Got it." } });
+    data({
+      type: "turn.done",
+      turn: { id: "answer", role: "assistant", transcript: "Yes.\n\nI can.\n\n\n\n\n\n" },
+    });
+    live.session.stop();
+    const expected = [
+      partial,
+      request,
+      { role: "user", text: next.transcript },
+      { role: "assistant", text: "Yes.\n\nI can." },
+    ];
+    expect(voiceMessages(key)).toMatchObject(expected);
+    expect(live.sent.slice(1)).toMatchObject(expected);
+  });
+
+  it("keeps the streamed words once when a barge-in clears output before a late final", async () => {
+    const key = "env:cleared";
+    const live = await start(key);
+    live.receive({ type: "history", protocol: 2, items: [] });
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const empty = { id: "empty", role: "assistant" };
+    data({ type: "turn.created", turn: empty });
+    data({ type: "turn.done", turn: { ...empty, status: "cancelled", transcript: "\n\n" } });
+    const turn = { id: "reply", role: "assistant", transcript: "First words " };
+    data({ type: "turn.created", turn });
+    data({ type: "output_audio_buffer.started" });
+    data({ type: "output_audio_buffer.cleared" });
+    data({ type: "turn.done", turn: { ...turn, transcript: "First words and the rest" } });
+    const user = { id: "user", role: "user", transcript: "Wait" };
+    data({ type: "turn.created", turn: user });
+    data({ type: "turn.done", turn: { ...user, transcript: "", status: "interrupted" } });
+    live.session.stop();
+    const expected = [
+      { role: "assistant", text: "First words", interrupted: true },
+      { role: "user", text: "Wait", interrupted: true },
+    ];
+    expect(voiceMessages(key)).toMatchObject(expected);
+    expect(live.sent.slice(1)).toMatchObject(expected);
+  });
+
   it.each([true, false])(
     "signals listening once after both startup signals (transport first %s)",
     async (transportFirst) => {
@@ -146,6 +228,30 @@ describe("createRealtimeSession", () => {
     stopped.events.connected();
     stopped.events.data(JSON.stringify({ type: "session.started" }));
     expect(stopped.onListening).not.toHaveBeenCalled();
+  });
+
+  it("animates only audible assistant playback, independently of the mic and transcript", async () => {
+    const live = await start("env:waveform");
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const playing = () => Boolean(live.session.getSnapshot().assistantPlaying);
+    live.events.connected();
+    data({ type: "session.started" });
+    live.receive({ type: "investigating", active: true });
+    data({ type: "input_transcript.added", item: { text: "Hello" } });
+    data({ type: "output_transcript.added" });
+    expect(playing()).toBe(false);
+    live.session.setMuted(true);
+    data({ type: "output_audio_buffer.started" });
+    expect(playing()).toBe(true);
+    data({ type: "output_audio_buffer.stopped" });
+    expect(playing()).toBe(false);
+    data({ type: "output_audio_buffer.started" });
+    data({ type: "output_audio_buffer.cleared" });
+    expect(playing()).toBe(false);
+    live.session.setMuted(false);
+    data({ type: "output_audio_buffer.started" });
+    data({ type: "turn.done", turn: { id: "stop", role: "user", transcript: "Stop talking" } });
+    expect(playing()).toBe(false);
   });
 
   it("plays one spaced cue at a time only during quiet investigations, even with the mic muted", async () => {
