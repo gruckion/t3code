@@ -22,7 +22,12 @@
     },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
-      "entry": ["workflow-authoring/fixtures/*.ts"],
+      // Python starts the voice host and Codex launches the inspector over stdio.
+      "entry": [
+        "workflow-authoring/fixtures/*.ts",
+        "voice-overlap/host.mjs",
+        "voice-overlap/inspect.mjs",
+      ],
     },
     "scripts": {
       // Knip loads its preprocessor through a CLI option; native verification and
