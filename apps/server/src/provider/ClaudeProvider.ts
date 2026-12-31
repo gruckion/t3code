@@ -56,6 +56,7 @@ import {
 } from "./Drivers/ClaudeHome.ts";
 import {
   customClaudeApiEndpointHost,
+  claudeLaunchArgPluginDirectories,
   discoverClaudeSkills,
   claudeLaunchArgSettingsScope,
   claudeSettingSources,
@@ -285,11 +286,16 @@ export function buildClaudeCapabilitiesProbeQueryOptions(input: {
   readonly cwd: string | undefined;
   readonly managedMcpConfig: boolean;
   readonly spawnVia: LaunchedChild.Spawn | "launcher-thread" | undefined;
+  /** `--plugin-dir` folders, so the probe lists their mods' slash commands as a session would. */
+  readonly pluginDirectories?: ReadonlyArray<string>;
   readonly settingsFile?: string | undefined;
   readonly settingSources?: SettingSource[];
 }): ClaudeQueryOptions {
   const { spawnVia } = input;
   return {
+    ...(input.pluginDirectories === undefined || input.pluginDirectories.length === 0
+      ? {}
+      : { plugins: input.pluginDirectories.map((path) => ({ type: "local", path })) }),
     ...(spawnVia === "launcher-thread"
       ? { spawnClaudeCodeProcess: spawnClaudeProbeOffThread }
       : spawnVia !== undefined
@@ -673,6 +679,7 @@ const probeClaudeCapabilities = (
             managedMcpConfig,
             spawnVia,
             settingSources: claudeSettingSources(claudeSettings.launchArgs),
+            pluginDirectories: claudeLaunchArgPluginDirectories(claudeSettings.launchArgs),
             settingsFile,
           }),
         });

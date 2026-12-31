@@ -20,7 +20,7 @@ export interface ThreadSortInput {
   }>;
 }
 
-export function toSortableTimestamp(iso: string | undefined): number | null {
+export function toSortableTimestamp(iso: string | null | undefined): number | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
   return Number.isFinite(ms) ? ms : null;
@@ -77,6 +77,31 @@ export function resolveThreadActivityTimestamp(
   }
   if (latest !== null) return latest;
   return toSortableTimestamp(thread.updatedAt) === null ? null : thread.updatedAt;
+}
+
+export function threadActivityTimestampMs(
+  thread: Pick<EnvironmentThreadShell, "latestUserMessageAt" | "latestRun" | "updatedAt">,
+): number | null {
+  const timestamp = resolveThreadActivityTimestamp(thread);
+  return timestamp === null ? null : Date.parse(timestamp);
+}
+
+/** Newest activity first: the sidebar sections when they are grouped by date. */
+export function sortThreadsByActivity<
+  T extends Pick<
+    EnvironmentThreadShell,
+    "latestUserMessageAt" | "latestRun" | "updatedAt" | "id" | "environmentId"
+  >,
+>(threads: readonly T[]): T[] {
+  const timestamps = new Map(
+    threads.map((thread) => [thread, threadActivityTimestampMs(thread) ?? 0] as const),
+  );
+  return [...threads].sort(
+    (left, right) =>
+      timestamps.get(right)! - timestamps.get(left)! ||
+      left.id.localeCompare(right.id) ||
+      left.environmentId.localeCompare(right.environmentId),
+  );
 }
 
 export function sortSettledThreads<T extends SettledThreadTimestampInput & { readonly id: string }>(

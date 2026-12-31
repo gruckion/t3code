@@ -14,8 +14,8 @@ describe("buildFileLinkParentSuffixByPath", () => {
     {
       paths: ["/repo/src/index.ts", "/repo/test/index.ts"],
       suffixes: [
-        ["/repo/src/index.ts", "repo/src"],
-        ["/repo/test/index.ts", "repo/test"],
+        ["/repo/src/index.ts", "src"],
+        ["/repo/test/index.ts", "test"],
       ],
     },
     {
@@ -32,7 +32,7 @@ describe("buildFileLinkParentSuffixByPath", () => {
 
 describe("fileLinkLabelParts", () => {
   it.each([
-    { file: { path: "/repo/src/app.ts" }, folder: undefined, parts: ["app.ts"] },
+    { file: { path: "app.ts" }, folder: undefined, parts: ["app.ts"] },
     { file: { path: "/repo/src/app.ts", line: 12 }, folder: "repo/src", parts: ["app.ts", "12"] },
     {
       file: { path: "/repo/L1.ts", line: 3, endLine: 40 },

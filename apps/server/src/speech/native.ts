@@ -2,7 +2,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeOS from "node:os";
 import * as NodeSea from "node:sea";
-import type { SpeechStreamText } from "@t3tools/contracts/speech";
+import type { SpeechStreamText, SpeechVoiceActivity } from "@t3tools/contracts/speech";
 import { createSpeechAudio } from "./audio.ts";
 import { rawAsset } from "../rawAsset.ts";
 
@@ -23,6 +23,7 @@ type Reply = {
   readonly languages?: unknown;
   readonly revision?: number;
   readonly preview?: SpeechStreamText | null;
+  readonly vad?: unknown;
 };
 
 // transcribe-cpp has an import-only export. Load its disk entry with require so
@@ -230,14 +231,23 @@ async function loadNativeSpeechModelOnce(
     supportsLongForm: loaded.supportsLongForm === true,
     supportsTranslation: loaded.supportsTranslation === true,
     supportsVocabulary: loaded.supportsVocabulary === true,
-    begin: async (options: NativeSpeechOptions, filterSilence: boolean, vadPath?: string) => {
-      await send({ kind: "begin", options, filterSilence, vadPath });
+    begin: async (
+      options: NativeSpeechOptions,
+      filterSilence: boolean,
+      vadPath?: string,
+      voiceActivity = false,
+    ) => {
+      await send({ kind: "begin", options, filterSilence, vadPath, voiceActivity });
     },
     feed: async (pcm: Float32Array) => {
       const reply = await send({ kind: "feed", pcm });
       if (typeof reply.revision !== "number" || reply.preview === undefined)
         throw new Error("Invalid speech stream response.");
-      return { revision: reply.revision, text: reply.preview };
+      const vad: SpeechVoiceActivity[] = [];
+      if (Array.isArray(reply.vad))
+        for (const state of reply.vad)
+          if (state === "speech-start" || state === "speech-end") vad.push(state);
+      return { revision: reply.revision, text: reply.preview, ...(vad.length ? { vad } : {}) };
     },
     finish: async () => {
       const reply = await send({ kind: "finish" });

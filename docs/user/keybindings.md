@@ -10,6 +10,8 @@ To free a default shortcut, choose **Unassign** from its row menu (**Reset to de
 
 On web and desktop, `F6` and `Shift+F6` cycle workspace or Settings areas. Add `mod` if your browser takes F6. Use arrows to browse, `Enter` to open, `Tab` for actions, `F2` to rename and `Shift+F10` for the menu.
 
+`mod+alt+v` starts or stops [live voice](./voice-input.md#live-voice). `Esc` ends it.
+
 `mod+f` searches the focused thread, diff, PDF or desktop browser page. Only loaded diff files are searched. `mod+shift+c` copies the open PR URL or thread link. `mod+shift+k` copies the PR number.
 
 Set **Settings → Chat → Send shortcut** for Enter. Shift+Enter inserts a newline. See [queueing and steering](./composer.md#send-while-the-agent-is-working).

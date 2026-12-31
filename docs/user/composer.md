@@ -13,7 +13,7 @@ Open a file chip to preview. **Unlock** uses the password on your device. Save a
 
 ## Reference work
 
-- Select reply or plan text and choose **Cite**. Select the quote to add a comment. Change live formatting in **Settings → Chat → Rich text composer**.
+- Select reply or plan text and choose **Cite**. Select the quote to add a comment. After sending, open the citation count above your message to review your quotes and comments. When a reply refers to a citation, select its number to see the quote. Change live formatting in **Settings → Chat → Rich text composer**.
 - Type `@` for a thread, project path or model. A mention leaves the workspace and model unchanged. Agents read referenced threads on demand. Dragging a thread from an unlinked environment attaches a transcript instead.
 - On web and desktop, type `#` and a PR number or search term.
 

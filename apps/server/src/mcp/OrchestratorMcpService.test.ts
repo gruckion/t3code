@@ -5206,6 +5206,30 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
                 (!input.liveCandidatesOnly || isLiveSubagentShell(thread)),
             ),
           ),
+        getThreadRecords: (threadId) =>
+          Effect.succeed(
+            makeThreadProjection(threadId, {
+              messages:
+                threadId === ThreadId.make("thread:b-snoozed")
+                  ? [
+                      makeMessage({
+                        id: MessageId.make("message:b-snoozed"),
+                        threadId,
+                        text: `## Done\n\nShipped **the fix** in [PR 7](https://x.test/7).\n\n\`\`\`ts\ncode()\n\`\`\`\n${"More. ".repeat(40)}`,
+                      }),
+                    ]
+                  : [],
+              runtimeRequests:
+                threadId === ThreadId.make("thread:a-snoozed")
+                  ? ["one", "two"].map((id) =>
+                      makeRuntimeRequest({
+                        id: RuntimeRequestId.make(`request:${id}`),
+                        nodeId: NodeId.make(`node:${id}`),
+                      }),
+                    )
+                  : [],
+            }),
+          ),
         readShellSnapshot: (options) => {
           const threadIds = options?.threadIds ?? shells.map((thread) => thread.id);
           shellRequests.push(threadIds);
@@ -5288,6 +5312,17 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
         [false, true],
       );
       assert.deepStrictEqual(
+        listed.threads.map((thread) => [thread.attention, thread.pendingRequestCount]),
+        [
+          ["completed", 2],
+          ["running", undefined],
+        ],
+      );
+      const snippet = listed.threads[1]?.lastAssistantSnippet;
+      assert.isTrue(snippet?.startsWith("Done Shipped the fix in PR 7. More. More."));
+      assert.equal(snippet?.length, 160);
+      assert.isUndefined(listed.threads[0]?.lastAssistantSnippet);
+      assert.deepStrictEqual(
         listed.threads.map((thread) => [thread.blockedOnThreadWait, thread.pendingBackgroundTasks]),
         [
           [false, []],
@@ -5358,6 +5393,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
         ThreadManagementService.ThreadManagementService.of({
           ...real,
           listProjectThreads: () => Effect.succeed(threads),
+          getThreadRecords: (threadId) => Effect.succeed(makeThreadProjection(threadId)),
           readShellSnapshot: (options) =>
             Effect.succeed(
               Effect.succeed(
@@ -5532,6 +5568,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
         ThreadManagementService.ThreadManagementService.of({
           ...real,
           listActiveThreadPage: activePage(threads),
+          getThreadRecords: (threadId) => Effect.succeed(makeThreadProjection(threadId)),
           readShellSnapshot: (options) => {
             const threadIds = options?.threadIds ?? [];
             return Effect.succeed(
@@ -5584,6 +5621,7 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService thread list", (it) => {
           ThreadManagementService.ThreadManagementService.of({
             ...real,
             listActiveThreadPage: activePage(threads),
+            getThreadRecords: (threadId) => Effect.succeed(makeThreadProjection(threadId)),
             readShellSnapshot: (options) => {
               const threadIds = options?.threadIds ?? [];
               return Effect.succeed(

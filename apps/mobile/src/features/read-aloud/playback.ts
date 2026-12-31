@@ -120,7 +120,7 @@ const connection = (environmentId: EnvironmentId) =>
   Option.getOrNull(
     appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
   );
-const environmentReadAloud = createEnvironmentReadAloud({ connection, run: runSpeech });
+export const environmentReadAloud = createEnvironmentReadAloud({ connection, run: runSpeech });
 
 export const warmReadAloud = environmentReadAloud.warm;
 
@@ -148,7 +148,7 @@ function prepareReadAloudMath(markdown: string): Promise<SpeakMath> | undefined 
 }
 
 export const readAloudController = createReadAloudController(
-  async (text, settings, signal, from) => {
+  async (text, settings, signal, blocks, from) => {
     if (settings.provider === "system") {
       const voices =
         settings.voice || Platform.OS === "android" ? await Speech.getAvailableVoicesAsync() : [];
@@ -158,7 +158,7 @@ export const readAloudController = createReadAloudController(
         voice: voices.some((voice) => voice.identifier === settings.voice) ? settings.voice : "",
       });
     }
-    const speech = await environmentReadAloud.start(text, settings, signal, from);
+    const speech = await environmentReadAloud.start(text, settings, signal, blocks, from);
     const rate = speech.rate(settings.speed);
     // AVPlayer needs a finite file to play at a rate other than 1×.
     const file =

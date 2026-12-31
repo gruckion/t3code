@@ -16,6 +16,15 @@ Open **Settings → Voice → Transcribe with** (**Transcribe on** on mobile).
 
 Enable **Raw audio** for compatible models. Recordings can upload as soon as attached, skip transcription and remain in sent messages. Other models still dictate. Codex needs a CLI connection for audio. [Antigravity](./providers-antigravity.md#skills-and-attachments) allows 20 MiB per audio file. Audio-capable ACP agents receive up to 10 MiB of WAV per message.
 
+## Live voice
+
+Live voice is a hands-free conversation with a thread (web and desktop). Press the waveform button next to the microphone, `mod+alt+v`, or **Start live voice** in the command palette.
+
+- Speak, then pause. About a second of silence sends what you said; a message said while the agent works is queued, not steered.
+- Replies are read aloud as they stream, with your read-aloud voice (or the transcription environment's local model when read aloud is off or uses system voices).
+- Talk over a reply to stop it. The unread rest is dimmed, and your next message tells the agent where you cut in.
+- Live voice needs a local transcription model; use headphones if the browser's echo cancellation lets replies interrupt themselves. **Esc**, the **X**, or switching threads ends it and releases the microphone.
+
 ## Troubleshooting
 
 Under **Settings → Voice → Advanced**, use **Test microphone** for local playback, check microphone priority and choose **Models → Use model** after downloading. Add unusual terms to your dictionary. To hide the microphone turn off both transcription and raw audio, or disable **Enable dictation** on mobile.

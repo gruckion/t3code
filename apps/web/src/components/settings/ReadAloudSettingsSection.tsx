@@ -72,6 +72,7 @@ import {
 } from "./settingsLayout";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useCloudRead } from "./CloudVoiceConfiguration";
+import { ReadAloudCleanerSettings } from "./ReadAloudCleanerSettings";
 import { CatalogCombobox } from "./CatalogCombobox";
 import { ModelCatalogToolbar } from "./ModelCatalogToolbar";
 import { orderSpeechLanguages, useSpeechModelSizeFormatter } from "./SpeechModelComparison";
@@ -998,7 +999,7 @@ export function ReadAloudSettingsSection() {
           <SettingsRow
             title={gt`Skip code blocks`}
             devicePreference
-            description={gt`Read the prose and inline identifiers without narrating fenced code blocks.`}
+            description={gt`Read the prose and inline identifiers without fenced code blocks. When this is off and the speech cleaner has a narration model, cloud voices read a short summary of each code block instead of the code.`}
             control={
               <Switch
                 aria-label={gt`Skip code blocks when reading`}
@@ -1007,6 +1008,9 @@ export function ReadAloudSettingsSection() {
               />
             }
           />
+          {cloudProvider && selectedEnvironment && (
+            <ReadAloudCleanerSettings environmentId={selectedEnvironment.environmentId} />
+          )}
           <SettingsRow
             title={gt({ context: "noun, a sample of the voice" })`Preview`}
             description={

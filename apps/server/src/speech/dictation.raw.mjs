@@ -15,6 +15,32 @@ let scored;
 let revision;
 let texts;
 let heardAudio;
+// Live voice: speech starts after ~160 ms of voiced frames and ends after ~256 ms of quiet ones.
+let voiceActivity;
+let voiced;
+let voicedRun;
+let quietRun;
+let voiceEvents = [];
+const trackVoice = (probs) => {
+  if (!voiceActivity) return;
+  for (const probability of probs) {
+    if (!voiced) {
+      voicedRun = probability >= 0.5 ? voicedRun + 1 : 0;
+      if (voicedRun >= 5) {
+        voiced = true;
+        quietRun = 0;
+        voiceEvents.push("speech-start");
+      }
+    } else {
+      quietRun = probability < 0.35 ? quietRun + 1 : 0;
+      if (quietRun >= 8) {
+        voiced = false;
+        voicedRun = 0;
+        voiceEvents.push("speech-end");
+      }
+    }
+  }
+};
 const warnVad = () =>
   console.warn(
     "Silero silence filtering unavailable; preserving raw recording and using bounded ASR chunks.",
@@ -58,9 +84,15 @@ const begin = async (message, live) => {
   texts = [];
   scored = revision = 0;
   heardAudio = false;
+  voiceActivity = message.voiceActivity === true;
+  voiced = false;
+  voicedRun = quietRun = 0;
+  voiceEvents = [];
   useVad =
     Boolean(message.vadPath) &&
-    (message.filterSilence || (!nativeStreaming && !model.supports("long_form")));
+    (message.filterSilence ||
+      voiceActivity ||
+      (!nativeStreaming && !model.supports("long_form")));
   if (useVad) {
     try {
       await loadVad(message.vadPath);
@@ -120,6 +152,7 @@ const feed = async (pcm, final = false) => {
       if (pcm) {
         const result = await vad.streamFeed(pcm);
         audio.score(result.firstFrame, result.probs);
+        trackVoice(result.probs);
         if (result.firstFrame + result.probs.length !== Math.floor(audio.samples() / 512))
           throw new Error("Incomplete Silero frames.");
       }
@@ -196,7 +229,15 @@ process.on("message", async (message) => {
       process.send({ type: "t3-speech-reply", ok: true });
     } else if (message.kind === "feed") {
       const preview = await feed(message.pcm);
-      process.send({ type: "t3-speech-reply", ok: true, revision: ++revision, preview });
+      const vadEvents = voiceEvents;
+      voiceEvents = [];
+      process.send({
+        type: "t3-speech-reply",
+        ok: true,
+        revision: ++revision,
+        preview,
+        vad: vadEvents,
+      });
     } else if (message.kind === "finish") {
       await feed(undefined, true);
       if (nativeStreaming && heardAudio) await stream.finalize();
