@@ -12,6 +12,7 @@ import type {
 } from "@t3tools/contracts/threadPullRequest";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
+import { AstraPane } from "./AstraPane";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -408,6 +409,8 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
           <ThreadPullRequestsPanel threadRef={threadRef} />
         </Suspense>
       );
+    case "astra":
+      return <AstraPane key={surface.threadKey} threadKey={surface.threadKey} />;
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
     case "mod-pane":

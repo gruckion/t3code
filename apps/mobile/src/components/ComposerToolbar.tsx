@@ -16,6 +16,7 @@ import {
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 
 import { cn } from "../lib/cn";
+import { LiveHangupIcon } from "./LiveHangupIcon";
 import { AppActivityIndicator } from "./ui/AppActivityIndicator";
 import { AppText as Text } from "./ui/AppText";
 import { SymbolView } from "./ui/AppSymbol";
@@ -290,6 +291,7 @@ export function ComposerActionButton(props: {
   readonly accessibilityLabel: string;
   readonly disabled?: boolean;
   readonly loading?: boolean;
+  readonly investigating?: boolean;
   readonly icon: ComponentProps<typeof SymbolView>["name"];
   readonly onPress: () => void;
   readonly variant?: "primary" | "danger";
@@ -298,6 +300,7 @@ export function ComposerActionButton(props: {
   readonly onTouchStart?: PressableProps["onTouchStart"];
 }) {
   const { scale, smallIconSize } = useAndroidControlSizing();
+  const iconSize = props.size === "large" ? Math.round(20 * scale) : smallIconSize;
   const circleSize = Math.round((props.size === "large" ? 44 : 30) * scale);
   const fadeIcon = props.disabled === true && props.variant !== "danger";
   return (
@@ -331,10 +334,16 @@ export function ComposerActionButton(props: {
         >
           {props.loading ? (
             <AppActivityIndicator size="small" color="#fff" accessible={false} />
+          ) : props.icon === "phone.down.fill" && props.investigating !== undefined ? (
+            <LiveHangupIcon
+              diameter={circleSize}
+              size={iconSize}
+              investigating={props.investigating}
+            />
           ) : (
             <SymbolView
               name={props.icon}
-              size={props.size === "large" ? Math.round(20 * scale) : smallIconSize}
+              size={iconSize}
               weight="semibold"
               tintColorClassName={
                 props.variant === "danger"

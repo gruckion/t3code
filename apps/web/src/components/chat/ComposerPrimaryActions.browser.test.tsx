@@ -477,3 +477,116 @@ it("a double click on Send does not end the call that slides into its place", as
   await userEvent.click(end, { position: { x: 3, y: 16 } });
   expect(onStopVoice).toHaveBeenCalledOnce();
 });
+
+it("ends the call while thinking, mid animation, without moving the Live voice button", async () => {
+  const onStopVoice = vi.fn();
+  const onShowVoiceTranscript = vi.fn();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    onStartVoice: vi.fn(),
+    onStopVoice,
+    onShowVoiceTranscript,
+  };
+  const view = (liveVoiceState: LiveVoiceState, liveVoiceThinking: boolean) => (
+    <ComposerPrimaryActions
+      {...props}
+      liveVoiceState={liveVoiceState}
+      liveVoiceThinking={liveVoiceThinking}
+    />
+  );
+  await using screen = await render(view("listening", false));
+  const end = screen.getByRole("button", { name: "End live voice", exact: true });
+  const button = end.element();
+  const box = button.getBoundingClientRect();
+  const running = () =>
+    button
+      .getAnimations({ subtree: true })
+      .filter(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName === "spin" &&
+          animation.playState === "running",
+      ).length;
+  expect(running()).toBe(0);
+
+  await screen.rerender(view("working", true));
+  await expect.poll(running).toBe(1);
+  expect(end.element()).toBe(button);
+  expect(button.getBoundingClientRect()).toEqual(box);
+  await end.click();
+  expect(onStopVoice).toHaveBeenCalledOnce();
+  await end.click({ delay: 700 });
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+  expect(onStopVoice).toHaveBeenCalledOnce();
+
+  await screen.rerender(view("listening", false));
+  await expect.poll(running).toBe(0);
+  await end.click();
+  expect(onStopVoice).toHaveBeenCalledTimes(2);
+
+  // A stale flag must not animate a call that is connecting or over.
+  await screen.rerender(view("preparing", true));
+  expect(button.querySelector(".lucide-brain")).toBeNull();
+  await screen.rerender(view("off", true));
+  expect(button).toHaveAccessibleName("Start live voice");
+  expect(button.getAnimations({ subtree: true })).toEqual([]);
+});
+
+it("opens the delegate conversation from a hold or right click on End, and a tap still ends", async () => {
+  const onStopVoice = vi.fn();
+  const onShowVoiceTranscript = vi.fn();
+  const onOpenVoiceDelegate = vi.fn();
+  const escape = vi.fn();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    onStartVoice: vi.fn(),
+    onStopVoice,
+    onShowVoiceTranscript,
+    onOpenVoiceDelegate,
+  };
+  const view = (liveVoiceState: LiveVoiceState) => (
+    <div style={{ padding: 200 }}>
+      <ComposerPrimaryActions {...props} liveVoiceState={liveVoiceState} />
+    </div>
+  );
+  await using screen = await render(view("listening"));
+  const end = screen.getByRole("button", { name: "End live voice", exact: true });
+  const item = screen.getByRole("menuitem", { name: "View delegate conversation" });
+
+  await end.click({ delay: 700 });
+  await item.click();
+  expect(onOpenVoiceDelegate).toHaveBeenCalledOnce();
+  await expect.element(item).not.toBeInTheDocument();
+  await end.click({ button: "right" });
+  await item.click();
+  expect(onOpenVoiceDelegate).toHaveBeenCalledTimes(2);
+  await expect.element(item).not.toBeInTheDocument();
+  expect(onStopVoice).not.toHaveBeenCalled();
+
+  // Escape on the page ends the call, so the menu has to keep its own.
+  await end.click({ button: "right" });
+  await expect.element(item).toBeVisible();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && !event.defaultPrevented) escape();
+  };
+  window.addEventListener("keydown", onKeyDown);
+  await userEvent.keyboard("{Escape}");
+  window.removeEventListener("keydown", onKeyDown);
+  await expect.element(item).not.toBeInTheDocument();
+  expect(escape).not.toHaveBeenCalled();
+
+  await end.click({ button: "right" });
+  await expect.element(item).toBeVisible();
+  await end.click();
+  expect(onStopVoice).toHaveBeenCalledOnce();
+  await screen.rerender(view("off"));
+  await expect.element(item).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Start live voice" }).click({ delay: 700 });
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+  await expect.element(item).not.toBeInTheDocument();
+  expect(onOpenVoiceDelegate).toHaveBeenCalledTimes(2);
+});

@@ -28418,6 +28418,9 @@
   "7777229329a92acb": "Couper le micro",
   "11ca147c32d60cdb": "Conversation vocale",
   "c934da5324458f35": "Réflexion…",
+  "a3435d5c197c7985": "Pas encore d’activité.",
+  "8e87a705b94895b2": "En cours",
+  "19b5de43dfdebc14": "Outil",
   "4769c235c76735d8": "No panes open",
   "7656de20fdc1dabd": "La voix en direct n’est pas disponible ici.",
   "7b9698a0475c9128": [
@@ -28478,6 +28481,7 @@
   "717b86261d0e7b62": "ticket",
   "57bd94f6f6554806": "Lignes compactes",
   "7edc0db39bb8539c": "Démarrer la voix en direct",
+  "ec5d275f67410b58": "Voir la conversation de l’agent délégué",
   "da2d76003ad10b3a": "Masquer le ticket dans le titre",
   "60869027ab815a98": "Autorise l’accès au micro pour utiliser la voix en direct.",
   "5d861a7e9e57cdbd": "Affichage",

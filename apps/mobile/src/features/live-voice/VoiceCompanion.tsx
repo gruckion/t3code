@@ -1,4 +1,8 @@
-import { subscribeVoiceMessages, voiceMessages } from "@t3tools/client-runtime/live-voice";
+import {
+  subscribeVoiceMessages,
+  voiceMessages,
+  type LiveVoiceSnapshot,
+} from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react-native";
 import {
   type ComponentRef,
@@ -18,27 +22,31 @@ import {
   useComposerChrome,
 } from "../../components/ComposerSurface";
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { SheetHeader } from "../../components/ui/SheetHeader";
+import { WorkspaceInspectorSheet } from "../layout/workspace-inspector-sheet";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { usePageKeyboardHeight } from "../keyboard/usePageKeyboardHeight";
 import { AppText as Text } from "../../components/ui/AppText";
 
+const ASTRA = "Astra";
+
 /** Releasing the handle below this height collapses the transcript. */
 const MIN_TRANSCRIPT_HEIGHT = 56;
 const ACCESSIBILITY_RESIZE_STEP = 80;
-/** The card without its transcript: grip 16, header row 44, padding 8, borders 2. */
-const CARD_CHROME = 70;
+/** The card without its transcript: header row 44, padding 8, borders 2. */
+const CARD_CHROME = 54;
 /** The compact composer row 44, the composer's top padding 6, this card's bottom margin 8, a gap 8. */
 const COMPOSER_CHROME = 66;
 
 export function VoiceCompanion({
   ref,
   threadKey,
-  investigating,
+  snapshot,
   onClose,
 }: {
-  ref: Ref<{ expand: () => void }>;
+  ref: Ref<{ expand: () => void; openDelegate: () => void }>;
   threadKey: string;
-  investigating: boolean;
+  snapshot: LiveVoiceSnapshot;
   onClose: (() => void) | null;
 }) {
   const gt = useGT();
@@ -46,7 +54,16 @@ export function VoiceCompanion({
   const [size, setSize] = useState<"small" | "normal" | "large" | number>(
     onClose ? "large" : "normal",
   );
-  useImperativeHandle(ref, () => ({ expand: () => setSize("large") }), []);
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  useImperativeHandle(
+    ref,
+    () => ({
+      expand: () => setSize("large"),
+      openDelegate: () => setOpen(true),
+    }),
+    [],
+  );
   const { height } = useWindowDimensions();
   const messages = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
 
@@ -104,8 +121,36 @@ export function VoiceCompanion({
 
   return (
     <View className="mx-1 mb-2 rounded-2xl border border-border bg-sheet-solid px-3 py-1">
-      <GestureDetector gesture={resizeGesture}>
-        <View collapsable={false}>
+      <View className="h-11 flex-row items-center">
+        <View className="flex-1 flex-row items-center -ml-2">
+          {size !== "small" && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Show less`}
+              className="size-11 items-center justify-center active:opacity-60"
+              onPress={() => setSize("small")}
+            >
+              <SymbolView name="minus" size={17} tintColorClassName="accent-foreground-muted" />
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={expanded ? gt`Show less` : gt`Show more`}
+            className="size-11 items-center justify-center active:opacity-60"
+            onPress={() => setSize(expanded || size === "small" ? "normal" : "large")}
+          >
+            <SymbolView
+              name={
+                expanded
+                  ? "arrow.down.right.and.arrow.up.left"
+                  : "arrow.up.left.and.arrow.down.right"
+              }
+              size={16}
+              tintColorClassName="accent-foreground-muted"
+            />
+          </Pressable>
+        </View>
+        <GestureDetector gesture={resizeGesture}>
           <View
             accessible
             accessibilityRole="adjustable"
@@ -124,64 +169,44 @@ export function VoiceCompanion({
               resizeTo(currentHeight() + step);
               settle();
             }}
-            className="h-4 items-center justify-center"
+            collapsable={false}
+            className="h-11 w-16 flex-row items-center justify-center gap-1"
           >
-            <View className="h-1 w-9 rounded-full bg-foreground-muted opacity-40" />
+            <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
+            <SymbolView name="waveform" size={15} tintColorClassName="accent-foreground-muted" />
+            <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
           </View>
-          <View className="flex-row items-center justify-between">
-            <Text className="text-xs text-foreground-muted">{gt`Live voice`}</Text>
-            <View className="ml-1 mr-auto flex-row items-center">
-              {size !== "small" && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={gt`Show less`}
-                  className="size-11 items-center justify-center active:opacity-60"
-                  onPress={() => setSize("small")}
-                >
-                  <SymbolView name="minus" size={17} tintColorClassName="accent-foreground-muted" />
-                </Pressable>
-              )}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={expanded ? gt`Show less` : gt`Show more`}
-                className="size-11 items-center justify-center active:opacity-60"
-                onPress={() => setSize(expanded || size === "small" ? "normal" : "large")}
-              >
-                <SymbolView
-                  name={
-                    expanded
-                      ? "arrow.down.right.and.arrow.up.left"
-                      : "arrow.up.left.and.arrow.down.right"
-                  }
-                  size={16}
-                  tintColorClassName="accent-foreground-muted"
-                />
-              </Pressable>
+        </GestureDetector>
+        <View className="flex-1 flex-row items-center justify-end -mr-2">
+          {onClose ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Close`}
+              className="size-11 items-center justify-center active:opacity-60"
+              onPress={onClose}
+            >
+              <SymbolView name="xmark" size={17} tintColorClassName="accent-foreground-muted" />
+            </Pressable>
+          ) : snapshot.investigating ? (
+            <View
+              accessibilityLiveRegion="polite"
+              className="mr-2 shrink flex-row items-center gap-1.5"
+            >
+              <SymbolView
+                name="brain"
+                size={14}
+                weight="medium"
+                tintColorClassName="accent-foreground-muted"
+                type="monochrome"
+              />
+              <Text
+                numberOfLines={1}
+                className="shrink text-xs text-foreground-muted"
+              >{gt`Thinking…`}</Text>
             </View>
-            {onClose ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={gt`Close`}
-                className="size-11 items-center justify-center active:opacity-60"
-                onPress={onClose}
-              >
-                <SymbolView name="xmark" size={17} tintColorClassName="accent-foreground-muted" />
-              </Pressable>
-            ) : investigating ? (
-              <View accessibilityLiveRegion="polite" className="flex-row items-center gap-1.5">
-                <SymbolView
-                  name="brain"
-                  size={14}
-                  weight="medium"
-                  tintColorClassName="accent-foreground-muted"
-                  type="monochrome"
-                />
-                <Text className="text-xs text-foreground-muted">{gt`Thinking…`}</Text>
-              </View>
-            ) : null}
-          </View>
+          ) : null}
         </View>
-      </GestureDetector>
+      </View>
       {showsTranscript && (
         <ScrollView
           ref={scroll}
@@ -220,6 +245,87 @@ export function VoiceCompanion({
           )}
         </ScrollView>
       )}
+      {!onClose && (
+        <WorkspaceInspectorSheet
+          open={open}
+          onClose={close}
+          content={{
+            active: "astra",
+            panes: [
+              {
+                key: "astra",
+                render: () => (
+                  <View className="flex-1 bg-background">
+                    <SheetHeader title={ASTRA} presentation="inline" onClose={close} />
+                    <AstraActivity items={snapshot.delegateActivity} />
+                  </View>
+                ),
+              },
+            ],
+          }}
+        />
+      )}
     </View>
+  );
+}
+
+function AstraActivity({ items = [] }: { items: LiveVoiceSnapshot["delegateActivity"] }) {
+  const gt = useGT();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const follow = useRef(true);
+  return (
+    <ScrollView
+      ref={scroll}
+      className="flex-1"
+      contentContainerStyle={{ padding: 16, paddingBottom: 44, gap: 14 }}
+      onScroll={({ nativeEvent: e }) => {
+        follow.current = e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 40;
+      }}
+      onContentSizeChange={() => {
+        if (follow.current) scroll.current?.scrollToEnd({ animated: false });
+      }}
+    >
+      {items.length === 0 && (
+        <Text className="text-sm text-foreground-muted">{gt`No activity yet.`}</Text>
+      )}
+      {items.map((item) => {
+        if (item.kind === "tool") {
+          const status =
+            item.status === "running"
+              ? gt`Running`
+              : item.status === "completed"
+                ? gt`Completed`
+                : item.status === "failed"
+                  ? gt`Failed`
+                  : undefined;
+          return (
+            <Text
+              key={item.kind + ":" + item.id}
+              selectable
+              className="text-xs text-foreground-muted"
+            >
+              {gt`Tool`} · {item.text}
+              {status && <> · {status}</>}
+            </Text>
+          );
+        }
+        const request = item.kind === "request";
+        return (
+          <View
+            key={item.kind + ":" + item.id}
+            className={
+              request ? "max-w-[90%] self-end rounded-xl bg-muted px-3 py-2" : "self-start"
+            }
+          >
+            <Text className="text-xs text-foreground-muted">
+              {request ? gt`Live voice` : ASTRA}
+            </Text>
+            <Text selectable className="text-sm text-foreground">
+              {item.text}
+            </Text>
+          </View>
+        );
+      })}
+    </ScrollView>
   );
 }

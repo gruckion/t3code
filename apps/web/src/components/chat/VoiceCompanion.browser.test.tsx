@@ -72,6 +72,22 @@ it("shows thinking only while investigating, then keeps the ended call until dis
     turn: { id: "question", role: "user", transcript: "What broke the build?" },
   });
   await expect.element(question).toBeVisible();
+  const grip = screen
+    .getByRole("separator", { name: "Live voice" })
+    .element()
+    .getBoundingClientRect();
+  const minimize = screen
+    .getByRole("button", { name: "Show less" })
+    .element()
+    .getBoundingClientRect();
+  const expand = screen
+    .getByRole("button", { name: "Show more" })
+    .element()
+    .getBoundingClientRect();
+  expect(minimize.right).toBeLessThanOrEqual(expand.left);
+  expect(expand.right).toBeLessThan(grip.left);
+  expect(Math.abs(minimize.top + minimize.height / 2 - grip.top - grip.height / 2)).toBeLessThan(1);
+  expect(card.element().textContent).not.toMatch(/live voice|astra/i);
   await expect.element(status).toBeEmptyDOMElement();
   await expect.element(dismiss).not.toBeInTheDocument();
   call.receive({ type: "delegation.created" });

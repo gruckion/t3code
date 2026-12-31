@@ -2609,6 +2609,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setVoiceTranscriptKey(voiceThreadKey);
     liveVoice.loadTranscript();
   });
+  const openVoiceDelegate = useStableCallback(() =>
+    useRightPanelStore.getState().open(routeThreadRef, "astra"),
+  );
   const startConversation =
     !hasMessageToSend &&
     !isEditingQueuedMessage &&
@@ -5751,8 +5754,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     compact={isComposerPrimaryActionsCompact}
                     onStartVoice={startConversation}
                     onShowVoiceTranscript={showVoiceTranscript}
+                    onOpenVoiceDelegate={openVoiceDelegate}
                     onStopVoice={liveVoice.stopLiveVoice}
                     liveVoiceState={liveSnapshot.state}
+                    liveVoiceThinking={liveSnapshot.investigating === true}
                     canOperateThread={canOperateThread}
                     pendingAction={pendingPrimaryAction}
                     isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}

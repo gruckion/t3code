@@ -682,7 +682,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     threadId: props.selectedThread.id,
   };
   const liveVoiceKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const companionRef = useRef<{ expand: () => void }>(null);
+  const companionRef = useRef<{ expand: () => void; openDelegate: () => void }>(null);
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const showAttachmentStrip =
     isExpanded ||
@@ -944,7 +944,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onSend: (followUp) => void handleSend(followUp),
   });
   const preparingVoice = live.snapshot.state === "preparing";
-  const talkButton = showVoiceButton ? (
+  const canViewDelegate = live.active && !preparingVoice;
+  const voiceAction = showVoiceButton ? (
     <ComposerActionButton
       size={usesLargeControls ? "large" : "regular"}
       accessibilityLabel={
@@ -956,16 +957,42 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       }
       loading={preparingVoice}
       icon={live.active ? "phone.down.fill" : "waveform"}
+      investigating={live.active && live.snapshot.investigating === true}
       onPress={live.toggle}
-      onLongPress={() => {
-        Keyboard.dismiss();
-        leaveComposer(() => {
-          if (companionRef.current) companionRef.current.expand();
-          else live.openTranscript();
-        });
-      }}
+      {...(!canViewDelegate && {
+        onLongPress: () => {
+          Keyboard.dismiss();
+          leaveComposer(() => {
+            if (companionRef.current) companionRef.current.expand();
+            else live.openTranscript();
+          });
+        },
+      })}
     />
   ) : null;
+  const talkButton =
+    voiceAction && canViewDelegate ? (
+      <Menu
+        accessibilityLabel={gt`Live voice`}
+        shouldOpenOnLongPress
+        actions={[
+          {
+            id: "delegate",
+            title: gt`View delegate conversation`,
+            image: "bubble.left.and.bubble.right",
+          },
+        ]}
+        onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event !== "delegate") return;
+          Keyboard.dismiss();
+          leaveComposer(() => companionRef.current?.openDelegate());
+        }}
+      >
+        {voiceAction}
+      </Menu>
+    ) : (
+      voiceAction
+    );
   const draftEditorRef = expandedSheet.mounted ? sheetEditorRef : inputRef;
   const openExpandedSheet = () => {
     // The inline editor unmounts under the sheet, which may not report its blur.
@@ -1439,7 +1466,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             ref={companionRef}
             key={liveVoiceKey}
             threadKey={liveVoiceKey}
-            investigating={live.snapshot.investigating === true}
+            snapshot={live.snapshot}
             onClose={live.transcriptOpen ? live.closeTranscript : null}
           />
         )}

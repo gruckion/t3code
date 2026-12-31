@@ -94,50 +94,8 @@ export function VoiceCompanion({
       style={{ backgroundColor: "rgb(from var(--card) r g b / 1)" }}
       className="relative mx-1 mb-2 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-foreground"
     >
-      {!collapsed && (
-        <div
-          role="separator"
-          tabIndex={0}
-          aria-label={gt`Live voice`}
-          aria-controls={transcriptId}
-          aria-orientation="horizontal"
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={height}
-          className="absolute inset-x-4 -top-1.5 mx-auto flex h-5 max-w-32 cursor-ns-resize touch-none items-center justify-center rounded-full text-muted-foreground/50 select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          onPointerDown={(event) => {
-            if (!event.isPrimary || event.button !== 0) return;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            dragOrigin.current = height + event.clientY;
-          }}
-          onPointerMove={(event) => {
-            if (
-              dragOrigin.current === null ||
-              !event.currentTarget.hasPointerCapture(event.pointerId)
-            )
-              return;
-            resize(Math.round(dragOrigin.current - event.clientY));
-          }}
-          onLostPointerCapture={() => {
-            dragOrigin.current = null;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowUp") resize(height + 24);
-            else if (event.key === "ArrowDown") resize(height - 24);
-            else if (event.key === "Home") resize(min);
-            else if (event.key === "End") resize(max);
-            else return;
-            event.preventDefault();
-            event.stopPropagation();
-          }}
-        >
-          <span className="h-1 w-10 rounded-full bg-current" />
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
-        <AudioLinesIcon className="size-4" />
-        {gt`Live voice`}
-        <div className="flex items-center gap-1 -my-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center text-xs font-medium text-muted-foreground">
+        <div className="flex items-center gap-1 -my-1 -ml-2">
           {!collapsed && (
             <Button
               type="button"
@@ -159,26 +117,71 @@ export function VoiceCompanion({
             {size === "large" ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
           </Button>
         </div>
-        <span role="status" className="ml-auto flex items-center gap-1.5">
-          {snapshot.investigating && (
-            <>
-              <BrainIcon className="size-4" aria-hidden />
-              {gt`Thinking…`}
-            </>
-          )}
-        </span>
-        {onDismiss && (
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="xs"
-            className="-my-1 -mr-2"
-            aria-label={gt`Dismiss`}
-            onClick={onDismiss}
+        {collapsed ? (
+          <AudioLinesIcon aria-hidden className="size-4 text-muted-foreground/70" />
+        ) : (
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-label={gt`Live voice`}
+            aria-controls={transcriptId}
+            aria-orientation="horizontal"
+            aria-valuemin={min}
+            aria-valuemax={max}
+            aria-valuenow={height}
+            className="flex h-7 w-16 cursor-ns-resize touch-none items-center justify-center rounded-full text-muted-foreground/50 select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onPointerDown={(event) => {
+              if (!event.isPrimary || event.button !== 0) return;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              dragOrigin.current = height + event.clientY;
+            }}
+            onPointerMove={(event) => {
+              if (
+                dragOrigin.current === null ||
+                !event.currentTarget.hasPointerCapture(event.pointerId)
+              )
+                return;
+              resize(Math.round(dragOrigin.current - event.clientY));
+            }}
+            onLostPointerCapture={() => {
+              dragOrigin.current = null;
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowUp") resize(height + 24);
+              else if (event.key === "ArrowDown") resize(height - 24);
+              else if (event.key === "Home") resize(min);
+              else if (event.key === "End") resize(max);
+              else return;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
           >
-            <XIcon aria-hidden />
-          </Button>
+            <span className="h-0.5 w-3 rounded-full bg-current" />
+            <AudioLinesIcon aria-hidden className="mx-1 size-4" />
+            <span className="h-0.5 w-3 rounded-full bg-current" />
+          </div>
         )}
+        <div className="flex min-w-0 items-center justify-end -my-1 -mr-2">
+          <span role="status" className="mr-2 flex min-w-0 items-center gap-1.5">
+            {snapshot.investigating && (
+              <>
+                <BrainIcon className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{gt`Thinking…`}</span>
+              </>
+            )}
+          </span>
+          {onDismiss && (
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="xs"
+              aria-label={gt`Dismiss`}
+              onClick={onDismiss}
+            >
+              <XIcon aria-hidden />
+            </Button>
+          )}
+        </div>
       </div>
       {!collapsed && (
         <div

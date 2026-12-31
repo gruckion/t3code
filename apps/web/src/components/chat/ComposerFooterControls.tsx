@@ -223,9 +223,11 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   isEnvironmentUnavailable: boolean;
   hasSendableContent: boolean;
   liveVoiceState: LiveVoiceState;
+  liveVoiceThinking: boolean;
   onStartVoice?: (() => void) | undefined;
   onStopVoice: () => void;
   onShowVoiceTranscript?: (() => void) | undefined;
+  onOpenVoiceDelegate: () => void;
   canResume: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage: boolean;
@@ -260,9 +262,11 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         isPreparingWorktree={props.isPreparingWorktree}
         hasSendableContent={props.hasSendableContent}
         liveVoiceState={props.liveVoiceState}
+        liveVoiceThinking={props.liveVoiceThinking}
         onStartVoice={props.onStartVoice}
         onStopVoice={props.onStopVoice}
         onShowVoiceTranscript={props.onShowVoiceTranscript}
+        onOpenVoiceDelegate={props.onOpenVoiceDelegate}
         canResume={props.canResume}
         preserveComposerFocusOnPointerDown={props.preserveComposerFocusOnPointerDown ?? false}
         isEditingQueuedMessage={props.isEditingQueuedMessage}
