@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["aiortc>=1.14,<2"]
+# requires-python = ">=3.12,<3.14"
+# dependencies = ["aiortc>=1.14,<2", "kokoro-onnx==0.7.0", "tinyasr==0.3.0"]
 # ///
 """Send scripted speech through the T3 voice host. No microphone or T3 data needed."""
 
@@ -8,11 +8,8 @@ import asyncio
 import json
 import os
 import re
-import subprocess
 import tempfile
 import time
-import wave
-from array import array
 from fractions import Fraction
 from pathlib import Path
 
@@ -23,31 +20,7 @@ from aiortc import (
     RTCPeerConnection,
     RTCSessionDescription,
 )
-from aiortc.mediastreams import MediaStreamError
-
-
-def speech(text):
-    with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / "prompt.aiff"
-        subprocess.run(
-            ["say", "-v", "Samantha", "-r", "174", "-o", path, text], check=True
-        )
-        return subprocess.check_output(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                "-i",
-                path,
-                "-f",
-                "s16le",
-                "-ar",
-                "48000",
-                "-ac",
-                "1",
-                "-",
-            ]
-        )
+from evidence import Recording, review, speech
 
 
 class Input(AudioStreamTrack):
@@ -96,27 +69,11 @@ async def session(history, first, second, output):
     peer.addTrack(mic)
     channel = peer.createDataChannel("oai-events")
     events = asyncio.Queue()
-    reply = bytearray()
+    recording = Recording(peer, mic)
     start = time.monotonic()
     phase = "idle"
+    inspections = {}
     answered = interrupted = False
-
-    async def listen(track):
-        while True:
-            try:
-                frame = await track.recv()
-            except MediaStreamError:
-                break
-            if not reply:
-                reply.extend(bytes(len(mic.audio)))
-            reply.extend(
-                array("h", bytes(frame.planes[0]))[: frame.samples * 2 : 2].tobytes()
-            )
-
-    @peer.on("track")
-    def track_started(track):
-        nonlocal sink
-        sink = asyncio.create_task(listen(track))
 
     @channel.on("message")
     def message(data):
@@ -130,7 +87,6 @@ async def session(history, first, second, output):
     def speak(data):
         mic.pending += data
 
-    sink = None
     reader = asyncio.create_task(read_host())
     try:
         await peer.setLocalDescription(await peer.createOffer())
@@ -154,14 +110,22 @@ async def session(history, first, second, output):
                 if kind == "session.started":
                     asyncio.get_running_loop().call_later(0.6, speak, first)
                 if control and kind == "tool":
-                    print("Control requested:", event["tool"], event.get("mode"), flush=True)
+                    print(
+                        "Control requested:",
+                        event["tool"],
+                        event.get("mode"),
+                        flush=True,
+                    )
                     if control == "end":
                         assert event["tool"] == "end_call"
                         await peer.close()
                         assert peer.connectionState == "closed"
                         result = {"ok": True, "ended": True, "text": "closed"}
                     else:
-                        assert event["tool"] == "send_to_agent" and event["mode"] == control
+                        assert (
+                            event["tool"] == "send_to_agent"
+                            and event["mode"] == control
+                        )
                         result = {"ok": False, "text": "Synthetic call. Nothing sent."}
                     result.update(type="result", callId=event["callId"])
                     host.stdin.write((json.dumps(result) + "\n").encode())
@@ -170,6 +134,7 @@ async def session(history, first, second, output):
                 if kind == "inspection":
                     assert not resume, "Recall triggered a fresh lookup"
                     phase = event["phase"]
+                    inspections[phase] = round(len(mic.audio) / 96000, 3)
                     print(
                         round(time.monotonic() - start, 2),
                         "inspection",
@@ -195,7 +160,9 @@ async def session(history, first, second, output):
                 if role == "user":
                     continue
                 if control == "unavailable":
-                    assert re.search(r"\b(button|tap|press|click)\b", text, re.IGNORECASE)
+                    assert re.search(
+                        r"\b(button|tap|press|click)\b", text, re.IGNORECASE
+                    )
                     break
                 if phase == "started" and re.search(
                     r"\b(12|twelve)\b", text, re.IGNORECASE
@@ -211,58 +178,57 @@ async def session(history, first, second, output):
         host.stdin.close()
         reader.cancel()
         await peer.close()
-        if sink:
-            await sink
         try:
             await asyncio.wait_for(host.wait(), 4)
         except TimeoutError:
             host.kill()
             await host.wait()
-    assert any(reply), "No remote audio received"
-    save_recording(mic.audio, reply, output)
-
-
-def save_recording(recorded, reply, output):
-    with tempfile.TemporaryDirectory() as directory:
-        tracks = []
-        for name, data in [("input", recorded), ("reply", reply)]:
-            path = Path(directory) / (name + ".wav")
-            with wave.open(str(path), "wb") as wav:
-                wav.setparams((1, 2, 48000, 0, "NONE", "NONE"))
-                wav.writeframes(data)
-            tracks.extend(["-i", path])
-        subprocess.run(
-            [
-                "ffmpeg",
-                "-v",
-                "error",
-                *tracks,
-                "-filter_complex",
-                "amix=inputs=2:normalize=0,alimiter=limit=0.95",
-                "-ar",
-                "24000",
-                output,
-            ],
-            check=True,
-        )
+        await recording.save(output)
+        turns = review(output, inspections)
+        for turn in turns:
+            print(turn["start"], turn["role"], turn["text"], flush=True)
+    issues = []
+    if not any(t["role"] == "user" for t in turns):
+        issues.append("missing caller")
+    replies = [t for t in turns if t["role"] == "assistant"]
+    if not replies:
+        issues.append("missing assistant")
+    if not control:
+        if not any(re.search(r"\bpeach\b", t["text"], re.IGNORECASE) for t in replies):
+            issues.append("verification word")
+        if not resume and not any(
+            inspections["started"] <= t["start"] < inspections["completed"]
+            and re.search(r"\b(12|twelve)\b", t["text"], re.IGNORECASE)
+            for t in replies
+        ):
+            issues.append("arithmetic during lookup")
+    if issues:
+        print("TinyASR review required:", output, issues, flush=True)
+    return issues
 
 
 async def main():
-    directory = Path(tempfile.mkdtemp(prefix="voice-overlap-"))
+    directory = (
+        Path(os.environ["VOICE_OUT"])
+        if "VOICE_OUT" in os.environ
+        else Path(tempfile.mkdtemp(prefix="voice-overlap-"))
+    )
+    directory.mkdir(parents=True, exist_ok=True)
     print("Recordings in", directory, flush=True)
     if control:
-        await session([], speech(controls[control]), None, directory / "control.wav")
+        if await session(
+            [], speech(controls[control]), None, directory / "control.wav"
+        ):
+            raise SystemExit("Listen to the control recording before scoring this run.")
         return
     history = []
-    await session(
+    issues = await session(
         history,
-        speech(
-            os.environ.get("VOICE_QUESTION", "So what should we work on next?")
-        ),
+        speech(os.environ.get("VOICE_QUESTION", "So what should we work on next?")),
         speech("Quick question while we wait. What's five plus seven?"),
         directory / "overlap.wav",
     )
-    await session(
+    issues += await session(
         history,
         speech("Count slowly from one to twenty, one number at a time."),
         speech(
@@ -270,6 +236,8 @@ async def main():
         ),
         directory / "resume.wav",
     )
+    if issues:
+        raise SystemExit("Listen to the flagged recordings before scoring this run.")
 
 
 if __name__ == "__main__":

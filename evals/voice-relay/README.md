@@ -13,7 +13,9 @@ It uses real account quota. Three calls run at once. Each lasts 20 to 90 seconds
 
 To compare with older text, save that version of `voiceInstructions.ts` outside the repo and pass it with `--instructions <file>`.
 
-Read the traces in `results.json` as well as the score. The checks are patterns, and speech can say the wrong thing in words they do not list.
+Use a fresh output directory. For each sample, listen to `<case>-<sample>.wav` and compare the accompanying speaker-labelled TinyASR JSON to the trace in `results.json`. The individual tracks are saved too. The Kokoro caller and TinyASR setup are shared with voice-overlap. Speech recognition runs after the calls so it cannot block the audio loop.
+
+`failures` checks the host events. `audioReview` checks the recorded caller against the prompt and the recorded reply against the case, using the actual tool trace for actions. Both must be empty to count as passed. Listen to any discrepancy before attributing it to Live Voice. Recognition errors can change words. The checks are patterns, and speech can say the wrong thing in words they do not list.
 
 ## Add a case
 

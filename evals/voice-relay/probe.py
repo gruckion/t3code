@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.11"
-# dependencies = ["aiortc>=1.14,<2"]
+# requires-python = ">=3.12,<3.14"
+# dependencies = ["aiortc>=1.14,<2", "kokoro-onnx==0.7.0", "tinyasr==0.3.0"]
 # ///
 """Speak each case to the real T3 voice host and grade what it sends and says."""
 
@@ -13,11 +13,11 @@ import time
 from pathlib import Path
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
-from aiortc.contrib.media import MediaBlackhole
 
 here = Path(__file__).parent
 sys.path.insert(0, str(here.parent / "voice-overlap"))
-from probe import Input, speech  # noqa: E402
+from evidence import Recording, review, speech
+from probe import Input
 
 shipped = here.parents[1] / "apps/server/src/speech/voiceInstructions.ts"
 QUIET = 9  # Seconds without an event before the reply counts as finished.
@@ -55,7 +55,7 @@ def grade(case, trace, sends, spoken):
     return failures
 
 
-async def call(case, instructions):
+async def call(case, instructions, audio, output):
     settings = {
         "history": case["history"],
         "thread": case.get("thread"),
@@ -63,7 +63,6 @@ async def call(case, instructions):
         "awaitingApproval": case.get("awaitingApproval", False),
         "instructions": str(instructions),
     }
-    audio = await asyncio.to_thread(speech, case["say"])
     host = await asyncio.create_subprocess_exec(
         "node",
         here / "host.mjs",
@@ -72,9 +71,9 @@ async def call(case, instructions):
         stdout=asyncio.subprocess.PIPE,
     )
     peer = RTCPeerConnection(RTCConfiguration(iceServers=[]))
-    mic, sink = Input(), MediaBlackhole()
+    mic = Input()
     peer.addTrack(mic)
-    peer.on("track", sink.addTrack)
+    recording = Recording(peer, mic)
     channel = peer.createDataChannel("oai-events")
     events = asyncio.Queue()
     channel.on("message", lambda data: events.put_nowait(json.loads(data)))
@@ -108,7 +107,6 @@ async def call(case, instructions):
                 await peer.setRemoteDescription(
                     RTCSessionDescription(event["sdp"], "answer")
                 )
-                await sink.start()
             elif kind == "session.started":
                 asyncio.get_running_loop().call_later(
                     0.6, lambda: setattr(mic, "pending", mic.pending + audio)
@@ -116,7 +114,11 @@ async def call(case, instructions):
             elif kind == "tool":
                 if event.get("message"):
                     trace.append({"sent": event["message"]})
-                reply = {"type": "result", "callId": event["callId"], "tool": event["tool"]}
+                reply = {
+                    "type": "result",
+                    "callId": event["callId"],
+                    "tool": event["tool"],
+                }
                 if event["tool"] == "send_to_agent":
                     sends.append(event["message"])
                     reply |= {
@@ -147,12 +149,12 @@ async def call(case, instructions):
         host.stdin.close()
         reader.cancel()
         await peer.close()
-        await sink.stop()
         try:
             await asyncio.wait_for(host.wait(), 4)
         except TimeoutError:
             host.kill()
             await host.wait()
+        await recording.save(output)
     return trace, sends, " ".join(spoken)
 
 
@@ -164,36 +166,75 @@ async def main():
     parser.add_argument("--instructions", type=Path, default=shipped)
     args = parser.parse_args()
     cases = json.loads((here / "cases.json").read_text())
+    if args.samples < 1:
+        parser.error("At least one sample is required")
     if args.case:
         chosen = set(args.case.split(","))
         if unknown := chosen - {case["id"] for case in cases}:
             parser.error(f"Unknown cases: {', '.join(sorted(unknown))}")
         cases = [case for case in cases if case["id"] in chosen]
+    args.out.mkdir(parents=True, exist_ok=True)
+    prompts = {case["id"]: speech(case["say"]) for case in cases}
     slots = asyncio.Semaphore(3)
 
     async def sample(case, number):
         row = {"id": case["id"], "sample": number}
+        output = args.out / f"{case['id']}-{number}.wav"
+        row["audio"] = output.name
         async with slots:
             try:
-                trace, sends, spoken = await call(case, args.instructions.resolve())
+                trace, sends, spoken = await call(
+                    case, args.instructions.resolve(), prompts[case["id"]], output
+                )
                 row |= {"failures": grade(case, trace, sends, spoken), "trace": trace}
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - retain independent call outcomes
                 row |= {"error": str(error) or type(error).__name__}
-        print(row["id"], number, row.get("error") or row["failures"] or "passed", flush=True)
+        print(
+            row["id"],
+            number,
+            row.get("error") or row["failures"] or "event checks passed",
+            flush=True,
+        )
         return row
 
     rows = await asyncio.gather(
         *(sample(case, n + 1) for case in cases for n in range(args.samples))
     )
-    args.out.mkdir(parents=True, exist_ok=True)
+    by_id = {case["id"]: case for case in cases}
+    for row in rows:
+        output = args.out / row["audio"]
+        if not output.with_suffix(".user.wav").exists():
+            continue
+        try:
+            turns = review(output)
+            row["transcript"] = output.with_suffix(".json").name
+            if "error" in row:
+                continue
+            trace = row["trace"]
+            sends = [item["sent"] for item in trace if "sent" in item]
+            spoken = " ".join(t["text"] for t in turns if t["role"] == "assistant")
+            case = by_id[row["id"]]
+            issues = grade(case, trace, sends, spoken)
+            heard = " ".join(t["text"] for t in turns if t["role"] == "user")
+            if words(heard) != words(case["say"]):
+                issues.append(f"check caller audio: {heard!r}")
+            row["audioReview"] = issues
+            for issue in issues:
+                print(row["id"], "TinyASR review:", issue)
+        except Exception as error:  # noqa: BLE001 - keep traces if a decoder fails
+            row["error"] = (
+                row.get("error", "") + f" Audio review failed: {error}"
+            ).strip()
     (args.out / "results.json").write_text(
         json.dumps(rows, indent=2, ensure_ascii=False) + "\n"
     )
     for case in cases:
         mine = [row for row in rows if row["id"] == case["id"]]
-        passed = sum(row.get("failures") == [] for row in mine)
+        passed = sum(
+            row.get("failures") == [] and row.get("audioReview") == [] for row in mine
+        )
         errors = sum("error" in row for row in mine)
-        print(f"{case['id']}: {passed}/{len(mine)} passed, {errors} call errors")
+        print(f"{case['id']}: {passed}/{len(mine)} passed, {errors} errors")
 
 
 if __name__ == "__main__":
