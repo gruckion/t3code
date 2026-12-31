@@ -117,7 +117,10 @@ interface SendOptions {
   readonly creationSource?: "web" | "mcp" | "provider" | "server";
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
-  readonly deliveryIntent?: "auto" | "steer" | "restart";
+  readonly deliveryIntent?: Extract<
+    OrchestrationV2Command,
+    { type: "message.dispatch" }
+  >["deliveryIntent"];
   readonly freshContext?: boolean;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly notification?: OrchestrationV2Notification;

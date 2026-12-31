@@ -710,14 +710,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     thread: liveVoiceThreadRef,
     enabled: props.canOperateThread && !props.hidden && !isEditorLocked,
     running: props.activeThreadBusy,
-    send: async (text, voiceId) => {
+    send: async (text, voiceId, voiceMode = "auto") => {
       if (props.isDraft) {
+        if (voiceMode !== "auto") return "failed";
         props.onChangeDraftMessage(text);
         if (!(await props.onSendMessage())) throw new Error("Task not started");
         return "submitted";
       }
       if (!props.onLiveMessage) throw new Error("No active thread");
-      return props.onLiveMessage(text, voiceId);
+      return props.onLiveMessage(text, voiceId, voiceMode);
     },
   });
   const showsCommandMenu =

@@ -48,6 +48,129 @@ async function start(threadKey: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("createRealtimeSession", () => {
+  it("keeps delegate requests, tool updates and responses separate from regular turns", async () => {
+    const live = await start("env:chat");
+    const request = {
+      type: "delegation.created",
+      item: {
+        id: "item",
+        content: [
+          { type: "input_text", text: "Check progress" },
+          { type: "private", text: "hidden" },
+        ],
+      },
+    };
+    live.events.data(JSON.stringify(request));
+    expect(live.session.getSnapshot().investigating).toBe(true);
+    const tool = {
+      type: "delegate",
+      kind: "tool",
+      id: "lookup",
+      text: "current_thread",
+      arguments: "secret",
+      status: "running",
+    };
+    live.receive(tool);
+    expect(live.session.getSnapshot().delegateActivity?.at(-1)?.status).toBe("running");
+    live.receive({ ...tool, status: "completed" });
+    live.receive({ ...tool, kind: "reasoning", text: "private" });
+    live.receive({ type: "delegate", kind: "response", id: "reply", text: "Done" });
+    live.events.data(JSON.stringify({ type: "delegation.context.appended" }));
+    expect(live.session.getSnapshot().investigating).toBe(false);
+    expect(live.session.getSnapshot().delegateActivity).toEqual([
+      { id: "item", kind: "request", text: "Check progress" },
+      { id: "lookup", kind: "tool", text: "current_thread", status: "completed" },
+      { id: "reply", kind: "response", text: "Done" },
+    ]);
+    expect(live.send).not.toHaveBeenCalled();
+    expect(voiceMessages("env:chat")).toHaveLength(0);
+  });
+  it("confirms hang-up only after stopping the same session and flushing its last words", async () => {
+    const live = await start("env:end");
+    live.receive({ type: "history", protocol: 2, items: [] });
+    live.events.connected();
+    live.events.data(
+      JSON.stringify({
+        type: "turn.created",
+        turn: { id: "last", role: "user", transcript: "Hang up" },
+      }),
+    );
+    const observed: string[] = [];
+    live.session.subscribe(() => observed.push(live.session.getSnapshot().state));
+    live.peer.close.mockImplementation(() => {
+      observed.push("peer");
+    });
+    const send = live.socket.send.bind(live.socket);
+    live.socket.send = (data) => {
+      observed.push(JSON.parse(data).type);
+      send(data);
+    };
+    const command = { type: "tool", tool: "end_call", callId: "end-1" };
+    live.receive(command);
+    live.receive(command);
+    expect(observed).toEqual(["turn", "peer", "off", "result"]);
+    expect(live.sent.at(-1)).toMatchObject({
+      type: "result",
+      callId: "end-1",
+      ok: true,
+      ended: true,
+    });
+    expect(live.socket.readyState).toBe(3);
+    expect(live.session.getSnapshot().error).toBeNull();
+    expect(live.send).not.toHaveBeenCalled();
+  });
+
+  it("does not acknowledge successful hang-up if media teardown fails", async () => {
+    const live = await start("env:failed-end");
+    live.events.connected();
+    live.peer.close.mockImplementation(() => {
+      throw new Error("could not release");
+    });
+    live.receive({ type: "tool", tool: "end_call", callId: "bad" });
+    expect(live.sent.at(-1)).toMatchObject({ callId: "bad", ok: false, ended: false });
+    expect(live.socket.readyState).toBe(3);
+    expect(live.session.getSnapshot().state).toBe("off");
+  });
+
+  it.each(["queue", "steer"] as const)(
+    "sends an explicit %s request once during an active turn and reports the actual receipt",
+    async (mode) => {
+      const live = await start("env:" + mode);
+      live.session.updateThread({ running: true, replies: [] });
+      live.send.mockResolvedValue(mode === "queue" ? { queuedRunId: "queued-run" } : "steered");
+      const cmd = {
+        type: "tool",
+        tool: "send_to_agent",
+        mode,
+        message: "Check the logs",
+        messageId: "mid",
+        callId: "id",
+      };
+      live.receive(cmd);
+      live.receive(cmd);
+      await Promise.resolve();
+      expect(live.send).toHaveBeenCalledExactlyOnceWith("Check the logs", "mid", mode);
+      expect(live.sent.at(-1)).toMatchObject({
+        callId: "id",
+        ok: true,
+        delivery: mode === "queue" ? "queued" : "steered",
+      });
+      if (mode === "queue") expect(live.sent.at(-1)).toHaveProperty("queuedRunId", "queued-run");
+      else expect(live.sent.at(-1)).not.toHaveProperty("queuedRunId");
+    },
+  );
+  it("never falls back to auto for an unknown delivery mode", async () => {
+    const live = await start("env:invalid");
+    live.receive({
+      type: "tool",
+      tool: "send_to_agent",
+      message: "Check the logs",
+      mode: "other",
+      callId: "invalid",
+    });
+    expect(live.send).not.toHaveBeenCalled();
+    expect(live.sent.at(-1)).toMatchObject({ ok: false });
+  });
   it.each([
     { type: "answer", sdp: "legacy" },
     { type: "history", items: [] },

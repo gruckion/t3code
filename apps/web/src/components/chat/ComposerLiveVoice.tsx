@@ -51,8 +51,9 @@ export function useComposerLiveVoice(input: {
     startLiveVoice({
       threadKey,
       prepared,
-      send: async (text, voiceId) => {
+      send: async (text, voiceId, voiceMode = "auto") => {
         if (input.sendDraft) {
+          if (voiceMode !== "auto") return "failed";
           input.sendDraft(text);
           return "submitted";
         }
@@ -60,6 +61,7 @@ export function useComposerLiveVoice(input: {
           environmentId: threadRef.environmentId,
           input: {
             threadId: threadRef.threadId,
+            voiceMode,
             message: {
               messageId: voiceId ? MessageId.make(voiceId) : newMessageId(),
               role: "user",

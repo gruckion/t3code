@@ -23,7 +23,11 @@ export type VoiceDelivery =
   | "steered"
   | { queuedRunId: string }
   | "failed";
-export type SendVoiceMessage = (text: string, messageId?: string) => Promise<VoiceDelivery>;
+export type SendVoiceMessage = (
+  text: string,
+  messageId?: string,
+  mode?: "queue" | "steer" | "auto",
+) => Promise<VoiceDelivery>;
 
 export function createRealtimeSession(input: {
   threadKey: string;
@@ -54,6 +58,17 @@ export function createRealtimeSession(input: {
     snapshot = { ...snapshot, ...change };
     for (const listener of listeners) listener();
   };
+  type Activity = NonNullable<LiveVoiceSnapshot["delegateActivity"]>[number];
+  const record = (item: Activity) => {
+    if (!item.text.trim()) return;
+    const items = snapshot.delegateActivity?.slice() ?? [];
+    const index = items.findIndex(
+      (previous) => previous.id === item.id && previous.kind === item.kind,
+    );
+    if (index === -1) items.push(item);
+    else items[index] = item;
+    publish({ delegateActivity: items.slice(-200) });
+  };
   const save = (turn: NonNullable<ReturnType<typeof transcript.receive>>) => {
     if (companion && socket?.readyState === 1) {
       const { id, role, text, createdAt, interrupted } = turn;
@@ -62,17 +77,32 @@ export function createRealtimeSession(input: {
       );
     }
   };
-  const stop = (error: string | null = null) => {
+  const stop = (error: string | null = null, callId?: string) => {
     if (signal.aborted) return;
     owner.abort();
-    transcript.finish().forEach(save);
+
     clearTimeout(timeout);
     clearTimeout(silence);
     clearInterval(heartbeat);
-    socket?.close();
-    peer?.close();
-    input.level?.(0);
-    publish({ state: "off", muted: false, error });
+    try {
+      transcript.finish().forEach(save);
+    } finally {
+      let ended = false;
+      try {
+        peer?.close();
+        ended = !!peer;
+      } catch {
+        error = "Could not confirm that voice stopped.";
+      }
+      input.level?.(0);
+      publish({ state: "off", muted: false, error });
+      try {
+        if (callId && socket?.readyState === 1)
+          socket.send(JSON.stringify({ type: "result", callId, ok: ended, ended }));
+      } finally {
+        socket?.close();
+      }
+    }
   };
   const disconnect = () => stop("Voice disconnected. Start another conversation to reconnect.");
   const events: VoiceEvents = {
@@ -96,7 +126,17 @@ export function createRealtimeSession(input: {
       }
       const final = transcript.receive(event);
       if (final) save(final);
-      if (event?.type === "delegation.created") publish({ investigating: true });
+      if (event?.type === "delegation.created") {
+        publish({ investigating: true });
+        const item = event.item;
+        if (typeof item?.id === "string" && Array.isArray(item.content)) {
+          const parts: string[] = [];
+          for (const part of item.content) {
+            if (part?.type === "input_text" && typeof part.text === "string") parts.push(part.text);
+          }
+          record({ id: item.id, kind: "request", text: parts.join("\n") });
+        }
+      }
       if (event?.type === "delegation.context.appended" || event?.type === "delegation.cancelled")
         publish({ investigating: false });
       if (event?.type === "session.started") events.connected();
@@ -127,10 +167,21 @@ export function createRealtimeSession(input: {
       companion = true;
       return transcript.restore(msg.items);
     }
+    if (msg.type === "delegate" && typeof msg.id === "string" && typeof msg.text === "string") {
+      if (msg.kind === "response") record({ kind: "response", id: msg.id, text: msg.text });
+      if (
+        msg.kind === "tool" &&
+        (msg.status === "running" || msg.status === "completed" || msg.status === "failed")
+      )
+        record({ kind: "tool", id: msg.id, text: msg.text, status: msg.status });
+      return;
+    }
     if (msg.type === "investigating") return publish({ investigating: msg.active === true });
     if (msg.type === "answer") return peer?.answer(msg.sdp);
     if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
     received.add(msg.callId);
+    if (msg.tool === "end_call") return stop(null, msg.callId);
+    let delivery: string | undefined;
     let ok = false;
     let queuedRunId: string | undefined;
     let text = "Unsupported request.";
@@ -142,28 +193,36 @@ export function createRealtimeSession(input: {
       });
     } else if (
       msg.tool === "send_to_agent" &&
+      (msg.mode === undefined ||
+        msg.mode === "auto" ||
+        msg.mode === "queue" ||
+        msg.mode === "steer") &&
       typeof msg.message === "string" &&
       msg.message.trim() &&
       msg.message.length <= 8000
     ) {
       try {
-        const receipt = await input.send(msg.message, msg.messageId);
-        const delivery = typeof receipt === "string" ? receipt : "queued";
+        const receipt = await input.send(msg.message, msg.messageId, msg.mode ?? "auto");
+        const state = typeof receipt === "string" ? receipt : "queued";
         if (typeof receipt !== "string") queuedRunId = receipt.queuedRunId;
-        ok = delivery !== "failed";
+        delivery = state;
+        ok = state !== "failed";
         text = {
           started: "The coding agent started a new turn with the message.",
           steered: "T3 steered the active coding turn with this message.",
           queued: "Queued for a later turn. The active agent has not received it yet.",
           submitted: "Submitted to T3. Delivery to the coding agent is not confirmed.",
-          failed: "The coding turn failed or was cancelled. Check the thread.",
-        }[delivery];
+          failed:
+            "T3 could not deliver the message as requested. Check the thread. Do not retry in another mode.",
+        }[state];
       } catch {
         text = "Could not confirm delivery. Check the thread before retrying.";
       }
     }
     if (!signal.aborted)
-      socket?.send(JSON.stringify({ type: "result", callId: msg.callId, ok, text, queuedRunId }));
+      socket?.send(
+        JSON.stringify({ type: "result", callId: msg.callId, ok, text, delivery, queuedRunId }),
+      );
   }
   return {
     getSnapshot: () => snapshot,
@@ -188,6 +247,7 @@ export function createRealtimeSession(input: {
         const url = new URL(await input.url());
         if (signal.aborted) return;
         url.searchParams.set("mode", "conversation");
+        url.searchParams.set("voiceControls", "1");
         const ref = parseScopedThreadKey(input.threadKey);
         if (ref) url.searchParams.set("threadId", ref.threadId);
         const ws = new WebSocket(url.toString());

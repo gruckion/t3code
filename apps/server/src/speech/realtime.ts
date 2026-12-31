@@ -9,6 +9,7 @@ let hosts = 0;
 export const runRealtimeSocket = Effect.fn("speech.runRealtimeSocket")(function* (
   socket: Socket.Socket,
   companion?: VoiceCompanion,
+  supportsControls = false,
 ) {
   const writer = yield* socket.writer;
   const reader = yield* socket.reader;
@@ -24,7 +25,11 @@ export const runRealtimeSocket = Effect.fn("speech.runRealtimeSocket")(function*
     );
   const host = yield* Effect.acquireRelease(
     Effect.sync(() => {
-      const host = openVoiceHost((event) => Queue.offerUnsafe(queue, event), companion);
+      const host = openVoiceHost(
+        (event) => Queue.offerUnsafe(queue, event),
+        companion,
+        supportsControls,
+      );
       hosts++;
       return host;
     }),

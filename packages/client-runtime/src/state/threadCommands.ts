@@ -216,9 +216,19 @@ export function createThreadEnvironmentAtoms<R, E>(
   // A dispatch receipt only confirms a commit. Report what actually happened to this message,
   // including a provider falling back to the queue or a steer still awaiting acknowledgement.
   const sendVoiceMessage = Effect.fn("ThreadCommands.sendVoiceMessage")(function* (
-    input: StartThreadTurnInput,
+    input: StartThreadTurnInput & { readonly voiceMode?: "auto" | "queue" | "steer" },
   ) {
-    yield* startTurn({ ...input, dispatchMode: "auto" });
+    const dispatchMode =
+      input.voiceMode === "queue"
+        ? "queue_only"
+        : input.voiceMode === "steer"
+          ? "steer_only"
+          : "auto_no_restart";
+    const accepted = yield* startTurn({ ...input, dispatchMode }).pipe(
+      Effect.as(true),
+      Effect.catchTags({ OrchestrationV2DispatchCommandError: () => Effect.succeed(false) }),
+    );
+    if (!accepted) return "failed" as const;
     const threads = yield* EnvironmentThreads.EnvironmentThreads;
     const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
     const ref = { environmentId: supervisor.target.environmentId, threadId: input.threadId };
@@ -252,7 +262,12 @@ export function createThreadEnvironmentAtoms<R, E>(
             continue;
           // Restart-based providers record a completed steering item before restarting.
           if (item.status === "completed" && item.providerTurnId !== null) return "steered";
-          if (item.status === "failed") return "failed";
+          if (
+            item.status === "failed" ||
+            item.status === "cancelled" ||
+            item.status === "interrupted"
+          )
+            return "failed";
         }
       }),
       Stream.filter((status) => status !== undefined),

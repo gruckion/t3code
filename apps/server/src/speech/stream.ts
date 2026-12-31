@@ -155,6 +155,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
           return HttpServerResponse.empty({ status: 403 });
         const query = new URL(request.url, "http://localhost").searchParams;
         const realtime = query.get("mode") === "conversation";
+        const supportsControls = query.get("voiceControls") === "1";
         const id = realtime ? query.get("threadId") : null;
         if (
           id &&
@@ -167,7 +168,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
         yield* Effect.scoped(
           Effect.gen(function* () {
             if (!realtime) return yield* runSpeechSocket(socket, speech);
-            if (!id) return yield* runRealtimeSocket(socket);
+            if (!id) return yield* runRealtimeSocket(socket, undefined, supportsControls);
             const threadId = ThreadId.make(id);
             const shell = yield* projections.getThreadShell(threadId).pipe(Effect.orDie);
             const fullAccess =
@@ -225,15 +226,19 @@ export const speechStreamRouteLayer = Layer.unwrap(
                   recent: yield* messages({ beforePosition: Number.POSITIVE_INFINITY, limit: 6 }),
                 }).pipe(Effect.orDie)
               : undefined;
-            yield* runRealtimeSocket(socket, {
-              model: "gpt-6.3-astra",
-              instructions: voiceInstructions(snapshot, fullAccess),
-              history,
-              initialItems: history.read(),
-              ...(fullAccess ? { editQueue: makeVoiceQueueEditor(orchestrator, threadId) } : {}),
-              ...(mcp ? { mcp } : {}),
-              ...(tools ? { tools } : {}),
-            });
+            yield* runRealtimeSocket(
+              socket,
+              {
+                model: "gpt-6.3-astra",
+                instructions: voiceInstructions(snapshot, fullAccess),
+                history,
+                initialItems: history.read(),
+                ...(fullAccess ? { editQueue: makeVoiceQueueEditor(orchestrator, threadId) } : {}),
+                ...(mcp ? { mcp } : {}),
+                ...(tools ? { tools } : {}),
+              },
+              supportsControls,
+            );
           }),
         );
         return HttpServerResponse.empty();

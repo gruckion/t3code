@@ -348,7 +348,7 @@ it.effect.each(["queue", "auto"] as const)(
 );
 
 it.effect.each(["queued", "started", "steered", "submitted", "failed"] as const)(
-  "Live voice uses auto dispatch and confirms %s from the matching message only",
+  "Live voice honors the requested delivery and confirms %s from the matching message only",
   (outcome) =>
     Effect.gen(function* () {
       const threadId = v2Projection.thread.id;
@@ -396,6 +396,7 @@ it.effect.each(["queued", "started", "steered", "submitted", "failed"] as const)
           environmentId: ENVIRONMENT_ID,
           input: {
             threadId,
+            voiceMode: outcome === "queued" ? "queue" : outcome === "steered" ? "steer" : "auto",
             message: { messageId: item.messageId, role: "user", text: item.text, attachments: [] },
             runtimeMode: "full-access",
             interactionMode: "default",
@@ -406,8 +407,14 @@ it.effect.each(["queued", "started", "steered", "submitted", "failed"] as const)
       expect(request.command).toMatchObject({
         type: "message.dispatch",
         messageId: item.messageId,
-        deliveryIntent: "auto",
-        dispatchMode: { type: "start_immediately" },
+        deliveryIntent:
+          outcome === "queued"
+            ? "queue_only"
+            : outcome === "steered"
+              ? "steer_only"
+              : "auto_no_restart",
+        dispatchMode: { type: outcome === "queued" ? "queue_after_active" : "start_immediately" },
+        ...(outcome === "queued" ? { explicitQueue: true } : {}),
       });
       yield* Deferred.succeed(request.reply, { sequence: 1 });
       expect(yield* Fiber.join(send)).toEqual(

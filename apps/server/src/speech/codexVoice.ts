@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- The Codex stdio bridge owns synchronous JSONL writes and a disposable working directory until child exit.
+// oxlint-disable effecttsgo/global-timers -- Bound confirmation in the synchronous Codex stdio bridge.
 import * as NodeCrypto from "node:crypto";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -30,8 +31,16 @@ const defaultTools = [
       "Send an explicitly requested task to the coding agent in this T3 thread. Report the returned delivery state exactly. Never forward conversation or investigations.",
     inputSchema: {
       type: "object",
-      properties: { message: { type: "string" } },
-      required: ["message"],
+      properties: {
+        message: { type: "string" },
+        mode: {
+          type: "string",
+          enum: ["auto", "queue", "steer"],
+          description:
+            "queue waits behind active work. steer directs the current turn immediately. auto only when neither was requested.",
+        },
+      },
+      required: ["message", "mode"],
       additionalProperties: false,
     },
   },
@@ -69,13 +78,35 @@ export interface VoiceCompanion {
   onInspection?: (phase: "started" | "completed") => void;
 }
 
-export function openVoiceHost(emit: (message: object) => void, companion?: VoiceCompanion) {
-  const instructions = companion?.instructions ?? defaultInstructions;
-  const tools = companion?.inspector
+const endTool = {
+  type: "function",
+  name: "end_call",
+  description:
+    "End only this live voice call, only on the user's explicit request. Wait for client confirmation.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
+
+export function openVoiceHost(
+  emit: (message: object) => void,
+  companion?: VoiceCompanion,
+  supportsControls = false,
+) {
+  const canEnd = supportsControls && !companion?.inspector;
+  const available = companion?.inspector
     ? []
     : companion && !companion.tools
       ? defaultTools.filter((tool) => tool.name === "current_thread")
       : defaultTools;
+  const tools = canEnd ? [...available, endTool] : available;
+  const instructions = [
+    companion?.instructions ?? defaultInstructions,
+    canEnd
+      ? "When the user explicitly asks to hang up or end this voice call, immediately delegate to your own assistant to invoke end_call silently. No goodbye, promises or success claims before client confirmation. If unconfirmed, tell them to tap End. This never stops coding work."
+      : "You cannot hang up this call. If asked, say only 'Please tap the End button.' Never promise to hang up.",
+    tools.some((t) => t.name === "send_to_agent")
+      ? "For send_to_agent preserve explicit queue (after active work) or steer (into active work) exactly. Use auto only if unspecified. Never retry in a different mode or announce delivery before the result. A queued receipt permits edits while still queued."
+      : "",
+  ].join(" ");
   const receipts =
     companion?.tools && companion.editQueue ? voiceReceipts(companion.editQueue) : undefined;
   const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-conversation-"));
@@ -97,7 +128,12 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
   let answered = false;
   const pending = new Map<
     string,
-    { id: string | number; tool: string; issued?: { messageId: string; text: string } }
+    {
+      id: string | number;
+      tool: string;
+      timer?: ReturnType<typeof setTimeout>;
+      issued?: { messageId: string; text: string };
+    }
   >();
   const handled = new Set<string>();
   const history = companion?.history;
@@ -113,6 +149,25 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
       history?.record({ type: "error", detail: message });
       emit({ type: "error", message });
     }
+  };
+  const finishEnd = (callId: string, confirmed: boolean) => {
+    const request = pending.get(callId);
+    if (request?.tool !== endTool.name) return;
+    pending.delete(callId);
+    clearTimeout(request.timer);
+    history?.record({
+      type: "tool",
+      tool: endTool.name,
+      id: callId,
+      result: confirmed ? "confirmed" : "unconfirmed",
+    });
+    const text = confirmed
+      ? "Client confirmed this voice call ended."
+      : "The client did not confirm hang-up. Tell the user to tap End. Do not claim success.";
+    write({
+      id: request.id,
+      result: { success: confirmed, contentItems: [{ type: "inputText", text }] },
+    });
   };
   const begin = () => {
     if (!ready || !offer || !threadId) return;
@@ -173,13 +228,36 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
           !handled.has(params.callId)
         ) {
           handled.add(params.callId);
+          const mode = params.tool === "send_to_agent" ? params.arguments?.mode : undefined;
+          if (
+            params.tool === "send_to_agent" &&
+            mode !== "auto" &&
+            (!supportsControls || (mode !== "queue" && mode !== "steer"))
+          ) {
+            const text = "Requested delivery mode unavailable. Nothing sent. Do not switch modes.";
+            write({ id, result: { success: false, contentItems: [{ type: "inputText", text }] } });
+            history?.record({
+              type: "tool",
+              tool: params.tool,
+              id: params.callId,
+              result: "unavailable",
+            });
+            return;
+          }
           const issued =
             receipts &&
             params.tool === "send_to_agent" &&
             typeof params.arguments?.message === "string"
               ? { messageId: NodeCrypto.randomUUID(), text: params.arguments.message }
               : undefined;
-          pending.set(params.callId, { id, tool: params.tool, ...(issued ? { issued } : {}) });
+          pending.set(params.callId, {
+            id,
+            tool: params.tool,
+            ...(params.tool === endTool.name
+              ? { timer: setTimeout(() => finishEnd(params.callId, false), 5000) }
+              : {}),
+            ...(issued ? { issued } : {}),
+          });
           history?.record({
             type: "tool",
             tool: params.tool,
@@ -192,6 +270,7 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
             tool: params.tool,
             message: params.arguments?.message,
             messageId: issued?.messageId,
+            mode,
           });
         } else write({ id, error: { code: -32601, message: "Unsupported voice request" } });
         return;
@@ -277,6 +356,36 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
         ready = true;
         begin();
       } else if (threadId && params?.threadId === threadId) {
+        // Only project visible output. Provider items may also contain reasoning, credentials or raw tool data.
+        const item = params.item;
+        if (supportsControls && typeof item?.id === "string") {
+          if (
+            method === "item/completed" &&
+            item.type === "agentMessage" &&
+            typeof item.text === "string" &&
+            item.text.trim()
+          ) {
+            emit({ type: "delegate", kind: "response", id: item.id, text: item.text });
+          }
+          if (
+            (method === "item/started" || method === "item/completed") &&
+            (item.type === "mcpToolCall" || item.type === "dynamicToolCall") &&
+            typeof item.tool === "string"
+          ) {
+            emit({
+              type: "delegate",
+              kind: "tool",
+              id: item.id,
+              text: item.tool,
+              status:
+                method === "item/started"
+                  ? "running"
+                  : item.status === "completed" && item.success !== false
+                    ? "completed"
+                    : "failed",
+            });
+          }
+        }
         if (method === "turn/started" || method === "turn/completed")
           history?.record({
             type: "investigation",
@@ -347,15 +456,22 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
         companion.history.append(msg);
         return;
       }
+      if (msg.type === "result" && pending.get(msg.callId)?.tool === endTool.name) {
+        finishEnd(msg.callId, msg.ok === true && msg.ended === true);
+        return;
+      }
+      if (msg.type === "result" && handled.has(msg.callId) && !pending.has(msg.callId)) return;
       if (msg.type === "result" && pending.has(msg.callId) && typeof msg.text === "string") {
         const { id, tool, issued } = pending.get(msg.callId)!;
         const receipt =
           issued &&
           msg.ok === true &&
+          (!supportsControls || msg.delivery === "queued") &&
           typeof msg.queuedRunId === "string" &&
           receipts?.remember(msg.queuedRunId, issued.messageId, issued.text)
-            ? " queuedRunId=" + msg.queuedRunId
-            : "";
+            ? { queuedRunId: msg.queuedRunId }
+            : {};
+        const text = msg.text.slice(0, 8000);
         history?.record({
           type: "tool",
           tool,
@@ -368,7 +484,15 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
           id,
           result: {
             success: msg.ok === true,
-            contentItems: [{ type: "inputText", text: msg.text.slice(0, 8000) + receipt }],
+            contentItems: [
+              {
+                type: "inputText",
+                text:
+                  tool === "send_to_agent"
+                    ? JSON.stringify({ delivery: msg.delivery ?? "unconfirmed", text, ...receipt })
+                    : text,
+              },
+            ],
           },
         });
         return;
@@ -377,6 +501,7 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
     },
     close() {
       if (closed) return;
+      for (const callId of pending.keys()) finishEnd(callId, false);
       if (threadId) request(6, "thread/realtime/stop", { threadId });
       closed = true;
       history?.record({ type: "session", result: "closed" });

@@ -19345,7 +19345,7 @@
   "159ddd0d146a0f22": "Bevakar: agenten vaknar när kontrollerna är klara, någon kommenterar eller grenen får konflikter. Klicka för att sluta.",
   "1cbc8b5db51b4c77": "Merga",
   "9f6da3c4955bdd3a": "Inte påbörjad",
-  "8e87a705b94895b2": "Pågår",
+  "8e87a705b94895b2": "Körs",
   "923f23c203c37117": "Uppgifter",
   "4cfac1a091aae90a": "Allt klart",
   "89ff0ce41685e2e8": [
@@ -20357,6 +20357,7 @@
   ],
   "0832a03c4dc5eac4": "Skapade tråd",
   "11ca147c32d60cdb": "Röstsamtal",
+  "5ef045c34696e2d2": "tänker…",
   "34a2e814d1437969": "Mikrofonen blockerad",
   "e7f7a1847aaf1a15": "Ingen mikrofon hittades",
   "fd863349018b1913": "Utkastet är inte tillgängligt",

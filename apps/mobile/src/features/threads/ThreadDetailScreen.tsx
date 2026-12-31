@@ -2444,7 +2444,7 @@ function ThreadDetailBody(
                         onStopThread={props.onStopThread}
                         onResumeQueue={props.onResumeQueue}
                         onSendMessage={handleSendMessage}
-                        onLiveMessage={async (text, voiceId) => {
+                        onLiveMessage={async (text, voiceId, voiceMode = "auto") => {
                           const ref = props.selectedThreadDetailRef;
                           if (!ref || !props.canOperateThread) throw new Error("No active thread");
                           const metadata = makeQueuedMessageMetadata();
@@ -2452,6 +2452,7 @@ function ThreadDetailBody(
                             environmentId: ref.environmentId,
                             input: {
                               threadId: ref.threadId,
+                              voiceMode,
                               creationSource: "mobile",
                               message: {
                                 messageId: MessageId.make(voiceId ?? metadata.messageId),

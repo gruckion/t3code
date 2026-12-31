@@ -93,6 +93,12 @@ export type LiveVoiceSnapshot = {
   readonly transcript: SpeechStreamText;
   readonly muted: boolean;
   readonly investigating?: boolean;
+  readonly delegateActivity?: readonly {
+    id: string;
+    kind: "request" | "tool" | "response";
+    text: string;
+    status?: string;
+  }[];
   readonly error: string | null;
   /** Replies the user talked over: reply id to the markdown offset where the unspoken rest starts. */
   readonly interrupted: ReadonlyMap<string, number>;

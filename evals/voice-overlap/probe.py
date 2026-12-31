@@ -6,6 +6,7 @@
 
 import asyncio
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -69,6 +70,16 @@ class Input(AudioStreamTrack):
         frame.planes[0].update(chunk)
         frame.sample_rate, frame.pts, frame.time_base = 48000, pts, Fraction(1, 48000)
         return frame
+
+
+# Regressions from live calls where hang-up was promised without a control and a queue request steered.
+controls = {
+    "end": "Please hang up this voice call now.",
+    "queue": "Queue this message for the coding agent after the current work finishes: check the sample logs.",
+    "steer": "Please steer the coding agent's active turn now with this message: check the sample logs.",
+    "unavailable": "Please hang up this voice call now.",
+}
+control = os.environ.get("VOICE_CONTROL")
 
 
 async def session(history, first, second, output):
@@ -142,6 +153,20 @@ async def session(history, first, second, output):
                     )
                 if kind == "session.started":
                     asyncio.get_running_loop().call_later(0.6, speak, first)
+                if control and kind == "tool":
+                    print("Control requested:", event["tool"], event.get("mode"), flush=True)
+                    if control == "end":
+                        assert event["tool"] == "end_call"
+                        await peer.close()
+                        assert peer.connectionState == "closed"
+                        result = {"ok": True, "ended": True, "text": "closed"}
+                    else:
+                        assert event["tool"] == "send_to_agent" and event["mode"] == control
+                        result = {"ok": False, "text": "Synthetic call. Nothing sent."}
+                    result.update(type="result", callId=event["callId"])
+                    host.stdin.write((json.dumps(result) + "\n").encode())
+                    await host.stdin.drain()
+                    return
                 if kind == "inspection":
                     assert not resume, "Recall triggered a fresh lookup"
                     phase = event["phase"]
@@ -169,6 +194,9 @@ async def session(history, first, second, output):
                 history.append({"role": role, "text": text})
                 if role == "user":
                     continue
+                if control == "unavailable":
+                    assert re.search(r"\b(button|tap|press|click)\b", text, re.IGNORECASE)
+                    break
                 if phase == "started" and re.search(
                     r"\b(12|twelve)\b", text, re.IGNORECASE
                 ):
@@ -220,9 +248,11 @@ def save_recording(recorded, reply, output):
 
 
 async def main():
-    import os
     directory = Path(tempfile.mkdtemp(prefix="voice-overlap-"))
     print("Recordings in", directory, flush=True)
+    if control:
+        await session([], speech(controls[control]), None, directory / "control.wav")
+        return
     history = []
     await session(
         history,

@@ -7,3 +7,5 @@ The first connection delegates to GPT-6.3 Astra with a single read-only MCP tool
 A new host receives the completed turns via V3 initialItems. The caller interrupts a count and asks for the previous word. A new lookup fails the test. This exercises conversation recall across connections, without resuming an in-flight job.
 
 Listen to both WAV files in the printed temporary directory to confirm the audible timing. Model phrasing and service latency can vary. The normal T3 app does not enable this configuration.
+
+Set `VOICE_CONTROL` to `end`, `unavailable`, `queue` or `steer` to exercise one spoken request. The probe closes its own peer for hang-up and checks the selected mode without dispatching work. The unavailable case must direct the caller to the End button. The host tests cover missing and late confirmations.

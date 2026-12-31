@@ -5280,7 +5280,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       )}
       {/* The dock hides its entire subtree when there are no attached banners. */}
       {liveVoiceActive && (
-        <VoiceCompanion threadKey={scopedThreadKey(routeThreadRef)} snapshot={liveSnapshot} />
+        <VoiceCompanion
+          threadKey={scopedThreadKey(routeThreadRef)}
+          snapshot={liveSnapshot}
+          onOpenAstra={() => useRightPanelStore.getState().open(routeThreadRef, "astra")}
+        />
       )}
       <ComposerBanner.Dock>
         <ComposerBanner.Column>

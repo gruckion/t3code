@@ -41,6 +41,52 @@ describe("Spec: Steering & Completion Races", () => {
     providers: { codex: { driver: "codex", reportsSteerAcceptance: true } },
   });
 
+  it.effect("voice queue waits, voice steer reaches only the active turn", () =>
+    receipts(
+      Story.runningTurn(caller, "first"),
+      Story.when(
+        Thread.queue(caller, "do later", { deliveryIntent: "queue_only", explicitQueue: true }),
+      ),
+      Story.runs(caller, ["running", "queued"]),
+      Story.when(Thread.send(caller, "do now", { deliveryIntent: "steer_only" })),
+      Story.call(Provider.steerTurn, { threadId: caller, text: "do now" }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.steerUpdated(caller, { status: "completed" })),
+      Story.runs(caller, ["running", "queued"]),
+      Story.emit(Provider.turnCompleted(caller)),
+      Story.turnStarts(caller, "do later"),
+      Story.runs(caller, ["completed", "running"]),
+    ),
+  );
+
+  it.effect("a declined strict steer never becomes a queued follow-up", () =>
+    receipts(
+      Story.runningTurn(caller, "first"),
+      Story.when(Thread.send(caller, "do now", { deliveryIntent: "steer_only" })),
+      Story.call(Provider.steerTurn, { threadId: caller }),
+      Story.fail(Provider.steerTurn, Provider.steerDeclined()),
+      Story.runs(caller, ["running"]),
+      Story.emit(Provider.turnCompleted(caller)),
+      Story.runs(caller, ["completed"]),
+    ),
+  );
+
+  it.effect("an unread strict steer stays out of the queue after completion", () =>
+    receipts(
+      Story.runningTurn(caller, "first"),
+      Story.when(Thread.send(caller, "do now", { deliveryIntent: "steer_only" })),
+      Story.call(Provider.steerTurn, { threadId: caller }),
+      Story.succeed(Provider.steerTurn),
+      Story.emit(Provider.turnCompleted(caller)),
+      Story.runs(caller, ["completed"]),
+      Story.when(Thread.send(caller, "no longer active", { deliveryIntent: "steer_only" })),
+      Story.rejected("OrchestratorDispatchError", /requested delivery mode/),
+      Story.when(Thread.queue(caller, "no longer active", { deliveryIntent: "queue_only" })),
+      Story.rejected("OrchestratorDispatchError", /requested delivery mode/),
+      Story.runs(caller, ["completed"]),
+    ),
+  );
+
   it.effect("[#59277] steers launch completions while other system notices stay queued", () =>
     receipts(
       Story.runningTurn(caller, "coordinate"),
@@ -380,6 +426,10 @@ describe("Spec: Steering & Completion Races", () => {
       return noSteerStory(
         Story.runningTurn(t1, "first"),
 
+        Story.when(Thread.send(t1, "do not queue", { deliveryIntent: "steer_only" })),
+        Story.rejected("OrchestratorDispatchError", /requested delivery mode/),
+        Story.runs(t1, ["running"]),
+
         // No steerTurn or interruptTurn call is made; the message queues directly behind the active turn.
         Story.when(Thread.steer(t1, "queued-instead")),
         Story.runs(t1, ["running", "queued"]),
@@ -412,6 +462,9 @@ describe("Spec: Steering & Completion Races", () => {
       return restartStory(
         Story.runningTurn(t1, "first"),
 
+        Story.when(Thread.send(t1, "do not interrupt", { deliveryIntent: "steer_only" })),
+        Story.rejected("OrchestratorDispatchError", /native steer/),
+        Story.runs(t1, ["running"]),
         Story.when(Thread.steer(t1, "redirect")),
         Story.turnInterrupts(t1),
         Story.turnStarts(t1, "redirect"),

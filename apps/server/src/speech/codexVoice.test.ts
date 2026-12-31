@@ -1,0 +1,187 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Simulate the Codex child and its JSONL pipes in memory.
+import * as NodeEvents from "node:events";
+import * as NodeStream from "node:stream";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { openVoiceHost } from "./codexVoice.ts";
+
+const spawn = vi.hoisted(() => vi.fn());
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The standalone host imports an immutable ESM binding. Replace only spawn so tests never launch Codex.
+vi.mock("node:child_process", () => ({ spawn }));
+
+function startHost(supportsControls = true) {
+  const stdin = new NodeStream.PassThrough();
+  const stdout = new NodeStream.PassThrough();
+  const child = Object.assign(new NodeEvents.EventEmitter(), {
+    stdin,
+    stdout,
+    kill: () => child.emit("close"),
+  });
+  spawn.mockReturnValueOnce(child);
+  const writes: Array<{
+    id: number;
+    method?: string;
+    params?: { dynamicTools: Array<{ name: string }> };
+    result?: { success: boolean; contentItems: Array<{ text: string }> };
+  }> = [];
+  stdin.on("data", (chunk: Buffer) => writes.push(JSON.parse(chunk.toString())));
+  const emit = vi.fn<(event: { messageId?: string }) => void>();
+  const editQueue = vi.fn(async () => "edited" as const);
+  const host = openVoiceHost(
+    emit,
+    {
+      model: "test",
+      instructions: "",
+      initialItems: [],
+      tools: { servers: [], disabledSkills: [], fingerprint: "" },
+      editQueue,
+    },
+    supportsControls,
+  );
+  onTestFinished(() => {
+    host.close();
+    vi.useRealTimers();
+  });
+
+  function reply(method: string, result: object) {
+    const request = writes.find((msg) => msg.method === method);
+    expect.assert(request);
+    stdout.write(JSON.stringify({ id: request.id, result }) + "\n");
+    return request.params;
+  }
+  reply("initialize", {});
+  reply("account/read", { account: { type: "chatgpt" } });
+  reply("config/read", { config: { mcp_servers: {} } });
+  const start = reply("thread/start", { thread: { id: "thread" }, model: "test" });
+  expect.assert(start);
+  const tools = start.dynamicTools.map((tool) => tool.name);
+  writes.length = 0;
+
+  function call(tool: string, args: object = {}, id = 10) {
+    const params = { threadId: "thread", callId: "call-" + id, tool, arguments: args };
+    stdout.write(JSON.stringify({ id, method: "item/tool/call", params }) + "\n");
+  }
+  function result(fields: object) {
+    host.receive(JSON.stringify({ type: "result", callId: "call-10", ...fields }));
+  }
+  return { tools, call, result, emit, writes, editQueue, stdin, stdout };
+}
+
+it("confirms end_call only for the matching client acknowledgement", () => {
+  const { tools, call, result, emit, writes } = startHost();
+  expect(tools).toContain("end_call");
+  call("end_call");
+  expect(emit).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "tool", callId: "call-10", tool: "end_call" }),
+  );
+  result({ callId: "other", ok: true, ended: true });
+  expect(writes).toHaveLength(0);
+  result({ ok: true, ended: true });
+  expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
+});
+
+it.each([{ ok: false, ended: true }, { ok: true }, { ok: true, ended: false }])(
+  "leaves end_call unconfirmed for %j",
+  (ack) => {
+    const { call, result, writes } = startHost();
+    call("end_call");
+    result(ack);
+    expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
+  },
+);
+
+it("reports an unconfirmed hang-up after five seconds and ignores a late acknowledgement", () => {
+  const { call, result, emit, writes } = startHost();
+  vi.useFakeTimers();
+  call("end_call");
+  vi.advanceTimersByTime(4999);
+  expect(writes).toHaveLength(0);
+  vi.advanceTimersByTime(1);
+  expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
+  result({ ok: true, ended: true });
+  expect(writes).toHaveLength(1);
+  expect(emit).toHaveBeenCalledTimes(1);
+});
+
+it("omits end_call for clients without voice controls", () => {
+  const { tools } = startHost(false);
+  expect(tools).toContain("send_to_agent");
+  expect(tools).not.toContain("end_call");
+});
+
+it.each(["queue", "steer"])("preserves %s and allows editing a queued handoff", async (mode) => {
+  const { call, result, emit, writes, editQueue, stdin } = startHost();
+  const message = "Run the tests";
+  call("send_to_agent", { mode, message });
+  expect(emit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "tool",
+      tool: "send_to_agent",
+      callId: "call-10",
+      mode,
+      message,
+      messageId: expect.any(String),
+    }),
+  );
+  if (mode === "steer") {
+    result({ ok: true, delivery: "steered", text: "Agent accepted the steer." });
+    expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toEqual({
+      delivery: "steered",
+      text: "Agent accepted the steer.",
+    });
+    expect(editQueue).not.toHaveBeenCalled();
+    return;
+  }
+  const queuedRunId = "run-1";
+  const receipt = { delivery: "queued", queuedRunId, text: "Queued for later" };
+  result({ ok: true, ...receipt });
+  expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
+  expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toMatchObject(receipt);
+
+  const edited = new Promise<void>((resolve) => stdin.once("data", () => resolve()));
+  call("edit_queued_voice_message", { queuedRunId, message: "Run unit tests only" }, 11);
+  await edited;
+  expect(editQueue).toHaveBeenCalledExactlyOnceWith({
+    runId: queuedRunId,
+    messageId: emit.mock.calls[0]![0].messageId,
+    originalText: message,
+    text: "Run unit tests only",
+  });
+  expect(writes[1]).toMatchObject({ id: 11, result: { success: true } });
+});
+
+it.each([
+  { supportsControls: true, mode: "interrupt" },
+  { supportsControls: false, mode: "queue" },
+  { supportsControls: false, mode: "steer" },
+])(
+  "rejects $mode without forwarding it when controls are $supportsControls",
+  ({ supportsControls, mode }) => {
+    const { call, emit, writes } = startHost(supportsControls);
+    call("send_to_agent", { mode, message: "Run the tests" });
+    expect(emit).not.toHaveBeenCalled();
+    expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
+  },
+);
+
+it("forwards only visible tool names, statuses and delegate replies from this call", () => {
+  const { stdout, emit } = startHost();
+  const publish = (method: string, item: object, threadId = "thread") =>
+    stdout.write(JSON.stringify({ method, params: { threadId, item } }) + "\n");
+  const tool = {
+    type: "mcpToolCall",
+    tool: "inspect_thread",
+    id: "tool",
+    arguments: { token: "secret" },
+    result: "raw",
+  };
+  publish("item/started", tool);
+  publish("item/completed", { ...tool, status: "completed" });
+  publish("item/completed", { type: "reasoning", id: "private", text: "hidden" });
+  publish("item/completed", { type: "agentMessage", id: "another", text: "unrelated" }, "other");
+  publish("item/completed", { type: "agentMessage", id: "result", text: "Test the build." });
+  expect(emit.mock.calls).toEqual([
+    [{ type: "delegate", kind: "tool", id: "tool", text: "inspect_thread", status: "running" }],
+    [{ type: "delegate", kind: "tool", id: "tool", text: "inspect_thread", status: "completed" }],
+    [{ type: "delegate", kind: "response", id: "result", text: "Test the build." }],
+  ]);
+});
