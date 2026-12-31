@@ -79,7 +79,7 @@ export function VoiceCompanion({
     };
   }, [auto, collapsed]);
 
-  const min = Math.min(max, messages.length ? 40 : 0);
+  const min = Math.min(max, messages.length ? 28 : 0);
   const requested = typeof size === "number" ? size : size === "large" ? max : compact;
   const height = Math.max(min, Math.min(requested, max));
   const resize = (next: number) => setSize(next >= max ? "large" : Math.max(min, next));
@@ -102,14 +102,9 @@ export function VoiceCompanion({
       <AudioLinesIcon aria-hidden className="mx-1 size-4" />
     );
   return (
-    <aside
-      ref={panel}
-      aria-label={gt`Live voice`}
-      style={{ backgroundColor: "rgb(from var(--card) r g b / 1)" }}
-      className="relative mx-1 mb-2 rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-foreground"
-    >
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center text-xs font-medium text-muted-foreground">
-        <div className="flex items-center gap-1 -my-1 -ml-2">
+    <aside ref={panel} aria-label={gt`Live voice`} className="relative text-sm text-foreground">
+      <div className="grid min-h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center text-xs font-medium text-muted-foreground">
+        <div className="flex items-center gap-1 -ml-2">
           {!collapsed && (
             <Button
               type="button"
@@ -175,7 +170,7 @@ export function VoiceCompanion({
             <span className="h-0.5 w-3 rounded-full bg-current" />
           </div>
         )}
-        <div className="flex min-w-0 items-center justify-end -my-1 -mr-2">
+        <div className="flex min-w-0 items-center justify-end -mr-2">
           {onDismiss && (
             <Button
               type="button"
@@ -198,9 +193,9 @@ export function VoiceCompanion({
           id={transcriptId}
           style={{
             height: auto ? undefined : height,
-            maxHeight: auto ? `min(10rem, 28dvh, ${max}px)` : max,
+            maxHeight: auto ? `min(5rem, 20dvh, ${max}px)` : max,
           }}
-          className="mt-2 flex flex-col-reverse gap-2 overflow-y-auto overscroll-contain select-text empty:mt-0"
+          className="flex flex-col-reverse gap-1 overflow-y-auto overscroll-contain select-text"
         >
           {messages.length === 0 && onDismiss ? (
             <p className="text-muted-foreground">{gt`No messages yet`}</p>
@@ -213,8 +208,8 @@ export function VoiceCompanion({
                 key={message.id}
                 className={
                   message.role === "user"
-                    ? "min-w-0 max-w-[80%] shrink-0 self-end rounded-2xl bg-message p-3 wrap-anywhere text-message-foreground"
-                    : "max-w-[95%] shrink-0 self-start py-1 wrap-anywhere"
+                    ? "min-w-0 max-w-[80%] shrink-0 self-end rounded-xl bg-message px-2.5 py-1 wrap-anywhere text-message-foreground"
+                    : "max-w-[95%] shrink-0 self-start py-0.5 wrap-anywhere"
                 }
               >
                 {message.text}
