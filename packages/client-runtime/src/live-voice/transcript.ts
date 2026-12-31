@@ -35,6 +35,20 @@ export function createVoiceTranscript(threadKey: string) {
     for (const listener of listeners) listener();
   }
   return {
+    restore(items: readonly { role: "user" | "assistant"; text: string }[]) {
+      const now = DateTime.formatIso(DateTime.nowUnsafe());
+      publish(
+        items.map(({ role, text }, index) => ({
+          role,
+          text,
+          id: MessageId.make("voice:history:" + index),
+          runId: null,
+          createdAt: now,
+          updatedAt: now,
+          streaming: false,
+        })),
+      );
+    },
     receive(event: unknown) {
       if (!event || typeof event !== "object" || !("type" in event)) return;
       const delta = event.type === "turn.delta";
@@ -70,6 +84,7 @@ export function createVoiceTranscript(threadKey: string) {
         streaming: !done,
       };
       publish(previous ? messages.map((m) => (m === previous ? next : m)) : [...messages, next]);
+      return done && next.text.trim() ? next : undefined;
     },
     finish() {
       const messages = voiceMessages(threadKey);

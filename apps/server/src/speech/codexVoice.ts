@@ -4,6 +4,8 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
+import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
+import { isVoiceTurn } from "./voiceHistory.ts";
 const defaultInstructions = [
   "You are the real-time voice assistant inside T3 Code. Speak naturally and briefly in the user's language. Listen when interrupted.",
   "Talk directly with the user. Only when they explicitly ask to send instructions or carry out coding work, delegate via send_to_agent. Never send ordinary conversation.",
@@ -32,19 +34,43 @@ const defaultTools = [
   },
 ];
 
+// Voice can answer status questions without an approval dialog. Other MCP tools retain their normal policy.
+const inspectionTools = [
+  "t3_thread_read",
+  "t3_thread_list",
+  "t3_thread_search",
+  "t3_project_list",
+  "t3_project_read",
+  "t3_worktree_status",
+  "t3_worktree_list",
+  "t3_environment_read",
+  "task_status",
+  "pull_request_get",
+  "pull_request_checks",
+  "ci_logs",
+  "orchestrator_capabilities",
+];
+
 // Only the local host can select an inspector. Never accept this configuration from a voice client.
-interface VoiceCompanion {
+export interface VoiceCompanion {
   model: string;
   instructions: string;
-  inspector: string;
+  inspector?: string;
+  tools?: McpProviderSessionTools;
+  mcp?: { endpoint: string; authorizationHeader: string };
+  history?: { append: (turn: { role: "user" | "assistant"; text: string }) => void };
   initialItems: ReadonlyArray<{ role: "user" | "assistant"; text: string }>;
-  onModel: (model: string) => void;
-  onInspection: (phase: "started" | "completed") => void;
+  onModel?: (model: string) => void;
+  onInspection?: (phase: "started" | "completed") => void;
 }
 
 export function openVoiceHost(emit: (message: object) => void, companion?: VoiceCompanion) {
   const instructions = companion?.instructions ?? defaultInstructions;
-  const tools = companion ? [] : defaultTools;
+  const tools = companion?.inspector
+    ? []
+    : companion && !companion.tools
+      ? defaultTools.filter((tool) => tool.name === "current_thread")
+      : defaultTools;
   const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-conversation-"));
   const child = NodeChildProcess.spawn("codex", ["app-server"], {
     cwd,
@@ -140,8 +166,33 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
             web_search: "disabled",
             ...(companion ? { model_reasoning_effort: "low" } : {}),
             mcp_servers: {
-              ...Object.fromEntries(servers.map((name) => [name, { enabled: false }])),
-              ...(companion
+              ...Object.fromEntries(
+                (companion?.tools ? (companion.tools.disabledAgentMcpServers ?? []) : servers).map(
+                  (name) => [name, { enabled: false }],
+                ),
+              ),
+              ...(companion?.mcp
+                ? {
+                    "t3-code": {
+                      enabled: true,
+                      url: companion.mcp.endpoint,
+                      http_headers: { Authorization: companion.mcp.authorizationHeader },
+                      enabled_tools: inspectionTools,
+                      default_tools_approval_mode: "approve",
+                    },
+                    ...(companion.tools
+                      ? {
+                          "t3-actions": {
+                            enabled: true,
+                            url: companion.mcp.endpoint,
+                            http_headers: { Authorization: companion.mcp.authorizationHeader },
+                            disabled_tools: inspectionTools,
+                          },
+                        }
+                      : {}),
+                  }
+                : {}),
+              ...(companion?.inspector
                 ? {
                     voice_inspector: {
                       enabled: true,
@@ -158,15 +209,19 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
           dynamicTools: tools,
         });
       } else if (id === 3) {
-        companion?.onModel(result.model);
+        companion?.onModel?.(result.model);
         threadId = result.thread.id;
         ready = true;
         begin();
       } else if (threadId && params?.threadId === threadId) {
+        if (companion?.history && method === "turn/started")
+          emit({ type: "investigating", active: true });
+        if (companion?.history && method === "turn/completed")
+          emit({ type: "investigating", active: false });
         if (params.item?.type === "mcpToolCall" && params.item.tool === "inspect_thread") {
-          if (method === "item/started") companion?.onInspection("started");
+          if (method === "item/started") companion?.onInspection?.("started");
           if (method === "item/completed" && params.item.status === "completed")
-            companion?.onInspection("completed");
+            companion?.onInspection?.("completed");
         }
         if (method === "thread/realtime/sdp" && !answered) {
           answered = true;
@@ -192,6 +247,10 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
         return;
       }
       if (msg.type === "ping") return;
+      if (msg.type === "turn" && companion?.history && isVoiceTurn(msg)) {
+        companion.history.append(msg);
+        return;
+      }
       if (msg.type === "result" && pending.has(msg.callId) && typeof msg.text === "string") {
         const id = pending.get(msg.callId);
         pending.delete(msg.callId);

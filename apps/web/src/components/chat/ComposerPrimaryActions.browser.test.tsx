@@ -334,6 +334,9 @@ it("uses the empty Send slot for a conversation without submitting the form", as
   await screen.rerender(<ComposerPrimaryActions {...props} canResume />);
   expect(screen.getByRole("button", { name: "Resume thread" }).element()).toBeEnabled();
   await screen.rerender(<ComposerPrimaryActions {...props} isRunning canInterrupt />);
+  await screen.getByRole("button", { name: "Start live voice" }).click();
+  expect(onStartVoice).toHaveBeenCalledTimes(2);
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBeEnabled();
 });
 

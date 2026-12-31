@@ -488,23 +488,12 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     );
   }
 
-  if (
-    (canInterrupt || stopPhase === "pending" || stopPhase === "timedOut") &&
-    !hasSendableContent &&
-    !isEditingQueuedMessage &&
-    !isSendHeld
-  ) {
-    return (
-      <>
-        {children}
-        {renderStopGenerationButton(false)}
-      </>
-    );
-  }
-
   // During a call, End owns the empty Send slot. Keep Send, Resume and Stop reachable.
   if (
     liveVoiceActive &&
+    !canInterrupt &&
+    stopPhase !== "pending" &&
+    stopPhase !== "timedOut" &&
     !hasSendableContent &&
     !canResume &&
     !isEditingQueuedMessage &&
@@ -525,7 +514,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     onStartVoice &&
     !hasSendableContent &&
     !showResume &&
-    !isRunning &&
     !isEditingQueuedMessage &&
     !isSendHeld &&
     !isSendBusy &&
@@ -652,6 +640,21 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       <TooltipPopup>{submitTooltip}</TooltipPopup>
     </Tooltip>
   );
+  if (
+    (canInterrupt || stopPhase === "pending" || stopPhase === "timedOut") &&
+    !hasSendableContent &&
+    !isEditingQueuedMessage &&
+    !isSendHeld
+  ) {
+    return (
+      <>
+        {children}
+        {talk ? submit : null}
+        {renderStopGenerationButton(false)}
+      </>
+    );
+  }
+
   if (compactTokens === null || hideCompactToggle) {
     return withStopButton(
       <>

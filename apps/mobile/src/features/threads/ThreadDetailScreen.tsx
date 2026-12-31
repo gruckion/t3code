@@ -16,7 +16,6 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Dialog from "../../components/ui/Dialog";
-import { subscribeVoiceMessages, voiceMessages } from "@t3tools/client-runtime/live-voice";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -530,9 +529,8 @@ function ThreadTimelineFeed(
     !projectedMessages?.some((message) => message.id === pendingCreationMessage.messageId)
       ? [pendingThreadCreationMessage(pendingCreationMessage)]
       : [];
-  const spoken = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
   const baseFeed = buildThreadFeed(timelineVisibleTurnItems, {
-    anchoredMessages: [...pendingCreation, ...spoken],
+    anchoredMessages: pendingCreation,
     attempts: structure?.projection.attempts,
     nodes: structure?.projection.nodes,
     cache: feedCache,
@@ -702,10 +700,6 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const draftHasVoice = useSyncExternalStore(
-    subscribeVoiceMessages,
-    () => Boolean(props.draftMode) && voiceMessages(selectedThreadKey).length > 0,
-  );
   const modPromptSuggestion = useModPromptSuggestion(
     props.draftMode ? null : scopeThreadRef(props.environmentId, props.selectedThread.id),
   );
@@ -1945,7 +1939,7 @@ function ThreadDetailBody(
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
-      {props.draftMode && !draftHasVoice ? (
+      {props.draftMode ? (
         props.draftMode.content(
           navigationHeaderHeight,
           liveKeyboardHeight + estimatedOverlayHeight + 24,
@@ -1982,7 +1976,7 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <McpServerIconsProvider environmentId={props.environmentId}>
-                  {props.selectedThreadFeed !== undefined && !draftHasVoice ? (
+                  {props.selectedThreadFeed !== undefined ? (
                     <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />
                   ) : (
                     <ThreadTimelineFeed

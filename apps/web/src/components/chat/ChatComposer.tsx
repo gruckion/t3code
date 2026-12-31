@@ -223,6 +223,7 @@ import {
   ComposerSpeechNotice,
 } from "./ComposerSpeechButton";
 import { ComposerVoiceControls } from "./ComposerVoiceControls";
+import { VoiceCompanion } from "./VoiceCompanion";
 import { useComposerLiveVoice } from "./ComposerLiveVoice";
 import { useLiveVoiceSnapshot } from "../../speech/liveVoice";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
@@ -2606,8 +2607,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !composerSendHeld &&
     !isSendBusy &&
     !isPreparingWorktree &&
-    !canInterrupt &&
-    phase !== "running" &&
+    !liveVoiceActive &&
     phase !== "connecting" &&
     !activePendingProgress
       ? liveVoice.start
@@ -5282,6 +5282,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
+          {liveVoiceActive && (
+            <VoiceCompanion threadKey={scopedThreadKey(routeThreadRef)} snapshot={liveSnapshot} />
+          )}
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">

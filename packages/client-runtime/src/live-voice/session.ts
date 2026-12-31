@@ -1,4 +1,4 @@
-// @effect-diagnostics globalTimers:off - The live loop runs in web and React Native clients, outside an Effect runtime.
+// oxlint-disable effecttsgo/global-timers -- The live loop runs in web and React Native clients, outside an Effect runtime.
 import type { SpeechStreamText, SpeechVoiceActivity } from "@t3tools/contracts/speech";
 
 /**
@@ -92,6 +92,7 @@ export type LiveVoiceSnapshot = {
   /** What the user is saying now. */
   readonly transcript: SpeechStreamText;
   readonly muted: boolean;
+  readonly investigating?: boolean;
   readonly error: string | null;
   /** Replies the user talked over: reply id to the markdown offset where the unspoken rest starts. */
   readonly interrupted: ReadonlyMap<string, number>;

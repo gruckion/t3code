@@ -3,19 +3,22 @@ import * as Queue from "effect/Queue";
 import * as Socket from "effect/socket/Socket";
 
 import * as Schema from "effect/Schema";
-import { openVoiceHost } from "./codexVoice.ts";
+import { openVoiceHost, type VoiceCompanion } from "./codexVoice.ts";
 const encodeEvent = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 let hosts = 0;
 export const runRealtimeSocket = Effect.fn("speech.runRealtimeSocket")(function* (
   socket: Socket.Socket,
+  companion?: VoiceCompanion,
 ) {
   const writer = yield* socket.writer;
   const reader = yield* socket.reader;
   if (hosts >= 3) return yield* writer.write(new Socket.CloseEvent(1013, "Voice busy"));
   const queue = yield* Queue.bounded<object>(16);
+  if (companion)
+    yield* writer.write(yield* encodeEvent({ type: "history", items: companion.initialItems }));
   const host = yield* Effect.acquireRelease(
     Effect.sync(() => {
-      const host = openVoiceHost((event) => Queue.offerUnsafe(queue, event));
+      const host = openVoiceHost((event) => Queue.offerUnsafe(queue, event), companion);
       hosts++;
       return host;
     }),

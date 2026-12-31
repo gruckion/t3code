@@ -166,6 +166,7 @@ import { useVoiceInputController } from "../voice-input/useVoiceInputController"
 import { attachVoiceRecording } from "../voice-input/rawAudio";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
 import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
+import { VoiceCompanion } from "../live-voice/VoiceCompanion";
 import { LiveVoiceBar } from "../live-voice/LiveVoiceBar";
 import { LiveVoiceThreadSync } from "../live-voice/LiveVoiceThreadSync";
 import {
@@ -794,10 +795,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const talk =
     live.available &&
     !hasContent &&
-    !props.activeThreadBusy &&
+    !isLiveVoicePresented &&
     !dictationOwnsSend &&
     !showDictationLevel &&
-    !showStopAction &&
     !showResumeAction &&
     canSendAfterDictation &&
     !pendingNativeImageCount &&
@@ -1413,6 +1413,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
+        {isLiveVoicePresented && (
+          <VoiceCompanion threadKey={liveVoiceKey} snapshot={liveVoiceSnapshot} />
+        )}
         <ComposerSurface
           animateLayout={false}
           style={{
@@ -1518,6 +1521,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   />
                 ) : null}
                 {dictationButton}
+                {showStopAction && talk ? talkButton : null}
                 {showStopAction && !dictationOwnsSend ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}

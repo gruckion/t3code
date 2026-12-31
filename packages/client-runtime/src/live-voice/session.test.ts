@@ -251,3 +251,24 @@ it("streams both speakers once, keeps final corrections, and finishes a cut-off 
   ]);
   expect(voiceMessages("other-thread")).toHaveLength(0);
 });
+
+it("restores a companion transcript without sending history back as fresh speech", () => {
+  const key = "reconnected-voice";
+  const transcript = createVoiceTranscript(key);
+  transcript.restore([
+    { role: "user", text: "How long?" },
+    { role: "assistant", text: "Ten minutes." },
+  ]);
+  const event = {
+    type: "turn.done",
+    turn: { id: "new", role: "user", transcript: "Still running?" },
+  };
+  expect(transcript.receive(event)?.text).toBe("Still running?");
+  expect(transcript.receive(event)).toBeUndefined();
+  expect(voiceMessages(key).map((m) => m.text)).toEqual([
+    "How long?",
+    "Ten minutes.",
+    "Still running?",
+  ]);
+  expect(voiceMessages("second-voice")).toHaveLength(0);
+});

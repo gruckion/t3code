@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
+import { parseScopedThreadKey } from "../environment/scoped.ts";
 import { createVoiceTranscript } from "./transcript.ts";
 import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
 
@@ -35,6 +36,7 @@ export function createRealtimeSession(input: {
   const { signal } = owner;
   let thread: LiveVoiceThread = { running: false, replies: [] };
   let peer: Peer | undefined;
+  let companion = false;
   let socket: WebSocket | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -71,7 +73,15 @@ export function createRealtimeSession(input: {
       } catch {
         return;
       }
-      transcript.receive(event);
+      const final = transcript.receive(event);
+      if (companion && final && socket?.readyState === 1) {
+        socket.send(
+          JSON.stringify({ type: "turn", role: final.role, text: final.text.slice(-6000) }),
+        );
+      }
+      if (event?.type === "delegation.created") publish({ investigating: true });
+      if (event?.type === "delegation.context.appended" || event?.type === "delegation.cancelled")
+        publish({ investigating: false });
       if (event?.type === "session.started") events.connected();
       if (event?.type === "output_transcript.added" || event?.type === "input_transcript.added") {
         const speaking = event.type === "output_transcript.added";
@@ -90,6 +100,11 @@ export function createRealtimeSession(input: {
     if (signal.aborted) return;
     const msg = JSON.parse(data);
     if (msg.type === "error") return stop(String(msg.message));
+    if (msg.type === "history" && Array.isArray(msg.items)) {
+      companion = true;
+      return transcript.restore(msg.items);
+    }
+    if (msg.type === "investigating") return publish({ investigating: msg.active === true });
     if (msg.type === "answer") return peer?.answer(msg.sdp);
     if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
     received.add(msg.callId);
@@ -141,6 +156,8 @@ export function createRealtimeSession(input: {
         const url = new URL(await input.url());
         if (signal.aborted) return;
         url.searchParams.set("mode", "conversation");
+        const ref = parseScopedThreadKey(input.threadKey);
+        if (ref) url.searchParams.set("threadId", ref.threadId);
         const ws = new WebSocket(url.toString());
         socket = ws;
         ws.onopen = () => {
