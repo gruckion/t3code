@@ -3,6 +3,8 @@ import type { ExpoConfig } from "expo/config";
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
+import { withMineUpdates } from "./mine-ota.ts";
+
 type AppVariant = "development" | "preview" | "production";
 
 const repoEnv = loadRepoEnv();
@@ -236,16 +238,6 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 const microphonePermission =
   "Allow T3 Code to use your microphone for voice input and video recording.";
 
-const isMine = isIosPersonalTeamBuild && iosBundleIdentifier === "com.gruckion.t3code";
-const privateFeed = process.env.T3CODE_MINE_OTA_URL;
-if (
-  isMine &&
-  privateFeed &&
-  !/^https:\/\/[a-z0-9.-]+\.ts\.net:\d+\/updates\/manifest$/.test(privateFeed)
-) {
-  throw new Error("Expected the private T3 Code Mine update URL");
-}
-
 const config: ExpoConfig = {
   name: variant.appName,
   slug: "t3-code",
@@ -260,14 +252,8 @@ const config: ExpoConfig = {
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0" && (!isMine || !!privateFeed),
-    ...(isMine
-      ? {
-          url: privateFeed ?? "https://updates.invalid",
-          codeSigningCertificate: "./mine-ota.pem",
-          codeSigningMetadata: { keyid: "main", alg: "rsa-v1_5-sha256" },
-        }
-      : { url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454" }),
+    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -534,15 +520,17 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      ...(!isMine && { projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454" }),
+      projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  ...(!isMine && { owner: "pingdotgg" }),
+  owner: "pingdotgg",
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,
   },
 };
 
-export default config;
+export default isIosPersonalTeamBuild && iosBundleIdentifier === "com.gruckion.t3code"
+  ? withMineUpdates(config)
+  : config;
