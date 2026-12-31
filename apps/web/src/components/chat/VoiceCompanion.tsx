@@ -4,30 +4,55 @@ import {
   type LiveVoiceSnapshot,
 } from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react";
-import { AudioLinesIcon, BrainIcon, MinusIcon, Maximize2Icon, Minimize2Icon } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  AudioLinesIcon,
+  BrainIcon,
+  MinusIcon,
+  Maximize2Icon,
+  Minimize2Icon,
+  XIcon,
+} from "lucide-react";
+import {
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from "react";
 
 import { Button } from "../ui/button";
 
+export interface VoiceCompanionHandle {
+  /** Restores a minimized transcript. */
+  expand: () => void;
+}
+
 export function VoiceCompanion({
+  ref,
   threadKey,
   snapshot,
-  onOpenAstra,
+  onDismiss,
 }: {
+  ref?: Ref<VoiceCompanionHandle | null>;
   threadKey: string;
   snapshot: LiveVoiceSnapshot;
-  onOpenAstra: () => void;
+  /** Closes the saved transcript. Absent during a call. */
+  onDismiss: (() => void) | undefined;
 }) {
   const gt = useGT();
   const [size, setSize] = useState<"small" | "normal" | "large" | number>("normal");
   const collapsed = size === "small";
+  useImperativeHandle(ref, () => ({
+    expand: () => setSize((current) => (current === "small" ? "normal" : current)),
+  }));
   const panel = useRef<HTMLElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const transcriptId = useId();
   const dragOrigin = useRef<number | null>(null);
   const [{ compact, max }, setBounds] = useState({ compact: 0, max: 0 });
   const auto = size === "normal";
-  const model = "Astra";
   const messages = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the transcript above the composer controls as the workspace changes size
@@ -134,19 +159,26 @@ export function VoiceCompanion({
             {size === "large" ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
           </Button>
         </div>
-        <div className="ml-auto -mr-2 -my-1">
+        <span role="status" className="ml-auto flex items-center gap-1.5">
+          {snapshot.investigating && (
+            <>
+              <BrainIcon className="size-4" aria-hidden />
+              {gt`Thinking…`}
+            </>
+          )}
+        </span>
+        {onDismiss && (
           <Button
             type="button"
             variant="ghost-muted"
             size="xs"
-            onClick={onOpenAstra}
-            aria-live="polite"
+            className="-my-1 -mr-2"
+            aria-label={gt`Dismiss`}
+            onClick={onDismiss}
           >
-            {snapshot.investigating && <BrainIcon aria-hidden />}
-            {model}
-            {snapshot.investigating && <> · {gt`thinking…`}</>}
+            <XIcon aria-hidden />
           </Button>
-        </div>
+        )}
       </div>
       {!collapsed && (
         <div
@@ -158,6 +190,9 @@ export function VoiceCompanion({
           }}
           className="mt-2 flex flex-col-reverse gap-2 overflow-y-auto overscroll-contain select-text empty:mt-0"
         >
+          {messages.length === 0 && onDismiss ? (
+            <p className="text-muted-foreground">{gt`No messages yet`}</p>
+          ) : null}
           {messages
             .slice()
             .reverse()
@@ -166,7 +201,7 @@ export function VoiceCompanion({
                 key={message.id}
                 className={
                   message.role === "user"
-                    ? "max-w-[90%] shrink-0 self-end rounded-2xl bg-muted px-3 py-1.5 wrap-anywhere"
+                    ? "min-w-0 max-w-[80%] shrink-0 self-end rounded-2xl bg-message p-3 wrap-anywhere text-message-foreground"
                     : "max-w-[95%] shrink-0 self-start py-1 wrap-anywhere"
                 }
               >

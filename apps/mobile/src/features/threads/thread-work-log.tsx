@@ -475,15 +475,22 @@ function workLogRowsHeight(
   return activities.length * rowHeight + Math.max(0, activities.length - 1) * WORK_ROW_GAP;
 }
 
+function workLogChildThreadId(row: ThreadFeedActivity) {
+  const item = row.projectedItem.item;
+  return item.type === "notification" ? notificationChildThreadId(item.source) : undefined;
+}
+
 export function collapsedWorkLogHeight(
   activities: ReadonlyArray<ThreadFeedActivity>,
   continues = false,
-): number {
+): number | undefined {
+  const first = activities[0];
+  if (!first) return 0;
+  // Child-thread notifications stand alone and can wrap even when collapsed.
+  if (workLogChildThreadId(first) !== undefined) return undefined;
+
   const bottomMargin = continues ? 0 : WORK_LOG_BOTTOM_MARGIN;
-  if (activities.length === 0) {
-    return 0;
-  }
-  if (activities[0]?.projectedItem.item.type === "subagent") {
+  if (first.projectedItem.item.type === "subagent") {
     return bottomMargin + WORK_ROW_HEIGHT;
   }
   return bottomMargin + workLogRowsHeight(activities);
@@ -1348,10 +1355,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       </View>
     );
   }
-  const notifiedSubagentThreadId =
-    row.projectedItem.item.type === "notification"
-      ? notificationChildThreadId(row.projectedItem.item.source)
-      : undefined;
+  const notifiedSubagentThreadId = workLogChildThreadId(row);
   const notice = row.projectedItem.item;
   const mcpSignInTarget: McpSignInTarget | null =
     canSignInToMcp &&

@@ -1,16 +1,18 @@
-import type { SendVoiceMessage } from "@t3tools/client-runtime/live-voice";
+import { fetchVoiceTranscript, type SendVoiceMessage } from "@t3tools/client-runtime/live-voice";
+import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { msg, useMessages } from "gt-react-native";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
 import { setThreadComposerError } from "../../state/thread-composer-error";
 import { environmentThreadDetails } from "../../state/threads";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
+import { runSpeech } from "../voice-input/voiceDestination";
 import { liveVoiceThread } from "./LiveVoiceThreadSync";
 import {
   clearVoiceCallback,
@@ -33,6 +35,7 @@ export function useThreadLiveVoice(input: {
   const readAloudSettings = useReadAloudSettings();
   const snapshot = useLiveVoiceSnapshot(threadKey);
   const active = snapshot.state !== "off";
+  const [transcriptKey, setTranscriptKey] = useState<string | null>(null);
 
   // A blocking question hides the composer (enabled=false) while the user still has thread access.
   const canOperate = useEnvironmentScope(
@@ -65,6 +68,7 @@ export function useThreadLiveVoice(input: {
       setThreadComposerError(key, m(msg("Environment disconnected")));
       return;
     }
+    setTranscriptKey(null);
     void startLiveVoice({
       environmentId: thread.environmentId,
       threadKey: key,
@@ -111,6 +115,18 @@ export function useThreadLiveVoice(input: {
   return {
     available,
     active,
+    snapshot,
+    transcriptOpen: available && !active && transcriptKey === threadKey,
+    openTranscript: () => {
+      if (!available || !route || !input.thread || !threadKey) return;
+      setTranscriptKey(threadKey);
+      if (liveVoiceThreadKey() !== threadKey) {
+        fetchVoiceTranscript(threadKey, (signal) =>
+          runSpeech(getEnvironmentSpeechStreamUrl(route), signal),
+        );
+      }
+    },
+    closeTranscript: () => setTranscriptKey(null),
     toggle: () => {
       if (active) return stopLiveVoice();
       if (available && input.thread && threadKey) start(input.thread, threadKey);

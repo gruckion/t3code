@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import type { ProjectionStoreV2Shape } from "../orchestration-v2/ProjectionStore.ts";
 
 type Message = { id: string; text: string };
-type Reply = Message & { streaming?: boolean };
+type Reply = Message & { streaming?: boolean; afterMessageIds?: string[] };
 
 // Agent instructions, background wakes and scheduled work may also appear in the user role.
 function authoredByUser(
@@ -47,6 +47,9 @@ export function makeVoiceThread(
       );
       const replies: Reply[] = [];
       const allReplies: Reply[] = [];
+      // The issued message ID is the cursor, even if the reply predates the receipt.
+      // Queued runs can appear before an unrelated running turn finishes.
+      const preceding = new Map<string, string[]>();
       let lastUser: (Message & { replyIndex: number }) | undefined;
       for (const { item, visibility, sourceThreadId } of page.items) {
         if (
@@ -57,6 +60,11 @@ export function makeVoiceThread(
         )
           continue;
         if (item.type === "user_message" && authoredByUser(item)) {
+          if (item.runId && item.status === "completed") {
+            const ids = preceding.get(item.runId) ?? [];
+            ids.push(item.messageId);
+            preceding.set(item.runId, ids);
+          }
           lastUser = item.textOmitted
             ? undefined
             : { id: item.messageId, text: item.text, replyIndex: allReplies.length };
@@ -67,7 +75,10 @@ export function makeVoiceThread(
         if (!item.streaming && item.status !== "completed") continue;
         const text = item.type === "proposed_plan" ? item.markdown : item.text;
         if (!text.trim()) continue;
+        const afterMessageIds = item.runId ? preceding.get(item.runId) : undefined;
+        if (afterMessageIds && item.runId) preceding.delete(item.runId);
         const reply = {
+          ...(afterMessageIds ? { afterMessageIds } : {}),
           id: item.type === "proposed_plan" ? item.planId : item.messageId,
           text,
           streaming: item.streaming,

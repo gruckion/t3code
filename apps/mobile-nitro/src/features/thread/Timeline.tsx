@@ -430,6 +430,7 @@ const WORK_TOGGLE_ROW = {
   alignItems: "center",
   gap: 6,
 } as const;
+const WORK_NOTIFICATION_ROW = { ...WORK_TOGGLE_ROW, paddingTop: 4, paddingBottom: 4 } as const;
 const WORK_READ_OUTER = { flexDirection: "row", alignItems: "center" } as const;
 const WORK_READ_ROW = { ...WORK_TOGGLE_ROW, flex: 1 } as const;
 const ACTIVITY_GROUP_CONT = { paddingLeft: 20, paddingRight: 16, paddingBottom: 0 } as const;
@@ -1798,7 +1799,13 @@ const WorkRow = memo(function WorkRow(props: {
           },
         );
       }}
-      layout={readTarget !== null && readTitle ? WORK_READ_ROW : WORK_TOGGLE_ROW}
+      layout={
+        notifiedThreadId !== undefined
+          ? WORK_NOTIFICATION_ROW
+          : readTarget !== null && readTitle
+            ? WORK_READ_ROW
+            : WORK_TOGGLE_ROW
+      }
     >
       {row.live && !expanded ? (
         <ShimmerWorkContent

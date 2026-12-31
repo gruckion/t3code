@@ -58,7 +58,7 @@ export function voiceReadout() {
     return current;
   }
 
-  function enqueue(replies: readonly VoiceReply[], anchor = -1) {
+  function enqueue(replies: readonly VoiceReply[], anchor = -1, explicitWatch = true) {
     for (const [index, reply] of replies.entries()) {
       if (!reply.id || seen.has(reply.id)) continue;
       if (index <= anchor && !streaming.has(reply.id)) continue;
@@ -70,7 +70,7 @@ export function voiceReadout() {
       streaming.delete(reply.id);
       seen.add(reply.id);
       pending.push({ id: reply.id, text: reply.text });
-      if (watch === "next") {
+      if (explicitWatch && watch === "next") {
         watch = undefined;
         break;
       }
@@ -111,12 +111,14 @@ export function voiceReadout() {
       }
       watch = mode;
     },
-    update(snapshot: readonly VoiceReply[], ready = true) {
+    update(snapshot: readonly VoiceReply[], ready = true, handoffs: readonly VoiceReply[] = []) {
       if (watch) {
         // Replayed snapshots can include older history above the previous page.
         const anchor = snapshot.findLastIndex((reply) => seen.has(reply.id));
         enqueue(snapshot, anchor);
       }
+      // Share the seen IDs and interruption cursor without consuming a final-answer watch.
+      enqueue(handoffs, -1, false);
       return ready ? next() : undefined;
     },
     read(replies: readonly VoiceReply[]) {

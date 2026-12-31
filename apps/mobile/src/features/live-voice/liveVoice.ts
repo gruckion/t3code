@@ -12,18 +12,17 @@ import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 
 import { requireOptionalNativeModule } from "expo";
 import Constants from "expo-constants";
+import { createThinkingCuePlayer } from "./livePlayer";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
-import { makeMutable } from "react-native-reanimated";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { VOICE_WAVEFORM_SAMPLE_COUNT } from "../voice-input/voiceInputMetering";
 import { createVoiceRecordingPermission } from "../voice-input/voiceRecordingPermission";
 import {
   watchVoiceCallback,
@@ -36,6 +35,12 @@ const callAudio = requireOptionalNativeModule<
     setLiveVoiceAudio?: (enabled: boolean) => Promise<void>;
   }
 >("T3VoiceTranscription");
+const callbackModule =
+  typeof callAudio?.showVoiceCallback === "function" &&
+  typeof callAudio.endVoiceCallback === "function" &&
+  typeof callAudio.addListener === "function"
+    ? callAudio
+    : null;
 
 type ActiveLiveVoice = {
   readonly threadKey: string;
@@ -64,13 +69,6 @@ const OFF: LiveVoiceSnapshot = {
   error: null,
   interrupted: new Map(),
 };
-const SILENT_LEVELS: ReadonlyArray<number> = Array.from(
-  { length: VOICE_WAVEFORM_SAMPLE_COUNT },
-  () => 0,
-);
-
-/** Microphone level history for the Live bar's waveform. */
-export const liveVoiceLevels = makeMutable(SILENT_LEVELS);
 
 const notify = () => {
   for (const listener of listeners) listener();
@@ -92,21 +90,25 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
   if (!input.callback) clearVoiceCallback();
   let connected = false;
+  let callbackRequested = false;
   let restart: SubscribeRestart | undefined;
   let leave: (() => void) | undefined;
   // One voice at a time: a reply being read aloud would talk over the conversation.
   readAloudController.stop();
-  liveVoiceLevels.value = SILENT_LEVELS;
   const session = createRealtimeSession({
     ...(input.callback && { callback: true }),
     threadKey: input.threadKey,
     url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
+    ...(callbackModule && {
+      onCallbackRequest() {
+        if (!callbackModule || !connected || active !== entry) return false;
+        callbackRequested = true;
+        return true;
+      },
+    }),
     onListening() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    },
-    level(level) {
-      liveVoiceLevels.value = [...liveVoiceLevels.value.slice(1), level];
     },
     async connect(events, signal) {
       const permission = createVoiceRecordingPermission(() => {});
@@ -119,10 +121,15 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       if (signal.aborted) throw new Error("Cancelled");
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       const pc = new RTCPeerConnection({});
+      const cue = createThinkingCuePlayer();
       const close = () => {
         void callAudio?.setLiveVoiceAudio?.(false).catch(() => {});
-        pc.close();
-        stream.release();
+        try {
+          pc.close();
+          stream.release();
+        } finally {
+          cue.release();
+        }
       };
       try {
         let outputSilent = false;
@@ -156,6 +163,8 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         await pc.setLocalDescription(offer);
         return {
           offer: offer.sdp,
+          playThinkingCue: cue.playThinkingCue,
+          stopThinkingCue: cue.stopThinkingCue,
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
           mute: (muted) => {
             for (const t of stream.getAudioTracks()) t.enabled = !muted;
@@ -181,7 +190,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     if (snapshot.state === "listening" && !connected) {
       connected = true;
       const config = Constants.expoConfig;
-      if (config?.ios?.bundleIdentifier === "com.gruckion.t3code" && callAudio?.showVoiceCallback) {
+      if (config?.ios?.bundleIdentifier === "com.gruckion.t3code" && callbackModule) {
         leave = listenForMineRestart(config.updates?.url, input.environmentId, (subscribe) => {
           if (active !== entry) return;
           restart = subscribe;
@@ -208,14 +217,14 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     release: () => {
       appState.remove();
       unsubscribe();
-      liveVoiceLevels.value = SILENT_LEVELS;
       clearVoiceCallback();
-      if (connected && typeof callAudio?.showVoiceCallback === "function") {
+      if (connected && callbackModule) {
         callback = {
           restarting: Boolean(restart),
           threadKey: input.threadKey,
           clear: watchVoiceCallback({
-            native: callAudio,
+            native: callbackModule,
+            requested: callbackRequested,
             ...(restart && { restart }),
             uuid: randomUUID,
             subscribeThread: input.subscribeThread,

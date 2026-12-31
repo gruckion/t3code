@@ -112,7 +112,20 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         () => report("deviceChange"),
         options,
       );
+      let cue: HTMLAudioElement | undefined;
+      const stopThinkingCue = () => cue?.pause();
+      player.addEventListener(
+        "volumechange",
+        () => {
+          if (player.muted) stopThinkingCue();
+        },
+        options,
+      );
       const close = () => {
+        if (cue) {
+          cue.pause();
+          URL.revokeObjectURL(cue.src);
+        }
         monitoring.abort();
         clearInterval(timer);
         pc.close();
@@ -142,6 +155,14 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         await pc.setLocalDescription(offer);
         return {
           offer: offer.sdp,
+          playThinkingCue(wav) {
+            if (player.muted || player.paused || !player.srcObject) return;
+            cue ??= new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
+            cue.volume = player.volume;
+            cue.currentTime = 0;
+            void cue.play().catch(() => {});
+          },
+          stopThinkingCue,
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
           mute: (muted) => {
             for (const t of stream.getAudioTracks()) t.enabled = !muted;

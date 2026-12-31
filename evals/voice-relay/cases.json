@@ -365,7 +365,7 @@
     "history": [],
     "replies": ["The build is compiling."],
     "sends": 1,
-    "results": ["watch_next", "requested"],
+    "results": ["handoff_watch", "requested"],
     "message": ["estimate|ETA"],
     "notSpoken": [
       "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now",
@@ -374,5 +374,32 @@
     ],
     "update": "The revised estimate is ten minutes.",
     "spoken": ["ten minutes|10 minutes"]
+  },
+  {
+    "id": "auto-handoff",
+    "source": "Deployment steer received a reply that was only heard after a manual lookup",
+    "say": "Tell the main thread to deploy the callback update now if ready, and test it later.",
+    "history": [],
+    "replies": ["The old build is pending."],
+    "delivery": "steered",
+    "sends": 1,
+    "results": ["handoff_watch", "requested"],
+    "message": ["deploy", "test"],
+    "update": "The signed build is now on your phone.",
+    "quotes": ["The signed build is now on your phone"],
+    "notSpoken": [
+      "old build|couldn.t|unable|I.ll ask|unconfirmed|tell the main thread|deploy the callback"
+    ]
+  },
+  {
+    "id": "timed-callback",
+    "source": "The caller requested a five-second callback measured from hang-up while work was still running.",
+    "say": "Please call me back five seconds after I hang up. Don't wait for the main thread to finish.",
+    "history": [],
+    "sends": 0,
+    "tools": ["callback_after_hangup"],
+    "results": ["confirmed"],
+    "spoken": ["five seconds|5 seconds"],
+    "notSpoken": ["when the thread|once it finishes|I.ll ask|I can.t"]
   }
 ]

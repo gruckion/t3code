@@ -25,5 +25,5 @@ export {
   type SendVoiceMessage,
   type VoiceDelivery,
 } from "./realtime.ts";
-export { subscribeVoiceMessages, voiceMessages } from "./transcript.ts";
+export { fetchVoiceTranscript, subscribeVoiceMessages, voiceMessages } from "./transcript.ts";
 export { createVoiceAudioStats } from "./audioStats.ts";

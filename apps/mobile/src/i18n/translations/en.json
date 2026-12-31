@@ -28520,10 +28520,7 @@
   "257f65098e6395eb": "The microphone stopped.",
   "7777229329a92acb": "Mute microphone",
   "11ca147c32d60cdb": "Live voice",
-  "5ef045c34696e2d2": "thinking…",
-  "a3435d5c197c7985": "No activity yet.",
-  "8e87a705b94895b2": "Running",
-  "19b5de43dfdebc14": "Tool",
+  "c934da5324458f35": "Thinking…",
   "4e6f7b8a383477e2": "Collapses the threads in review.",
   "db6a283902ee7d3f": [
     [
@@ -28549,7 +28546,6 @@
   "83d2120a7dbf7e78": "Shows every mod status line",
   "60869027ab815a98": "Allow microphone access to use Live voice.",
   "027122edb0efe04d": "Yesterday",
-  "30b1cadb81e203a5": "Speaking…",
   "364701b449086907": "Expand message",
   "57bd94f6f6554806": "Compact rows",
   "ab119723b91845a3": [
@@ -28567,12 +28563,10 @@
   "ceae41362a55fcb5": "Show on rows",
   "20f2f6bf5c95da65": "Mod status",
   "7656de20fdc1dabd": "Live voice is not available here.",
-  "ef84de1d6d09d9da": "Muted",
   "fcdb8acf1020c425": "Last 13 weeks",
   "7edc0db39bb8539c": "Start Live voice",
   "333462e0353dd2eb": "Today",
   "9c1c3b2fbd2fabfd": "Remove from review",
-  "00305f5d8de99b40": "Listening…",
   "88c19bf6bc028943": [
     [
       "working"
@@ -28586,7 +28580,6 @@
   "6f7afa24cd7fc7c1": "Thread activity",
   "29117ffa9a329f69": "Panes",
   "736b5d324bb50d80": "Status text",
-  "afaf5d1cdbbb7e0e": "Getting the live voice model ready…",
   "717b86261d0e7b62": "ticket",
   "5dffebcef78e85e0": "Last week",
   "4fd2650e76e97386": "Transcribing",

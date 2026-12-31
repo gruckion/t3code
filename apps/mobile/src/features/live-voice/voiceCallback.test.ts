@@ -39,7 +39,10 @@ function snapshot(status: string, item?: Record<string, unknown>, blocking = tru
   } as unknown as EnvironmentThread;
 }
 
-function phone(initial = snapshot("running"), restart?: (ready: () => void) => () => void) {
+function phone(
+  initial = snapshot("running"),
+  options: { requested?: boolean; restart?: (ready: () => void) => () => void } = {},
+) {
   vi.useFakeTimers();
   let update: ((thread: EnvironmentThread | null) => void) | undefined;
   let listener: ((event: CallbackEvent) => void) | undefined;
@@ -62,7 +65,7 @@ function phone(initial = snapshot("running"), restart?: (ready: () => void) => (
       },
     },
     uuid: () => "abc",
-    ...(restart && { restart }),
+    ...options,
     subscribeThread: (receive) => {
       update = receive;
       receive(initial);
@@ -88,6 +91,28 @@ function phone(initial = snapshot("running"), restart?: (ready: () => void) => (
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("rings once five seconds after hang-up when requested, even if a reply arrives", () => {
+  const call = phone(undefined, { requested: true });
+  vi.advanceTimersByTime(3000);
+  call.send(snapshot("completed", {}));
+  vi.advanceTimersByTime(1999);
+  expect(call.show).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(call.show).toHaveBeenCalledExactlyOnceWith("abc");
+  call.event("end");
+  call.send(snapshot("failed"));
+  vi.advanceTimersByTime(5000);
+  expect(call.show).toHaveBeenCalledOnce();
+});
+
+it("cancels a requested callback right up to the five-second deadline", () => {
+  const call = phone(undefined, { requested: true });
+  vi.advanceTimersByTime(4999);
+  call.clear();
+  vi.advanceTimersByTime(5000);
+  expect(call.show).not.toHaveBeenCalled();
 });
 
 it("seeds old replies and waits for five stable seconds after the latest change", () => {
@@ -214,10 +239,10 @@ it("never retries a failed CallKit presentation", async () => {
   expect(call.answer).not.toHaveBeenCalled();
 });
 
-it("ignores replies and failures during a Mac restart and rings once as soon as it is ready", () => {
+it("waits for a restarting Mac even if a callback was requested or a reply arrives", () => {
   const cancel = vi.fn();
   const restart = vi.fn<(ready: () => void) => () => void>(() => cancel);
-  const call = phone(undefined, restart);
+  const call = phone(undefined, { restart, requested: true });
   call.send(snapshot("completed", {}));
   vi.advanceTimersByTime(5000);
   call.send(snapshot("failed"));
@@ -243,7 +268,7 @@ it("ignores replies and failures during a Mac restart and rings once as soon as 
 it("ignores a late restart signal after leaving the thread", () => {
   const cancel = vi.fn();
   const restart = vi.fn<(ready: () => void) => () => void>(() => cancel);
-  const call = phone(undefined, restart);
+  const call = phone(undefined, { restart });
   call.clear();
   expect(cancel).toHaveBeenCalledOnce();
   restart.mock.calls[0]![0]();
@@ -252,9 +277,11 @@ it("ignores a late restart signal after leaving the thread", () => {
 
 it("releases the restart subscription even when the Mac is already ready", () => {
   const cancel = vi.fn();
-  const call = phone(undefined, (ready) => {
-    ready();
-    return cancel;
+  const call = phone(undefined, {
+    restart(ready) {
+      ready();
+      return cancel;
+    },
   });
   expect(cancel).toHaveBeenCalledOnce();
   expect(call.show).toHaveBeenCalledOnce();

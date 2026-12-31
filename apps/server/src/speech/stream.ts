@@ -140,6 +140,19 @@ export const runSpeechSocket = Effect.fn("speech.runSocket")(function* (
   yield* Effect.raceFirst(read, idle).pipe(Effect.ignore);
 });
 
+export const sendVoiceHistory = Effect.fn("speech.sendVoiceHistory")(function* (
+  socket: Socket.Socket,
+  items: ReadonlyArray<import("./voiceHistory.ts").VoiceTurn>,
+) {
+  const writer = yield* socket.writer;
+  // Acquiring the reader opens the socket even though history needs no input.
+  yield* socket.reader;
+  yield* writer.write(
+    yield* encodeSnapshot({ type: "history", protocol: 2, items }).pipe(Effect.orDie),
+  );
+  yield* writer.write(new Socket.CloseEvent(1000));
+});
+
 export const speechStreamRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
@@ -164,7 +177,9 @@ export const speechStreamRouteLayer = Layer.unwrap(
         const query = new URL(request.url, "http://localhost").searchParams;
         const realtime = query.get("mode") === "conversation";
         const supportsControls = query.get("voiceControls") === "1";
-        const id = realtime ? query.get("threadId") : null;
+        const historyOnly = query.get("mode") === "voice-history";
+        const id = realtime || historyOnly ? query.get("threadId") : null;
+        if (historyOnly && !id) return HttpServerResponse.empty({ status: 400 });
         if (
           id &&
           (!/^[a-zA-Z0-9_.:-]{1,160}$/.test(id) ||
@@ -175,6 +190,9 @@ export const speechStreamRouteLayer = Layer.unwrap(
         const socket = yield* request.upgrade;
         yield* Effect.scoped(
           Effect.gen(function* () {
+            if (historyOnly && id) {
+              return yield* sendVoiceHistory(socket, voiceHistory(stateDir, id).restore());
+            }
             if (!realtime) return yield* runSpeechSocket(socket, speech);
             if (!id) return yield* runRealtimeSocket(socket, undefined, supportsControls);
             const threadId = ThreadId.make(id);
@@ -246,6 +264,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
               socket,
               {
                 model: "gpt-6.3-astra",
+                timedCallback: query.get("timedCallback") === "1",
                 instructions: voiceInstructions(snapshot, fullAccess),
                 history,
                 initialItems: history.read(),

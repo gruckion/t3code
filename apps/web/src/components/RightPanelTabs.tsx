@@ -68,7 +68,7 @@ import {
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
-import { ASTRA_PANEL_TITLE, isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -683,8 +683,6 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
-    case "astra":
-      return ASTRA_PANEL_TITLE;
     case "subagents":
       return resolve(msg("Subagents"));
     case "issue":
@@ -809,7 +807,6 @@ function SurfaceIcon({
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
-    case "astra":
     case "linked-thread":
       return <MessagesSquare className="size-3 shrink-0" />;
     case "mod-pane":

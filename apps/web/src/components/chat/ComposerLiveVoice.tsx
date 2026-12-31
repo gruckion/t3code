@@ -1,5 +1,7 @@
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { fetchVoiceTranscript } from "@t3tools/client-runtime/live-voice";
+import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -19,6 +21,7 @@ import {
   stopLiveVoice,
   liveVoiceThreadKey,
 } from "../../speech/liveVoice";
+import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { DEFAULT_INTERACTION_MODE } from "../../types";
@@ -129,6 +132,12 @@ export function useComposerLiveVoice(input: {
 
   return {
     start: available && !active ? start : undefined,
+    loadTranscript() {
+      if (!available || !prepared || liveVoiceThreadKey() === threadKey) return;
+      fetchVoiceTranscript(threadKey, (signal) =>
+        runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(prepared), { signal }),
+      );
+    },
     speakerMuted,
     toggleVoiceSpeaker,
     setLiveVoiceMuted,

@@ -185,6 +185,8 @@ async def call(case, instructions, audio, output):
                         if delivery == "failed"
                         else "The coding agent started a new turn with the message.",
                     }
+                elif event["tool"] == "callback_after_hangup":
+                    reply |= {"ok": True, "armed": True}
                 elif event["tool"] != "current_thread":
                     reply |= {"ok": False, "text": "Unavailable in this call."}
                 write(reply)

@@ -27,10 +27,12 @@ import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
-import { Button, contrastButtonColors } from "../ui/button";
+import { LiveVoiceButton } from "./ComposerVoiceControls";
+import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import type { LiveVoiceState } from "@t3tools/client-runtime/live-voice";
 import {
   alternateComposerDispatchAction,
   resolveComposerDispatchMode,
@@ -46,21 +48,11 @@ interface PendingActionState {
   isComplete: boolean;
 }
 
-export function VoiceWaveIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M3 10v4M9 3v18M15 7v10M21 10v4"
-        stroke="currentColor"
-        strokeWidth="2.7"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
 interface ComposerPrimaryActionsProps {
-  liveVoiceActive?: boolean;
+  liveVoiceState?: LiveVoiceState;
   onStartVoice?: (() => void) | undefined;
+  onStopVoice?: (() => void) | undefined;
+  onShowVoiceTranscript?: (() => void) | undefined;
   /** Footer controls (dictation) that always sit right before the primary button. */
   children?: ReactNode;
   compact: boolean;
@@ -196,12 +188,14 @@ function useStopPhase(input: {
   const noteSendClick = (event: ReactMouseEvent) => {
     sendPress.current = pointerPress(event);
   };
-  const clickStop = (event: ReactMouseEvent) => {
+  const repeatsSendClick = (event: ReactMouseEvent) => {
     const press = pointerPress(event);
-    if (press && sendPress.current && stopPressRepeatsSend(sendPress.current, press)) return;
-    requestStop(true);
+    return press && sendPress.current && stopPressRepeatsSend(sendPress.current, press);
   };
-  return [stopPhase, clickStop, noteSendClick] as const;
+  const clickStop = (event: ReactMouseEvent) => {
+    if (!repeatsSendClick(event)) requestStop(true);
+  };
+  return [stopPhase, clickStop, noteSendClick, repeatsSendClick] as const;
 }
 
 function StopGenerationButton({
@@ -325,8 +319,10 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canSteer = true,
   alternateShortcutLabel = null,
   stopShortcutLabel = null,
-  liveVoiceActive = false,
+  liveVoiceState = "off",
   onStartVoice,
+  onStopVoice,
+  onShowVoiceTranscript,
   voiceInputActive = false,
   isSendBusy,
   isSendHeld = false,
@@ -350,7 +346,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const gt = useGT();
   const m = useMessages();
   const formattingLocale = useFormattingLocale();
-  const [stopPhase, clickStop, noteSendClick] = useStopPhase({
+  const [stopPhase, clickStop, noteSendClick, repeatsSendClick] = useStopPhase({
     runId,
     canInterrupt,
     canOperateThread,
@@ -425,6 +421,19 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     </>
   );
 
+  const liveVoiceActive = liveVoiceState !== "off";
+  const renderLiveVoiceButton = (onPress: (() => void) | undefined) => (
+    <LiveVoiceButton
+      state={liveVoiceState}
+      onShowTranscript={onShowVoiceTranscript}
+      {...pointerFocusProps}
+      onClick={(event) => {
+        // It slides into the place of a Stop or Send that goes away.
+        if (stopPhase !== "landed" && !repeatsSendClick(event)) onPress?.();
+      }}
+    />
+  );
+
   if (pendingAction) {
     return (
       <div className={cn("flex items-center justify-end", compact ? "gap-1.5" : "gap-2")}>
@@ -453,6 +462,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           )
         ) : null}
         {children}
+        {liveVoiceActive ? renderLiveVoiceButton(onStopVoice) : null}
         <button
           type="submit"
           className={cn(messageActionPillClassName, "h-8 sm:h-7", compact ? "px-3" : "px-4")}
@@ -488,19 +498,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     );
   }
 
-  // During a call, End owns the empty Send slot. Keep Send, Resume and Stop reachable.
-  if (
-    liveVoiceActive &&
-    !canInterrupt &&
-    stopPhase !== "pending" &&
-    stopPhase !== "timedOut" &&
-    !hasSendableContent &&
-    !canResume &&
-    !isEditingQueuedMessage &&
-    !isSendHeld &&
-    !isSendBusy
-  )
-    return children;
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
 
   const compactTokens =
@@ -509,33 +506,31 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       : null;
   const compactsBeforeSend = compactTokens !== null && !keepFullHistory;
 
-  const talk =
-    !liveVoiceActive &&
-    onStartVoice &&
-    !hasSendableContent &&
-    !showResume &&
-    !isEditingQueuedMessage &&
-    !isSendHeld &&
-    !isSendBusy &&
+  const sendIsEmpty =
+    !hasSendableContent && !showResume && !isEditingQueuedMessage && !isSendHeld && !isSendBusy;
+  const canStartVoice =
+    onStartVoice !== undefined &&
+    sendIsEmpty &&
     !voiceInputActive &&
     !isPreparingWorktree &&
     !isSendDisabled &&
-    !isEnvironmentUnavailable
-      ? onStartVoice
-      : undefined;
-  const submitLabel = talk
-    ? gt`Start live voice`
-    : showResume
-      ? gt`Resume thread`
-      : isEditingQueuedMessage
-        ? gt`Update queued message`
-        : compactsBeforeSend
-          ? gt`Compact and send`
-          : isQueuing
-            ? gt`Queue message`
-            : isRunning
-              ? gt`Steer message`
-              : gt`Submit message`;
+    !isEnvironmentUnavailable;
+  const liveVoiceButton = liveVoiceActive
+    ? renderLiveVoiceButton(onStopVoice)
+    : canStartVoice
+      ? renderLiveVoiceButton(onStartVoice)
+      : null;
+  const submitLabel = showResume
+    ? gt`Resume thread`
+    : isEditingQueuedMessage
+      ? gt`Update queued message`
+      : compactsBeforeSend
+        ? gt`Compact and send`
+        : isQueuing
+          ? gt`Queue message`
+          : isRunning
+            ? gt`Steer message`
+            : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
     ? gt`Environment disconnected`
     : isSendHeld
@@ -557,26 +552,23 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       : alternateShortcutLabel
         ? gt`Click to queue, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to steer`
         : gt`Click to queue, ${{ modifier }}-click to steer`;
-  const submitTooltip = talk
-    ? submitLabel
-    : (submitStatus ??
-      (compactsBeforeSend
-        ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
-        : isRunning && !isEditingQueuedMessage && canSteer
-          ? dispatchTooltip
-          : submitLabel));
+  const submitTooltip =
+    submitStatus ??
+    (compactsBeforeSend
+      ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
+      : isRunning && !isEditingQueuedMessage && canSteer
+        ? dispatchTooltip
+        : submitLabel);
 
   const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButton = (
     <button
-      type={showResume || talk ? "button" : "submit"}
+      type={showResume ? "button" : "submit"}
       className={cn(
         "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
-        talk
-          ? contrastButtonColors
-          : stageBackdropVariant
-            ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
-            : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
+        stageBackdropVariant
+          ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
+          : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
       )}
       {...pointerFocusProps}
       ref={pointer === null ? undefined : watchModifier}
@@ -590,28 +582,25 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           return;
         }
         noteSendClick(event);
-        if (talk) talk();
-        else if (showResume) onResume?.();
+        if (showResume) onResume?.();
         else onSubmitMessage?.(event);
       }}
       disabled={
         isBusyOrHeld ||
         isSendDisabled ||
         isEnvironmentUnavailable ||
-        (!hasSendableContent && !showResume && !talk)
+        (!hasSendableContent && !showResume)
       }
       aria-label={submitStatus ?? submitLabel}
       aria-busy={isBusyOrHeld || undefined}
     >
-      {!talk && stageBackdropVariant ? (
+      {stageBackdropVariant ? (
         <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
           <StageBackdropButtonArt variant={stageBackdropVariant} />
         </span>
       ) : null}
       {isBusyOrHeld ? (
         <Spinner size="sm" aria-hidden="true" />
-      ) : talk ? (
-        <VoiceWaveIcon />
       ) : showResume ? (
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
@@ -634,12 +623,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     </button>
   );
 
-  const submit = (
-    <Tooltip key="submit">
-      <TooltipTrigger render={<span className="inline-flex" />}>{sendButton}</TooltipTrigger>
-      <TooltipPopup>{submitTooltip}</TooltipPopup>
-    </Tooltip>
-  );
+  // Live voice owns the empty Send slot and sits beside a Send that has something to do.
+  const submit =
+    liveVoiceButton && sendIsEmpty ? null : (
+      <Tooltip key="submit">
+        <TooltipTrigger render={<span className="inline-flex" />}>{sendButton}</TooltipTrigger>
+        <TooltipPopup>{submitTooltip}</TooltipPopup>
+      </Tooltip>
+    );
   if (
     (canInterrupt || stopPhase === "pending" || stopPhase === "timedOut") &&
     !hasSendableContent &&
@@ -648,8 +639,11 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   ) {
     return (
       <>
-        {children}
-        {talk ? submit : null}
+        {/* Nested like the return below, so a starting or ending turn never remounts Live voice. */}
+        <>
+          {children}
+          {liveVoiceButton}
+        </>
         {renderStopGenerationButton(false)}
       </>
     );
@@ -659,6 +653,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     return withStopButton(
       <>
         {children}
+        {liveVoiceButton}
         {submit}
       </>,
     );
@@ -700,6 +695,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <span className="text-muted-foreground">{compactTokens}</span>
       </SharedTooltipTrigger>
       {children}
+      {liveVoiceButton}
       {submit}
     </div>,
   );

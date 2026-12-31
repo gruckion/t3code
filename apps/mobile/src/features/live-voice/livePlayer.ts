@@ -1,4 +1,5 @@
 import type { LiveVoiceClip, LiveVoicePlayer } from "@t3tools/client-runtime/live-voice";
+import * as Base64 from "effect/encoding/Base64";
 import { createAudioPlayer, type AudioPlayer } from "expo-audio";
 import { disposeAudioPlayer, pauseAudioPlayer } from "../../lib/audioSession";
 
@@ -59,6 +60,45 @@ export function createLivePlayer(): LiveVoicePlayer {
       return () => {
         listeners.delete(listener);
       };
+    },
+  };
+}
+
+// WebRTC owns the route and session. Keep one player until the call closes: releasing
+// the last Expo session keeper between cues can deactivate the shared iOS session.
+export function createThinkingCuePlayer() {
+  let player: AudioPlayer | undefined;
+  let request = 0;
+  return {
+    async playThinkingCue(wav: Uint8Array<ArrayBuffer>) {
+      const current = ++request;
+      try {
+        if (!player) {
+          player = createAudioPlayer(`data:audio/wav;base64,${Base64.encode(wav)}`, {
+            keepAudioSessionActive: true,
+            allowsExternalPlayback: false,
+          });
+        } else {
+          await player.seekTo(0);
+          if (current !== request) return;
+        }
+        player.play();
+      } catch {
+        // A failed cue must never interrupt the call.
+      }
+    },
+    stopThinkingCue() {
+      request++;
+      try {
+        player?.pause(false);
+      } catch {}
+    },
+    release() {
+      request++;
+      try {
+        player?.release();
+      } catch {}
+      player = undefined;
     },
   };
 }

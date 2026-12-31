@@ -13,6 +13,7 @@ function startHost(
   supportsControls = true,
   lookupDelivery?: import("./codexVoice.ts").VoiceCompanion["lookupDelivery"],
   voiceThread?: import("./codexVoice.ts").VoiceCompanion["voiceThread"],
+  timedCallback = false,
 ) {
   const stdin = new NodeStream.PassThrough();
   const stdout = new NodeStream.PassThrough();
@@ -36,6 +37,7 @@ function startHost(
     emit,
     {
       model: "test",
+      timedCallback,
       instructions: "",
       initialItems: [],
       tools: { servers: [], disabledSkills: [], fingerprint: "" },
@@ -339,4 +341,101 @@ it("announces a callback update only after the client has answered and is listen
     role: "developer",
     text: expect.stringContaining(reply.text),
   });
+});
+
+it.each([
+  "steered",
+  "queued",
+  "started",
+  "failed",
+  "unconfirmed",
+  "cancelled",
+  "watch_each",
+  "watch_later",
+])(
+  "speaks only the matching handoff reply once, respecting %s delivery and explicit watches",
+  async (mode) => {
+    vi.useFakeTimers();
+    const replies: Array<{
+      id: string;
+      text: string;
+      streaming?: boolean;
+      afterMessageIds?: string[];
+    }> = [{ id: "old", text: "Stale answer" }];
+    const { call, result, emit, writes } = startHost(true, undefined, {
+      snapshot: async () => ({
+        threadId: ThreadId.make("bound"),
+        running: true,
+        awaitingApproval: false,
+        allReplies: replies,
+        replies: [],
+      }),
+      lookup: async () => undefined,
+    });
+    if (mode === "watch_each") {
+      call("read_thread", { action: "watch_each" }, 9);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    call("send_to_agent", {
+      message: "Deploy now and test later",
+      mode: mode === "queued" ? "queue" : "auto",
+    });
+    const id = emit.mock.calls.at(-1)?.[0].messageId;
+    expect.assert(id);
+    const reply = { id: "fresh", text: "Deployment is underway.", afterMessageIds: [id] };
+    if (mode === "steered") replies.push(reply);
+    result({
+      ok: mode !== "failed",
+      delivery:
+        mode === "watch_each" || mode === "cancelled" || mode === "watch_later" ? "steered" : mode,
+      queuedRunId: "queued",
+      text: "Receipt",
+    });
+    if (mode === "cancelled") call("read_thread", { action: "cancel" }, 11);
+    if (mode === "watch_later") {
+      call("read_thread", { action: "watch_next" }, 11);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    if (mode !== "steered") {
+      if (mode !== "watch_each")
+        replies.push({ id: "wrong", text: "Other answer", afterMessageIds: ["someone-else"] });
+      replies.push({ ...reply, streaming: true });
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(writes.filter((w) => w.method === "thread/realtime/appendText")).toHaveLength(0);
+      replies[replies.length - 1] = reply;
+    }
+    await vi.advanceTimersByTimeAsync(8000);
+    const spoken = writes.filter((w) => w.method === "thread/realtime/appendText");
+    if (mode === "failed" || mode === "cancelled") expect(spoken).toHaveLength(0);
+    else {
+      expect(spoken).toHaveLength(1);
+      expect(spoken[0]?.params).toMatchObject({ text: expect.stringContaining(reply.text) });
+    }
+    expect(emit).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("arms a five-second callback only on a capable phone and only with explicit confirmation", () => {
+  expect(startHost().tools).not.toContain("callback_after_hangup");
+  const phone = startHost(true, undefined, undefined, true);
+  expect(phone.tools).toContain("callback_after_hangup");
+  phone.call("callback_after_hangup");
+  expect(phone.emit).toHaveBeenCalledWith(
+    expect.objectContaining({ tool: "callback_after_hangup" }),
+  );
+  phone.result({ ok: true, ended: true });
+  expect(phone.writes.at(-1)?.result?.success).toBe(false);
+  phone.call("callback_after_hangup", {}, 11);
+  phone.result({ callId: "call-11", ok: true, armed: true });
+  expect(phone.writes.at(-1)?.result?.success).toBe(true);
+  expect(phone.emit).toHaveBeenCalledTimes(2);
+});
+
+it("does not claim an unanswered callback request succeeded", () => {
+  vi.useFakeTimers();
+  const phone = startHost(true, undefined, undefined, true);
+  phone.call("callback_after_hangup");
+  vi.advanceTimersByTime(5000);
+  phone.result({ ok: true, armed: true });
+  expect(phone.writes).toMatchObject([{ id: 10, result: { success: false } }]);
 });

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/t
 import { createRealtimeSession, type VoiceEvents } from "./realtime.ts";
 import { voiceMessages } from "./transcript.ts";
 
-async function start(threadKey: string) {
+async function start(threadKey: string, onCallbackRequest?: () => boolean) {
   const sent: unknown[] = [];
   let socket!: Socket;
   class Socket {
@@ -31,12 +31,15 @@ async function start(threadKey: string) {
     answer: vi.fn(async () => {}),
     mute: vi.fn(),
     silenceOutput: vi.fn(),
+    playThinkingCue: vi.fn(),
+    stopThinkingCue: vi.fn(),
     close: vi.fn(),
   };
   const send = vi.fn();
   let events!: VoiceEvents;
   const onListening = vi.fn();
   const session = createRealtimeSession({
+    ...(onCallbackRequest && { onCallbackRequest }),
     onListening,
     threadKey,
     connect: async (handlers) => {
@@ -143,6 +146,76 @@ describe("createRealtimeSession", () => {
     stopped.events.connected();
     stopped.events.data(JSON.stringify({ type: "session.started" }));
     expect(stopped.onListening).not.toHaveBeenCalled();
+  });
+
+  it("plays one spaced cue at a time only during quiet investigations, even with the mic muted", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const live = await start("env:thinking");
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const play = live.peer.playThinkingCue;
+    live.receive({ type: "investigating", active: true });
+    vi.advanceTimersByTime(2000);
+    expect(play).not.toHaveBeenCalled();
+    live.events.connected();
+    data({ type: "session.started" });
+    vi.advanceTimersByTime(500);
+    live.receive({ type: "investigating", active: true });
+    vi.advanceTimersByTime(1000);
+    expect(play).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(5000);
+    expect(play).toHaveBeenCalledTimes(2);
+
+    const turn = { id: "answer", role: "assistant" };
+    data({ type: "turn.created", turn });
+    expect(live.peer.stopThinkingCue).toHaveBeenCalledOnce();
+    live.session.setMuted(true);
+    data({ type: "output_transcript.added" });
+    vi.advanceTimersByTime(8000);
+    expect(play).toHaveBeenCalledTimes(2);
+    data({ type: "output_audio_buffer.started" });
+    data({ type: "turn.done", turn });
+    vi.advanceTimersByTime(3000);
+    expect(play).toHaveBeenCalledTimes(2);
+    data({ type: "output_audio_buffer.stopped" });
+    vi.advanceTimersByTime(1000);
+    expect(play).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(500);
+    expect(play).toHaveBeenCalledTimes(3);
+    data({ type: "output_transcript.added" });
+    expect(live.peer.stopThinkingCue).toHaveBeenCalledTimes(2);
+    live.receive({ type: "investigating", active: false });
+    vi.advanceTimersByTime(8000);
+    expect(play).toHaveBeenCalledTimes(3);
+  });
+
+  it("cancels the cue on stop speech, delegation cancellation and hang-up", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const live = await start("env:quiet");
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    live.events.connected();
+    data({ type: "session.started" });
+    data({ type: "delegation.created" });
+    vi.advanceTimersByTime(1500);
+    expect(live.peer.playThinkingCue).toHaveBeenCalledOnce();
+    data({ type: "input_transcript.added", item: { text: "stop speaking" } });
+    expect(live.peer.stopThinkingCue).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(8000);
+    expect(live.peer.playThinkingCue).toHaveBeenCalledOnce();
+    data({ type: "turn.done", turn: { role: "user", id: "next", transcript: "Any news?" } });
+    vi.advanceTimersByTime(1500);
+    expect(live.peer.playThinkingCue).toHaveBeenCalledTimes(2);
+    data({ type: "delegation.cancelled" });
+    expect(live.peer.stopThinkingCue).toHaveBeenCalledTimes(2);
+    data({ type: "delegation.created" });
+    live.session.stop();
+    vi.advanceTimersByTime(8000);
+    expect(live.peer.playThinkingCue).toHaveBeenCalledTimes(2);
   });
 
   it("reports only correlated voice receipts to a supporting host", async () => {
@@ -366,3 +439,19 @@ describe("createRealtimeSession", () => {
     expect(live.sent.slice(1)).toEqual([{ type: "audio", metrics }]);
   });
 });
+
+it.each([true, false])(
+  "acknowledges only armed callbacks, without sending or disconnecting (armed=%s)",
+  async (armed) => {
+    const arm = vi.fn(() => armed);
+    const phone = await start("env:callback", arm);
+    expect(new URL(phone.socket.url).searchParams.get("timedCallback")).toBe("1");
+    const request = { type: "tool", tool: "callback_after_hangup", callId: "cb" };
+    phone.receive(request);
+    phone.receive(request);
+    expect(arm).toHaveBeenCalledTimes(1);
+    expect(phone.sent.at(-1)).toMatchObject({ type: "result", callId: "cb", ok: armed, armed });
+    expect(phone.send).not.toHaveBeenCalled();
+    expect(phone.peer.close).not.toHaveBeenCalled();
+  },
+);

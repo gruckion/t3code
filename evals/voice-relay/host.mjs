@@ -23,10 +23,15 @@ const voiceThread = saved && {
   }),
   lookup: async () => undefined,
 };
+const sent = new Map();
 const host = openVoiceHost(
-  (event) => console.log(JSON.stringify(event)),
+  (event) => {
+    if (event.tool === "send_to_agent" && event.messageId) sent.set(event.callId, event.messageId);
+    console.log(JSON.stringify(event));
+  },
   {
     model: "gpt-6.3-astra",
+    timedCallback: true,
     instructions: voiceInstructions(
       JSON.stringify({ title: "Private update feed" }),
       true,
@@ -40,6 +45,7 @@ const host = openVoiceHost(
           }).trim(),
         }
       : {}),
+    editQueue: async () => "denied",
     initialItems: history,
     history: {
       append() {},
@@ -58,7 +64,10 @@ const lines = NodeReadline.createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   const message = JSON.parse(line);
   if (message.tool === "send_to_agent" && message.ok && saved && update) {
-    setTimeout(() => saved.push({ id: "fresh", text: update }), 3000).unref();
+    setTimeout(
+      () => saved.push({ id: "fresh", text: update, afterMessageIds: [sent.get(message.callId)] }),
+      3000,
+    ).unref();
   }
   // The probe asks for thread text by tool, so the fixture stays in one place.
   host.receive(

@@ -28386,7 +28386,6 @@
   "d28eacd5eb3629e3": "Live-Sprache beenden",
   "4769c235c76735d8": "No panes open",
   "49bcc0eedde47865": "Kurzes Ticket",
-  "ef84de1d6d09d9da": "Stummgeschaltet",
   "04e12c095de320ac": "kompakt",
   "5dffebcef78e85e0": "Letzte Woche",
   "83d2120a7dbf7e78": "Shows every mod status line",
@@ -28425,7 +28424,6 @@
       }
     ]
   ],
-  "afaf5d1cdbbb7e0e": "Das Live-Sprachmodell wird vorbereitet…",
   "29117ffa9a329f69": "Panes",
   "717b86261d0e7b62": "Ticket",
   "88c19bf6bc028943": [
@@ -28441,14 +28439,10 @@
   "49159ab710d120ab": "Eine andere App oder Aufnahme hat das Mikrofon übernommen.",
   "1a0a88adffb2d796": "Review-Status konnte nicht aktualisiert werden",
   "333462e0353dd2eb": "Heute",
-  "00305f5d8de99b40": "Hört zu…",
   "fcdb8acf1020c425": "Letzte 13 Wochen",
   "7777229329a92acb": "Mikrofon stummschalten",
   "11ca147c32d60cdb": "Sprachchat",
-  "5ef045c34696e2d2": "denkt nach…",
-  "a3435d5c197c7985": "Noch keine Aktivität.",
-  "8e87a705b94895b2": "Läuft",
-  "19b5de43dfdebc14": "Tool",
+  "c934da5324458f35": "Denkt nach…",
   "239e02315a53e240": "Nachricht",
   "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
   "7edc0db39bb8539c": "Live-Sprache starten",
@@ -28488,7 +28482,6 @@
     ]
   ],
   "5adb9cf5be45891e": "Klappt die Threads in Review aus.",
-  "30b1cadb81e203a5": "Spricht…",
   "4e6f7b8a383477e2": "Klappt die Threads in Review ein.",
   "241327f5c68f1dbf": [
     [

@@ -1,3 +1,4 @@
+import type { LiveVoiceState } from "@t3tools/client-runtime/live-voice";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
@@ -221,8 +222,10 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
   sendDisabledReason: string | null;
   isEnvironmentUnavailable: boolean;
   hasSendableContent: boolean;
-  liveVoiceActive: boolean;
+  liveVoiceState: LiveVoiceState;
   onStartVoice?: (() => void) | undefined;
+  onStopVoice: () => void;
+  onShowVoiceTranscript?: (() => void) | undefined;
   canResume: boolean;
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage: boolean;
@@ -256,8 +259,10 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         isEnvironmentUnavailable={props.isEnvironmentUnavailable}
         isPreparingWorktree={props.isPreparingWorktree}
         hasSendableContent={props.hasSendableContent}
-        liveVoiceActive={props.liveVoiceActive}
+        liveVoiceState={props.liveVoiceState}
         onStartVoice={props.onStartVoice}
+        onStopVoice={props.onStopVoice}
+        onShowVoiceTranscript={props.onShowVoiceTranscript}
         canResume={props.canResume}
         preserveComposerFocusOnPointerDown={props.preserveComposerFocusOnPointerDown ?? false}
         isEditingQueuedMessage={props.isEditingQueuedMessage}

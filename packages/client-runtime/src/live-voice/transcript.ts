@@ -1,5 +1,27 @@
+// oxlint-disable effecttsgo/global-timers -- The history socket owns its response deadline in web and React Native.
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { MessageId } from "@t3tools/contracts/baseSchemas";
+
+import { parseScopedThreadKey } from "../environment/scoped.ts";
+
+const VoiceTurn = Schema.Struct({
+  role: Schema.Literals(["user", "assistant"]),
+  text: Schema.String,
+  id: Schema.optionalKey(Schema.String),
+  createdAt: Schema.optionalKey(Schema.String),
+  interrupted: Schema.optionalKey(Schema.Boolean),
+});
+const decodeHistory = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      type: Schema.Literal("history"),
+      protocol: Schema.Literal(2),
+      items: Schema.Array(VoiceTurn),
+    }),
+  ),
+);
 
 type VoiceMessage = {
   readonly id: MessageId;
@@ -28,7 +50,54 @@ export function voiceMessages(threadKey: string) {
   return histories.get(threadKey) ?? empty;
 }
 
+const pendingHistory = new Map<string, () => void>();
+
+/** Read saved turns without opening a live session. Offline and older hosts leave the cache intact. */
+export function fetchVoiceTranscript(
+  threadKey: string,
+  url: (signal: AbortSignal) => Promise<string>,
+) {
+  const ref = parseScopedThreadKey(threadKey);
+  const cached = voiceMessages(threadKey);
+  if (!ref || cached.some((message) => message.streaming)) return;
+
+  const transcript = createVoiceTranscript(threadKey);
+  const controller = new AbortController();
+  const { signal } = controller;
+  let socket: WebSocket | undefined;
+  const timer = setTimeout(finish, 10_000);
+  function finish() {
+    if (signal.aborted) return;
+    pendingHistory.delete(threadKey);
+    clearTimeout(timer);
+    controller.abort();
+    socket?.close();
+  }
+  pendingHistory.set(threadKey, finish);
+
+  async function connect(threadId: string) {
+    const endpoint = new URL(await url(signal));
+    if (signal.aborted) return;
+    endpoint.searchParams.set("mode", "voice-history");
+    endpoint.searchParams.set("threadId", threadId);
+    socket = new WebSocket(endpoint.toString());
+    socket.onerror = socket.onclose = finish;
+    socket.onmessage = ({ data }) => {
+      if (signal.aborted) return;
+      finish();
+      if (voiceMessages(threadKey) !== cached) return;
+      const history = decodeHistory(data);
+      if (Option.isSome(history) && history.value.items.length >= cached.length) {
+        transcript.restore(history.value.items);
+      }
+    };
+  }
+  void connect(ref.threadId).catch(finish);
+}
+
 export function createVoiceTranscript(threadKey: string) {
+  // A new call owns the transcript even before its first turn arrives.
+  pendingHistory.get(threadKey)?.();
   function publish(messages: readonly VoiceMessage[]) {
     histories.delete(threadKey);
     histories.set(threadKey, messages.slice(-200));
@@ -36,15 +105,7 @@ export function createVoiceTranscript(threadKey: string) {
     for (const listener of listeners) listener();
   }
   return {
-    restore(
-      items: readonly {
-        role: "user" | "assistant";
-        text: string;
-        id?: string;
-        createdAt?: string;
-        interrupted?: boolean;
-      }[],
-    ) {
+    restore(items: readonly (typeof VoiceTurn.Type)[]) {
       const now = DateTime.formatIso(DateTime.nowUnsafe());
       publish(
         items.map(({ role, text, id, createdAt, interrupted }, index) => ({

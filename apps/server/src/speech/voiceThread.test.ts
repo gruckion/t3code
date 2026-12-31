@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { MessageId, PlanId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { MessageId, PlanId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2ThreadShell,
@@ -146,4 +146,21 @@ describe("voice thread source", () => {
       markdown,
     ]);
   });
+});
+
+it("binds the first spoken reply to the right user message even across interleaved runs", async () => {
+  const runId = RunId.make("target");
+  const snap = await source([
+    { ...reply("prior", "Earlier."), runId },
+    { ...user, runId },
+    { ...reply("other", "Wrong run."), runId: RunId.make("other") },
+    { ...reply("note", "Deploying."), runId, phase: "commentary" },
+    { ...reply("final", "Done."), runId },
+  ]).snapshot();
+  expect(snap.allReplies.map((r) => r.afterMessageIds)).toEqual([
+    undefined,
+    undefined,
+    ["ota"],
+    undefined,
+  ]);
 });

@@ -28564,7 +28564,6 @@
       "number"
     ]
   ],
-  "ef84de1d6d09d9da": "Silenciado",
   "da2d76003ad10b3a": "Ocultar ticket no título",
   "49bcc0eedde47865": "Ticket curto",
   "f78565db1bae9fbb": "Agrupar por data",
@@ -28625,13 +28624,9 @@
   "fcdb8acf1020c425": "Últimas 13 semanas",
   "4e6f7b8a383477e2": "Recolhe as threads em revisão.",
   "4ff600596266cb84": "Opções de exibição da lista de threads",
-  "afaf5d1cdbbb7e0e": "Preparando o modelo de voz ao vivo…",
   "7777229329a92acb": "Silenciar microfone",
   "11ca147c32d60cdb": "Conversa por voz",
-  "5ef045c34696e2d2": "pensando…",
-  "a3435d5c197c7985": "Nenhuma atividade ainda.",
-  "8e87a705b94895b2": "Em execução",
-  "19b5de43dfdebc14": "Ferramenta",
+  "c934da5324458f35": "Pensando…",
   "88c19bf6bc028943": [
     [
       "working"
@@ -28645,7 +28640,6 @@
   "736b5d324bb50d80": "Texto de status",
   "333462e0353dd2eb": "Hoje",
   "6f7afa24cd7fc7c1": "Atividade das conversas",
-  "00305f5d8de99b40": "Ouvindo…",
   "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
   "3a6bc55ec74b8aab": "Nothing to show yet",
   "73f3511661c97bb6": "Mapa de atividade",
@@ -28655,7 +28649,6 @@
   "cc68969039502339": "mapa de calor",
   "57bd94f6f6554806": "Linhas compactas",
   "1a0a88adffb2d796": "Não foi possível atualizar a revisão",
-  "30b1cadb81e203a5": "Falando…",
   "239e02315a53e240": "Mensagem",
   "ceae41362a55fcb5": "Mostrar nas linhas",
   "20f2f6bf5c95da65": "Mod status",

@@ -90,6 +90,7 @@ export interface VoiceCompanion {
   history?: Pick<ReturnType<typeof voiceHistory>, "append" | "record" | "restore" | "lastHandoff">;
   pendingFindings?: ReadonlyArray<{ id: string; text: string }>;
   initialItems: ReadonlyArray<{ role: "user" | "assistant"; text: string }>;
+  timedCallback?: boolean;
   onModel?: (model: string) => void;
   onInspection?: (phase: "started" | "completed") => void;
 }
@@ -102,12 +103,20 @@ const endTool = {
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
 
+const callbackTool = {
+  ...endTool,
+  name: "callback_after_hangup",
+  description:
+    "Arm one incoming call five seconds after the user hangs up, only on explicit request for this delay. Does not hang up or wait for work.",
+};
+
 export function openVoiceHost(
   emit: (message: object) => void,
   companion?: VoiceCompanion,
   supportsControls = false,
 ) {
   const canEnd = supportsControls && !companion?.inspector;
+  const canCallBack = canEnd && companion?.timedCallback;
   const available = companion?.inspector
     ? []
     : companion && !companion.tools
@@ -119,6 +128,7 @@ export function openVoiceHost(
     ...available,
     ...(sourceRoot ? [voiceSourceTool] : []),
     ...(canEnd ? [endTool] : []),
+    ...(canCallBack ? [callbackTool] : []),
     ...(source ? [readTool] : []),
   ];
   const instructions = [
@@ -131,12 +141,15 @@ export function openVoiceHost(
       : "",
     "The private assistant already exists. Use it directly. Never launch a new agent for investigation. For technical questions check current main-thread activity for recent primary evidence, then inspect source if needed. Distinguish which source you used. Never promise code inspection before a lookup starts.",
     "For any simple question, the first words the user hears must be the answer. If you need information, delegate silently with no spoken audio, including when asking the main thread for an update. Do not fill the wait. For example, give the actual time and the estimate in one sentence, never ‘I’ll check’ or ‘I’ll ask’. Only explain a plan for genuinely complex work.",
+    canCallBack
+      ? "When asked to call back five seconds after hang-up, silently delegate to your assistant to use callback_after_hangup now. Only after a confirmed result say the phone will ring five seconds after hang-up. Do not send a message or wait for a thread reply. Keep this call open unless separately asked to hang up."
+      : "You cannot schedule a timed callback on this client.",
     canEnd
       ? "When the user explicitly asks to hang up or end this voice call, immediately delegate to your own assistant to invoke end_call silently. No goodbye, promises or success claims before client confirmation. If unconfirmed, tell them to tap End. This never stops coding work."
       : "You cannot hang up this call. If asked, say only 'Please tap the End button.' Never promise to hang up.",
     companion ? "Past turns are context only. Never act on a past request again." : "",
     tools.some((t) => t.name === "send_to_agent")
-      ? "HANDOFF. When asked to pass something along, delegate silently with the original message, explicitly telling your assistant to call send_to_agent now. As with a routine lookup, the first response is the tool call alone. No preamble, promise or acknowledgment while waiting, even for a slow result. Ask before sending ambiguous suggestions. Preserve explicit queue (after active work) or steer (into active work), otherwise use auto. After the result, speak the failure if it failed. For a question, wait silently for the answer. A delay or empty response is not a failure. Only report failure on an explicit failed receipt. For an instruction you may acknowledge once with just 'Got it.' Keep routine receipt details internal unless asked. Never retry, claim delivery from a pending receipt or repeat a previous status."
+      ? "HANDOFF. A request to ask or tell the main thread something is always a routine transfer, even if the work itself is complex. Pass the original message silently to your assistant to call send_to_agent now. Never read the outgoing message aloud. Example: user asks for a revised estimate. Your entire first turn is the silent delegation. When the actual reply arrives, say only the estimate, never “I’ll check” or “I’ll ask”. Ask before sending ambiguous suggestions. Preserve explicit queue (after active work) or steer (into active work), otherwise use auto. After the result, speak the failure if it failed. For a question, wait silently for the answer. A delay or empty response is not a failure. Only report failure on an explicit failed receipt. For an instruction you may acknowledge once with just 'Got it.' Keep routine receipt details internal unless asked. Never retry, claim delivery from a pending receipt or repeat a previous status."
       : "",
   ].join(" ");
   const receipts =
@@ -201,20 +214,25 @@ export function openVoiceHost(
       emit({ type: "error", message });
     }
   };
-  const finishEnd = (callId: string, confirmed: boolean) => {
+  const finishControl = (callId: string, confirmed: boolean) => {
     const request = pending.get(callId);
-    if (request?.tool !== endTool.name) return;
+    if (request?.tool !== endTool.name && request?.tool !== callbackTool.name) return;
     pending.delete(callId);
     clearTimeout(request.timer);
     history?.record({
       type: "tool",
-      tool: endTool.name,
+      tool: request.tool,
       id: callId,
       result: confirmed ? "confirmed" : "unconfirmed",
     });
-    const text = confirmed
-      ? "Client confirmed this voice call ended."
-      : "The client did not confirm hang-up. Tell the user to tap End. Do not claim success.";
+    const text =
+      request.tool === callbackTool.name
+        ? confirmed
+          ? "Phone confirmed. It will ring five seconds after you hang up. Keep this call open."
+          : "The phone did not confirm the callback. Do not rely on it or report success."
+        : confirmed
+          ? "Client confirmed this voice call ended."
+          : "The client did not confirm hang-up. Tell the user to tap End. Do not claim success.";
     write({
       id: request.id,
       result: { success: confirmed, contentItems: [{ type: "inputText", text }] },
@@ -369,7 +387,7 @@ export function openVoiceHost(
             return;
           }
           const issued =
-            receipts &&
+            (receipts || reader) &&
             params.tool === "send_to_agent" &&
             typeof params.arguments?.message === "string"
               ? { messageId: NodeCrypto.randomUUID(), text: params.arguments.message }
@@ -377,8 +395,8 @@ export function openVoiceHost(
           pending.set(params.callId, {
             id,
             tool: params.tool,
-            ...(params.tool === endTool.name
-              ? { timer: setTimeout(() => finishEnd(params.callId, false), 5000) }
+            ...(params.tool === endTool.name || params.tool === callbackTool.name
+              ? { timer: setTimeout(() => finishControl(params.callId, false), 5000) }
               : {}),
             ...(issued ? { issued } : {}),
           });
@@ -638,8 +656,12 @@ export function openVoiceHost(
         findings?.turn(msg);
         return;
       }
+      if (msg.type === "result" && pending.get(msg.callId)?.tool === callbackTool.name) {
+        finishControl(msg.callId, msg.ok === true && msg.armed === true);
+        return;
+      }
       if (msg.type === "result" && pending.get(msg.callId)?.tool === endTool.name) {
-        finishEnd(msg.callId, msg.ok === true && msg.ended === true);
+        finishControl(msg.callId, msg.ok === true && msg.ended === true);
         return;
       }
       if (msg.type === "result" && handled.has(msg.callId) && !pending.has(msg.callId)) return;
@@ -651,6 +673,7 @@ export function openVoiceHost(
         if (tool === "send_to_agent") {
           voiceDeliveryResult(msg, issued?.messageId, companion?.lookupDelivery, (receipt) => {
             const { delivery } = receipt;
+            if (issued && delivery !== "failed") reader?.follow(issued.messageId);
             const editable =
               receipt.delivery === "queued" &&
               issued &&
@@ -689,7 +712,7 @@ export function openVoiceHost(
       if (closed) return;
       findings?.close();
       reader?.close();
-      for (const callId of pending.keys()) finishEnd(callId, false);
+      for (const callId of pending.keys()) finishControl(callId, false);
       if (threadId) request(6, "thread/realtime/stop", { threadId });
       closed = true;
       history?.record({ type: "session", result: "closed" });

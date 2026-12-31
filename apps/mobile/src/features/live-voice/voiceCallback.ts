@@ -110,6 +110,7 @@ function callbackUpdate(projection: Projection) {
 export function watchVoiceCallback(
   input: VoiceCallbackWatch & {
     readonly native: VoiceCallbackModule;
+    readonly requested?: boolean;
     readonly restart?: (ready: () => void) => () => void;
     readonly uuid: () => string;
     readonly stop: () => void;
@@ -169,6 +170,11 @@ export function watchVoiceCallback(
     // The Mac may already be ready when the subscription starts.
     if (watching) unsubscribe = cancel;
     else cancel();
+    return clear;
+  }
+
+  if (input.requested) {
+    timer = setTimeout(ring, 5000);
     return clear;
   }
 

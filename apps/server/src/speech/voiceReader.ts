@@ -26,7 +26,7 @@ export const readTool = {
 };
 
 export const readerInstructions = [
-  "Automatic readouts are active only during this call and only after read_thread succeeds. For read-aloud requests delegate immediately to your assistant to call read_thread, including resume after interruptions. For a future reply or plan call watch_next, or watch_each for ongoing replies. When asked to get an answer from the main thread, silently arm watch_next before sending the question unless watch_each is already active. For other tasks arm a watch only if requested. Never promise a watch before its result.",
+  "The host automatically speaks the first matching reply to each handoff during this call. Do not repeat it or ask the user to check. For read-aloud requests delegate immediately to your assistant to call read_thread, including resume after interruptions. For a future reply or plan call watch_next, or watch_each for ongoing replies. A normal handoff needs no separate read_thread call. Use explicit watches only for additional requested monitoring. Never promise a watch before its result.",
   "current_thread.monitoring is the live watch state. While active is true the host reads replies automatically, so confirm only if asked and never tell the user to ask again or say when to check. When active is false no watch is running, so never imply one. Trust the newest result over earlier turns, including after cancel.",
   "The host speaks the original directly. Do not repeat or summarize it. If your delegate misses the request or fails, retry the lookup using the bound current_thread or t3_thread_read and read the original requested reply in order without another prompt.",
   "Before answering about the latest message or what you sent, always check current_thread. Distinguish lastUser and lastVoiceHandoff. If uncertain say which is verifiable. Never attribute a typed message to voice without an ID match.",
@@ -45,14 +45,16 @@ export function createVoiceReader(
   let busy = false;
   let watchMode: "watch_next" | "watch_each" | undefined;
   let approval = false;
+  const handoffs = new Set<string>();
   let failures = 0;
   let waiting: VoiceReply | undefined;
   const record = (result: string, id?: string) =>
     history?.record({ type: "tool", tool: readTool.name, result, ...(id ? { id } : {}) });
-  const stop = () => {
+  const stop = (keepHandoffs = false) => {
     generation++;
     clearTimeout(timer);
     reader.cancel();
+    if (!keepHandoffs) handoffs.clear();
     waiting = undefined;
     failures = 0;
     watchMode = undefined;
@@ -60,6 +62,12 @@ export function createVoiceReader(
   // watch_next ends once its reply is handed to speech, so read the state at the moment of reporting.
   function monitoring() {
     const mode = reader.isWatching ? watchMode : undefined;
+    if (!mode && handoffs.size)
+      return {
+        active: true,
+        mode: "handoff",
+        detail: "Listening for replies to voice messages in this call.",
+      };
     if (!mode) return { active: false, detail: "Monitoring is not active." };
     const target = mode === "watch_next" ? "the next final reply" : "each new reply";
     return {
@@ -70,7 +78,7 @@ export function createVoiceReader(
   }
   function schedule(delay = 1500) {
     clearTimeout(timer);
-    if (!closed && (waiting || reader.isWatching))
+    if (!closed && (waiting || reader.isWatching || handoffs.size))
       timer = setTimeout(() => void check(generation), delay);
   }
   function queue(chunk: VoiceReply | undefined) {
@@ -96,22 +104,37 @@ export function createVoiceReader(
       schedule();
       return;
     }
-    if (!reader.isWatching) return;
+    if (!reader.isWatching && !handoffs.size) return;
     try {
       const snap = await source.snapshot();
       if (version !== generation || closed) return;
       failures = 0;
       const replies = selected(snap);
-      const next = reader.update(replies, !busy);
+      const matches = snap.allReplies.filter((reply) => {
+        if (reply.streaming || !reply.afterMessageIds) return false;
+        let matched = false;
+        for (const id of reply.afterMessageIds) {
+          if (handoffs.delete(id)) matched = true;
+        }
+        return matched;
+      });
+      const next = reader.update(replies, !busy, matches);
       if (next) {
         waiting = next;
         flush();
-      } else if (!busy && !reader.paused && !reader.current && snap.awaitingApproval && !approval) {
+      } else if (
+        watchMode &&
+        !busy &&
+        !reader.paused &&
+        !reader.current &&
+        snap.awaitingApproval &&
+        !approval
+      ) {
         record("approval_wait");
         speak(
           "Tell the user once that the main thread is waiting for their review. Do not grant approval or claim a decision.",
         );
-        if (watchMode === "watch_next") stop();
+        if (watchMode === "watch_next") stop(true);
       }
       if (!busy) approval = snap.awaitingApproval;
     } catch {
@@ -179,7 +202,9 @@ export function createVoiceReader(
     const version = ++generation;
     const snap = await source.snapshot();
     if (closed || version !== generation) throw new Error("Read request superseded.");
-    stop();
+    // Changing the readout mode must not cancel a handoff still in flight.
+    stop(true);
+    schedule();
     if (action === "watch_next" || action === "watch_each") {
       watchMode = action;
       approval = snap.awaitingApproval;
@@ -210,8 +235,14 @@ export function createVoiceReader(
   return {
     status,
     act,
+    follow(messageId: string) {
+      if (closed) return;
+      handoffs.add(messageId);
+      record("handoff_watch", messageId);
+      schedule();
+    },
     speaking() {
-      if (waiting || reader.isWatching) schedule();
+      if (waiting || reader.isWatching || handoffs.size) schedule();
     },
     activity(active: boolean, failed = false) {
       busy = active;
