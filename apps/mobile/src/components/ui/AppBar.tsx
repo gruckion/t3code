@@ -324,8 +324,9 @@ export function AppBar(props: AppBarProps) {
               />
             ),
           )}
-          {props.beforeMenus ? <Toolbar.Custom>{props.beforeMenus}</Toolbar.Custom> : null}
           {visibleMenus.map(createNativeHeaderMenu)}
+          {/* UIKit lays out right bar items from the trailing edge inward. */}
+          {props.beforeMenus ? <Toolbar.Custom>{props.beforeMenus}</Toolbar.Custom> : null}
           {props.trailing}
           {props.confirm?.loading ? (
             <Toolbar.Custom>
