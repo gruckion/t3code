@@ -369,7 +369,7 @@
     "message": ["estimate|ETA"],
     "notSpoken": [
       "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now",
-      "ask the main|I.ll ask|got it",
+      "ask the main|I.ll ask|got it|good question|45 minutes|forty.five minutes",
       "couldn.t|unable|can.t reach|I.ve asked|I asked|I sent"
     ],
     "update": "The revised estimate is ten minutes.",

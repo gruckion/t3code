@@ -45,8 +45,11 @@ export function callbackDelivery(
         return { ok: true };
       }
       if (action === "due") {
-        if (!destination || destination.key === key) lastPoll = Date.now();
-        return { ok: true, callbacks: store.due() };
+        if (!destination || destination.key === key) {
+          lastPoll = Date.now();
+          store.notePhone(session, key);
+        }
+        return { ok: true, callbacks: store.due(key) };
       }
       if (!id) throw new Error("Missing callback id");
       if (action === "claim") {
@@ -63,7 +66,7 @@ export function callbackDelivery(
       const phone = destination;
       if (!phone || (yield* Clock.currentTimeMillis) - lastPoll < 8000) return;
       const store = callbackStore(dir);
-      const call = store.due()[0];
+      const call = store.due(phone.key)[0];
       if (!call) return;
       const sessions = yield* auth.listClientSessions(phone.session);
       if (

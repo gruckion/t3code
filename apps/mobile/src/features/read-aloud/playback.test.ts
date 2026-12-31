@@ -17,7 +17,11 @@ import {
   holdAudioSessionForCall,
   releaseAudioSession,
 } from "../../lib/audioSession";
+import { holdVoiceAudioRoute } from "../live-voice/voiceAudioRoute";
 import { readAloudController } from "./playback";
+
+const setLiveVoiceAudio = vi.hoisted(() => vi.fn(async (_enabled: boolean) => {}));
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => ({ setLiveVoiceAudio }) }));
 
 vi.mock("react-native", () => ({
   AppState: {
@@ -112,6 +116,7 @@ it.each([
   ["android", 1.5],
 ] as const)("plays the system voice at the chosen speed on %s", async (os, rate) => {
   using _os = vi.spyOn(Platform, "OS", "get").mockReturnValue(os);
+  setLiveVoiceAudio.mockClear();
   vi.mocked(Speech.getAvailableVoicesAsync).mockResolvedValue([]);
   vi.mocked(Speech.speak).mockImplementation((_text, options) => options?.onDone?.());
   try {
@@ -120,6 +125,7 @@ it.each([
       provider: "system",
       speed: 1.5,
     });
+    expect(setLiveVoiceAudio.mock.calls).toEqual(os === "ios" ? [[true], [false]] : []);
     expect(Speech.speak).toHaveBeenLastCalledWith(
       "reply.",
       expect.objectContaining({ rate: expect.closeTo(rate, 4) }),
@@ -304,9 +310,14 @@ it("cancels Android default speech while the native engine initializes", async (
   expect(Speech.speak).not.toHaveBeenCalled();
 });
 
-it.each(["system", "xai"] as const)(
-  "keeps %s silent when backgrounded during activation",
-  async (provider) => {
+it.each([
+  ["system", "background"],
+  ["xai", "background"],
+  ["system", "assistant"],
+  ["xai", "assistant"],
+] as const)(
+  "keeps %s silent on a %s interruption during activation",
+  async (provider, interruption) => {
     using state = vi.spyOn(AppState, "currentState", "get").mockReturnValue("active");
     const activating = Promise.withResolvers<void>();
     const activated = Promise.withResolvers<void>();
@@ -314,11 +325,14 @@ it.each(["system", "xai"] as const)(
       activating.resolve();
       await activated.promise;
     });
+    const paused = Promise.withResolvers<void>();
     const play = vi.fn();
+    if (provider === "system")
+      vi.mocked(Speech.pause).mockImplementationOnce(async () => paused.resolve());
     vi.mocked(Speech.speak).mockClear();
     const player = {
       play,
-      pause: vi.fn(),
+      pause: vi.fn(() => paused.resolve()),
       release: vi.fn(),
       addListener: vi.fn(),
       setActiveForLockScreen: vi.fn(),
@@ -326,11 +340,6 @@ it.each(["system", "xai"] as const)(
     vi.mocked(createAudioPlayer).mockReturnValue(
       player as unknown as ReturnType<typeof createAudioPlayer>,
     );
-    const paused = Promise.withResolvers<void>();
-    const unsubscribe = readAloudController.subscribe(() => {
-      if (["paused", "playing"].includes(readAloudController.getSnapshot().status))
-        paused.resolve();
-    });
     const run = readAloudController.start("activation", "reply", {
       ...DEFAULT_READ_ALOUD_SETTINGS,
       provider,
@@ -339,7 +348,8 @@ it.each(["system", "xai"] as const)(
     });
     try {
       await activating.promise;
-      state.mockReturnValue("background");
+      if (interruption === "background") state.mockReturnValue("background");
+      else readAloudController.setAssistantPlaying(true);
       activated.resolve();
       await paused.promise;
       expect(play).not.toHaveBeenCalled();
@@ -347,7 +357,7 @@ it.each(["system", "xai"] as const)(
     } finally {
       readAloudController.stop();
       await run;
-      unsubscribe();
+      readAloudController.setAssistantPlaying(false);
     }
   },
 );
@@ -459,7 +469,7 @@ it.each(["system", "xai"] as const)(
       addListener: vi.fn(),
     } as unknown as ReturnType<typeof createAudioPlayer>);
     vi.mocked(Speech.speak).mockReset();
-    const read = async (interrupt = false) => {
+    const read = async (interrupt = false, duringPlayback?: () => void) => {
       const settled = Promise.withResolvers<string>();
       const unsubscribe = readAloudController.subscribe(() => {
         const { status } = readAloudController.getSnapshot();
@@ -472,6 +482,7 @@ it.each(["system", "xai"] as const)(
       });
       try {
         const status = await settled.promise;
+        duringPlayback?.();
         if (interrupt && status === "playing") {
           const resumed = Promise.withResolvers<void>();
           const off = readAloudController.subscribe(() => {
@@ -505,21 +516,36 @@ it.each(["system", "xai"] as const)(
         await releaseAudioSession(acquireAudioSession("playback"));
       }
     };
+    setLiveVoiceAudio.mockClear();
     const endCall = holdAudioSessionForCall();
+    const route = holdVoiceAudioRoute();
     try {
       vi.mocked(setAudioModeAsync).mockReset().mockRejectedValue(refused);
       vi.mocked(setIsAudioActiveAsync).mockReset().mockRejectedValue(refused);
       expect(await read(true)).toBe("playing");
+      expect(setLiveVoiceAudio.mock.calls).toEqual([[true]]);
       expect(setAudioModeAsync).not.toHaveBeenCalled();
       expect(setIsAudioActiveAsync).not.toHaveBeenCalledWith(false);
       expect(setOwner).not.toHaveBeenCalledWith(false);
+      // Hanging up while reading must not restore the receiver mid-sentence.
+      expect(
+        await read(false, () => {
+          route.release();
+          endCall();
+          expect(setLiveVoiceAudio.mock.calls).toEqual([[true]]);
+        }),
+      ).toBe("playing");
     } finally {
       vi.mocked(setAudioModeAsync).mockReset().mockResolvedValue(undefined);
       vi.mocked(setIsAudioActiveAsync).mockReset().mockResolvedValue(undefined);
+      route.release();
       endCall();
     }
+    expect(setLiveVoiceAudio.mock.calls).toEqual([[true], [false]]);
     expect(setOwner).toHaveBeenLastCalledWith(false);
+    setLiveVoiceAudio.mockClear();
     expect(await read()).toBe("playing");
+    expect(setLiveVoiceAudio.mock.calls).toEqual([[true], [false]]);
     expect(setAudioModeAsync).toHaveBeenCalledWith(
       expect.objectContaining({ allowsRecording: false, interruptionMode: "doNotMix" }),
     );

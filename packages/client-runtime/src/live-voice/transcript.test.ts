@@ -40,6 +40,31 @@ it("keeps whitespace deltas between words and paragraphs without displaying trai
   expect(live.finish()).toMatchObject([{ text, interrupted: true }]);
 });
 
+it("separates joined assistant sentences in streaming, final and restored turns", () => {
+  const key = "env:joined";
+  const live = createVoiceTranscript(key);
+  const reply = { id: "joined", role: "assistant", transcript: "A sound should trigger." };
+  const references = "See MyFile.ts, file.PDF, api.GetValue and https://mine.Example.org.";
+  const raw = reply.transcript + "Got it.One detail is unconfirmed.I’ll check. " + references;
+  const expected =
+    reply.transcript + "\nGot it.\nOne detail is unconfirmed.\nI’ll check. " + references;
+  live.receive({ type: "turn.created", turn: reply });
+  live.receive({
+    type: "turn.delta",
+    turn_id: reply.id,
+    delta: raw.slice(reply.transcript.length),
+  });
+  expect(voiceMessages(key)[0]?.text).toBe(expected);
+  expect(live.receive({ type: "turn.done", turn: { ...reply, transcript: raw } })?.text).toBe(
+    expected,
+  );
+  live.restore([
+    { role: "assistant", text: raw },
+    { role: "user", text: raw },
+  ]);
+  expect(voiceMessages(key).map((m) => m.text)).toEqual([expected, raw]);
+});
+
 describe("fetchVoiceTranscript", () => {
   beforeEach(() => {
     vi.useFakeTimers();

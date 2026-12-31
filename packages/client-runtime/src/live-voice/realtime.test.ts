@@ -6,7 +6,12 @@ async function start(
   threadKey: string,
   options: Pick<
     Parameters<typeof createRealtimeSession>[0],
-    "callback" | "onCallbackRequest" | "onCallbackScheduled" | "callbackContext" | "voiceCallbacks"
+    | "callback"
+    | "onCallbackRequest"
+    | "onCallbackScheduled"
+    | "callbackContext"
+    | "voiceCallbacks"
+    | "transferFrom"
   > = {},
 ) {
   const sent: unknown[] = [];
@@ -37,6 +42,7 @@ async function start(
     answer: vi.fn(async () => {}),
     mute: vi.fn(),
     silenceOutput: vi.fn(),
+    playReadyCue: vi.fn(),
     playThinkingCue: vi.fn(),
     stopThinkingCue: vi.fn(),
     close: vi.fn(),
@@ -210,6 +216,7 @@ describe("createRealtimeSession", () => {
       const connected = () => live.events.connected();
       (transportFirst ? connected : started)();
       expect(live.onListening).not.toHaveBeenCalled();
+      expect(live.peer.playReadyCue).not.toHaveBeenCalled();
       expect(live.session.getSnapshot().state).toBe("preparing");
       (transportFirst ? started : connected)();
       expect(live.session.getSnapshot().state).toBe("listening");
@@ -218,6 +225,7 @@ describe("createRealtimeSession", () => {
       live.session.setMuted(true);
       live.session.setMuted(false);
       expect(live.onListening).toHaveBeenCalledTimes(1);
+      expect(live.peer.playReadyCue).toHaveBeenCalledOnce();
     },
   );
 
@@ -300,13 +308,16 @@ describe("createRealtimeSession", () => {
     live.events.connected();
     live.events.data(JSON.stringify({ type: "session.started" }));
     expect(live.onListening).not.toHaveBeenCalled();
+    expect(live.peer.playReadyCue).not.toHaveBeenCalled();
     live.session.setMuted(false);
     expect(live.onListening).toHaveBeenCalledTimes(1);
+    expect(live.peer.playReadyCue).toHaveBeenCalledOnce();
     const stopped = await start("env:late");
     stopped.session.stop();
     stopped.events.connected();
     stopped.events.data(JSON.stringify({ type: "session.started" }));
     expect(stopped.onListening).not.toHaveBeenCalled();
+    expect(stopped.peer.playReadyCue).not.toHaveBeenCalled();
   });
 
   it("animates only audible assistant playback, independently of the mic and transcript", async () => {
@@ -491,6 +502,19 @@ describe("createRealtimeSession", () => {
     expect(live.socket.readyState).toBe(3);
     expect(live.session.getSnapshot().error).toBeNull();
     expect(live.send).not.toHaveBeenCalled();
+  });
+
+  it("keeps listening on refusal and suppresses passive callbacks before a transfer hang-up", async () => {
+    const onCallbackScheduled = vi.fn();
+    const live = await start("env:transfer", { transferFrom: "iphone", onCallbackScheduled });
+    live.events.connected();
+    expect(new URL(live.socket.url).searchParams.get("transferFrom")).toBe("iphone");
+    live.receive({ type: "transfer_error", message: "Unavailable" });
+    expect(live.session.getSnapshot().error).toBe("Unavailable");
+    expect(live.peer.close).not.toHaveBeenCalled();
+    live.receive({ type: "tool", tool: "end_call", callId: "t", transfer: true });
+    expect(onCallbackScheduled).toHaveBeenCalledBefore(live.peer.close);
+    expect(live.sent.at(-1)).toMatchObject({ callId: "t", ended: true });
   });
 
   it("does not acknowledge successful hang-up if media teardown fails", async () => {

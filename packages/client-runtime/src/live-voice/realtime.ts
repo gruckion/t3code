@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
 import { parseScopedThreadKey } from "../environment/scoped.ts";
 import { createOutputGate } from "./outputGate.ts";
-import { thinkingCueWav } from "./thinkingCue.ts";
+import { readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
 import { createVoiceTranscript } from "./transcript.ts";
 import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
 
@@ -10,6 +10,7 @@ type Peer = {
   answer: (sdp: string) => Promise<void>;
   mute: (muted: boolean) => void;
   silenceOutput: (silent: boolean) => void;
+  playReadyCue: (wav: Uint8Array<ArrayBuffer>) => void;
   playThinkingCue: (wav: Uint8Array<ArrayBuffer>) => void;
   stopThinkingCue: () => void;
   close: () => void;
@@ -46,6 +47,7 @@ export function createRealtimeSession(input: {
   callback?: boolean;
   onCallbackRequest?: () => boolean;
   voiceCallbacks?: boolean;
+  transferFrom?: "iphone" | "mac";
   onCallbackScheduled?: () => void;
   callbackContext?: CallbackContext;
 }): LiveVoiceSession & {
@@ -145,6 +147,7 @@ export function createRealtimeSession(input: {
             summary: input.callbackContext?.summary,
           }),
         );
+      peer?.playReadyCue(readyCueWav());
       input.onListening?.();
     }
   }
@@ -265,11 +268,22 @@ export function createRealtimeSession(input: {
         ready();
       }
       if (!started || !connected) return;
-      if (event?.type === "output_transcript.added" || event?.type === "input_transcript.added") {
-        const speaking = event.type === "output_transcript.added";
+      const speechDelta =
+        snapshot.assistantPlaying === undefined &&
+        assistantTurn !== undefined &&
+        event?.type === "turn.delta" &&
+        event.turn_id === assistantTurn &&
+        typeof event.delta === "string" &&
+        event.delta.trim() !== "";
+      if (
+        speechDelta ||
+        event?.type === "output_transcript.added" ||
+        event?.type === "input_transcript.added"
+      ) {
+        const speaking = speechDelta || event.type === "output_transcript.added";
         if (speaking && output.silent) return;
         input.level?.(snapshot.muted ? 0 : 0.65);
-        if (!snapshot.muted) publish({ state: speaking ? "speaking" : "listening" });
+        if (speaking || !snapshot.muted) publish({ state: speaking ? "speaking" : "listening" });
         clearTimeout(silence);
         silence = setTimeout(() => {
           input.level?.(0);
@@ -282,6 +296,7 @@ export function createRealtimeSession(input: {
   async function receive(data: string) {
     if (signal.aborted) return;
     const msg = JSON.parse(data);
+    if (msg.type === "transfer_error") return publish({ error: String(msg.message) });
     if (msg.type === "error") return stop(String(msg.message));
     if (
       parseScopedThreadKey(input.threadKey) &&
@@ -318,7 +333,10 @@ export function createRealtimeSession(input: {
       socket?.send(JSON.stringify({ type: "result", callId: msg.callId, ok: armed, armed }));
       return;
     }
-    if (msg.tool === "end_call") return stop(null, msg.callId);
+    if (msg.tool === "end_call") {
+      if (msg.transfer === true) input.onCallbackScheduled?.();
+      return stop(null, msg.callId);
+    }
     let delivery: string | undefined;
     let ok = false;
     let queuedRunId: string | undefined;
@@ -387,6 +405,8 @@ export function createRealtimeSession(input: {
         if (signal.aborted) return;
         url.searchParams.set("mode", "conversation");
         url.searchParams.set("voiceControls", "1");
+        if (voiceCallbacks && input.transferFrom)
+          url.searchParams.set("transferFrom", input.transferFrom);
         if (voiceCallbacks) url.searchParams.set("voiceCallbacks", "1");
         if (input.onCallbackRequest) url.searchParams.set("timedCallback", "1");
         const ref = parseScopedThreadKey(input.threadKey);

@@ -19,6 +19,7 @@ function startCall(threadKey: string) {
         answer: async () => {},
         mute: () => {},
         silenceOutput: () => {},
+        playReadyCue: () => {},
         playThinkingCue: () => {},
         stopThinkingCue: () => {},
         close: () => {},
@@ -30,6 +31,7 @@ function startCall(threadKey: string) {
   void session.start({ running: false, replies: [] });
   return {
     session,
+    connected: () => events?.connected(),
     receive: (event: object) => events?.data(JSON.stringify(event)),
     [Symbol.dispose]: () => session.stop(),
   };
@@ -175,4 +177,52 @@ it("animates the resize grip only during audible assistant playback", async () =
   await expect.poll(playing).toBe(true);
   call.receive({ type: "output_audio_buffer.stopped" });
   await expect.poll(animations).toEqual([]);
+});
+
+it("animates the resize grip from the transcript when no playback events arrive", async () => {
+  const threadKey = "env:voice-companion-transcript-only";
+  using call = startCall(threadKey);
+  const view = (speakerMuted: boolean) => (
+    <Companion threadKey={threadKey} {...call} speakerMuted={speakerMuted} />
+  );
+  await using screen = await render(view(false));
+  const separator = screen.getByRole("separator", { name: "Live voice" });
+  const grip = separator.element();
+  const animations = () => grip.getAnimations({ subtree: true });
+  // Each word holds the speaking state for under a second, so keep talking while polling.
+  const speak = () => call.receive({ type: "output_transcript.added" });
+
+  call.connected();
+  call.receive({ type: "session.started" });
+  expect(animations()).toEqual([]);
+
+  const seen = new Set<number>();
+  await expect
+    .poll(() => {
+      speak();
+      const bar = animations()[0]?.effect;
+      if (bar instanceof KeyframeEffect && bar.target)
+        seen.add(Math.round(bar.target.getBoundingClientRect().height));
+      return seen.size;
+    })
+    .toBeGreaterThan(2);
+  expect(call.session.getSnapshot().assistantPlaying).toBeFalsy();
+
+  const height = Number(grip.getAttribute("aria-valuenow"));
+  await act(() =>
+    grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })),
+  );
+  await expect.element(separator).toHaveAttribute("aria-valuenow", String(height + 24));
+
+  await act(speak);
+  await screen.rerender(view(true));
+  expect(animations()).toEqual([]);
+  await act(speak);
+  await screen.rerender(view(false));
+  expect(animations()).not.toEqual([]);
+  await act(() => call.receive({ type: "output_audio_buffer.started" }));
+  await act(() => call.receive({ type: "output_audio_buffer.stopped" }));
+  expect(animations()).toEqual([]);
+  await act(() => call.session.stop());
+  expect(animations()).toEqual([]);
 });

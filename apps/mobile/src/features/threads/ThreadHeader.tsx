@@ -28,7 +28,7 @@ import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
-import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import type { AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -40,6 +40,7 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
+import { useThreadVoiceButton } from "./ThreadVoiceButton";
 import { useThreadServersMenu } from "./useThreadServersMenu";
 
 export function ThreadHeader(props: {
@@ -63,6 +64,7 @@ export function ThreadHeader(props: {
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
+  const voiceButton = useThreadVoiceButton();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
@@ -145,31 +147,31 @@ export function ThreadHeader(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const actions: AppBarAction[] = [];
+  const actions: AppBarMenuItem[] = [];
   if (props.onOpenModPanes) {
     actions.push({
-      accessibilityLabel: gt`Open mod panes`,
+      id: "mod-panes",
+      title: gt`Open mod panes`,
       icon: "sidebar.right",
-      separateBackground: false,
       onPress: props.onOpenModPanes,
     });
   }
   if (props.hasThreadCwd) {
     actions.push({
-      accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
+      id: "files",
+      title: filesVisible ? gt`Close files` : gt`Open files`,
       icon: "folder",
       selected: filesVisible,
       disabled: !props.gitControls.canOpenFiles,
-      separateBackground: false,
       onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
     });
   }
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
-      accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,
+      id: "devin",
+      title: gt`Open in ${{ editor: "Devin" }}`,
       icon: "desktopcomputer",
       subtitle: serverConfig.environment.label,
-      overflowOnly: true,
       disabled: !canOperate,
       onPress: async () => {
         if (!props.cwd || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
@@ -189,12 +191,21 @@ export function ThreadHeader(props: {
       ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
       : (gitMenu ?? props.activityMenu);
   const menus = [
-    threadMenu,
     terminalMenu && serversMenu
       ? { ...terminalMenu, items: [...terminalMenu.items, serversMenu] }
       : terminalMenu,
+    threadMenu,
   ].filter((menu): menu is AppBarMenu => menu != null);
 
+  const items: AppBarMenuItem[] = [
+    ...menus.map((menu) => ({
+      id: menu.title,
+      title: menu === threadMenu && gitMenu ? gt`Branch` : menu.title,
+      icon: typeof menu.icon === "string" ? menu.icon : menu.icon.ios,
+      items: menu.items,
+    })),
+    ...actions,
+  ];
   const bar = (
     <AppBar
       title={props.title}
@@ -211,8 +222,8 @@ export function ThreadHeader(props: {
             }
           : undefined
       }
-      actions={actions}
-      menus={menus}
+      beforeMenus={voiceButton}
+      menus={items.length ? [{ title: gt`More actions`, icon: "ellipsis", items }] : []}
       hideBottomBorder
     />
   );

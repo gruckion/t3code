@@ -50,6 +50,17 @@ export function voiceMessages(threadKey: string) {
   return histories.get(threadKey) ?? empty;
 }
 
+// Voice can join two speech segments at a period. Require prose on both sides
+// so dotted paths, links and code tokens keep their original spelling.
+function transcriptText(role: VoiceMessage["role"], text: string) {
+  return role === "assistant"
+    ? text.replace(
+        /(^|\s)(\p{Ll}{2,}\.)(?=(?:\p{Lu}\p{Ll}+|I)(?:['’]\p{Ll}+)?\s+\p{Ll})/gu,
+        "$1$2\n",
+      )
+    : text;
+}
+
 const pendingHistory = new Map<string, () => void>();
 
 /** Read saved turns without opening a live session. Offline and older hosts leave the cache intact. */
@@ -118,7 +129,7 @@ export function createVoiceTranscript(threadKey: string) {
       publish(
         items.map(({ role, text, id, createdAt, interrupted }, index) => ({
           role,
-          text: text.trim(),
+          text: transcriptText(role, text.trim()),
           id: MessageId.make(id || "voice:history:" + index),
           ...(interrupted ? { interrupted: true } : {}),
           runId: null,
@@ -162,7 +173,7 @@ export function createVoiceTranscript(threadKey: string) {
         if (!interrupted || turn.transcript.trim()) text = turn.transcript;
       }
       text = text.trimStart();
-      const speech = text.trimEnd();
+      const speech = transcriptText(role, text.trimEnd());
       if (done && !speech) {
         suppress(id);
         if (previous) publish(messages.filter((message) => message !== previous));

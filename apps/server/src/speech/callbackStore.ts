@@ -46,6 +46,7 @@ type Callback = {
   updatedAt: number;
   requests: { key: string; action: CallbackCommand["action"] }[];
   deviceId: string | null;
+  transferTo?: string;
 };
 
 const day = 86_400_000;
@@ -152,7 +153,7 @@ function advance(call: Callback, now: number): Callback | null {
     const expires =
       call.dueAt === null
         ? call.updatedAt + (call.when === "after_hangup" ? day : 30 * day)
-        : call.dueAt + deliveryWindow;
+        : call.dueAt + (call.transferTo ? 30_000 : deliveryWindow);
     if (now >= expires) return { ...call, status: "expired", updatedAt: now };
     if (call.status === "scheduled" && call.dueAt !== null && call.dueAt <= now) {
       return { ...call, status: "ready", updatedAt: now };
@@ -191,7 +192,48 @@ function openStore(path: string) {
     return now;
   }
 
+  // A poll only demonstrates recent reachability. Never persist presence across restarts.
+  let phone: { session: string; key: string; seen: number } | undefined;
+  function availablePhone() {
+    return phone && Date.now() - phone.seen < 8000 ? phone : undefined;
+  }
+
   return {
+    notePhone(session: string, key: string) {
+      phone = { session, key, seen: Date.now() };
+    },
+    isCurrentPhone(session: string) {
+      return availablePhone()?.session === session;
+    },
+    preparePhoneTransfer(threadId: string) {
+      const target = availablePhone();
+      if (!target) return;
+      let consumed = false;
+      return () => {
+        if (consumed || availablePhone()?.key !== target.key) return false;
+        consumed = true;
+        const now = refresh();
+        save([
+          ...calls,
+          {
+            id: NodeCrypto.randomUUID(),
+            threadId,
+            runId: null,
+            when: "delay",
+            seconds: 0,
+            dueAt: now,
+            reason: "Live Voice transfer from Mac",
+            summary: "Continue the same conversation on this phone.",
+            status: "ready",
+            updatedAt: now,
+            requests: [],
+            deviceId: null,
+            transferTo: target.key,
+          },
+        ]);
+        return true;
+      };
+    },
     command(threadId: string, input: CallbackCommand, runId?: string): unknown {
       text(threadId);
       const now = refresh();
@@ -270,6 +312,7 @@ function openStore(path: string) {
           updatedAt: now,
           requests: old?.requests ?? [],
           deviceId: null,
+          ...(old?.transferTo && { transferTo: old.transferTo }),
         };
         const duplicate = scoped.find(
           (call) =>
@@ -352,14 +395,24 @@ function openStore(path: string) {
       const call = calls.find((item) => item.id === id && item.deviceId === deviceId);
       return call && delivery.some((stage) => stage === call.status) ? context(call) : undefined;
     },
-    due() {
+    due(deviceId?: string) {
       refresh();
-      return calls.filter((call) => call.status === "ready").map(context);
+      return calls
+        .filter(
+          (call) => call.status === "ready" && (!call.transferTo || call.transferTo === deviceId),
+        )
+        .map(context);
     },
     claim(id: string, deviceId: string): boolean {
       const now = refresh();
       const call = calls.find((item) => item.id === id);
-      if (!call || call.status !== "ready" || !deviceId.trim()) return false;
+      if (
+        !call ||
+        call.status !== "ready" ||
+        !deviceId.trim() ||
+        (call.transferTo && call.transferTo !== deviceId)
+      )
+        return false;
       save(
         calls.map((item) =>
           item === call

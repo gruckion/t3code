@@ -18,3 +18,17 @@ export function thinkingCueWav() {
   wav = encodeSpeechWav(samples);
   return wav;
 }
+
+/** A short upward chirp, distinct from the low, repeated thinking cue. */
+export function readyCueWav() {
+  const rate = 16_000;
+  const duration = 0.24;
+  const samples = new Float32Array(rate * duration);
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate;
+    const envelope = (1 - Math.exp(-160 * t)) * Math.exp(-18 * t) * (1 - t / duration);
+    const phase = 2 * Math.PI * (560 * t + 800 * t * t);
+    samples[i] = 0.18 * envelope * Math.sin(phase);
+  }
+  return encodeSpeechWav(samples);
+}

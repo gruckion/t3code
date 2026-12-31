@@ -167,6 +167,7 @@ import { useComposerExpandedSheet } from "./use-composer-expanded-sheet";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
+import { usePublishThreadVoiceButton } from "./ThreadVoiceButton";
 import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
 import { VoiceCompanion } from "../live-voice/VoiceCompanion";
 import { LiveVoiceThreadSync } from "../live-voice/LiveVoiceThreadSync";
@@ -955,7 +956,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const canViewDelegate = live.active && !preparingVoice;
   const voiceAction = showVoiceButton ? (
     <ComposerActionButton
-      size={usesLargeControls ? "large" : "regular"}
       accessibilityLabel={
         preparingVoice
           ? [gt`Live voice`, gt`Connecting…`, gt`Cancel`].join(" ")
@@ -1001,6 +1001,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     ) : (
       voiceAction
     );
+  usePublishThreadVoiceButton(talkButton);
   const draftEditorRef = expandedSheet.mounted ? sheetEditorRef : inputRef;
   const openExpandedSheet = () => {
     // The inline editor unmounts under the sheet, which may not report its blur.
@@ -1506,7 +1507,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {
                     minWidth:
                       compactEditor.isExpanded ||
-                      (showVoiceButton && (showSend || showStopAction || showResumeAction)) ||
                       stripAttachments.length > 0 ||
                       compactControl !== null
                         ? 0
@@ -1578,7 +1578,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   />
                 ) : null}
                 {microphoneButton}
-                {talkButton}
                 {showStopAction && !dictationOwnsSend ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
@@ -1650,7 +1649,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               {attachmentButton}
               <View className="flex-1" />
               {microphoneButton}
-              {talkButton}
               {showSend ? (
                 <SendActionButton
                   size={usesLargeControls ? "large" : "regular"}

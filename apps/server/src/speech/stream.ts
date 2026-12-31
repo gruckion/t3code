@@ -10,6 +10,8 @@ import { makeVoiceDeliveryLookup } from "./voiceReceipts.ts";
 import { makeVoiceQueueEditor } from "./voiceQueue.ts";
 import { voiceInstructions } from "./voiceInstructions.ts";
 import { makeVoiceThread } from "./voiceThread.ts";
+import { isDirectLoopbackRequest } from "../auth/utils.ts";
+import { makeMacTransfers } from "./macTransfer.ts";
 import { callbackStore } from "./callbackStore.ts";
 import { voiceHistory } from "./voiceHistory.ts";
 import {
@@ -156,6 +158,7 @@ export const sendVoiceHistory = Effect.fn("speech.sendVoiceHistory")(function* (
 
 export const speechStreamRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
+    const macTransfers = makeMacTransfers();
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const speech = yield* SpeechService.SpeechService;
     const { stateDir } = yield* ServerConfig;
@@ -179,12 +182,15 @@ export const speechStreamRouteLayer = Layer.unwrap(
         const query = new URL(request.url, "http://localhost").searchParams;
         const realtime = query.get("mode") === "conversation";
         const supportsControls = query.get("voiceControls") === "1";
+        const receiver = query.get("mode") === "voice-transfer";
+        const local = isDirectLoopbackRequest(request);
+        if (receiver && !local) return HttpServerResponse.empty({ status: 403 });
         const historyOnly = query.get("mode") === "voice-history";
         const id = realtime || historyOnly ? query.get("threadId") : null;
         if (historyOnly && !id) return HttpServerResponse.empty({ status: 400 });
         if (
-          id &&
-          (!/^[a-zA-Z0-9_.:-]{1,160}$/.test(id) ||
+          (id || receiver) &&
+          ((id && !/^[a-zA-Z0-9_.:-]{1,160}$/.test(id)) ||
             !AuthStandardClientScopes.every((scope) => session.success.scopes.includes(scope)))
         ) {
           return HttpServerResponse.empty({ status: 403 });
@@ -192,6 +198,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
         const socket = yield* request.upgrade;
         yield* Effect.scoped(
           Effect.gen(function* () {
+            if (receiver) return yield* macTransfers.listen(socket);
             if (historyOnly && id) {
               return yield* sendVoiceHistory(socket, voiceHistory(stateDir, id).restore());
             }
@@ -262,6 +269,8 @@ export const speechStreamRouteLayer = Layer.unwrap(
                   recent: yield* messages({ beforePosition: Number.POSITIVE_INFINITY, limit: 6 }),
                 }).pipe(Effect.orDie)
               : undefined;
+            const source = query.get("transferFrom");
+            const callbacks = () => callbackStore(stateDir + "/voice-callbacks");
             yield* runRealtimeSocket(
               socket,
               {
@@ -269,6 +278,23 @@ export const speechStreamRouteLayer = Layer.unwrap(
                 timedCallback: query.get("timedCallback") === "1",
                 ...(shell && supportsControls && query.get("voiceCallbacks") === "1"
                   ? {
+                      ...((source === "iphone" || (source === "mac" && local)) && {
+                        transfer: {
+                          source,
+                          prepare: async (target) => {
+                            const current = await runPromise(projections.getThreadShell(threadId));
+                            if (!current || current.deletedAt || current.id !== threadId) return;
+                            if (source === "mac" && target === "iphone")
+                              return callbacks().preparePhoneTransfer(id);
+                            if (
+                              source === "iphone" &&
+                              target === "mac" &&
+                              callbacks().isCurrentPhone(session.success.sessionId)
+                            )
+                              return macTransfers.prepare(id);
+                          },
+                        },
+                      }),
                       callbacks: {
                         activeRun: async () => {
                           const current = await runPromise(projections.getThreadShell(threadId));
@@ -276,12 +302,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
                             throw new Error("Voice thread unavailable.");
                           return current.activeRunId ?? undefined;
                         },
-                        command: (input, runId) =>
-                          callbackStore(stateDir + "/voice-callbacks").command(
-                            threadId,
-                            input,
-                            runId,
-                          ),
+                        command: (input, runId) => callbacks().command(threadId, input, runId),
                       },
                     }
                   : {}),

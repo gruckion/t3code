@@ -271,3 +271,33 @@ it("delivers a planning milestone to one phone and keeps the claimed context ses
   });
   expect(due()).toMatchObject({ callbacks: [] });
 });
+
+it("reserves a fresh phone for exactly one transfer after the source hangs up", () => {
+  const session = AuthSessionId.make("phone");
+  const other = AuthSessionId.make("other");
+  const receiver = callbackDelivery(dir, undefined, false);
+  const due = { action: "due", deviceId: "a" } as const;
+  expect(store.preparePhoneTransfer("thread")).toBeUndefined();
+  receiver.handle(session, due);
+  expect(store.isCurrentPhone(other)).toBe(false);
+  expect(store.isCurrentPhone(session)).toBe(true);
+  const commit = store.preparePhoneTransfer("thread")!;
+  expect(receiver.handle(session, due)).toMatchObject({ callbacks: [] });
+  expect(commit()).toBe(true);
+  expect(commit()).toBe(false);
+  const { callbacks } = receiver.handle(session, due);
+  expect(callbacks).toEqual([expect.objectContaining({ threadId: "thread" })]);
+  expect(receiver.handle(other, due)).toMatchObject({ callbacks: [] });
+  const claim = { action: "claim", deviceId: "a", id: callbacks![0]!.id } as const;
+  expect(receiver.handle(other, claim)).toMatchObject({ claimed: false });
+  expect(receiver.handle(session, claim)).toMatchObject({ claimed: true });
+  expect(receiver.handle(session, claim)).toMatchObject({ claimed: false });
+  const expired = store.preparePhoneTransfer("thread")!;
+  vi.advanceTimersByTime(8000);
+  expect(expired()).toBe(false);
+  expect(store.preparePhoneTransfer("thread")).toBeUndefined();
+  receiver.handle(session, due);
+  store.preparePhoneTransfer("thread")!();
+  vi.advanceTimersByTime(30000);
+  expect(receiver.handle(session, due)).toMatchObject({ callbacks: [] });
+});

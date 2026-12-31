@@ -15,6 +15,7 @@ function startHost(
   voiceThread?: import("./codexVoice.ts").VoiceCompanion["voiceThread"],
   timedCallback = false,
   callbacks?: import("./codexVoice.ts").VoiceCompanion["callbacks"],
+  transfer?: import("./codexVoice.ts").VoiceCompanion["transfer"],
 ) {
   const stdin = new NodeStream.PassThrough();
   const stdout = new NodeStream.PassThrough();
@@ -31,7 +32,7 @@ function startHost(
     result?: { success: boolean; contentItems: Array<{ text: string }> };
   }> = [];
   stdin.on("data", (chunk: Buffer) => writes.push(JSON.parse(chunk.toString())));
-  const emit = vi.fn<(event: { messageId?: string }) => void>();
+  const emit = vi.fn<(event: { messageId?: string; callId?: string }) => void>();
   const editQueue = vi.fn(async () => "edited" as const);
   const record = vi.fn();
   const host = openVoiceHost(
@@ -40,6 +41,7 @@ function startHost(
       model: "test",
       timedCallback,
       ...(callbacks ? { callbacks } : {}),
+      ...(transfer ? { transfer } : {}),
       instructions: "",
       initialItems: [],
       tools: { servers: [], disabledSkills: [], fingerprint: "" },
@@ -82,6 +84,135 @@ function startHost(
   }
   return { host, tools, call, result, emit, writes, editQueue, stdin, stdout, record };
 }
+
+function transferHost(
+  prepare: NonNullable<import("./codexVoice.ts").VoiceCompanion["transfer"]>["prepare"],
+  source: "mac" | "iphone" = "mac",
+) {
+  const session = startHost(true, undefined, undefined, false, undefined, {
+    source,
+    prepare,
+  });
+  const say = (fields: object = {}) =>
+    session.host.receive(
+      JSON.stringify({
+        type: "turn",
+        id: "spoken",
+        role: "user",
+        text: "Transfer this call to my iPhone",
+        ...fields,
+      }),
+    );
+  session.stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  session.emit.mockClear();
+  return { ...session, say };
+}
+
+it("transfers only once, synchronously with the matching hang-up receipt before close", async () => {
+  const commit = vi.fn(() => true);
+  const prepare = vi.fn(async () => commit);
+  const { say, emit, result, host, call } = transferHost(prepare);
+  say();
+  say();
+  call("end_call");
+  expect(emit).not.toHaveBeenCalled();
+  await Promise.resolve();
+  expect(prepare).toHaveBeenCalledExactlyOnceWith("iphone");
+  expect(emit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "tool", tool: "end_call", transfer: true }),
+  );
+  const callId = emit.mock.calls[0]![0].callId;
+  result({ ok: true, ended: true });
+  expect(commit).not.toHaveBeenCalled();
+  result({ callId, ok: true, ended: true });
+  result({ callId, ok: true, ended: true });
+  host.close();
+  expect(commit).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["iphone", "Transfer this call to my Mac.", "mac"],
+  ["mac", "Can you switch to my phone, please?", "iphone"],
+] as const)(
+  "takes a direct request from %s and rings only after teardown",
+  async (source, text, target) => {
+    const ring = vi.fn(() => true);
+    const prepare = vi.fn(async () => ring);
+    const { say, result, emit } = transferHost(prepare, source);
+    say({ text });
+    await Promise.resolve();
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(target);
+    expect(ring).not.toHaveBeenCalled();
+    result({ callId: emit.mock.calls[0]![0].callId, ok: true, ended: true });
+    expect(ring).toHaveBeenCalledOnce();
+  },
+);
+
+it("ignores references to transfers, negations and ordinary delivery or callback requests", async () => {
+  const prepare = vi.fn(async () => () => true);
+  const { say, emit } = transferHost(prepare);
+  for (const text of [
+    "Don't transfer this call to my iPhone.",
+    "How do I switch to my phone?",
+    "She said, ‘Transfer this call to my iPhone.’",
+    "Send the report to my phone.",
+    "Send it to my phone.",
+    "Move it to my Mac.",
+    "Call my phone when the tests pass.",
+    "Transfer this call to my iPhone in five minutes.",
+  ])
+    say({ id: text, text });
+  await Promise.resolve();
+  expect(prepare).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+});
+
+it("keeps the source live for interrupted, stale, model, same-device and unavailable requests", async () => {
+  const prepare = vi.fn(async () => undefined);
+  const { say, emit, call } = transferHost(prepare);
+  say({ role: "assistant" });
+  say({ id: "cut", interrupted: true, createdAt: "2026-01-01T00:00:05Z" });
+  say({ id: "old", createdAt: "2026-01-01T00:00:04Z" });
+  expect(prepare).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  say({ id: "same", text: "Transfer this call to my Mac" });
+  expect(prepare).not.toHaveBeenCalled();
+  say();
+  await Promise.resolve();
+  call("end_call");
+  expect(emit).toHaveBeenCalledTimes(2);
+  for (const [event] of emit.mock.calls) expect(event).toMatchObject({ type: "transfer_error" });
+});
+
+it("discards a prepared destination when newer speech cancels the transfer", async () => {
+  const { say, emit } = transferHost(async () => () => true);
+  say();
+  say({ id: "cancel", text: "Never mind." });
+  await Promise.resolve();
+  expect(emit).not.toHaveBeenCalled();
+});
+
+it.each(["disconnect", "timeout", "unconfirmed"])(
+  "never rings after %s and a late receipt",
+  async (cause) => {
+    vi.useFakeTimers();
+    const commit = vi.fn(() => true);
+    const { say, host, emit, result } = transferHost(async () => commit);
+    say();
+    await Promise.resolve();
+    const callId = emit.mock.calls[0]![0].callId;
+    if (cause === "disconnect") host.close();
+    else if (cause === "timeout") vi.advanceTimersByTime(5000);
+    else result({ callId, ok: true, ended: false });
+    result({ callId, ok: true, ended: true });
+    expect(commit).not.toHaveBeenCalled();
+  },
+);
 
 it("confirms end_call only for the matching client acknowledgement", () => {
   const { tools, call, result, emit, writes } = startHost();

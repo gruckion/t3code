@@ -64,13 +64,13 @@ export function createLivePlayer(): LiveVoicePlayer {
   };
 }
 
-// WebRTC owns the route and session. Keep one player until the call closes: releasing
+// WebRTC owns the route and session. Keep each player until the call closes: releasing
 // the last Expo session keeper between cues can deactivate the shared iOS session.
-export function createThinkingCuePlayer() {
+export function createVoiceCuePlayer() {
   let player: AudioPlayer | undefined;
   let request = 0;
   return {
-    async playThinkingCue(wav: Uint8Array<ArrayBuffer>) {
+    async play(wav: Uint8Array<ArrayBuffer>) {
       const current = ++request;
       try {
         if (!player) {
@@ -87,7 +87,7 @@ export function createThinkingCuePlayer() {
         // A failed cue must never interrupt the call.
       }
     },
-    stopThinkingCue() {
+    stop() {
       request++;
       try {
         player?.pause(false);

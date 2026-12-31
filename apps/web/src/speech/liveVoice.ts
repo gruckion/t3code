@@ -10,6 +10,8 @@ import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
 import { useSyncExternalStore } from "react";
 
+import { isElectron } from "../env";
+import { isMacPlatform } from "../lib/utils";
 import { chooseRecordingMicrophone } from "./browserMicrophones";
 import { readAloudController } from "./readAloud";
 import { requestMicrophone } from "./requestMicrophone";
@@ -64,6 +66,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
   const player = new Audio();
   const session = createRealtimeSession({
     voiceCallbacks: true,
+    ...(isElectron && isMacPlatform(navigator.platform) && { transferFrom: "mac" }),
     threadKey: input.threadKey,
     url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
@@ -115,6 +118,21 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         options,
       );
       let cue: HTMLAudioElement | undefined;
+      let cueSource: Uint8Array<ArrayBuffer> | undefined;
+      const playCue = (wav: Uint8Array<ArrayBuffer>) => {
+        if (player.muted) return;
+        if (!cue || cueSource !== wav) {
+          if (cue) {
+            cue.pause();
+            URL.revokeObjectURL(cue.src);
+          }
+          cue = new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
+          cueSource = wav;
+        }
+        cue.volume = player.volume;
+        cue.currentTime = 0;
+        void cue.play().catch(() => {});
+      };
       const stopThinkingCue = () => cue?.pause();
       player.addEventListener(
         "volumechange",
@@ -157,12 +175,10 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         await pc.setLocalDescription(offer);
         return {
           offer: offer.sdp,
+          // The remote element may still be waiting for the first incoming audio packet.
+          playReadyCue: playCue,
           playThinkingCue(wav) {
-            if (player.muted || player.paused || !player.srcObject) return;
-            cue ??= new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
-            cue.volume = player.volume;
-            cue.currentTime = 0;
-            void cue.play().catch(() => {});
+            if (!player.paused && player.srcObject) playCue(wav);
           },
           stopThinkingCue,
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
@@ -275,4 +291,27 @@ export function useCanToggleLiveVoice(threadKey: string) {
 export function toggleLiveVoice(threadKey: string) {
   if (active?.threadKey === threadKey) stopLiveVoice();
   else starters.get(threadKey)?.();
+}
+
+/** Resolves true once the thread's composer can start a call, or false when `signal` aborts. */
+export function waitForLiveVoiceStarter(threadKey: string, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = () => {
+      const ready = starters.has(threadKey);
+      if (!ready && !signal.aborted) return;
+      unsubscribe();
+      signal.removeEventListener("abort", settle);
+      resolve(ready && !signal.aborted);
+    };
+    const unsubscribe = subscribe(settle);
+    signal.addEventListener("abort", settle);
+    settle();
+  });
+}
+
+/** Starts the thread's call from its composer, and never replaces a call that is on. */
+export function startRegisteredLiveVoice(threadKey: string): boolean {
+  if (active) return false;
+  starters.get(threadKey)?.();
+  return liveVoiceThreadKey() === threadKey;
 }

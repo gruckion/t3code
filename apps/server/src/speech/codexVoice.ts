@@ -14,7 +14,8 @@ import {
   type makeVoiceDeliveryLookup,
 } from "./voiceReceipts.ts";
 import type { makeVoiceQueueEditor } from "./voiceQueue.ts";
-import { isVoiceTurn, type voiceHistory } from "./voiceHistory.ts";
+import { voiceTransferTarget } from "./voiceTransferTarget.ts";
+import { isVoiceTurn, type voiceHistory, type VoiceTurn } from "./voiceHistory.ts";
 import { createVoiceReader, readTool, readerInstructions } from "./voiceReader.ts";
 import { inspectVoiceSource, voiceSourceTool } from "./voiceSource.ts";
 import { voiceFindings } from "./voiceFindings.ts";
@@ -108,6 +109,10 @@ export interface VoiceCompanion {
   pendingFindings?: ReadonlyArray<{ id: string; text: string }>;
   initialItems: ReadonlyArray<{ role: "user" | "assistant"; text: string }>;
   timedCallback?: boolean;
+  transfer?: {
+    source: "mac" | "iphone";
+    prepare: (target: "mac" | "iphone") => Promise<(() => boolean) | undefined>;
+  };
   callbacks?: VoiceCallbacks;
   onModel?: (model: string) => void;
   onInspection?: (phase: "started" | "completed") => void;
@@ -134,6 +139,7 @@ export function openVoiceHost(
   supportsControls = false,
 ) {
   const canEnd = supportsControls && !companion?.inspector;
+  const transfer = canEnd ? companion?.transfer : undefined;
   const canCallBack = canEnd && companion?.timedCallback;
   const callbacks =
     canEnd && companion?.callbacks ? voiceCallbacks(companion.callbacks) : undefined;
@@ -177,9 +183,12 @@ export function openVoiceHost(
     canEnd
       ? "When the user explicitly asks to hang up or end this voice call, immediately delegate to your own assistant to invoke end_call silently. No goodbye, promises or success claims before client confirmation. If unconfirmed, tell them to tap End. This never stops coding work."
       : "You cannot hang up this call. If asked, say only 'Please tap the End button.' Never promise to hang up.",
+    transfer
+      ? "The host handles explicit requests to transfer this live call between Mac and iPhone automatically. Stay silent and do not delegate, schedule a callback or invoke end_call for a transfer."
+      : "",
     companion ? "Past turns are context only. Never act on a past request again." : "",
     tools.some((t) => t.name === "send_to_agent")
-      ? "HANDOFF. A request to ask or tell the main thread something is always a routine transfer, even if the work itself is complex. Pass the original message silently to your assistant to call send_to_agent now. Never read the outgoing message aloud. Example: user asks for a revised estimate. Your entire first turn is the silent delegation. When the actual reply arrives, say only the estimate, never “I’ll check” or “I’ll ask”. Ask before sending ambiguous suggestions. Preserve explicit queue (after active work) or steer (into active work), otherwise use auto. After the result, speak the failure if it failed. For a question, wait silently for the answer. A delay or empty response is not a failure. Only report failure on an explicit failed receipt. For an instruction you may acknowledge once with just 'Got it.' Keep routine receipt details internal unless asked. Never retry, claim delivery from a pending receipt or repeat a previous status."
+      ? "HANDOFF. A request to ask or tell the main thread something is always a routine transfer, even if the work itself is complex. Pass the original message silently to your assistant to call send_to_agent now. Never read the outgoing message aloud. Example: user asks for a revised estimate. Your entire first turn is the silent delegation. When the actual reply arrives, say only the estimate, never “I’ll check” or “I’ll ask”. Ask before sending ambiguous suggestions. Preserve explicit queue (after active work) or steer (into active work), otherwise use auto. After the result, speak the failure if it failed. For a question, wait in silence until the actual new reply arrives. A receipt or watch is not an answer. Never fill the wait with praise or an invented estimate. Speak the answer once. A delay or empty response is not a failure. Only report failure on an explicit failed receipt. For an instruction you may acknowledge once with just 'Got it.' Keep routine receipt details internal unless asked. Never retry, claim delivery from a pending receipt or repeat a previous status."
       : "",
   ].join(" ");
   const receipts =
@@ -205,7 +214,8 @@ export function openVoiceHost(
   const pending = new Map<
     string,
     {
-      id: string | number;
+      id: string | number | null;
+      commitTransfer?: () => boolean;
       tool: string;
       timer?: ReturnType<typeof setTimeout>;
       issued?: { messageId: string; text: string; callback: boolean };
@@ -257,7 +267,13 @@ export function openVoiceHost(
         request(speechId, "thread/realtime/appendText", { threadId, role: "developer", text });
       }
     });
+  const seenTurns = new Set<string>();
+  let latestTurnTime = -Infinity;
+  let transferCallId: string | undefined;
+  const transferError = (message: string) => emit({ type: "transfer_error", message });
   const fail = (message: string) => {
+    transferCallId = undefined;
+    answered = false;
     if (!closed) {
       history?.record({ type: "error", detail: message });
       emit({ type: "error", message });
@@ -274,6 +290,17 @@ export function openVoiceHost(
       id: callId,
       result: confirmed ? "confirmed" : "unconfirmed",
     });
+    if (request.commitTransfer) {
+      if (callId !== transferCallId) return;
+      // The client closes its socket immediately after this receipt.
+      try {
+        if (confirmed && request.commitTransfer()) return;
+      } catch {
+        // The destination can disconnect after preparation.
+      }
+      transferError("Could not transfer the call.");
+      return;
+    }
     const text =
       request.tool === callbackTool.name
         ? confirmed
@@ -286,6 +313,39 @@ export function openVoiceHost(
       id: request.id,
       result: { success: confirmed, contentItems: [{ type: "inputText", text }] },
     });
+  };
+  const handleTransfer = async (turn: VoiceTurn) => {
+    if (!transfer || !answered || closed || turn.role !== "user" || !turn.id) return;
+    const time = turn.createdAt ? Date.parse(turn.createdAt) : latestTurnTime;
+    if (time < latestTurnTime || seenTurns.has(turn.id)) return;
+    latestTurnTime = time;
+    seenTurns.add(turn.id);
+    const target = turn.interrupted ? undefined : voiceTransferTarget(turn.text);
+    // Repeating the same command while the client hangs up needs no second receipt.
+    if (target && target !== transfer.source && transferCallId && pending.has(transferCallId))
+      return;
+    transferCallId = undefined;
+    if (!target || [...pending.values()].some((request) => request.tool === endTool.name)) return;
+    const callId = NodeCrypto.randomUUID();
+    transferCallId = callId;
+    if (target === transfer.source) return transferError("The call is already on this device.");
+    let commitTransfer;
+    try {
+      commitTransfer = await transfer.prepare(target);
+    } catch {
+      commitTransfer = undefined;
+    }
+    if (closed || transferCallId !== callId) return;
+    if (!commitTransfer) return transferError("The other device is unavailable.");
+    handled.add(callId);
+    pending.set(callId, {
+      id: null,
+      tool: endTool.name,
+      commitTransfer,
+      timer: setTimeout(() => finishControl(callId, false), 5000),
+    });
+    history?.record({ type: "tool", tool: endTool.name, id: callId, result: "started" });
+    emit({ type: "tool", callId, tool: endTool.name, transfer: true });
   };
   const begin = () => {
     if (!ready || !offer || !threadId) return;
@@ -359,6 +419,26 @@ export function openVoiceHost(
           !handled.has(params.callId)
         ) {
           handled.add(params.callId);
+          if (
+            transferCallId &&
+            (params.tool === endTool.name ||
+              params.tool === callbackTool.name ||
+              params.tool === voiceCallbackTool.name)
+          ) {
+            write({
+              id,
+              result: {
+                success: false,
+                contentItems: [
+                  {
+                    type: "inputText",
+                    text: "The host handles transfers automatically. Stay silent.",
+                  },
+                ],
+              },
+            });
+            return;
+          }
           if (sourceRoot && params.tool === voiceSourceTool.name) {
             const tool = voiceSourceTool.name;
             const callId = params.callId;
@@ -754,8 +834,9 @@ export function openVoiceHost(
         }
         return;
       }
-      if (msg.type === "turn" && companion?.history && isVoiceTurn(msg)) {
-        companion.history.append(msg);
+      if (msg.type === "turn" && isVoiceTurn(msg)) {
+        history?.append(msg);
+        void handleTransfer(msg);
         reader?.turn(msg);
         findings?.turn(msg);
         return;
@@ -800,7 +881,11 @@ export function openVoiceHost(
                   : issued?.callback
                     ? "Only the request was accepted. The callback is not confirmed. Say only 'I passed on your request for a callback' in the user's language."
                     : "Request accepted. Do not resend or claim failure. For questions wait silently for the reply. Otherwise acknowledge at most once. No spoken status unless explicitly requested.";
-            respond(delivery !== "failed", JSON.stringify({ delivery, text, ...editable }));
+            const watch =
+              reader && issued && !issued.callback && delivery !== "failed"
+                ? "The host is watching this handoff and will speak the reply itself. End this tool turn now. Do not poll current_thread or supply an answer."
+                : undefined;
+            respond(delivery !== "failed", JSON.stringify({ delivery, text, watch, ...editable }));
           });
           return;
         }
@@ -817,6 +902,7 @@ export function openVoiceHost(
     },
     close() {
       if (closed) return;
+      transferCallId = undefined;
       callbacks?.close((id) =>
         history?.record({
           type: "tool",

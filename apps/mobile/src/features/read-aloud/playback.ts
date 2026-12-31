@@ -22,6 +22,7 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { createAudioPlaybackSession, disposeAudioPlayer } from "../../lib/audioSession";
 import { uuidv4 } from "../../lib/uuid";
+import { holdVoiceAudioRoute } from "../live-voice/voiceAudioRoute";
 import { runSpeech } from "../voice-input/voiceDestination";
 
 function pauseInBackground(settings: ReadAloudSettings) {
@@ -35,6 +36,17 @@ function watchForeground(settings: ReadAloudSettings) {
     if (!settings.backgroundPlayback && state !== "active") readAloudController.pause();
   });
   return () => subscription.remove();
+}
+
+function createReadingRoute() {
+  let route: ReturnType<typeof holdVoiceAudioRoute> | undefined;
+  return {
+    prepare: Platform.OS === "ios" ? () => (route ??= holdVoiceAudioRoute()).ready : undefined,
+    release() {
+      route?.release();
+      route = undefined;
+    },
+  };
 }
 
 function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayback {
@@ -55,7 +67,8 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
   let started = false;
   const player = {
     play() {
-      if (pauseInBackground(settings)) return;
+      if (pauseInBackground(settings) || readAloudController.getSnapshot().status === "paused")
+        return;
       if (started && Platform.OS === "ios") {
         void Speech.resume().catch(speech.fail);
         return;
@@ -71,11 +84,13 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
       }
     },
   };
+  const route = createReadingRoute();
   const stopWatching = watchForeground(settings);
   const session = createAudioPlaybackSession(
     player,
     false,
     (requested, reason) => {
+      if (!requested) route.release();
       if (!requested && reason === "focus-loss") readAloudController.pause();
     },
     settings.backgroundPlayback,
@@ -83,7 +98,8 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
   return {
     play: async () => {
       if (pauseInBackground(settings)) return;
-      if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
+      if (!(await session.play(route.prepare)))
+        throw new Error("Finish recording before reading aloud.");
     },
     pause: () => session.pause(),
     stop: () => {
@@ -169,17 +185,20 @@ export const readAloudController = createReadAloudController(
     if (rate !== 1) player.setPlaybackRate(rate);
     // Where in the speech the player's audio starts: Android opens it again to seek.
     let opensAt = 0;
+    const route = createReadingRoute();
     const stopWatching = watchForeground(settings);
     const session = createAudioPlaybackSession(
       {
         play() {
-          if (!pauseInBackground(settings)) player.play();
+          if (!pauseInBackground(settings) && readAloudController.getSnapshot().status !== "paused")
+            player.play();
         },
         pause: (deactivateSession) => player.pause(deactivateSession),
       },
       false,
       (requested, reason) => {
         if (!requested) {
+          route.release();
           if (reason !== "pause") player.setActiveForLockScreen(false);
           if (reason === "focus-loss") readAloudController.pause();
         }
@@ -233,7 +252,8 @@ export const readAloudController = createReadAloudController(
         if (pauseInBackground(settings)) return;
         if (settings.backgroundPlayback)
           player.setActiveForLockScreen(true, { title: "T3 Code", artist: "Read aloud" });
-        if (!(await session.play())) throw new Error("Finish recording before reading aloud.");
+        if (!(await session.play(route.prepare)))
+          throw new Error("Finish recording before reading aloud.");
       },
       pause: () => session.pause(),
       stop: () => {

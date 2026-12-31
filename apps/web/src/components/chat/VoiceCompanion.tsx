@@ -83,18 +83,20 @@ export function VoiceCompanion({
   const requested = typeof size === "number" ? size : size === "large" ? max : compact;
   const height = Math.max(min, Math.min(requested, max));
   const resize = (next: number) => setSize(next >= max ? "large" : Math.max(min, next));
+  // Some calls never report audio buffer events, so the transcript also marks speech.
+  const speaking = snapshot.assistantPlaying ?? snapshot.state === "speaking";
   const waveform =
-    snapshot.assistantPlaying && !speakerMuted ? (
+    speaking && !speakerMuted ? (
       <span
         ref={observeVisibleAnimation}
         aria-hidden
-        className="pointer-events-none mx-1 flex size-4 items-center justify-center gap-px text-foreground"
+        className="pointer-events-none mx-0.5 flex size-5 items-center justify-center gap-0.5 text-foreground"
       >
-        {[8, 13, 16, 11, 7].map((height, index) => (
+        {[10, 16, 20, 14, 8].map((height, index) => (
           <span
             key={height}
             className="w-0.5 rounded-full bg-current motion-safe:animate-voice-connect"
-            style={{ height, animationDuration: "520ms", animationDelay: `-${index * 130}ms` }}
+            style={{ height, animationDuration: "700ms", animationDelay: `-${index * 175}ms` }}
           />
         ))}
       </span>
@@ -209,7 +211,7 @@ export function VoiceCompanion({
                 className={
                   message.role === "user"
                     ? "min-w-0 max-w-[80%] shrink-0 self-end rounded-xl bg-message px-2.5 py-1 wrap-anywhere text-message-foreground"
-                    : "max-w-[95%] shrink-0 self-start py-0.5 wrap-anywhere"
+                    : "max-w-[95%] shrink-0 self-start py-0.5 whitespace-pre-line wrap-anywhere"
                 }
               >
                 {message.text}

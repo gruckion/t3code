@@ -1,5 +1,5 @@
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
-import { receiveServerCallbacks, type CallbackAnswer, type CallbackNative } from "./serverCallback";
+import { receiveServerCallbacks, type CallbackAnswer } from "./serverCallback";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   createRealtimeSession,
@@ -11,10 +11,10 @@ import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-inp
 import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 
-import { requireOptionalNativeModule } from "expo";
+import { callAudio, holdVoiceAudioRoute } from "./voiceAudioRoute";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
-import { createThinkingCuePlayer } from "./livePlayer";
+import { createVoiceCuePlayer } from "./livePlayer";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
@@ -29,11 +29,6 @@ import { runSpeech } from "../voice-input/voiceDestination";
 import { createVoiceRecordingPermission } from "../voice-input/voiceRecordingPermission";
 import { watchVoiceCallback, type CallbackStatus, type VoiceCallbackWatch } from "./voiceCallback";
 
-const callAudio = requireOptionalNativeModule<
-  CallbackNative & {
-    setLiveVoiceAudio?: (enabled: boolean) => Promise<void>;
-  }
->("T3VoiceTranscription");
 const callbackModule =
   typeof callAudio?.showVoiceCallback === "function" &&
   typeof callAudio.endVoiceCallback === "function" &&
@@ -165,6 +160,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     ...(input.callback && { callback: true }),
     ...(input.serverCall && { callbackContext: input.serverCall.context }),
     ...(callbackHost === input.environmentId && {
+      transferFrom: "iphone",
       onCallbackScheduled() {
         serverScheduled = true;
       },
@@ -197,15 +193,18 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       if (signal.aborted) throw new Error("Cancelled");
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       const pc = new RTCPeerConnection({});
-      const cue = createThinkingCuePlayer();
+      const ready = createVoiceCuePlayer();
+      const thinking = createVoiceCuePlayer();
       const releaseHold = Platform.OS === "ios" ? holdAudioSessionForCall() : undefined;
+      let route: ReturnType<typeof holdVoiceAudioRoute> | undefined;
       const close = () => {
-        void callAudio?.setLiveVoiceAudio?.(false).catch(() => {});
+        route?.release();
         try {
           pc.close();
           stream.release();
         } finally {
-          cue.release();
+          ready.release();
+          thinking.release();
           releaseHold?.();
         }
       };
@@ -217,16 +216,13 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           }
         };
         pc.ontrack = updateOutput;
-        let configuring = false;
         pc.onconnectionstatechange = () => {
           if (signal.aborted) return;
-          if (pc.connectionState === "connected" && !configuring) {
-            configuring = true;
-            void Promise.resolve(callAudio?.setLiveVoiceAudio?.(true))
-              .catch(() => {})
-              .then(() => {
-                if (!signal.aborted) events.connected();
-              });
+          if (pc.connectionState === "connected" && !route) {
+            route = holdVoiceAudioRoute();
+            void route.ready.then(() => {
+              if (!signal.aborted) events.connected();
+            });
           }
           if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
             events.disconnected();
@@ -241,8 +237,9 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         await pc.setLocalDescription(offer);
         return {
           offer: offer.sdp,
-          playThinkingCue: cue.playThinkingCue,
-          stopThinkingCue: cue.stopThinkingCue,
+          playReadyCue: ready.play,
+          playThinkingCue: thinking.play,
+          stopThinkingCue: thinking.stop,
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
           mute: (muted) => {
             for (const t of stream.getAudioTracks()) t.enabled = !muted;
