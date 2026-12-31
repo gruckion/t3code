@@ -103,6 +103,81 @@ function liveReader() {
   return { reader, snap, snapshot, speak };
 }
 
+it("keeps watching same-run commentary after a delayed user transcript precedes the full readout", async () => {
+  const { reader, snap, speak } = liveReader();
+  await reader.act("watch_each");
+  snap.allReplies.push(first);
+  await vi.advanceTimersToNextTimerAsync();
+  expect(speak).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining(JSON.stringify(first.text)),
+  );
+
+  // The user started speaking before the read request, but WebRTC finalized their turn after it.
+  reader.turn({ role: "user", text: "Once you have an update, let me know." });
+  const transcript = { role: "assistant", id: "read-1", text: first.text + "\n\n" } as const;
+  reader.turn(transcript);
+  snap.lastUser = { id: "steer", text: "Prioritize the build.", replyIndex: 2 };
+  snap.allReplies.push({ ...second, streaming: true });
+  await vi.advanceTimersToNextTimerAsync();
+  expect(speak).toHaveBeenCalledTimes(1);
+  snap.allReplies[2] = second;
+  await vi.advanceTimersToNextTimerAsync();
+  expect(speak).toHaveBeenLastCalledWith(expect.stringContaining(JSON.stringify(second.text)));
+  reader.turn(transcript);
+  reader.turn({ role: "assistant", id: "read-2", text: second.text });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(speak).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(await reader.status())).toMatchObject({
+    monitoring: { active: true, mode: "watch_each" },
+    readout: "idle",
+  });
+});
+
+it.each(["watch_each", "watch_next"])(
+  "keeps commentary and ongoing coverage when %s is requested between polls",
+  async (action) => {
+    const { reader, snap, speak } = liveReader();
+    await reader.act("watch_each");
+    snap.allReplies.push(first);
+    await reader.act(action);
+    expect(JSON.parse(await reader.status()).monitoring.mode).toBe("watch_each");
+    await vi.advanceTimersToNextTimerAsync();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining(JSON.stringify(first.text)),
+    );
+  },
+);
+
+it("keeps a real interruption paused through unrelated speech and new commentary", async () => {
+  const { reader, snap, speak } = liveReader();
+  await reader.act("watch_each");
+  snap.allReplies.push(first);
+  await vi.advanceTimersToNextTimerAsync();
+  reader.turn({ role: "user", text: "Stop." });
+  reader.turn({ role: "assistant", text: "I'll check how", interrupted: true });
+  reader.turn({ role: "assistant", text: "Understood." });
+  snap.allReplies.push(second);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(speak).toHaveBeenCalledTimes(1);
+  await reader.act("resume");
+  await vi.advanceTimersToNextTimerAsync();
+  expect(speak).toHaveBeenLastCalledWith(expect.stringContaining("XTOK delivers updates."));
+  reader.turn({ role: "assistant", text: "XTOK delivers updates." });
+  await vi.advanceTimersToNextTimerAsync();
+  expect(speak).toHaveBeenLastCalledWith(expect.stringContaining(JSON.stringify(second.text)));
+});
+
+it("does not lose a streaming reply that finishes behind a newer completed message", () => {
+  const reader = voiceReadout();
+  const draft = { ...first, streaming: true };
+  reader.watch([draft], "each");
+  expect(reader.update([draft, second])).toEqual(second);
+  reader.spoken(second.text);
+  expect(reader.update([first, second])).toEqual(first);
+  reader.spoken(first.text);
+  expect(reader.update([first, second])).toBeUndefined();
+});
+
 it("waits through a busy turn and reads a completed approval plan once without competing with speech", async () => {
   const { reader, snap, speak } = liveReader();
   await reader.act("watch_next");
@@ -122,6 +197,38 @@ it("waits through a busy turn and reads a completed approval plan once without c
   await vi.advanceTimersByTimeAsync(10000);
   expect(speak).toHaveBeenCalledTimes(1);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("reports a watch as active in status until its reply is handed to speech", async () => {
+  const { reader, snap, speak } = liveReader();
+  const status = async () => JSON.parse(await reader.status());
+  expect(await status()).toMatchObject({ monitoring: { active: false }, readout: "idle" });
+  const started = await reader.act("watch_next");
+  expect(await status()).toMatchObject({
+    monitoring: { active: true, mode: "watch_next", detail: started },
+    readout: "idle",
+  });
+  snap.replies.push(plan);
+  await vi.advanceTimersToNextTimerAsync();
+  expect(speak).toHaveBeenCalledTimes(1);
+  expect(await status()).toMatchObject({ monitoring: { active: false }, readout: "reading" });
+  reader.turn({ role: "assistant", text: plan.text });
+  expect(await status()).toMatchObject({ monitoring: { active: false }, readout: "idle" });
+});
+
+it("reports no watch after cancel, even when cancel lands during the status lookup", async () => {
+  const { reader, snapshot, snap, speak } = liveReader();
+  await reader.act("watch_next");
+  const delayed = Promise.withResolvers<Snapshot>();
+  snapshot.mockReturnValueOnce(delayed.promise);
+  const pending = reader.status();
+  expect(await reader.act("cancel")).toContain("Monitoring is not active.");
+  delayed.resolve(snap);
+  expect(JSON.parse(await pending).monitoring.active).toBe(false);
+  expect(JSON.parse(await reader.status()).monitoring.active).toBe(false);
+  snap.replies.push(plan);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(speak).not.toHaveBeenCalled();
 });
 
 it("announces a pending approval only once without needing a new answer", async () => {

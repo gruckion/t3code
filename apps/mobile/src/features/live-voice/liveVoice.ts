@@ -10,6 +10,9 @@ import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-inp
 import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 
+import { requireOptionalNativeModule } from "expo";
+import { randomUUID } from "expo-crypto";
+import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
@@ -20,6 +23,18 @@ import { readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "../voice-input/voiceInputMetering";
 import { createVoiceRecordingPermission } from "../voice-input/voiceRecordingPermission";
+import {
+  watchVoiceCallback,
+  type VoiceCallbackModule,
+  type VoiceCallbackWatch,
+} from "./voiceCallback";
+
+const callAudio = requireOptionalNativeModule<
+  VoiceCallbackModule & {
+    setLiveVoiceAudio?: (enabled: boolean) => Promise<void>;
+  }
+>("T3VoiceTranscription");
+
 type ActiveLiveVoice = {
   readonly threadKey: string;
   readonly session: LiveVoiceSession;
@@ -27,6 +42,15 @@ type ActiveLiveVoice = {
 };
 
 let active: ActiveLiveVoice | null = null;
+let callback: { threadKey: string; clear: () => void } | null = null;
+
+export function clearVoiceCallback(threadKey?: string) {
+  if (!callback || (threadKey && callback.threadKey !== threadKey)) return;
+  const current = callback;
+  callback = null;
+  current.clear();
+}
+
 const listeners = new Set<() => void>();
 // Client-only: where each reply the user talked over stopped being read, kept after the session.
 let interrupted: ReadonlyMap<string, number> = new Map();
@@ -49,7 +73,8 @@ const notify = () => {
   for (const listener of listeners) listener();
 };
 
-export type LiveVoiceStartInput = {
+export type LiveVoiceStartInput = VoiceCallbackWatch & {
+  readonly callback?: true;
   readonly threadKey: string;
   readonly prepared: PreparedConnection;
   readonly readAloudSettings: () => ReadAloudSettings;
@@ -61,13 +86,19 @@ export type LiveVoiceStartInput = {
 
 export async function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
+  if (!input.callback) clearVoiceCallback();
+  let connected = false;
   // One voice at a time: a reply being read aloud would talk over the conversation.
   readAloudController.stop();
   liveVoiceLevels.value = SILENT_LEVELS;
   const session = createRealtimeSession({
+    ...(input.callback && { callback: true }),
     threadKey: input.threadKey,
     url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
+    onListening() {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    },
     level(level) {
       liveVoiceLevels.value = [...liveVoiceLevels.value.slice(1), level];
     },
@@ -83,12 +114,29 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       const pc = new RTCPeerConnection({});
       const close = () => {
+        void callAudio?.setLiveVoiceAudio?.(false).catch(() => {});
         pc.close();
         stream.release();
       };
       try {
+        let outputSilent = false;
+        const updateOutput = () => {
+          for (const { track } of pc.getReceivers()) {
+            if (track?.kind === "audio") track.enabled = !outputSilent;
+          }
+        };
+        pc.ontrack = updateOutput;
+        let configuring = false;
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === "connected") events.connected();
+          if (signal.aborted) return;
+          if (pc.connectionState === "connected" && !configuring) {
+            configuring = true;
+            void Promise.resolve(callAudio?.setLiveVoiceAudio?.(true))
+              .catch(() => {})
+              .then(() => {
+                if (!signal.aborted) events.connected();
+              });
+          }
           if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
             events.disconnected();
         };
@@ -106,6 +154,10 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           mute: (muted) => {
             for (const t of stream.getAudioTracks()) t.enabled = !muted;
           },
+          silenceOutput: (silent) => {
+            outputSilent = silent;
+            updateOutput();
+          },
           close,
         };
       } catch (e) {
@@ -120,6 +172,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   let reportedError: string | null = null;
   const unsubscribe = session.subscribe(() => {
     const snapshot = session.getSnapshot();
+    if (snapshot.state === "listening") connected = true;
     if (snapshot.interrupted.size) {
       const merged = new Map(interrupted);
       for (const [id, offset] of snapshot.interrupted)
@@ -140,6 +193,20 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       appState.remove();
       unsubscribe();
       liveVoiceLevels.value = SILENT_LEVELS;
+      clearVoiceCallback();
+      if (connected && typeof callAudio?.showVoiceCallback === "function") {
+        callback = {
+          threadKey: input.threadKey,
+          clear: watchVoiceCallback({
+            native: callAudio,
+            uuid: randomUUID,
+            subscribeThread: input.subscribeThread,
+            answer: input.answer,
+            stop: stopLiveVoice,
+            mute: setLiveVoiceMuted,
+          }),
+        };
+      }
     },
   };
   active = entry;

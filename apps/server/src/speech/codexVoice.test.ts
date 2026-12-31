@@ -76,7 +76,7 @@ function startHost(
   function result(fields: object) {
     host.receive(JSON.stringify({ type: "result", callId: "call-10", ...fields }));
   }
-  return { tools, call, result, emit, writes, editQueue, stdin, stdout, record };
+  return { host, tools, call, result, emit, writes, editQueue, stdin, stdout, record };
 }
 
 it("confirms end_call only for the matching client acknowledgement", () => {
@@ -303,4 +303,40 @@ it("reads the original from the bound thread via the realtime bridge without for
   });
   stdout.write(JSON.stringify({ id: injected[0]!.id, error: { message: "unsupported" } }) + "\n");
   expect(emit).not.toHaveBeenCalled();
+});
+
+it("announces a callback update only after the client has answered and is listening, exactly once", async () => {
+  vi.useFakeTimers();
+  const reply = { id: "answer", text: "The phone build passed verification." };
+  const { host, stdout, writes } = startHost(true, undefined, {
+    snapshot: async () => ({
+      threadId: ThreadId.make("bound"),
+      running: false,
+      awaitingApproval: false,
+      allReplies: [reply],
+      replies: [reply],
+    }),
+    lookup: async () => undefined,
+  });
+  const updates = () => writes.filter((msg) => msg.method === "thread/realtime/appendText");
+  const answer = () => host.receive(JSON.stringify({ type: "listening", callback: true }));
+  answer();
+  stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  host.receive(JSON.stringify({ type: "listening" }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(updates()).toHaveLength(0);
+  answer();
+  answer();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(updates()).toHaveLength(1);
+  expect(updates()[0]?.params).toMatchObject({
+    threadId: "thread",
+    role: "developer",
+    text: expect.stringContaining(reply.text),
+  });
 });

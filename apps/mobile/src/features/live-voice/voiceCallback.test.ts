@@ -1,0 +1,213 @@
+import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { watchVoiceCallback, type CallbackEvent } from "./voiceCallback";
+
+function snapshot(status: string, item?: Record<string, unknown>, blocking = true) {
+  return {
+    projection: {
+      thread: { id: "thread" },
+      runs: [{ id: "run", ordinal: 1, status }],
+      runtimeRequests: [
+        {
+          id: "request",
+          status: "pending",
+          responseCapability: { type: blocking ? "live" : "message" },
+        },
+      ],
+      plans: [{ id: "plan", status: "active" }],
+      visibleTurnItems: item
+        ? [
+            {
+              sourceThreadId: "thread",
+              visibility: "local",
+              item: {
+                id: "reply",
+                threadId: "thread",
+                runId: "run",
+                type: "assistant_message",
+                phase: "final_answer",
+                text: "Done",
+                streaming: false,
+                status: "completed",
+                ...item,
+              },
+            },
+          ]
+        : [],
+    },
+  } as unknown as EnvironmentThread;
+}
+
+function phone(initial = snapshot("running")) {
+  vi.useFakeTimers();
+  let update: ((thread: EnvironmentThread | null) => void) | undefined;
+  let listener: ((event: CallbackEvent) => void) | undefined;
+  const answer = vi.fn(() => true);
+  const mute = vi.fn();
+  const stop = vi.fn();
+  const show = vi.fn(async () => {});
+  const end = vi.fn();
+  const clear = watchVoiceCallback({
+    native: {
+      showVoiceCallback: show,
+      endVoiceCallback: end,
+      addListener: (_, receive) => {
+        listener = receive;
+        return {
+          remove: () => {
+            listener = undefined;
+          },
+        };
+      },
+    },
+    uuid: () => "abc",
+    subscribeThread: (receive) => {
+      update = receive;
+      receive(initial);
+      return () => {
+        update = undefined;
+      };
+    },
+    answer,
+    mute,
+    stop,
+  });
+  return {
+    answer,
+    mute,
+    stop,
+    show,
+    end,
+    clear,
+    send: (thread: EnvironmentThread | null) => update?.(thread),
+    event: (action: CallbackEvent["action"], id = "ABC") => listener?.({ id, action }),
+  };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("seeds old replies and waits for five stable seconds after the latest change", () => {
+  const call = phone(snapshot("completed", {}));
+  call.send(snapshot("completed", {}));
+  vi.advanceTimersByTime(6000);
+  expect(call.show).not.toHaveBeenCalled();
+  call.send(snapshot("completed", { id: "new" }));
+  vi.advanceTimersByTime(4000);
+  call.send(snapshot("completed", { id: "new", text: "Corrected" }));
+  vi.advanceTimersByTime(4999);
+  call.send(snapshot("completed", { id: "new", text: "Corrected" }));
+  expect(call.show).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(call.show).toHaveBeenCalledExactlyOnceWith("abc");
+  call.event("end");
+  call.send(snapshot("failed"));
+  vi.advanceTimersByTime(6000);
+  expect(call.show).toHaveBeenCalledTimes(1);
+  expect(call.answer).not.toHaveBeenCalled();
+  expect(call.stop).not.toHaveBeenCalled();
+});
+
+it.each([
+  snapshot("running", {}),
+  snapshot("waiting", {}),
+  snapshot("interrupted", {}),
+  snapshot("completed", { phase: "commentary" }),
+  snapshot("completed", { phase: "partial_answer" }),
+  snapshot("completed", { delivery: "async" }),
+  snapshot("completed", { streaming: true }),
+  snapshot("completed", { threadId: "other" }),
+  snapshot("completed", { parentItemId: "child" }),
+  snapshot("waiting", { type: "user_input_request", requestId: "request" }, false),
+])("cancels a scheduled ring for ineligible updates %#", (thread) => {
+  const call = phone();
+  call.send(snapshot("completed", {}));
+  vi.advanceTimersByTime(4999);
+  call.send(thread);
+  vi.advanceTimersByTime(5000);
+  expect(call.show).not.toHaveBeenCalled();
+});
+
+it.each([
+  snapshot("failed"),
+  snapshot("completed", { type: "proposed_plan", planId: "plan", markdown: "Plan" }),
+  snapshot("running", { type: "approval_request", requestId: "request", status: "waiting" }),
+  snapshot("waiting", { type: "approval_request", requestId: "request" }),
+  snapshot("waiting", { type: "user_input_request", requestId: "request" }),
+])(
+  "rings for a terminal failure or blocking decision and routes only answered controls %#",
+  (thread) => {
+    const call = phone();
+    call.send(thread);
+    vi.advanceTimersByTime(5000);
+    expect(call.show).toHaveBeenCalledOnce();
+    call.event("answer", "wrong");
+    call.event("mute");
+    expect(call.answer).not.toHaveBeenCalled();
+    expect(call.mute).not.toHaveBeenCalled();
+    call.event("answer");
+    call.event("answer");
+    call.event("mute");
+    call.event("unmute");
+    call.event("end");
+    call.event("end");
+    expect(call.answer).toHaveBeenCalledOnce();
+    expect(call.mute.mock.calls).toEqual([[true], [false]]);
+    expect(call.stop).toHaveBeenCalledOnce();
+  },
+);
+
+it("clears timers and dismisses a presented call when leaving the thread", () => {
+  const pending = phone();
+  pending.send(snapshot("failed"));
+  pending.clear();
+  vi.advanceTimersByTime(5000);
+  expect(pending.show).not.toHaveBeenCalled();
+  const call = phone();
+  call.send(snapshot("failed"));
+  vi.advanceTimersByTime(5000);
+  call.clear();
+  call.event("answer");
+  expect(call.answer).not.toHaveBeenCalled();
+  expect(call.end).toHaveBeenCalledExactlyOnceWith("abc");
+});
+
+it("re-arms on the next hang-up without calling again for the same decision or earlier answer", () => {
+  const decision = snapshot("waiting", {
+    id: "prompt",
+    type: "approval_request",
+    requestId: "request",
+    status: "waiting",
+  });
+  const answered = snapshot("completed", {});
+  const call = phone({
+    ...decision,
+    projection: {
+      ...decision.projection,
+      visibleTurnItems: [
+        ...answered.projection.visibleTurnItems,
+        ...decision.projection.visibleTurnItems,
+      ],
+    },
+  });
+  call.send(decision);
+  call.send(answered);
+  vi.advanceTimersByTime(5000);
+  expect(call.show).not.toHaveBeenCalled();
+  call.send(snapshot("completed", { id: "new" }));
+  vi.advanceTimersByTime(5000);
+  expect(call.show).toHaveBeenCalledOnce();
+});
+
+it("never retries a failed CallKit presentation", async () => {
+  const call = phone();
+  call.show.mockRejectedValueOnce(new Error("busy"));
+  call.send(snapshot("failed"));
+  await vi.advanceTimersByTimeAsync(5000);
+  call.event("answer");
+  call.send(snapshot("completed", {}));
+  vi.advanceTimersByTime(5000);
+  expect(call.show).toHaveBeenCalledOnce();
+  expect(call.answer).not.toHaveBeenCalled();
+});

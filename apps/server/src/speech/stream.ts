@@ -1,4 +1,5 @@
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProjectService } from "../project/ProjectService.ts";
 import { ServerConfig } from "../config.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { resolveAgentTools } from "../mcp/resolveAgentTools.ts";
@@ -10,7 +11,11 @@ import { makeVoiceQueueEditor } from "./voiceQueue.ts";
 import { voiceInstructions } from "./voiceInstructions.ts";
 import { makeVoiceThread } from "./voiceThread.ts";
 import { voiceHistory } from "./voiceHistory.ts";
-import { AuthStandardClientScopes, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import {
+  AuthFilesystemReadScope,
+  AuthStandardClientScopes,
+  AuthOrchestrationOperateScope,
+} from "@t3tools/contracts/auth";
 import {
   SPEECH_STREAM_PATH,
   SPEECH_STREAM_MAX_CHUNK_BYTES,
@@ -142,6 +147,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
     const { stateDir } = yield* ServerConfig;
     const registry = yield* McpSessionRegistry;
     const settings = yield* ServerSettingsService;
+    const projects = yield* ProjectService;
     const projections = yield* ProjectionStoreV2;
     const orchestrator = yield* OrchestratorV2;
     return HttpRouter.add(
@@ -193,6 +199,14 @@ export const speechStreamRouteLayer = Layer.unwrap(
                   ({ config }) => registry.revokeProviderSession(config.providerSessionId),
                 )).config
               : undefined;
+            const sourceRoot =
+              shell && fullAccess && session.success.scopes.includes(AuthFilesystemReadScope)
+                ? (shell.worktreePath ??
+                  (yield* projects.getById(shell.projectId).pipe(
+                    Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot),
+                    Effect.orElseSucceed(() => undefined),
+                  )))
+                : undefined;
             const history = voiceHistory(stateDir, id);
             const messages = (options: {
               afterPosition?: number;
@@ -235,6 +249,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
                 instructions: voiceInstructions(snapshot, fullAccess),
                 history,
                 initialItems: history.read(),
+                pendingFindings: history.pendingFindings(),
                 ...(shell ? { voiceThread: makeVoiceThread(projections, threadId) } : {}),
                 ...(fullAccess
                   ? {
@@ -242,6 +257,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
                       lookupDelivery: makeVoiceDeliveryLookup(projections, threadId),
                     }
                   : {}),
+                ...(sourceRoot ? { sourceRoot } : {}),
                 ...(mcp ? { mcp } : {}),
                 ...(tools ? { tools } : {}),
               },

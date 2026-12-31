@@ -3,7 +3,8 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeCrypto from "node:crypto";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
+import { voiceFindings } from "./voiceFindings.ts";
 import { isVoiceTurn, voiceHistory } from "./voiceHistory.ts";
 
 it("restores legacy speech, pages past newer calls and keeps diagnostics out of model input", () => {
@@ -112,5 +113,76 @@ it("looks up only the newest attributable voice handoff in this thread without r
     }
   } finally {
     NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("correlates overlapping results, resumes interrupted evidence once, and suppresses cancelled work", () => {
+  vi.useFakeTimers();
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-findings-"));
+  try {
+    const history = voiceHistory(dir, "main");
+    const remind = vi.fn();
+    const jobs = voiceFindings(history, [], remind);
+    jobs.request("a");
+    jobs.start("first");
+    jobs.request("b");
+    jobs.start("second");
+    jobs.receipt("b", false);
+    jobs.receipt("b", false);
+    jobs.final("second", "Only the staging server failed");
+    jobs.finish("second", "completed");
+    jobs.turn({ role: "assistant", text: "Only the staging server", interrupted: true });
+    jobs.receipt("a", true);
+    jobs.final("first", "stale production result");
+    jobs.finish("first", "completed");
+    jobs.close();
+    vi.advanceTimersByTime(6000);
+    expect(remind).not.toHaveBeenCalled();
+    const next = voiceHistory(dir, "main");
+    expect(next.pendingFindings()).toEqual([{ id: "b", text: "Only the staging server failed" }]);
+    expect(next.page({}).entries.filter((e) => e.result === "voice_context")).toHaveLength(1);
+    const resumed = voiceFindings(next, next.pendingFindings(), remind);
+    resumed.schedule();
+    vi.advanceTimersByTime(4000);
+    resumed.turn({ role: "user", text: "One more thing" });
+    vi.advanceTimersByTime(1000);
+    expect(remind).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(12000);
+    expect(remind).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("Only the staging server failed"),
+    );
+    resumed.turn({ role: "assistant", text: "The staging server failed" });
+    expect(next.pendingFindings()).toEqual([]);
+    resumed.close();
+  } finally {
+    vi.useRealTimers();
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("corrects an unsupported handoff promise without recording a fake send or replaying a write", () => {
+  vi.useFakeTimers();
+  try {
+    const record = vi.fn();
+    const remind = vi.fn();
+    const jobs = voiceFindings({ record }, [], remind);
+    jobs.turn({ role: "assistant", text: "I’ll pass along the request for the panel." });
+    vi.advanceTimersByTime(10000);
+    expect(remind).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Do not send or retry"));
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "investigation", result: "missing_receipt" }),
+    );
+    jobs.request("resize");
+    jobs.start("t");
+    jobs.turn({ role: "assistant", text: "I will send the resize brief." });
+    jobs.control("t", "send_to_agent");
+    jobs.final("t", "Got it.");
+    jobs.finish("t", "completed");
+    vi.advanceTimersByTime(12000);
+    expect(remind).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalledWith(expect.objectContaining({ type: "tool" }));
+    jobs.close();
+  } finally {
+    vi.useRealTimers();
   }
 });

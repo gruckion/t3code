@@ -121,7 +121,9 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         player.srcObject = null;
       };
       try {
+        let outputSilent = false;
         pc.ontrack = (e) => {
+          if (e.track.kind === "audio") e.track.enabled = !outputSilent;
           e.track.addEventListener("mute", () => report("trackMute"), options);
           e.track.addEventListener("unmute", () => report("trackUnmute"), options);
           player.srcObject = new MediaStream([e.track]);
@@ -143,6 +145,12 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
           mute: (muted) => {
             for (const t of stream.getAudioTracks()) t.enabled = !muted;
+          },
+          silenceOutput: (silent) => {
+            outputSilent = silent;
+            for (const { track } of pc.getReceivers()) {
+              if (track.kind === "audio") track.enabled = !silent;
+            }
           },
           close,
         };

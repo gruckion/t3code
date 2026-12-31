@@ -10,6 +10,15 @@ export function withMineUpdates(config: ExpoConfig): ExpoConfig {
   const { projectId: _projectId, ...local } = config.extra?.eas ?? {};
   return {
     ...mine,
+    ios: {
+      ...mine.ios,
+      infoPlist: {
+        ...mine.ios?.infoPlist,
+        UIBackgroundModes: [
+          ...new Set([...(mine.ios?.infoPlist?.UIBackgroundModes ?? []), "voip"]),
+        ],
+      },
+    },
     extra: { ...mine.extra, eas: local },
     updates: {
       ...mine.updates,

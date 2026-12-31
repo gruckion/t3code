@@ -26,10 +26,18 @@ async function start(threadKey: string) {
     }
   }
   vi.stubGlobal("WebSocket", Socket);
-  const peer = { offer: "offer-sdp", answer: vi.fn(async () => {}), mute: vi.fn(), close: vi.fn() };
+  const peer = {
+    offer: "offer-sdp",
+    answer: vi.fn(async () => {}),
+    mute: vi.fn(),
+    silenceOutput: vi.fn(),
+    close: vi.fn(),
+  };
   const send = vi.fn();
   let events!: VoiceEvents;
+  const onListening = vi.fn();
   const session = createRealtimeSession({
+    onListening,
     threadKey,
     connect: async (handlers) => {
       events = handlers;
@@ -42,12 +50,119 @@ async function start(threadKey: string) {
   await session.start({ running: false, replies: [] });
   socket.onopen();
   const receive = (message: unknown) => socket.onmessage({ data: JSON.stringify(message) });
-  return { session, peer, events, socket, receive, sent, send };
+  return { session, onListening, peer, events, socket, receive, sent, send };
 }
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("createRealtimeSession", () => {
+  it("silences the ETA reply from the earliest input words and stays quiet through reassurance", async () => {
+    const live = await start("env:eta");
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const say = (id: string, transcript: string) =>
+      data({ type: "turn.done", turn: { id, role: "user", transcript } });
+    live.events.connected();
+    data({ type: "session.started" });
+    say("narration", "We don't need to tell me what you're doing, by the way. So");
+    data({ type: "input_transcript.added", item: { text: " send, shut" } });
+    data({ type: "input_transcript.added", item: { text: " up" } });
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true]]);
+    say("command", "send, shut up Shut up Shut up");
+    data({
+      type: "turn.done",
+      turn: { id: "reassurance", role: "assistant", transcript: "Okay, it won't happen again" },
+    });
+    say("again", "Stop.");
+    data({ type: "output_transcript.added" });
+    expect(live.session.getSnapshot().state).toBe("listening");
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true]]);
+    say("new", "When will the phone be ready?");
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("cuts incoming audio on a partial stop, ignores repeated stops and fillers, and lets a new question through", async () => {
+    const live = await start("env:stop");
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const say = (id: string, transcript: string) =>
+      data({ type: "turn.done", turn: { id, role: "user", transcript } });
+    live.events.connected();
+    data({ type: "session.started" });
+    data({ type: "turn.created", turn: { id: "stop", role: "user" } });
+    data({ type: "turn.delta", turn_id: "stop", delta: "Stop" });
+    expect(live.peer.silenceOutput).toHaveBeenCalledWith(true);
+    say("stop", "Stop, stop");
+    data({ type: "output_transcript.added" });
+    data({
+      type: "turn.done",
+      turn: {
+        id: "late",
+        role: "assistant",
+        transcript: "Mm-hm. What should trigger the callback?",
+      },
+    });
+    say("again", "Shut up. Stop speaking.");
+    say("pause", "Um");
+    expect(live.session.getSnapshot().state).toBe("listening");
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true]]);
+    expect(live.peer.close).not.toHaveBeenCalled();
+    say("next", "How many agents can run?");
+    expect(live.peer.silenceOutput.mock.calls).toEqual([[true], [false]]);
+    say("notSpeech", "Stop the build");
+    expect(live.peer.silenceOutput).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([true, false])(
+    "signals listening once after both startup signals (transport first %s)",
+    async (transportFirst) => {
+      const live = await start("env:ready");
+      const started = () => live.events.data(JSON.stringify({ type: "session.started" }));
+      const connected = () => live.events.connected();
+      (transportFirst ? connected : started)();
+      expect(live.onListening).not.toHaveBeenCalled();
+      expect(live.session.getSnapshot().state).toBe("preparing");
+      (transportFirst ? started : connected)();
+      expect(live.session.getSnapshot().state).toBe("listening");
+      started();
+      connected();
+      live.session.setMuted(true);
+      live.session.setMuted(false);
+      expect(live.onListening).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("waits for unmute and drops late readiness after stop", async () => {
+    const live = await start("env:mute");
+    live.session.setMuted(true);
+    live.events.connected();
+    live.events.data(JSON.stringify({ type: "session.started" }));
+    expect(live.onListening).not.toHaveBeenCalled();
+    live.session.setMuted(false);
+    expect(live.onListening).toHaveBeenCalledTimes(1);
+    const stopped = await start("env:late");
+    stopped.session.stop();
+    stopped.events.connected();
+    stopped.events.data(JSON.stringify({ type: "session.started" }));
+    expect(stopped.onListening).not.toHaveBeenCalled();
+  });
+
+  it("reports only correlated voice receipts to a supporting host", async () => {
+    const live = await start("env:receipt");
+    live.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+    live.events.data(
+      JSON.stringify({
+        type: "delegation.created",
+        item: { id: "one", handoff_id: "handoff_1", content: [] },
+      }),
+    );
+    live.events.data(
+      JSON.stringify({ type: "delegation.context.appended", delegation_item_id: "one" }),
+    );
+    expect(live.session.getSnapshot().investigating).toBe(true);
+    expect(live.sent.at(-1)).toEqual({ type: "delegation", id: "one", cancelled: false });
+    live.events.data(JSON.stringify({ type: "delegation.cancelled", delegation_item_id: "one" }));
+    expect(live.sent.at(-1)).toEqual({ type: "delegation", id: "one", cancelled: true });
+  });
+
   it("keeps delegate requests, tool updates and responses separate from regular turns", async () => {
     const live = await start("env:chat");
     const request = {

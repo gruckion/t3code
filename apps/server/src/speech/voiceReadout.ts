@@ -35,6 +35,7 @@ function confirmedPrefix(original: string, spoken: string) {
 /** One reader per live call, supplied with chronological assistant replies from its bound thread. */
 export function voiceReadout() {
   const seen = new Set<string>();
+  const streaming = new Set<string>();
   const turns = new Set<string>();
   const pending: Chunk[] = [];
   let watch: "next" | "each" | undefined;
@@ -43,6 +44,7 @@ export function voiceReadout() {
 
   function cancel() {
     seen.clear();
+    streaming.clear();
     pending.length = 0;
     watch = undefined;
     current = undefined;
@@ -56,9 +58,16 @@ export function voiceReadout() {
     return current;
   }
 
-  function enqueue(replies: readonly VoiceReply[]) {
-    for (const reply of replies) {
-      if (!reply.id || reply.streaming || !reply.text.trim() || seen.has(reply.id)) continue;
+  function enqueue(replies: readonly VoiceReply[], anchor = -1) {
+    for (const [index, reply] of replies.entries()) {
+      if (!reply.id || seen.has(reply.id)) continue;
+      if (index <= anchor && !streaming.has(reply.id)) continue;
+      if (reply.streaming) {
+        streaming.add(reply.id);
+        continue;
+      }
+      if (!reply.text.trim()) continue;
+      streaming.delete(reply.id);
       seen.add(reply.id);
       pending.push({ id: reply.id, text: reply.text });
       if (watch === "next") {
@@ -74,7 +83,9 @@ export function voiceReadout() {
     const item = pending[0];
     if (!current || !item) return;
     const offset = confirmedPrefix(current.text, text);
-    if (!offset && !interrupted) return;
+    // A user transcript can arrive before the readout it overlapped. Only a full,
+    // uninterrupted match can clear that provisional pause without a resume request.
+    if (!interrupted && (!offset || (paused && offset < current.text.length))) return;
     if (offset === item.text.length) pending.shift();
     else pending[0] = { id: item.id, text: item.text.slice(offset) };
     current = undefined;
@@ -95,7 +106,8 @@ export function voiceReadout() {
     watch(snapshot: readonly VoiceReply[], mode: "next" | "each") {
       cancel();
       for (const reply of snapshot) {
-        if (!reply.streaming && reply.text.trim()) seen.add(reply.id);
+        if (reply.streaming) streaming.add(reply.id);
+        else if (reply.text.trim()) seen.add(reply.id);
       }
       watch = mode;
     },
@@ -103,7 +115,7 @@ export function voiceReadout() {
       if (watch) {
         // Replayed snapshots can include older history above the previous page.
         const anchor = snapshot.findLastIndex((reply) => seen.has(reply.id));
-        enqueue(snapshot.slice(anchor + 1));
+        enqueue(snapshot, anchor);
       }
       return ready ? next() : undefined;
     },
@@ -114,12 +126,12 @@ export function voiceReadout() {
     },
     spoken,
     interrupt(text = "") {
-      if (current) spoken(text, true);
+      if (current && text) spoken(text, true);
       else if (watch || pending.length) paused = true;
     },
     resume() {
       paused = false;
-      return next();
+      return current ?? next();
     },
     cancel,
   };

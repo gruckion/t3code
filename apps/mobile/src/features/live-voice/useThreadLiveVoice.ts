@@ -1,17 +1,19 @@
 import type { SendVoiceMessage } from "@t3tools/client-runtime/live-voice";
-import { usePreparedConnection } from "../../state/session";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { msg, useMessages } from "gt-react-native";
-import { useEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { appAtomRegistry } from "../../state/atom-registry";
+import { useEnvironmentScope, usePreparedConnection } from "../../state/session";
 import { setThreadComposerError } from "../../state/thread-composer-error";
 import { environmentThreadDetails } from "../../state/threads";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
 import { liveVoiceThread } from "./LiveVoiceThreadSync";
 import {
+  clearVoiceCallback,
   liveVoiceThreadKey,
   startLiveVoice,
   stopLiveVoice,
@@ -32,21 +34,37 @@ export function useThreadLiveVoice(input: {
   const snapshot = useLiveVoiceSnapshot(threadKey);
   const active = snapshot.state !== "off";
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone when the screen moves to another thread or unmounts
-  useEffect(
-    () => () => {
-      if (threadKey && liveVoiceThreadKey() === threadKey) stopLiveVoice();
-    },
-    [threadKey],
+  // A blocking question hides the composer (enabled=false) while the user still has thread access.
+  const canOperate = useEnvironmentScope(
+    input.thread?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
   );
+  const canCall = canOperate && route !== null && threadKey !== null;
+  const available = input.enabled && canCall;
+  const answer = useRef<() => boolean>(() => false);
 
-  const start = (thread: ScopedThreadRef, key: string) => {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- revoke native actions when this thread or its signed-in connection goes away
+  useLayoutEffect(() => {
+    if (!threadKey || !canCall) return;
+    return () => {
+      if (liveVoiceThreadKey() === threadKey) stopLiveVoice();
+      clearVoiceCallback(threadKey);
+    };
+  }, [threadKey, canCall]);
+
+  const start = (thread: ScopedThreadRef, key: string, callback = false) => {
     if (!route) {
       setThreadComposerError(key, m(msg("Environment disconnected")));
       return;
     }
     void startLiveVoice({
       threadKey: key,
+      ...(callback && { callback: true }),
+      subscribeThread: (update) =>
+        appAtomRegistry.subscribe(environmentThreadDetails.threadAtom(thread), update, {
+          immediate: true,
+        }),
+      answer: () => answer.current(),
       prepared: route,
       readAloudSettings: () => readAloudSettings,
       // Replies already in the thread are not read; only those that arrive during the session.
@@ -60,12 +78,33 @@ export function useThreadLiveVoice(input: {
     });
   };
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- CallKit can answer long after hang-up, with a new connection and send handler
+  useLayoutEffect(() => {
+    answer.current = () => {
+      if (!canCall || !input.thread || !threadKey) return false;
+      if (!input.enabled) {
+        const detail = appAtomRegistry.get(environmentThreadDetails.threadAtom(input.thread));
+        if (
+          !detail?.projection.runtimeRequests.some(
+            (request) =>
+              request.kind === "user_input" &&
+              request.status === "pending" &&
+              request.responseCapability.type !== "message",
+          )
+        )
+          return false;
+      }
+      start(input.thread, threadKey, true);
+      return true;
+    };
+  });
+
   return {
-    available: input.enabled && route !== null && input.thread !== null,
+    available,
     active,
     toggle: () => {
       if (active) return stopLiveVoice();
-      if (input.thread && threadKey) start(input.thread, threadKey);
+      if (available && input.thread && threadKey) start(input.thread, threadKey);
     },
   };
 }

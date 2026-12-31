@@ -20,6 +20,7 @@ export const runRealtimeSocket = Effect.fn("speech.runRealtimeSocket")(function*
       yield* encodeEvent({
         type: "history",
         protocol: 2,
+        delegationReceipts: true,
         items: companion.history?.restore() ?? companion.initialItems,
       }),
     );

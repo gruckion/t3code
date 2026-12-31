@@ -9,9 +9,11 @@ uv run voice-relay/probe.py --out runs/voice --samples 3
 uv run voice-relay/probe.py --out runs/voice --case relay-plan-approval,undecided
 ```
 
-It uses real account quota. Three calls run at once. Each lasts 20 to 90 seconds. No message leaves the probe, and the MCP servers in your Codex config are turned off. Your Codex `AGENTS.md` still loads, as it does in a real call.
+It uses real account quota. Three calls run at once. Each lasts up to 90 seconds, or up to 160 seconds for repository inspection. No message leaves the probe, and the MCP servers in your Codex config are turned off. Your Codex `AGENTS.md` still loads, as it does in a real call.
 
 To compare with older text, save that version of `voiceInstructions.ts` outside the repo and pass it with `--instructions <file>`.
+
+For voice delegation use `--case main-concurrency,inspect-capacity,watch-verdict,request-eta,simple-eta,direct-recall`. The inspection case grants the private assistant read access to eligible committed source files in this checkout. Run it only in an authorized project. The ETA handoff case simulates the agent reply after a successful send. It checks both the watch and the actual spoken answer. The host clock is live.
 
 Use a fresh output directory. For each sample, listen to `<case>-<sample>.wav` and compare the accompanying speaker-labelled TinyASR JSON to the trace in `results.json`. The individual tracks are saved too. The Kokoro caller and TinyASR setup are shared with voice-overlap. Speech recognition runs after the calls so it cannot block the audio loop.
 

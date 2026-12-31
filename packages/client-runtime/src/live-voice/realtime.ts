@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
 import { parseScopedThreadKey } from "../environment/scoped.ts";
+import { createOutputGate } from "./outputGate.ts";
 import { createVoiceTranscript } from "./transcript.ts";
 import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
 
@@ -7,6 +8,7 @@ type Peer = {
   offer: string;
   answer: (sdp: string) => Promise<void>;
   mute: (muted: boolean) => void;
+  silenceOutput: (silent: boolean) => void;
   close: () => void;
 };
 
@@ -35,6 +37,8 @@ export function createRealtimeSession(input: {
   url: () => Promise<string>;
   send: SendVoiceMessage;
   level?: (level: number) => void;
+  onListening?: () => void;
+  callback?: boolean;
 }): LiveVoiceSession {
   const transcript = createVoiceTranscript(input.threadKey);
   let snapshot: LiveVoiceSnapshot = {
@@ -50,6 +54,8 @@ export function createRealtimeSession(input: {
   let thread: LiveVoiceThread = { running: false, replies: [] };
   let peer: Peer | undefined;
   let companion = false;
+  let reportDelegation = false;
+  const delegations = new Set<string>();
   let socket: WebSocket | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -105,11 +111,35 @@ export function createRealtimeSession(input: {
     }
   };
   const disconnect = () => stop("Voice disconnected. Start another conversation to reconnect.");
+  let connected = false;
+  let started = false;
+  let notified = false;
+  function ready() {
+    if (signal.aborted || !connected || !started || notified) return;
+    clearTimeout(timeout);
+    if (!snapshot.muted) notified = true;
+    publish({ state: "listening" });
+    if (notified && !signal.aborted) {
+      if (reportDelegation && socket?.readyState === 1)
+        socket.send(
+          JSON.stringify({ type: "listening", ...(input.callback ? { callback: true } : {}) }),
+        );
+      input.onListening?.();
+    }
+  }
+  const output = createOutputGate((silent) => {
+    peer?.silenceOutput(silent);
+    if (silent) {
+      clearTimeout(silence);
+      input.level?.(0);
+      if (started && connected) publish({ state: "listening" });
+    }
+  });
   const events: VoiceEvents = {
     connected() {
       if (signal.aborted) return;
-      clearTimeout(timeout);
-      publish({ state: "listening" });
+      connected = true;
+      ready();
     },
     disconnected: disconnect,
     audio(metrics) {
@@ -124,12 +154,19 @@ export function createRealtimeSession(input: {
       } catch {
         return;
       }
+      output.receive(event);
       const final = transcript.receive(event);
-      if (final) save(final);
+      if (final)
+        save(output.silent && final.role === "assistant" ? { ...final, interrupted: true } : final);
       if (event?.type === "delegation.created") {
         publish({ investigating: true });
         const item = event.item;
         if (typeof item?.id === "string" && Array.isArray(item.content)) {
+          if (reportDelegation) {
+            // The app-server handoff_id is the WebRTC item ID, not its local handoff counter.
+            delegations.add(item.id);
+            if (delegations.size > 100) delegations.delete(delegations.keys().next().value!);
+          }
           const parts: string[] = [];
           for (const part of item.content) {
             if (part?.type === "input_text" && typeof part.text === "string") parts.push(part.text);
@@ -137,11 +174,24 @@ export function createRealtimeSession(input: {
           record({ id: item.id, kind: "request", text: parts.join("\n") });
         }
       }
-      if (event?.type === "delegation.context.appended" || event?.type === "delegation.cancelled")
-        publish({ investigating: false });
-      if (event?.type === "session.started") events.connected();
+      if (event?.type === "delegation.context.appended" || event?.type === "delegation.cancelled") {
+        const id = event.delegation_item_id;
+        const cancelled = event.type === "delegation.cancelled";
+        if (delegations.has(id) && socket?.readyState === 1) {
+          socket.send(JSON.stringify({ type: "delegation", id, cancelled }));
+          if (cancelled) delegations.delete(event.delegation_item_id);
+        }
+        // Context also arrives for intermediate tool updates. The host owns completion.
+        if (cancelled || !reportDelegation) publish({ investigating: false });
+      }
+      if (event?.type === "session.started") {
+        started = true;
+        ready();
+      }
+      if (!started || !connected) return;
       if (event?.type === "output_transcript.added" || event?.type === "input_transcript.added") {
         const speaking = event.type === "output_transcript.added";
+        if (speaking && output.silent) return;
         input.level?.(snapshot.muted ? 0 : 0.65);
         if (!snapshot.muted) publish({ state: speaking ? "speaking" : "listening" });
         clearTimeout(silence);
@@ -165,6 +215,7 @@ export function createRealtimeSession(input: {
     }
     if (msg.type === "history" && Array.isArray(msg.items)) {
       companion = true;
+      reportDelegation = msg.delegationReceipts === true;
       return transcript.restore(msg.items);
     }
     if (msg.type === "delegate" && typeof msg.id === "string" && typeof msg.text === "string") {
@@ -274,6 +325,7 @@ export function createRealtimeSession(input: {
     setMuted(muted) {
       peer?.mute(muted);
       publish({ muted, state: snapshot.state === "preparing" ? "preparing" : "listening" });
+      if (!muted) ready();
     },
     updateThread(next) {
       thread = next;

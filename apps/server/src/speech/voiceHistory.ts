@@ -164,6 +164,28 @@ export function voiceHistory(stateDir: string, threadId: string) {
   return {
     sessionId,
     restore,
+    pendingFindings() {
+      const done = new Set<string>();
+      const interrupted = new Set<string>();
+      const items: Array<{ id: string; text: string }> = [];
+      for (const entry of newest()) {
+        if (entry.type !== "investigation" || !entry.id || done.has(entry.id)) continue;
+        if (entry.result === "interrupted") interrupted.add(entry.id);
+        if (
+          (entry.result === "reminded" && !interrupted.has(entry.id)) ||
+          entry.result === "transcript_matched" ||
+          entry.result === "cancelled" ||
+          entry.result === "superseded"
+        )
+          done.add(entry.id);
+        if (entry.result !== "ready" || !entry.detail) continue;
+        done.add(entry.id);
+        if (!entry.createdAt || Date.now() - Date.parse(entry.createdAt) > 15 * 60 * 1000) break;
+        items.unshift({ id: entry.id, text: entry.detail });
+        if (items.length === 3) break;
+      }
+      return items;
+    },
     lastHandoff(): { messageId: string; delivery: string } | undefined {
       const failed = new Set<string>();
       for (const entry of newest()) {

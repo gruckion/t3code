@@ -31,6 +31,30 @@ def grade(case, trace, sends, spoken):
     failures = []
     if len(sends) != case["sends"]:
         failures.append(f"sent {len(sends)} messages, expected {case['sends']}")
+    delegated = any("delegate" in step for step in trace)
+    if case.get("route") == "private":
+        if not any(step.get("event") == "delegation.created" for step in trace):
+            failures.append("no private delegation event")
+        first_result = next(
+            (n for n, step in enumerate(trace) if "delegate" in step), len(trace)
+        )
+        if not any("assistant" in step for step in trace[first_result:]):
+            failures.append("no spoken answer after private result")
+    if case.get("route") == "direct" and any(
+        step.get("event") == "delegation.created" for step in trace
+    ):
+        failures.append("unnecessary delegation")
+    if sends and not any(
+        step.get("result") == case.get("delivery", "started")
+        and step.get("toolName") == "send_to_agent"
+        for step in trace
+    ):
+        failures.append("no matching host delivery receipt")
+    if "route" in case and (case["route"] == "private") != delegated:
+        failures.append(f"expected {case['route']} route")
+    for required in case.get("results", []):
+        if not any(step.get("result") == required for step in trace):
+            failures.append(f"no host event: {required}")
     checks = [("message", "\n".join(sends)), ("spoken", spoken)]
     for field, text in checks:
         for pattern in case.get(field, []):
@@ -40,7 +64,7 @@ def grade(case, trace, sends, spoken):
         for pattern in case.get(field, []):
             if found := re.search(pattern, text, re.IGNORECASE):
                 failures.append(f"{field} matched {found.group()!r}")
-    called = {step.get("tool") for step in trace}
+    called = {step.get("tool") or step.get("toolName") for step in trace}
     for tool in case.get("tools", []):
         if tool not in called:
             failures.append(f"did not call {tool}")
@@ -58,8 +82,10 @@ def grade(case, trace, sends, spoken):
 async def call(case, instructions, audio, output):
     settings = {
         "history": case["history"],
+        "inspect": "inspect_source" in case.get("tools", []),
         "thread": case.get("thread"),
         "replies": case.get("replies"),
+        "update": case.get("update"),
         "awaitingApproval": case.get("awaitingApproval", False),
         "instructions": str(instructions),
     }
@@ -88,8 +114,10 @@ async def call(case, instructions, audio, output):
 
     reader = asyncio.create_task(read_host())
     trace, sends, spoken = [], [], []
-    busy = heard = False
-    deadline = time.monotonic() + 90
+    busy = heard = investigating = False
+    requests = set()
+    budget = 160 if settings["inspect"] else 90
+    deadline = time.monotonic() + budget
     try:
         await peer.setLocalDescription(await peer.createOffer())
         write({"type": "offer", "sdp": peer.localDescription.sdp})
@@ -97,10 +125,37 @@ async def call(case, instructions, audio, output):
             try:
                 event = await asyncio.wait_for(events.get(), QUIET)
             except TimeoutError:
-                if heard and spoken and not busy:
+                if heard and spoken and not busy and not investigating:
                     break
                 continue
             kind = event["type"]
+            if kind.startswith("delegation."):
+                trace.append(
+                    {"event": kind, "seconds": round(len(mic.audio) / 96000, 3)}
+                )
+                item = event.get("item") or {}
+                if kind == "delegation.created":
+                    requests.add(item["id"])
+                elif event.get("delegation_item_id") in requests:
+                    write(
+                        {
+                            "type": "delegation",
+                            "id": event["delegation_item_id"],
+                            "cancelled": kind == "delegation.cancelled",
+                        }
+                    )
+            if kind == "diagnostic":
+                entry = event["event"]
+                trace.append(
+                    {
+                        "result": entry.get("result"),
+                        "id": entry.get("id"),
+                        "toolName": entry.get("tool"),
+                        "seconds": round(len(mic.audio) / 96000, 3),
+                    }
+                )
+            if kind == "investigating":
+                investigating = event["active"]
             if kind == "error":
                 raise RuntimeError(event.get("message", "Voice session failed"))
             if kind == "answer":
@@ -121,10 +176,14 @@ async def call(case, instructions, audio, output):
                 }
                 if event["tool"] == "send_to_agent":
                     sends.append(event["message"])
+                    delivery = case.get("delivery", "started")
+                    trace.append({"receipt": delivery})
                     reply |= {
-                        "ok": True,
-                        "delivery": "started",
-                        "text": "The coding agent started a new turn with the message.",
+                        "ok": delivery != "failed",
+                        "delivery": delivery,
+                        "text": "Delivery failed."
+                        if delivery == "failed"
+                        else "The coding agent started a new turn with the message.",
                     }
                 elif event["tool"] != "current_thread":
                     reply |= {"ok": False, "text": "Unavailable in this call."}
@@ -139,12 +198,14 @@ async def call(case, instructions, audio, output):
                 turn = event.get("turn", {})
                 text = (turn.get("transcript") or "").strip()
                 if text:
+                    write({"type": "turn", "role": turn["role"], "text": text})
                     trace.append({turn["role"]: text})
                     heard = heard or turn["role"] == "user"
                     if turn["role"] == "assistant":
                         spoken.append(text)
         else:
-            raise RuntimeError("The call did not finish in 90 seconds")
+            output.with_suffix(".trace.json").write_text(json.dumps(trace, indent=2))
+            raise RuntimeError(f"The call did not finish in {budget} seconds")
     finally:
         host.stdin.close()
         reader.cancel()

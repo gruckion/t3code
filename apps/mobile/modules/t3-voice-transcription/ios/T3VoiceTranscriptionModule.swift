@@ -4,12 +4,32 @@ import ExpoModulesCore
 import Foundation
 
 public class T3VoiceTranscriptionModule: Module {
+  private let callAudio = LiveVoiceAudio()
   private var live: LivePcmStream?
+  private lazy var callback = VoiceCallback(
+    onAction: { [weak self] id, action in
+      self?.sendEvent("onVoiceCallback", ["id": id, "action": action.rawValue])
+    },
+    onAnsweredChange: { [callAudio] in callAudio.systemCall = $0 })
 
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
 
-    Events("onLivePcm", "onLivePcmError")
+    Events("onLivePcm", "onLivePcmError", "onVoiceCallback")
+
+    AsyncFunction("setLiveVoiceAudio") { (enabled: Bool) in
+      self.callAudio.setEnabled(enabled)
+    }.runOnQueue(.main)
+
+    AsyncFunction("showVoiceCallback") { (id: String, promise: Promise) in
+      self.callback.show(id) { error in
+        if let error { promise.reject(error) } else { promise.resolve() }
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("endVoiceCallback") { (id: String) in
+      self.callback.end(id)
+    }.runOnQueue(.main)
 
     AsyncFunction("startLivePcm") { [weak self] () throws -> Void in
       guard let self else { return }
@@ -38,6 +58,10 @@ public class T3VoiceTranscriptionModule: Module {
     }.runOnQueue(.main)
 
     OnDestroy {
+      DispatchQueue.main.async { [callAudio, callback] in
+        callback.invalidate()
+        callAudio.setEnabled(false)
+      }
       live?.stop()
     }
 

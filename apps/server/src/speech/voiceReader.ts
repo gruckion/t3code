@@ -26,7 +26,8 @@ export const readTool = {
 };
 
 export const readerInstructions = [
-  "Automatic readouts are active only during this call and only after read_thread succeeds. For read-aloud requests delegate immediately to your assistant to call read_thread, including resume after interruptions. For a future reply or plan call watch_next, or watch_each for ongoing replies. If also sending a task, arm the watch first. Never promise a watch before its result.",
+  "Automatic readouts are active only during this call and only after read_thread succeeds. For read-aloud requests delegate immediately to your assistant to call read_thread, including resume after interruptions. For a future reply or plan call watch_next, or watch_each for ongoing replies. When asked to get an answer from the main thread, silently arm watch_next before sending the question unless watch_each is already active. For other tasks arm a watch only if requested. Never promise a watch before its result.",
+  "current_thread.monitoring is the live watch state. While active is true the host reads replies automatically, so confirm only if asked and never tell the user to ask again or say when to check. When active is false no watch is running, so never imply one. Trust the newest result over earlier turns, including after cancel.",
   "The host speaks the original directly. Do not repeat or summarize it. If your delegate misses the request or fails, retry the lookup using the bound current_thread or t3_thread_read and read the original requested reply in order without another prompt.",
   "Before answering about the latest message or what you sent, always check current_thread. Distinguish lastUser and lastVoiceHandoff. If uncertain say which is verifiable. Never attribute a typed message to voice without an ID match.",
 ].join(" ");
@@ -42,8 +43,7 @@ export function createVoiceReader(
   let requestedOriginal = false;
   let closed = false;
   let busy = false;
-  let awaitingInterruptedTurn = false;
-  let watchingAll = false;
+  let watchMode: "watch_next" | "watch_each" | undefined;
   let approval = false;
   let failures = 0;
   let waiting: VoiceReply | undefined;
@@ -55,8 +55,19 @@ export function createVoiceReader(
     reader.cancel();
     waiting = undefined;
     failures = 0;
-    awaitingInterruptedTurn = false;
+    watchMode = undefined;
   };
+  // watch_next ends once its reply is handed to speech, so read the state at the moment of reporting.
+  function monitoring() {
+    const mode = reader.isWatching ? watchMode : undefined;
+    if (!mode) return { active: false, detail: "Monitoring is not active." };
+    const target = mode === "watch_next" ? "the next final reply" : "each new reply";
+    return {
+      active: true,
+      mode,
+      detail: `Monitoring is active for this call only. The host will read ${target} aloud automatically and announce an approval wait. The user does not need to ask again.`,
+    };
+  }
   function schedule(delay = 1500) {
     clearTimeout(timer);
     if (!closed && (waiting || reader.isWatching))
@@ -76,7 +87,8 @@ export function createVoiceReader(
         JSON.stringify(chunk.text),
     );
   }
-  const selected = (snap: Snapshot) => (watchingAll ? snap.allReplies : snap.replies);
+  const selected = (snap: Snapshot) =>
+    watchMode === "watch_each" ? snap.allReplies : snap.replies;
   async function check(version: number) {
     if (closed || version !== generation) return;
     if (waiting) {
@@ -99,7 +111,7 @@ export function createVoiceReader(
         speak(
           "Tell the user once that the main thread is waiting for their review. Do not grant approval or claim a decision.",
         );
-        if (!watchingAll) stop();
+        if (watchMode === "watch_next") stop();
       }
       if (!busy) approval = snap.awaitingApproval;
     } catch {
@@ -122,8 +134,14 @@ export function createVoiceReader(
       : undefined;
     return JSON.stringify({
       threadId: snap.threadId,
+      hostTime: new Intl.DateTimeFormat("en-GB", {
+        dateStyle: "medium",
+        timeStyle: "long",
+      }).format(),
       running: snap.running,
       awaitingApproval: snap.awaitingApproval,
+      monitoring: monitoring(),
+      readout: reader.paused ? "paused" : reader.current ? "reading" : "idle",
       lastUser: snap.lastUser ?? null,
       lastVoiceHandoff: message ? { ...message, delivery: last?.delivery } : null,
       lastVoiceReceipt: last ?? null,
@@ -136,14 +154,13 @@ export function createVoiceReader(
     if (action === "cancel") {
       stop();
       record("cancelled");
-      return "Reading and monitoring cancelled.";
+      return `Reading and monitoring cancelled. ${monitoring().detail}`;
     }
     if (action === "resume") {
       if (!reader.paused) throw new Error("No interrupted reading to resume.");
-      awaitingInterruptedTurn = false;
       queue(reader.resume());
       record("resumed");
-      return "Reading resumed. Stay silent.";
+      return `Reading resumed. Stay silent. ${monitoring().detail}`;
     }
     if (
       action !== "latest" &&
@@ -152,17 +169,24 @@ export function createVoiceReader(
       action !== "watch_each"
     )
       throw new Error("Unknown read action.");
+    // Re-arming an active watch must not turn replies since the last poll into history.
+    if (
+      (action === "watch_each" || action === "watch_next") &&
+      watchMode === "watch_each" &&
+      !reader.paused
+    )
+      return monitoring().detail;
     const version = ++generation;
     const snap = await source.snapshot();
     if (closed || version !== generation) throw new Error("Read request superseded.");
     stop();
     if (action === "watch_next" || action === "watch_each") {
-      watchingAll = action === "watch_each";
+      watchMode = action;
       approval = snap.awaitingApproval;
-      reader.watch(selected(snap), watchingAll ? "each" : "next");
+      reader.watch(selected(snap), action === "watch_each" ? "each" : "next");
       record(action);
       schedule();
-      return "Monitoring started for this call only.";
+      return monitoring().detail;
     }
     const latest = snap.replies.findLast((reply) => !reply.streaming);
     const earlier =
@@ -181,7 +205,7 @@ export function createVoiceReader(
     if (!first) throw new Error("No complete matching reply. Check the original thread messages.");
     queue(first);
     record(action, first.id);
-    return "Original text queued for speech. Do not recite it again or claim it was heard.";
+    return `Original text queued for speech. Do not recite it again or claim it was heard. ${monitoring().detail}`;
   }
   return {
     status,
@@ -210,15 +234,7 @@ export function createVoiceReader(
           /^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:read|quote) (?:me )?(?:the |your |that |this )?(?:(?:latest|last|original) )?(?:plan|proposal|reply|answer|message)(?: (?:aloud|out loud|to me|word for word|please))?[.!?]*$/i.test(
             turn.text.trim(),
           );
-        if (reader.current && !waiting) {
-          awaitingInterruptedTurn = true;
-          reader.interrupt();
-        }
-      } else if (reader.paused && awaitingInterruptedTurn && turn.interrupted) {
-        // WebRTC can finalize the interrupted answer after the interrupting user turn.
-        awaitingInterruptedTurn = false;
-        reader.resume();
-        reader.spoken(turn.text, true, turn.id);
+        if (reader.current && !waiting) reader.interrupt();
       } else if (!waiting && reader.current) {
         const chunk = reader.spoken(turn.text, turn.interrupted, turn.id);
         if (!reader.current && !reader.paused) record("transcript_matched");

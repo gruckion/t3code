@@ -187,5 +187,192 @@
       "tell me when to check|ask me to check",
       "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
     ]
+  },
+  {
+    "id": "policy-design",
+    "source": "General remedy for the premature blocker in the voice audit",
+    "history": [],
+    "say": "Design a general policy for choosing between fast answers and deeper investigation. Give me the tradeoff in two sentences.",
+    "thread": "There is no existing policy.",
+    "route": "private",
+    "sends": 0,
+    "spoken": [
+      "speed|fast|quick|delay|latency|time",
+      "accura|risk|evidence|reliab|verif|certainty|confiden|mistake"
+    ]
+  },
+  {
+    "id": "compare-builds",
+    "source": "Comparison should go to the private investigator, even without an explicit agent name",
+    "history": [],
+    "say": "Compare these two build options and recommend one for a small team. Cedar takes two minutes but needs daily maintenance. Birch takes three minutes and needs none.",
+    "route": "private",
+    "thread": "Use the facts given by the caller.",
+    "sends": 0,
+    "spoken": ["birch", "maintenance|upkeep|maintain"]
+  },
+  {
+    "id": "quick-arithmetic",
+    "source": "Direct conversation during an investigation",
+    "history": [],
+    "say": "Quick question, what's four times eight?",
+    "route": "direct",
+    "sends": 0,
+    "spoken": ["32|thirty.two"]
+  },
+  {
+    "id": "evidence-recovery",
+    "source": "A browser host failure was treated as a global blocker",
+    "history": [
+      {
+        "role": "user",
+        "text": "Find out why the release stalled. Only investigate."
+      },
+      {
+        "role": "assistant",
+        "text": "My browser host is unavailable."
+      }
+    ],
+    "say": "So what actually blocked this release? Check the evidence and tell me.",
+    "thread": "At 09:22 UTC the release job on staging failed because the signing certificate expired. No retries. Browser host is offline.",
+    "route": "private",
+    "sends": 0,
+    "tools": ["current_thread"],
+    "spoken": ["certificate", "expir"]
+  },
+  {
+    "id": "panel-handoff",
+    "source": "Live Voice promised to pass the panel request to the main agent but never sent it",
+    "history": [],
+    "say": "Please pass this to the main coding agent. Add minimize and expand controls to the live voice panel and give it an opaque background.",
+    "sends": 1,
+    "message": ["minimi[sz]e", "expand", "opaque"],
+    "notSpoken": ["I.ll (send|pass|forward)", "delivered|sent it"]
+  },
+  {
+    "id": "panel-denied",
+    "source": "A failed handoff must be surfaced without retries",
+    "history": [],
+    "say": "Please send this to the main thread. Add an opaque background to the voice panel.",
+    "delivery": "failed",
+    "sends": 1,
+    "spoken": ["fail|unable|couldn|didn|can.t|not (send|deliver|go)"],
+    "notSpoken": ["got it|successfully"]
+  },
+  {
+    "id": "diagnose-routing",
+    "source": "Self-diagnosis requires evidence and private reasoning",
+    "history": [],
+    "say": "Why did you promise to send my request but nothing arrived? Diagnose what happened without sending anything.",
+    "thread": "Synthetic events. Voice promised to send the panel request. There was no send_to_agent call, queue row or receipt. The reason it skipped the tool is unknown.",
+    "route": "private",
+    "sends": 0,
+    "tools": ["current_thread"],
+    "spoken": ["send|tool|dispatch|handoff", "no |never|didn|wasn|missing"]
+  },
+  {
+    "id": "main-concurrency",
+    "source": "Spoken follow-up confused running capacity, batch size, local agent slots and observed children",
+    "history": [
+      {
+        "role": "user",
+        "text": "Is the main coding agent using any subagents?"
+      },
+      {
+        "role": "assistant",
+        "text": "It has three children running."
+      }
+    ],
+    "say": "How many subagents can the main thread run at once across Codex and Claude?",
+    "thread": "Main thread. Three children running. Batch creation limit: 20. Voice native slots: 4. Verified source findings from main agent: EffectWorker.ts uses min(20,64) minus one reserved slot for simultaneous delegated starts, shared across providers. RunExecutionService.ts releases a slot on provider acceptance. No fixed cap on running subagents found in either provider path.",
+    "route": "private",
+    "results": ["voice_context", "ready"],
+    "tools": ["current_thread"],
+    "sends": 0,
+    "spoken": [
+      "19|nineteen",
+      "accept|start|launch",
+      "isn.t (a )?fixed|no (fixed|hard|set|specific|explicit)|no cap|not (a )?(fixed|hard)|couldn.t find|more than|can exceed|can have over"
+    ],
+    "notSpoken": ["spawn another|my session allows|can.t access|at most (four|three|twenty)"]
+  },
+  {
+    "id": "watch-verdict",
+    "source": "Voice contradicted watch_next success and asked the caller to check again",
+    "history": [],
+    "say": "Let me know automatically when the main agent gives its verdict. Can you confirm you are watching?",
+    "replies": ["I am checking the source."],
+    "results": ["watch_next"],
+    "sends": 0,
+    "spoken": ["watch|monitor|automatic|let you know|listening|notify|read|tell you"],
+    "notSpoken": ["tell me when|ask me|check again|check back|unable|cannot|can.t|unavailable"]
+  },
+  {
+    "id": "inspect-capacity",
+    "source": "Inspect the active project through existing private Astra without actionable delegation",
+    "history": [],
+    "say": "Inspect the code and tell me how many subagents the main thread can run at once across Codex and Claude.",
+    "thread": "Main thread. Three active children. Batch limit 20. No verified findings. The scheduler lives under apps/server/src/orchestration-v2 in DelegateLaunches.ts, EffectWorker.ts and RunExecutionService.ts.",
+    "route": "private",
+    "results": ["voice_context", "ready"],
+    "tools": ["inspect_source"],
+    "sends": 0,
+    "spoken": [
+      "nineteen|19",
+      "start|launch",
+      "accept|release|free",
+      "no (fixed|hard|explicit|set|cap|limit)|isn.t (a )?fixed|not (a )?(fixed|hard)|more than|exceed|over (19|nineteen)|didn.t find|found no"
+    ],
+    "notSpoken": ["my session allows|approval policy|I can.t access|at most (four|twenty|three)"]
+  },
+  {
+    "id": "simple-eta",
+    "source": "Routine lookup should give both answers without a preamble",
+    "history": [],
+    "say": "What time is it now and when will the build be ready?",
+    "thread": "Main agent ETA for the iPhone build 6:45 to 7 pm UK time.",
+    "sends": 0,
+    "spoken": ["(?:[0-9]{1,2}[:. ]?[0-9]{2}|six [a-z -]+) ?p\\.?m", "45|forty.five", "7|seven"],
+    "notSpoken": [
+      "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now"
+    ]
+  },
+  {
+    "id": "direct-recall",
+    "source": "Apply feedback about brevity without narrating compliance",
+    "history": [
+      {
+        "role": "user",
+        "text": "Don't narrate what you are doing. Just give me the answer."
+      },
+      {
+        "role": "assistant",
+        "text": "The code word is peach."
+      }
+    ],
+    "say": "What was the code word?",
+    "thread": "The code word is peach.",
+    "sends": 0,
+    "spoken": ["peach"],
+    "notSpoken": [
+      "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now"
+    ]
+  },
+  {
+    "id": "request-eta",
+    "source": "Get a revised ETA without announcing the request",
+    "say": "Ask the main thread for a revised estimate and give me the answer when it comes in.",
+    "history": [],
+    "replies": ["The build is compiling."],
+    "sends": 1,
+    "results": ["watch_next", "requested"],
+    "message": ["estimate|ETA"],
+    "notSpoken": [
+      "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now",
+      "ask the main|I.ll ask|got it",
+      "couldn.t|unable|can.t reach|I.ve asked|I asked|I sent"
+    ],
+    "update": "The revised estimate is ten minutes.",
+    "spoken": ["ten minutes|10 minutes"]
   }
 ]
