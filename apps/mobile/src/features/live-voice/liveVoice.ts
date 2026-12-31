@@ -113,8 +113,6 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   let callbackRequested = false;
   let restart: SubscribeRestart | undefined;
   let leave: (() => void) | undefined;
-  // One voice at a time: a reply being read aloud would talk over the conversation.
-  readAloudController.stop();
   const session = createRealtimeSession({
     ...(input.callback && { callback: true }),
     threadKey: input.threadKey,
@@ -213,6 +211,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   let reportedError: string | null = null;
   const unsubscribe = session.subscribe(() => {
     const snapshot = session.getSnapshot();
+    readAloudController.setAssistantPlaying(Boolean(snapshot.assistantPlaying));
     if (snapshot.state === "listening" && !connected) {
       connected = true;
       reportCallback(input.callback ? "callback-connected" : "manual-connected");
@@ -283,6 +282,7 @@ export function stopLiveVoice() {
   active = null;
   current.release();
   current.session.stop();
+  readAloudController.setAssistantPlaying(false);
   notify();
 }
 

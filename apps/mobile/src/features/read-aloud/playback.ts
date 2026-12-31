@@ -75,8 +75,8 @@ function systemPlayback(text: string, settings: ReadAloudSettings): SpeechPlayba
   const session = createAudioPlaybackSession(
     player,
     false,
-    (requested) => {
-      if (!requested) readAloudController.pause();
+    (requested, reason) => {
+      if (!requested && reason === "focus-loss") readAloudController.pause();
     },
     settings.backgroundPlayback,
   );
@@ -181,7 +181,7 @@ export const readAloudController = createReadAloudController(
       (requested, reason) => {
         if (!requested) {
           if (reason !== "pause") player.setActiveForLockScreen(false);
-          readAloudController.pause();
+          if (reason === "focus-loss") readAloudController.pause();
         }
       },
       settings.backgroundPlayback,

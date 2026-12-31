@@ -445,17 +445,21 @@ it.each(["system", "xai"] as const)(
   async (provider) => {
     const refused = new Error("The operation couldn’t be completed. (OSStatus error 561017449.)");
     const setOwner = vi.fn();
+    const pause = vi.fn();
+    vi.mocked(Speech.pause).mockClear();
+    vi.mocked(Speech.resume).mockClear();
+    vi.mocked(createAudioPlayer).mockClear();
     AudioModule.setAudioSessionOwner = setOwner;
     const play = vi.fn();
     vi.mocked(createAudioPlayer).mockReturnValue({
       play,
-      pause: vi.fn(),
+      pause,
       release: vi.fn(),
       setActiveForLockScreen: vi.fn(),
       addListener: vi.fn(),
     } as unknown as ReturnType<typeof createAudioPlayer>);
     vi.mocked(Speech.speak).mockReset();
-    const read = async () => {
+    const read = async (interrupt = false) => {
       const settled = Promise.withResolvers<string>();
       const unsubscribe = readAloudController.subscribe(() => {
         const { status } = readAloudController.getSnapshot();
@@ -467,7 +471,32 @@ it.each(["system", "xai"] as const)(
         environmentId: EnvironmentId.make("host"),
       });
       try {
-        return await settled.promise;
+        const status = await settled.promise;
+        if (interrupt && status === "playing") {
+          const resumed = Promise.withResolvers<void>();
+          const off = readAloudController.subscribe(() => {
+            if (readAloudController.getSnapshot().status === "playing") resumed.resolve();
+          });
+          try {
+            readAloudController.setAssistantPlaying(true);
+            readAloudController.setAssistantPlaying(true);
+            expect(readAloudController.getSnapshot().status).toBe("paused");
+            expect(provider === "system" ? Speech.pause : pause).toHaveBeenCalled();
+            readAloudController.setAssistantPlaying(false);
+            readAloudController.setAssistantPlaying(false);
+            await resumed.promise;
+            if (provider === "system") {
+              expect(Speech.speak).toHaveBeenCalledOnce();
+              expect(Speech.resume).toHaveBeenCalledOnce();
+            } else {
+              expect(createAudioPlayer).toHaveBeenCalledOnce();
+              expect(play).toHaveBeenCalledTimes(2);
+            }
+          } finally {
+            off();
+          }
+        }
+        return status;
       } finally {
         unsubscribe();
         readAloudController.stop();
@@ -480,8 +509,7 @@ it.each(["system", "xai"] as const)(
     try {
       vi.mocked(setAudioModeAsync).mockReset().mockRejectedValue(refused);
       vi.mocked(setIsAudioActiveAsync).mockReset().mockRejectedValue(refused);
-      expect(await read()).toBe("playing");
-      expect(provider === "system" ? Speech.speak : play).toHaveBeenCalledOnce();
+      expect(await read(true)).toBe("playing");
       expect(setAudioModeAsync).not.toHaveBeenCalled();
       expect(setIsAudioActiveAsync).not.toHaveBeenCalledWith(false);
       expect(setOwner).not.toHaveBeenCalledWith(false);

@@ -36,6 +36,9 @@ const OFF: LiveVoiceSnapshot = {
 };
 
 const notify = () => {
+  readAloudController.setAssistantPlaying(
+    Boolean(active?.session.getSnapshot().assistantPlaying && !active.player.muted),
+  );
   for (const listener of listeners) listener();
 };
 
@@ -58,8 +61,6 @@ export type LiveVoiceStartInput = {
 
 export function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
-  // One voice at a time: a reply being read aloud would talk over the conversation.
-  readAloudController.stop();
   const player = new Audio();
   const session = createRealtimeSession({
     threadKey: input.threadKey,
