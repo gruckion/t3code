@@ -5278,13 +5278,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         // Zero height, so the composer and its banners keep their place under the floating meter.
         <div className="relative">{dictationPill}</div>
       )}
+      {/* The dock hides its entire subtree when there are no attached banners. */}
+      {liveVoiceActive && (
+        <VoiceCompanion threadKey={scopedThreadKey(routeThreadRef)} snapshot={liveSnapshot} />
+      )}
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
-          {liveVoiceActive && (
-            <VoiceCompanion threadKey={scopedThreadKey(routeThreadRef)} snapshot={liveSnapshot} />
-          )}
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
