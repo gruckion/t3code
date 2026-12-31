@@ -14,13 +14,22 @@ export type VoiceEvents = {
   connected: () => void;
   disconnected: () => void;
   data: (data: unknown) => void;
+  audio?: (metrics: Record<string, number>) => void;
 };
+
+export type VoiceDelivery =
+  | "submitted"
+  | "started"
+  | "steered"
+  | { queuedRunId: string }
+  | "failed";
+export type SendVoiceMessage = (text: string, messageId?: string) => Promise<VoiceDelivery>;
 
 export function createRealtimeSession(input: {
   threadKey: string;
   connect: (events: VoiceEvents, signal: AbortSignal) => Promise<Peer>;
   url: () => Promise<string>;
-  send: (text: string) => Promise<void>;
+  send: SendVoiceMessage;
   level?: (level: number) => void;
 }): LiveVoiceSession {
   const transcript = createVoiceTranscript(input.threadKey);
@@ -45,10 +54,18 @@ export function createRealtimeSession(input: {
     snapshot = { ...snapshot, ...change };
     for (const listener of listeners) listener();
   };
+  const save = (turn: NonNullable<ReturnType<typeof transcript.receive>>) => {
+    if (companion && socket?.readyState === 1) {
+      const { id, role, text, createdAt, interrupted } = turn;
+      socket.send(
+        JSON.stringify({ type: "turn", id, role, text: text.slice(-6000), createdAt, interrupted }),
+      );
+    }
+  };
   const stop = (error: string | null = null) => {
     if (signal.aborted) return;
     owner.abort();
-    transcript.finish();
+    transcript.finish().forEach(save);
     clearTimeout(timeout);
     clearTimeout(silence);
     clearInterval(heartbeat);
@@ -65,6 +82,10 @@ export function createRealtimeSession(input: {
       publish({ state: "listening" });
     },
     disconnected: disconnect,
+    audio(metrics) {
+      if (!signal.aborted && companion && socket?.readyState === 1)
+        socket.send(JSON.stringify({ type: "audio", metrics }));
+    },
     data(data) {
       if (signal.aborted || typeof data !== "string") return;
       let event;
@@ -74,11 +95,7 @@ export function createRealtimeSession(input: {
         return;
       }
       const final = transcript.receive(event);
-      if (companion && final && socket?.readyState === 1) {
-        socket.send(
-          JSON.stringify({ type: "turn", role: final.role, text: final.text.slice(-6000) }),
-        );
-      }
+      if (final) save(final);
       if (event?.type === "delegation.created") publish({ investigating: true });
       if (event?.type === "delegation.context.appended" || event?.type === "delegation.cancelled")
         publish({ investigating: false });
@@ -100,6 +117,12 @@ export function createRealtimeSession(input: {
     if (signal.aborted) return;
     const msg = JSON.parse(data);
     if (msg.type === "error") return stop(String(msg.message));
+    if (
+      parseScopedThreadKey(input.threadKey) &&
+      ((msg.type === "history" && msg.protocol !== 2) || (msg.type === "answer" && !companion))
+    ) {
+      return stop("Update T3 Code on the host to use live voice with conversation history.");
+    }
     if (msg.type === "history" && Array.isArray(msg.items)) {
       companion = true;
       return transcript.restore(msg.items);
@@ -109,6 +132,7 @@ export function createRealtimeSession(input: {
     if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
     received.add(msg.callId);
     let ok = false;
+    let queuedRunId: string | undefined;
     let text = "Unsupported request.";
     if (msg.tool === "current_thread") {
       ok = true;
@@ -123,15 +147,23 @@ export function createRealtimeSession(input: {
       msg.message.length <= 8000
     ) {
       try {
-        await input.send(msg.message);
-        text = "Message sent to the coding agent. Work may still be in progress.";
-        ok = true;
+        const receipt = await input.send(msg.message, msg.messageId);
+        const delivery = typeof receipt === "string" ? receipt : "queued";
+        if (typeof receipt !== "string") queuedRunId = receipt.queuedRunId;
+        ok = delivery !== "failed";
+        text = {
+          started: "The coding agent started a new turn with the message.",
+          steered: "T3 steered the active coding turn with this message.",
+          queued: "Queued for a later turn. The active agent has not received it yet.",
+          submitted: "Submitted to T3. Delivery to the coding agent is not confirmed.",
+          failed: "The coding turn failed or was cancelled. Check the thread.",
+        }[delivery];
       } catch {
-        text = "Message was not sent. Ask the user to check the thread.";
+        text = "Could not confirm delivery. Check the thread before retrying.";
       }
     }
     if (!signal.aborted)
-      socket?.send(JSON.stringify({ type: "result", callId: msg.callId, ok, text }));
+      socket?.send(JSON.stringify({ type: "result", callId: msg.callId, ok, text, queuedRunId }));
   }
   return {
     getSnapshot: () => snapshot,

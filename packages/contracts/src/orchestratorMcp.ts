@@ -576,6 +576,40 @@ export const OrchestratorMcpThreadListResult = Schema.Struct({
 });
 export type OrchestratorMcpThreadListResult = typeof OrchestratorMcpThreadListResult.Type;
 
+export const VoiceHistoryInput = Schema.Struct({
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  threadId: Schema.optional(ThreadId),
+  before: Schema.optional(TrimmedNonEmptyString),
+  limit: Schema.optional(clampedPositiveInt(100)),
+});
+export type VoiceHistoryInput = typeof VoiceHistoryInput.Type;
+export const VoiceHistoryEntry = Schema.Struct({
+  entryId: Schema.String,
+  type: Schema.String,
+  sessionId: Schema.optional(Schema.String),
+  createdAt: Schema.optional(Schema.String),
+  id: Schema.optional(Schema.String),
+  role: Schema.optional(Schema.Literals(["user", "assistant"])),
+  text: Schema.optional(Schema.String),
+  interrupted: Schema.optional(Schema.Boolean),
+  tool: Schema.optional(Schema.String),
+  result: Schema.optional(Schema.String),
+  detail: Schema.optional(Schema.String),
+  metrics: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Union([Schema.Number, Schema.String, Schema.Boolean, Schema.Null]),
+    ),
+  ),
+});
+export type VoiceHistoryEntry = typeof VoiceHistoryEntry.Type;
+export const VoiceHistoryPage = Schema.Struct({
+  threadId: ThreadId,
+  entries: Schema.Array(VoiceHistoryEntry),
+  before: Schema.NullOr(Schema.String),
+});
+export type VoiceHistoryPage = typeof VoiceHistoryPage.Type;
+
 export const OrchestratorMcpThreadReadInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   threadId: ThreadId.annotate({
@@ -628,6 +662,8 @@ export const OrchestratorMcpThreadDetail = Schema.Struct({
   /** The linked environment's thread that delegated this one; absent otherwise. */
   delegatedFrom: Schema.optional(OrchestrationV2DelegatedFrom),
   runCount: NonNegativeInt,
+  /** Queued messages as the app shows them, over all runs. Absent from linked environments that predate it. */
+  queuedMessageCount: Schema.optional(NonNegativeInt),
   itemCount: NonNegativeInt,
   pendingRequestCount: NonNegativeInt,
   /** Live questions the active turn waits on; answer them with `t3_pending_request`. Absent when none. */
@@ -659,6 +695,8 @@ export const OrchestratorMcpThreadRun = Schema.Struct({
   requestedAt: IsoDateTime,
   startedAt: Schema.NullOr(IsoDateTime),
   completedAt: Schema.NullOr(IsoDateTime),
+  /** A queued wake or delegated result, which the app's queue and `queuedMessageCount` leave out. */
+  hiddenFromQueue: Schema.optional(Schema.Literal(true)),
 });
 export type OrchestratorMcpThreadRun = typeof OrchestratorMcpThreadRun.Type;
 

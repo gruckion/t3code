@@ -132,7 +132,10 @@ import {
 } from "@t3tools/shared/toolOutput";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
-import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
+import {
+  createDeterministicAttachmentId,
+  threadHtmlRenderAttachmentIds,
+} from "../attachmentStore.ts";
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -10670,6 +10673,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       // its result is a few short fields. Other tool outputs, gigabytes in a long thread, stay unread.
       const hasRenderMarker = sql`CASE
         WHEN item.inline_work_output = 1 THEN item.payload_json LIKE '%htmlRender%'
+          OR item.payload_json LIKE '%"viewedImagePath"%'
           OR item.payload_json LIKE ${`%${MCP_APP_OUTPUT_KEY}%`}
           OR item.payload_json LIKE '%preview_recording_stop%'
         WHEN octet_length(item.payload_json) <= 65536
@@ -10715,7 +10719,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           yield* visitPayloadPages(keys, (_key, payload) =>
             Effect.sync(() => {
               if (payload === undefined) return;
-              const { toolName, output } = parseEncodedPayload(payload);
+              const { toolName, output, id, viewedImagePath } = parseEncodedPayload(payload);
+              if (typeof id === "string" && typeof viewedImagePath === "string") {
+                const snapshotId = createDeterministicAttachmentId(threadId, "viewed-image:" + id);
+                if (snapshotId && viewedImagePath.includes(snapshotId + "."))
+                  renders.push(snapshotId);
+              }
               renders.push(
                 ...threadHtmlRenderAttachmentIds(threadId, [
                   { toolName: typeof toolName === "string" ? toolName : null, output },

@@ -1,3 +1,4 @@
+import type { SendVoiceMessage } from "@t3tools/client-runtime/live-voice";
 import { usePreparedConnection } from "../../state/session";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -22,7 +23,7 @@ export function useThreadLiveVoice(input: {
   /** False for threads this connection cannot operate. */
   readonly enabled: boolean;
   readonly running: boolean;
-  readonly send: (text: string) => Promise<void>;
+  readonly send: SendVoiceMessage;
 }) {
   const m = useMessages();
   const threadKey = input.thread ? scopedThreadKey(input.thread) : null;

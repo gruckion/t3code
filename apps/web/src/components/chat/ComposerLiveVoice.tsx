@@ -1,3 +1,4 @@
+import { MessageId } from "@t3tools/contracts/baseSchemas";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -38,7 +39,9 @@ export function useComposerLiveVoice(input: {
   const gt = useGT();
   const threadKey = scopedThreadKey(input.threadRef);
   const prepared = Option.getOrNull(usePreparedConnection(input.threadRef.environmentId));
-  const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
+  const sendVoiceMessage = useOrchestrationCommand(threadEnvironment.sendVoiceMessage, {
+    reportFailure: false,
+  });
   const { active } = input;
   const speakerMuted = useVoiceSpeakerMuted();
   const available = input.enabled && !!prepared;
@@ -48,21 +51,28 @@ export function useComposerLiveVoice(input: {
     startLiveVoice({
       threadKey,
       prepared,
-      send: async (text) => {
-        if (input.sendDraft) return input.sendDraft(text);
-        const result = await startTurn({
+      send: async (text, voiceId) => {
+        if (input.sendDraft) {
+          input.sendDraft(text);
+          return "submitted";
+        }
+        const result = await sendVoiceMessage({
           environmentId: threadRef.environmentId,
           input: {
             threadId: threadRef.threadId,
-            message: { messageId: newMessageId(), role: "user", text, attachments: [] },
+            message: {
+              messageId: voiceId ? MessageId.make(voiceId) : newMessageId(),
+              role: "user",
+              text,
+              attachments: [],
+            },
             runtimeMode,
             interactionMode: DEFAULT_INTERACTION_MODE,
-            // A message said while the agent works waits for its turn to end.
-            dispatchMode: "queue",
             createdAt: new Date().toISOString(),
           },
         });
         if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+        return result.value;
       },
       onError: (message) =>
         toastManager.add({ type: "error", title: gt`Live voice stopped`, description: message }),

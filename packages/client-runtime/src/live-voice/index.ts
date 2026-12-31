@@ -19,5 +19,11 @@ export {
   openLiveVoiceStream,
   prepareLiveVoiceModel,
 } from "./environment.ts";
-export { createRealtimeSession, type VoiceEvents } from "./realtime.ts";
+export {
+  createRealtimeSession,
+  type VoiceEvents,
+  type SendVoiceMessage,
+  type VoiceDelivery,
+} from "./realtime.ts";
 export { subscribeVoiceMessages, voiceMessages } from "./transcript.ts";
+export { createVoiceAudioStats } from "./audioStats.ts";

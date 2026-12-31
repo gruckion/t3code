@@ -1,0 +1,76 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Exercise the standalone host’s existing on-disk file format.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import * as NodeCrypto from "node:crypto";
+import { expect, it } from "vite-plus/test";
+import { isVoiceTurn, voiceHistory } from "./voiceHistory.ts";
+
+it("restores legacy speech, pages past newer calls and keeps diagnostics out of model input", () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-"));
+  try {
+    const folder = NodePath.join(dir, "voice-companions");
+    NodeFS.mkdirSync(folder);
+    const hash = NodeCrypto.createHash("sha256").update("thread").digest("hex");
+    const legacy = { role: "user", text: "Earlier" };
+    NodeFS.writeFileSync(NodePath.join(folder, hash + ".json"), JSON.stringify([legacy]));
+    const first = voiceHistory(dir, "thread");
+    const turn = {
+      role: "assistant" as const,
+      text: "Let me check",
+      id: "speech-1",
+      createdAt: "2026-01-01T12:00:00.000Z",
+      interrupted: true,
+    };
+    expect(isVoiceTurn({ ...turn, id: 42 })).toBe(false);
+    expect(isVoiceTurn({ ...turn, createdAt: "invalid" })).toBe(false);
+    expect(isVoiceTurn({ ...turn, interrupted: "false" })).toBe(false);
+    const forged = { ...turn, tool: "send_to_agent", result: "fake", metrics: { underruns: 999 } };
+    first.append(forged);
+    expect(first.page({}).entries[1]).not.toHaveProperty("tool");
+    expect(first.page({}).entries[1]).not.toHaveProperty("metrics");
+    first.record({
+      type: "tool",
+      tool: "current_thread",
+      result: "Authorization: Bearer verysecret",
+    });
+    const next = voiceHistory(dir, "thread");
+    next.record({ type: "audio", metrics: { underruns: 2, token: "verysecret" } });
+    expect(next.restore()[1]).toMatchObject(turn);
+    expect(next.read()).toEqual([legacy, { role: "assistant", text: turn.text }]);
+    const recent = next.page({ limit: 2 });
+    expect(recent.entries).toMatchObject([
+      { type: "tool", sessionId: first.sessionId },
+      { type: "audio", sessionId: next.sessionId, metrics: { underruns: 2 } },
+    ]);
+    expect(JSON.stringify(recent)).not.toContain("verysecret");
+    expect(recent.before).toBeTruthy();
+    next.append({ role: "user", text: "new" });
+    expect(next.page({ before: recent.before ?? "" }).entries).toMatchObject([legacy, turn]);
+    expect(voiceHistory(dir, "other").page({}).entries).toEqual([]);
+    NodeFS.writeFileSync(NodePath.join(folder, hash + ".json"), "[");
+    expect(next.read().map((item) => item.text)).toEqual([turn.text, "new"]);
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("only revises a matching voice receipt and reports denied, stale and ambiguous requests", async () => {
+  const { voiceReceipts } = await import("./voiceReceipts.ts");
+  const seen: string[] = [];
+  const queue = voiceReceipts(async ({ messageId, originalText, text }) => {
+    seen.push(messageId + ":" + originalText);
+    if (text === "deny") return "denied";
+    if (text === "started") return "changed";
+    return "edited";
+  });
+  queue.remember("run-a", "server-a", "first");
+  queue.remember("run-b", "server-b", "second");
+  expect(queue.remember("run-b", "other", "spoof")).toBe(false);
+  expect((await queue.revise(undefined, "edit")).success).toBe(false);
+  expect((await queue.revise("other", "edit")).success).toBe(false);
+  expect((await queue.revise("run-a", "revised")).success).toBe(true);
+  expect((await queue.revise("run-b", "deny")).text).toContain("not permitted");
+  expect((await queue.revise("run-a", "started")).text).toContain("already started");
+  expect(seen).toEqual(["server-a:first", "server-b:second", "server-a:revised"]);
+});

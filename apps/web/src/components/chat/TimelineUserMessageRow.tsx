@@ -870,17 +870,23 @@ function UserTimelineRow({
         ? ""
         : reference.label,
     ).trim() === "";
+  // Images and videos already sit above the recording and need no surrounding text bubble.
+  const mediaWithVoice =
+    mediaAboveText && userAudio.some((file) => voiceMessageDuration(file) !== null);
   const audioOnly =
     !folded &&
     userMessage.attribution !== "guest" &&
     userAudio.length > 0 &&
-    regularImages.length + userVideos.length + otherUserFiles.length + unknownAttachments.length ===
-      0 &&
+    (mediaWithVoice || regularImages.length + userVideos.length === 0) &&
+    otherUserFiles.length + unknownAttachments.length === 0 &&
     replaceComposerContextReferences(resolvedContext.text, (reference) =>
       attachmentReferences.some(
         (attached) =>
           attached.contextId === reference.contextId &&
-          userAudio.some((file) => file.id === attached.attachmentId),
+          (userAudio.some((file) => file.id === attached.attachmentId) ||
+            (mediaWithVoice &&
+              (regularImages.some((image) => image.id === attached.attachmentId) ||
+                userVideos.some((video) => video.id === attached.attachmentId)))),
       )
         ? ""
         : reference.label,

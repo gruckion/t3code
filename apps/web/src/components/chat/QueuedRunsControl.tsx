@@ -22,7 +22,10 @@ import type { EnvironmentId, MessageId, RunId, ThreadId } from "@t3tools/contrac
 import type { ChatAttachment as ContractChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { KeybindingShortcut } from "@t3tools/contracts/keybindings";
 import { parseGoalCommand } from "@t3tools/contracts/orchestrationV2";
-import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
+import {
+  queuedMessageReadAloudText,
+  resolveUserMessagePresentation,
+} from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUpIcon,
@@ -52,7 +55,9 @@ import { trimMessageText } from "@t3tools/shared/model";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
 import { Button, InlineButton } from "../ui/button";
 import { Kbd, KbdGroup } from "../ui/kbd";
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "../../state/server";
+import { ReadAloudButton } from "./ReadAloudButton";
 import { queueBusyRunAtom, useSendQueuedRun } from "./useSendQueuedRun";
 import { toastManager } from "../ui/toast";
 
@@ -131,6 +136,10 @@ export function QueuedRunsControl({
   const [showAll, setShowAll] = useState(false);
   const queueListId = useId();
   const threadKey = scopedThreadKey(props);
+  const windowsDrivePaths = useAtomValue(
+    serverEnvironment.configValueAtom(props.environmentId),
+    (config) => config?.environment.capabilities.windowsDrivePaths,
+  );
   const [busyRunId, setBusyRunId] = useAtom(queueBusyRunAtom(threadKey));
   // Run-only acknowledgements can resurrect pending rows after cancellation or startup.
   const acknowledgedMessageIds = new Set((projection?.messages ?? []).map((message) => message.id));
@@ -308,6 +317,11 @@ export function QueuedRunsControl({
                   replaceComposerContextReferences(item.text, (reference) => reference.label),
                 ),
               );
+          const speechText = queuedMessageReadAloudText(
+            item.text,
+            item.message?.context,
+            item.attachments,
+          );
           const lastCollapsedRow = collapsible && !showAll && position === visibleItems.length - 1;
           const isEditing = item.runId !== null && item.runId === props.editingRunId;
           // The server decides on the agent's text, and a goal command can stop the turn.
@@ -415,6 +429,14 @@ export function QueuedRunsControl({
                       </Button>
                     </SharedTooltipTrigger>
                   </>
+                ) : null}
+                {speechText ? (
+                  <ReadAloudButton
+                    id={`${threadKey}:queued:${item.messageId ?? item.key}:${item.message?.updatedAt.epochMilliseconds ?? 0}`}
+                    text={speechText}
+                    environmentId={props.environmentId}
+                    windowsDrivePaths={windowsDrivePaths}
+                  />
                 ) : null}
                 {item.pending ? (
                   <span className="flex items-center gap-1 px-1">

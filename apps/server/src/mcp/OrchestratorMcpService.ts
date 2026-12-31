@@ -1,3 +1,4 @@
+import { voiceHistory } from "../speech/voiceHistory.ts";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -60,6 +61,8 @@ import {
   type OrchestratorMcpThreadListItem,
   type OrchestratorMcpThreadListResult,
   type OrchestratorMcpThreadListRow,
+  type VoiceHistoryInput,
+  type VoiceHistoryPage,
   type OrchestratorMcpThreadReadInput,
   type OrchestratorMcpThreadReadItem,
   type OrchestratorMcpThreadReadPage,
@@ -159,6 +162,7 @@ import {
   parentJoinedFollowup,
   runOutcome,
 } from "../orchestration-v2/RestartBackgroundNote.ts";
+import { isAutomaticCompletionRun } from "../orchestration-v2/QueuedRunOrder.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
@@ -297,6 +301,10 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadListInput,
   ) => Effect.Effect<OrchestratorMcpThreadListResult, OrchestratorMcpFailure>;
+  readonly readVoiceHistory: (
+    scope: McpInvocationScope,
+    input: VoiceHistoryInput,
+  ) => Effect.Effect<VoiceHistoryPage, OrchestratorMcpFailure>;
   readonly readThread: (
     scope: McpInvocationScope,
     input: OrchestratorMcpThreadReadInput,
@@ -1503,6 +1511,7 @@ function threadDetail(
     "thread" | "runs" | "runtimeRequests" | "providerTurns"
   >,
   runCount: number,
+  queuedMessageCount: number,
   itemCount: number,
   shell: OrchestrationV2ThreadShell,
   nowMs: number,
@@ -1558,6 +1567,7 @@ function threadDetail(
       ? {}
       : { delegatedFrom: projection.thread.delegatedFrom }),
     runCount,
+    queuedMessageCount,
     itemCount,
     pendingRequestCount: projection.runtimeRequests.filter(
       (request) => request.status === "pending",
@@ -1939,7 +1949,7 @@ function threadListRowsWithinBudget(
 }
 
 const make = Effect.gen(function* () {
-  const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+  const { attachmentsDir, stateDir } = yield* ServerConfig.ServerConfig;
   const observe = yield* HistoryReads.HistoryReads;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
@@ -2219,11 +2229,11 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(threadManagementFailure));
       return { parent, target, shell, runCount: target.runs.length } as const;
     }
-    // Long threads hold thousands of runs; the read shows only the recent and active ones.
+    // Long threads hold thousands of runs; the read needs only the recent, active and queued ones.
     const [records, runCount] = yield* Effect.all([
       threadManagement.getProjectThreadRecords(input, ["runs", "runtimeRequests"], {
         latestRunLimit: runLimit,
-        runStatuses: ThreadManagementService.ACTIVE_RUN_STATUSES,
+        runStatuses: [...ThreadManagementService.ACTIVE_RUN_STATUSES, "queued"],
         runtimeRequestStatuses: ["pending"],
       }),
       threadManagement.getRunCount(shell.id),
@@ -4640,6 +4650,18 @@ const make = Effect.gen(function* () {
         total,
       } satisfies OrchestratorMcpThreadListResult;
     }),
+    readVoiceHistory: Effect.fn("OrchestratorMcpService.readVoiceHistory")(
+      function* (scope, input) {
+        const threadId = input.threadId ?? scope.thread?.threadId;
+        if (!threadId)
+          return yield* failure("invalid_request", "Provide threadId outside a thread.");
+        const { shell } = yield* loadReadableThread(scope, threadId, 0);
+        return yield* Effect.try({
+          try: () => ({ threadId: shell.id, ...voiceHistory(stateDir, shell.id).page(input) }),
+          catch: () => failure("orchestration_error", "Could not read live voice history."),
+        });
+      },
+    ),
     readThread: Effect.fn("OrchestratorMcpService.readThread")(function* (scope, input) {
       const requestedRunLimit =
         input.runLimit ??
@@ -4730,10 +4752,27 @@ const make = Effect.gen(function* () {
         input.afterPosition === undefined &&
         input.itemId === undefined &&
         (input.beforePosition === undefined || input.beforePosition >= timeline.totalItems);
+      const queuedRuns = target.runs.filter((run) => run.status === "queued");
+      const { messages: queuedMessages } =
+        queuedRuns.length === 0
+          ? { messages: [] }
+          : yield* threadManagement
+              .getThreadRecords(shell.id, ["messages"], {
+                messageIds: queuedRuns.map((run) => run.userMessageId),
+              })
+              .pipe(Effect.mapError(threadRecordFailure("messages")));
+      const hiddenQueuedRunIds = new Set(
+        queuedRuns
+          .filter((run) =>
+            isAutomaticCompletionRun({ runs: queuedRuns, messages: queuedMessages }, run),
+          )
+          .map((run) => run.id),
+      );
       const thread = threadDetail(
         scope,
         target,
         runCount,
+        queuedRuns.length - hiddenQueuedRunIds.size,
         timeline.totalItems,
         shell,
         yield* Clock.currentTimeMillis,
@@ -4746,7 +4785,10 @@ const make = Effect.gen(function* () {
           : target.runs
               .toSorted((left, right) => right.ordinal - left.ordinal)
               .slice(0, effectiveRunLimit)
-              .map((run) => threadRun(target, run));
+              .map((run) => ({
+                ...threadRun(target, run),
+                ...(hiddenQueuedRunIds.has(run.id) ? { hiddenFromQueue: true as const } : {}),
+              }));
       const pageFor = (read: OrchestratorMcpThreadReadResult) =>
         threadReadPageFor(scope, input, read);
       const { items, start } = timelineItemsWithinBudget(

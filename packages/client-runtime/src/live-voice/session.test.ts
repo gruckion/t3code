@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { createVoiceAudioStats } from "./audioStats.ts";
 import { createVoiceTranscript, voiceMessages } from "./transcript.ts";
 
 import {
@@ -244,7 +245,10 @@ it("streams both speakers once, keeps final corrections, and finishes a cut-off 
     turn: { id: "second", role: "assistant", transcript: " Hi" },
   });
   transcript.receive({ type: "turn.delta", turn_id: "second", delta: " again." });
-  transcript.finish();
+  expect(transcript.finish()).toMatchObject([
+    { role: "assistant", text: "Hi again.", interrupted: true },
+  ]);
+  expect(transcript.finish()).toEqual([]);
   expect(voiceMessages(thread)).toMatchObject([
     { role: "user", text: "Hello there!", streaming: false },
     { role: "assistant", text: "Hi again.", streaming: false },
@@ -257,8 +261,19 @@ it("restores a companion transcript without sending history back as fresh speech
   const transcript = createVoiceTranscript(key);
   transcript.restore([
     { role: "user", text: "How long?" },
-    { role: "assistant", text: "Ten minutes." },
+    {
+      role: "assistant",
+      text: "Ten minutes.",
+      id: "voice:original",
+      createdAt: "2026-12-01T01:00:00.000Z",
+      interrupted: true,
+    },
   ]);
+  expect(voiceMessages(key)[1]).toMatchObject({
+    id: "voice:original",
+    createdAt: "2026-12-01T01:00:00.000Z",
+    interrupted: true,
+  });
   const event = {
     type: "turn.done",
     turn: { id: "new", role: "user", transcript: "Still running?" },
@@ -271,4 +286,79 @@ it("restores a companion transcript without sending history back as fresh speech
     "Still running?",
   ]);
   expect(voiceMessages("second-voice")).toHaveLength(0);
+});
+
+it("reports interval jitter, buffer delay and concealment without comparing different receivers", () => {
+  const sample = createVoiceAudioStats();
+  sample({
+    id: "a",
+    timestamp: 1000,
+    packetsLost: 4,
+    jitterBufferDelay: 2,
+    jitterBufferEmittedCount: 100,
+    concealedSamples: 60,
+  });
+  expect(
+    sample({
+      id: "a",
+      timestamp: 2020,
+      packetsLost: 6,
+      jitterBufferDelay: 5,
+      jitterBufferEmittedCount: 200,
+      concealedSamples: 160,
+      jitter: 0.015,
+    }),
+  ).toEqual({
+    intervalMs: 1020,
+    packetsLost: 2,
+    jitterMs: 15,
+    bufferMs: 30,
+    concealedSamples: 100,
+  });
+  expect(sample({ id: "b", timestamp: 3000, packetsLost: 0 })).toEqual({});
+});
+
+it("tracks interleaved receivers separately and evicts stale baselines", () => {
+  const sample = createVoiceAudioStats();
+  sample({ id: "a", timestamp: 1000, packetsReceived: 4 });
+  sample({ id: "b", timestamp: 1050, packetsReceived: 200 });
+  expect(sample({ id: "a", timestamp: 2000, packetsReceived: 8 })).toEqual({
+    intervalMs: 1000,
+    packetsReceived: 4,
+  });
+  expect(sample({ id: "b", timestamp: 2030, packetsReceived: 220 })).toEqual({
+    intervalMs: 980,
+    packetsReceived: 20,
+  });
+  for (let i = 0; i < 100; i++) sample({ id: "old-" + i, timestamp: 3000 });
+  expect(sample({ id: "a", timestamp: 4000, packetsReceived: 120 })).toEqual({});
+});
+
+it("reports synthesized playout per interval without mixing it into RTP stats", () => {
+  const sample = createVoiceAudioStats();
+  const playout = {
+    type: "media-playout" as const,
+    id: "speaker",
+    timestamp: 1000,
+    synthesizedSamplesDuration: 1.03,
+    synthesizedSamplesEvents: 3,
+  };
+  expect(sample(playout)).toEqual({});
+  sample({ id: "rtp", timestamp: 1000, packetsReceived: 9 });
+  expect(
+    sample({
+      ...playout,
+      timestamp: 2000,
+      synthesizedSamplesDuration: 1.055,
+      synthesizedSamplesEvents: 5,
+    }),
+  ).toEqual({
+    intervalMs: 1000,
+    synthesizedSamplesMs: 25,
+    synthesizedSamplesEvents: 2,
+  });
+  expect(sample({ id: "rtp", timestamp: 2000, packetsReceived: 19 })).toEqual({
+    intervalMs: 1000,
+    packetsReceived: 10,
+  });
 });

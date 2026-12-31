@@ -18,6 +18,7 @@ import * as Atom from "effect/reactivity/Atom";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { msg } from "gt-i18n";
 
+import type { VoiceDelivery } from "../live-voice/realtime.ts";
 import { translatableMessage } from "../errors/translatable.ts";
 import { EnvironmentRpcUnavailableError, isLostTransportCause } from "../rpc/client.ts";
 import { createOptimisticThreadLifecycle } from "./threadLifecycle.ts";
@@ -212,6 +213,58 @@ export function createThreadEnvironmentAtoms<R, E>(
     ).pipe(Effect.onInterrupt(() => Fiber.interrupt(dispatch)));
   });
 
+  // A dispatch receipt only confirms a commit. Report what actually happened to this message,
+  // including a provider falling back to the queue or a steer still awaiting acknowledgement.
+  const sendVoiceMessage = Effect.fn("ThreadCommands.sendVoiceMessage")(function* (
+    input: StartThreadTurnInput,
+  ) {
+    yield* startTurn({ ...input, dispatchMode: "auto" });
+    const threads = yield* EnvironmentThreads.EnvironmentThreads;
+    const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+    const ref = { environmentId: supervisor.target.environmentId, threadId: input.threadId };
+    const id = input.message.messageId;
+    return yield* threads.changes(ref, { onlyIfOpen: true }).pipe(
+      Stream.map((state): VoiceDelivery | undefined => {
+        if (state.status !== "live" || Option.isNone(state.data)) return;
+        const { runs, turnItems } = state.data.value;
+        const run = runs.findLast((candidate) => candidate.userMessageId === id);
+        if (run) {
+          switch (run.status) {
+            case "queued":
+              return { queuedRunId: run.id };
+            case "running":
+            case "waiting":
+            case "completed":
+              return "started";
+            case "preparing":
+            case "starting":
+              return;
+            default:
+              return "failed";
+          }
+        }
+        for (const item of turnItems) {
+          if (
+            item.type !== "user_message" ||
+            item.messageId !== id ||
+            (item.inputIntent !== "steer" && item.inputIntent !== "promoted_queued_to_steer")
+          )
+            continue;
+          // Restart-based providers record a completed steering item before restarting.
+          if (item.status === "completed" && item.providerTurnId !== null) return "steered";
+          if (item.status === "failed") return "failed";
+        }
+      }),
+      Stream.filter((status) => status !== undefined),
+      Stream.runHead,
+      Effect.map(Option.getOrElse(() => "submitted" as const)),
+      Effect.timeoutOrElse({
+        duration: "2 seconds",
+        orElse: () => Effect.succeed("submitted" as const),
+      }),
+    );
+  });
+
   const loadEarlierHistory = Effect.fn("ThreadCommands.loadEarlierHistory")(function* (
     input: LoadEarlierThreadHistoryInput,
   ) {
@@ -359,6 +412,7 @@ export function createThreadEnvironmentAtoms<R, E>(
     setToolOverrides: threadCommand("set-tool-overrides", setThreadToolOverrides),
     confirmSideChatTurn: threadCommand("confirm-side-chat-turn", confirmSideChatTurn),
     startTurn: threadCommand("start-turn", startTurn),
+    sendVoiceMessage: threadCommand("send-voice-message", sendVoiceMessage),
     interruptTurn: threadCommand("interrupt-turn", interruptTurn),
     respondToApproval: threadCommand("respond-to-approval", respondToThreadApproval),
     respondToUserInput: threadCommand("respond-to-user-input", respondToThreadUserInput),

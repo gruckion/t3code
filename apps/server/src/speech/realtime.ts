@@ -15,7 +15,13 @@ export const runRealtimeSocket = Effect.fn("speech.runRealtimeSocket")(function*
   if (hosts >= 3) return yield* writer.write(new Socket.CloseEvent(1013, "Voice busy"));
   const queue = yield* Queue.bounded<object>(16);
   if (companion)
-    yield* writer.write(yield* encodeEvent({ type: "history", items: companion.initialItems }));
+    yield* writer.write(
+      yield* encodeEvent({
+        type: "history",
+        protocol: 2,
+        items: companion.history?.restore() ?? companion.initialItems,
+      }),
+    );
   const host = yield* Effect.acquireRelease(
     Effect.sync(() => {
       const host = openVoiceHost((event) => Queue.offerUnsafe(queue, event), companion);

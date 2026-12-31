@@ -9,9 +9,10 @@ type VoiceMessage = {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly streaming: boolean;
+  readonly interrupted?: boolean;
 };
 
-// A spoken exchange is local history. Only send_to_agent can start a coding turn.
+// Spoken history stays separate from the coding timeline. Only send_to_agent can start a coding turn.
 const histories = new Map<string, readonly VoiceMessage[]>();
 const empty: readonly VoiceMessage[] = [];
 const listeners = new Set<() => void>();
@@ -35,16 +36,25 @@ export function createVoiceTranscript(threadKey: string) {
     for (const listener of listeners) listener();
   }
   return {
-    restore(items: readonly { role: "user" | "assistant"; text: string }[]) {
+    restore(
+      items: readonly {
+        role: "user" | "assistant";
+        text: string;
+        id?: string;
+        createdAt?: string;
+        interrupted?: boolean;
+      }[],
+    ) {
       const now = DateTime.formatIso(DateTime.nowUnsafe());
       publish(
-        items.map(({ role, text }, index) => ({
+        items.map(({ role, text, id, createdAt, interrupted }, index) => ({
           role,
           text,
-          id: MessageId.make("voice:history:" + index),
+          id: MessageId.make(id || "voice:history:" + index),
+          ...(interrupted ? { interrupted: true } : {}),
           runId: null,
-          createdAt: now,
-          updatedAt: now,
+          createdAt: createdAt ?? now,
+          updatedAt: createdAt ?? now,
           streaming: false,
         })),
       );
@@ -82,15 +92,26 @@ export function createVoiceTranscript(threadKey: string) {
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
         streaming: !done,
+        ...(turn &&
+        (("interrupted" in turn && turn.interrupted === true) ||
+          ("status" in turn && (turn.status === "interrupted" || turn.status === "cancelled")))
+          ? { interrupted: true }
+          : {}),
       };
       publish(previous ? messages.map((m) => (m === previous ? next : m)) : [...messages, next]);
       return done && next.text.trim() ? next : undefined;
     },
     finish() {
       const messages = voiceMessages(threadKey);
+      const partial = messages.filter((m) => m.streaming && m.text.trim());
       if (messages.some((m) => m.streaming)) {
-        publish(messages.map((m) => (m.streaming ? { ...m, streaming: false } : m)));
+        publish(
+          messages
+            .filter((m) => !m.streaming || m.text.trim())
+            .map((m) => (m.streaming ? { ...m, streaming: false, interrupted: true } : m)),
+        );
       }
+      return partial.map((m) => ({ ...m, streaming: false, interrupted: true }));
     },
   };
 }

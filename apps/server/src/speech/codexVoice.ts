@@ -1,11 +1,14 @@
 // oxlint-disable effecttsgo/node-builtin-import -- The Codex stdio bridge owns synchronous JSONL writes and a disposable working directory until child exit.
+import * as NodeCrypto from "node:crypto";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
-import { isVoiceTurn } from "./voiceHistory.ts";
+import { editVoiceTool, voiceReceipts } from "./voiceReceipts.ts";
+import type { makeVoiceQueueEditor } from "./voiceQueue.ts";
+import { isVoiceTurn, type voiceHistory } from "./voiceHistory.ts";
 const defaultInstructions = [
   "You are the real-time voice assistant inside T3 Code. Speak naturally and briefly in the user's language. Listen when interrupted.",
   "Talk directly with the user. Only when they explicitly ask to send instructions or carry out coding work, delegate via send_to_agent. Never send ordinary conversation.",
@@ -24,7 +27,7 @@ const defaultTools = [
     type: "function",
     name: "send_to_agent",
     description:
-      "Send an explicitly requested task to the coding agent in this T3 thread. This can start work immediately.",
+      "Send an explicitly requested task to the coding agent in this T3 thread. Report the returned delivery state exactly. Never forward conversation or investigations.",
     inputSchema: {
       type: "object",
       properties: { message: { type: "string" } },
@@ -37,6 +40,7 @@ const defaultTools = [
 // Voice can answer status questions without an approval dialog. Other MCP tools retain their normal policy.
 const inspectionTools = [
   "t3_thread_read",
+  "t3_voice_history",
   "t3_thread_list",
   "t3_thread_search",
   "t3_project_list",
@@ -56,9 +60,10 @@ export interface VoiceCompanion {
   model: string;
   instructions: string;
   inspector?: string;
+  editQueue?: ReturnType<typeof makeVoiceQueueEditor>;
   tools?: McpProviderSessionTools;
   mcp?: { endpoint: string; authorizationHeader: string };
-  history?: { append: (turn: { role: "user" | "assistant"; text: string }) => void };
+  history?: Pick<ReturnType<typeof voiceHistory>, "append" | "record" | "restore">;
   initialItems: ReadonlyArray<{ role: "user" | "assistant"; text: string }>;
   onModel?: (model: string) => void;
   onInspection?: (phase: "started" | "completed") => void;
@@ -71,6 +76,8 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
     : companion && !companion.tools
       ? defaultTools.filter((tool) => tool.name === "current_thread")
       : defaultTools;
+  const receipts =
+    companion?.tools && companion.editQueue ? voiceReceipts(companion.editQueue) : undefined;
   const cwd = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-conversation-"));
   const child = NodeChildProcess.spawn("codex", ["app-server"], {
     cwd,
@@ -88,13 +95,24 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
   let offer: string | undefined;
   let ready = false;
   let answered = false;
-  const pending = new Map<string, string | number>();
+  const pending = new Map<
+    string,
+    { id: string | number; tool: string; issued?: { messageId: string; text: string } }
+  >();
+  const handled = new Set<string>();
+  const history = companion?.history;
+  let audioWindow = -Infinity;
+  let samples = 0;
+  history?.record({ type: "session", result: "opening" });
   const write = (msg: object) => {
     if (!closed && child.stdin.writable) child.stdin.write(JSON.stringify(msg) + "\n");
   };
   const request = (id: number, method: string, params: object) => write({ id, method, params });
   const fail = (message: string) => {
-    if (!closed) emit({ type: "error", message });
+    if (!closed) {
+      history?.record({ type: "error", detail: message });
+      emit({ type: "error", message });
+    }
   };
   const begin = () => {
     if (!ready || !offer || !threadId) return;
@@ -106,7 +124,8 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
       outputModality: "audio",
       includeStartupContext: false,
       prompt: instructions,
-      ...(companion?.initialItems.length ? { initialItems: companion.initialItems } : {}),
+      // V3 needs its own context. Base instructions also guide Astra during delegated turns.
+      initialItems: [{ role: "developer", text: instructions }, ...(companion?.initialItems ?? [])],
     });
   };
   child.on("error", () =>
@@ -127,22 +146,63 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
           method === "item/tool/call" &&
           params.threadId === threadId &&
           typeof params.callId === "string" &&
-          tools.some((tool) => tool.name === params.tool) &&
-          !pending.has(params.callId)
+          params.tool === editVoiceTool.name &&
+          receipts &&
+          !handled.has(params.callId)
         ) {
-          pending.set(params.callId, id);
+          handled.add(params.callId);
+          void receipts
+            .revise(params.arguments?.queuedRunId, params.arguments?.message)
+            .then(({ success, text }) => {
+              write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
+              history?.record({
+                type: "tool",
+                tool: params.tool,
+                id: params.callId,
+                result: success ? "edited" : "failed",
+                detail: text,
+              });
+            });
+          return;
+        }
+        if (
+          method === "item/tool/call" &&
+          params.threadId === threadId &&
+          typeof params.callId === "string" &&
+          tools.some((tool) => tool.name === params.tool) &&
+          !handled.has(params.callId)
+        ) {
+          handled.add(params.callId);
+          const issued =
+            receipts &&
+            params.tool === "send_to_agent" &&
+            typeof params.arguments?.message === "string"
+              ? { messageId: NodeCrypto.randomUUID(), text: params.arguments.message }
+              : undefined;
+          pending.set(params.callId, { id, tool: params.tool, ...(issued ? { issued } : {}) });
+          history?.record({
+            type: "tool",
+            tool: params.tool,
+            id: params.callId,
+            result: "started",
+          });
           emit({
             type: "tool",
             callId: params.callId,
             tool: params.tool,
             message: params.arguments?.message,
+            messageId: issued?.messageId,
           });
         } else write({ id, error: { code: -32601, message: "Unsupported voice request" } });
         return;
       }
       if (error) {
         fail(
-          "Codex could not open real-time voice. Check your ChatGPT login, voice access and usage limits.",
+          id === 3
+            ? "Codex could not start the voice companion. Check the host model and MCP configuration."
+            : id === 4
+              ? "Codex could not start real-time audio. Check voice access and usage limits."
+              : "Codex could not initialize voice. Check the host configuration and sign-in.",
         );
         return;
       }
@@ -167,9 +227,12 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
             ...(companion ? { model_reasoning_effort: "low" } : {}),
             mcp_servers: {
               ...Object.fromEntries(
-                (companion?.tools ? (companion.tools.disabledAgentMcpServers ?? []) : servers).map(
-                  (name) => [name, { enabled: false }],
-                ),
+                (companion?.tools
+                  ? (companion.tools.disabledAgentMcpServers ?? []).filter((name) =>
+                      servers.includes(name),
+                    )
+                  : servers
+                ).map((name) => [name, { enabled: false }]),
               ),
               ...(companion?.mcp
                 ? {
@@ -206,7 +269,7 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
           },
           baseInstructions: instructions,
           developerInstructions: instructions,
-          dynamicTools: tools,
+          dynamicTools: receipts ? [...tools, editVoiceTool] : tools,
         });
       } else if (id === 3) {
         companion?.onModel?.(result.model);
@@ -214,6 +277,22 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
         ready = true;
         begin();
       } else if (threadId && params?.threadId === threadId) {
+        if (method === "turn/started" || method === "turn/completed")
+          history?.record({
+            type: "investigation",
+            id: params.turn?.id,
+            result: method === "turn/started" ? "started" : (params.turn?.status ?? "completed"),
+          });
+        if (
+          params.item?.type === "mcpToolCall" &&
+          (method === "item/started" || method === "item/completed")
+        )
+          history?.record({
+            type: "tool",
+            tool: params.item.tool,
+            id: params.item.id,
+            result: method === "item/started" ? "started" : params.item.status,
+          });
         if (companion?.history && method === "turn/started")
           emit({ type: "investigating", active: true });
         if (companion?.history && method === "turn/completed")
@@ -225,6 +304,7 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
         }
         if (method === "thread/realtime/sdp" && !answered) {
           answered = true;
+          history?.record({ type: "session", result: "negotiated" });
           emit({ type: "answer", sdp: params.sdp });
         }
         if (method === "thread/realtime/error" || method === "thread/realtime/closed")
@@ -247,18 +327,48 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
         return;
       }
       if (msg.type === "ping") return;
+      if (msg.type === "audio" && history && msg.metrics && typeof msg.metrics === "object") {
+        const metrics: Record<string, number> = {};
+        for (const [key, value] of Object.entries(msg.metrics).slice(0, 20)) {
+          if (/^[a-zA-Z]{1,40}$/.test(key) && typeof value === "number" && Number.isFinite(value))
+            metrics[key] = value;
+        }
+        const now = performance.now();
+        if (now - audioWindow >= 1000) {
+          audioWindow = now;
+          samples = 0;
+        }
+        if (Object.keys(metrics).length && ++samples <= 12) {
+          history.record({ type: "audio", metrics });
+        }
+        return;
+      }
       if (msg.type === "turn" && companion?.history && isVoiceTurn(msg)) {
         companion.history.append(msg);
         return;
       }
       if (msg.type === "result" && pending.has(msg.callId) && typeof msg.text === "string") {
-        const id = pending.get(msg.callId);
+        const { id, tool, issued } = pending.get(msg.callId)!;
+        const receipt =
+          issued &&
+          msg.ok === true &&
+          typeof msg.queuedRunId === "string" &&
+          receipts?.remember(msg.queuedRunId, issued.messageId, issued.text)
+            ? " queuedRunId=" + msg.queuedRunId
+            : "";
+        history?.record({
+          type: "tool",
+          tool,
+          id: msg.callId,
+          result: msg.ok === true ? "success" : "failed",
+          ...(tool === "send_to_agent" ? { detail: msg.text.slice(0, 160) } : {}),
+        });
         pending.delete(msg.callId);
         write({
           id,
           result: {
             success: msg.ok === true,
-            contentItems: [{ type: "inputText", text: msg.text.slice(0, 8000) }],
+            contentItems: [{ type: "inputText", text: msg.text.slice(0, 8000) + receipt }],
           },
         });
         return;
@@ -269,6 +379,7 @@ export function openVoiceHost(emit: (message: object) => void, companion?: Voice
       if (closed) return;
       if (threadId) request(6, "thread/realtime/stop", { threadId });
       closed = true;
+      history?.record({ type: "session", result: "closed" });
       lines.close();
       child.stdin.end();
       child.kill();

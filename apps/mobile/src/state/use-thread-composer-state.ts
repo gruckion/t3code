@@ -1058,9 +1058,8 @@ export function useThreadComposerState(input: {
 
   /**
    * Queues a standalone text command such as `/goal clear` and leaves the composer draft alone.
-   * `queue` holds it behind a running turn, as Live voice does for what the user said.
    */
-  const onSendCommand = async (text: string, queue = false) => {
+  const onSendCommand = async (text: string) => {
     if (
       input.workspaceMissing ||
       !selectedThreadShell ||
@@ -1100,7 +1099,6 @@ export function useThreadComposerState(input: {
       modelSelection,
       runtimeMode: thread.runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-      ...(queue ? { dispatchMode: "queue" as const } : {}),
       createdAt: metadata.createdAt,
     });
     return messageId;

@@ -220,13 +220,14 @@ def save_recording(recorded, reply, output):
 
 
 async def main():
+    import os
     directory = Path(tempfile.mkdtemp(prefix="voice-overlap-"))
     print("Recordings in", directory, flush=True)
     history = []
     await session(
         history,
         speech(
-            "Please ask your assistant to inspect the current thread and find out the verification word. Tell me when you have it."
+            os.environ.get("VOICE_QUESTION", "So what should we work on next?")
         ),
         speech("Quick question while we wait. What's five plus seven?"),
         directory / "overlap.wav",

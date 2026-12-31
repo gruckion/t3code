@@ -29,6 +29,7 @@ import {
   makeProviderThread,
   providerThreadUpdatedEvent,
 } from "../../testkit/PersistenceFixtures.ts";
+import { createDeterministicAttachmentId } from "../attachmentStore.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -488,6 +489,25 @@ it.effect(
           },
         },
       });
+      const screenshotId = createDeterministicAttachmentId(
+        threadId,
+        "viewed-image:attachment:view",
+      );
+      yield* store.apply({
+        id: EventId.make("attachment:view-event"),
+        type: "turn-item.updated",
+        threadId,
+        runId: oldRunId,
+        occurredAt: now,
+        payload: {
+          ...item,
+          id: TurnItemId.make("attachment:view"),
+          type: "dynamic_tool",
+          toolName: "view_image",
+          input: { path: "/tmp/check.png" },
+          viewedImagePath: "/attachments/" + screenshotId + ".png",
+        },
+      });
       const recordingId = "thread-completion-reads-0b9f6c1e-3c1d-4f7a-9d2e-5a6b7c8d9e0f-webm";
       yield* store.apply({
         id: EventId.make("attachment:recording-event"),
@@ -539,13 +559,17 @@ it.effect(
       const fetch = switchItems.find((entry) => entry.id === "attachment:fetch");
       assert.ok(fetch && "type" in fetch && fetch.type === "web_search");
       assert.deepEqual(fetch.results, [{ url: "https://example.com/docs" }]);
-      assert.deepEqual((yield* store.getThreadAttachmentIds(threadId)).toSorted(), [
-        "answer-document",
-        "answer-image",
-        "attachment:old",
-        "message-file",
-        recordingId,
-      ]);
+      assert.deepEqual(
+        (yield* store.getThreadAttachmentIds(threadId)).toSorted(),
+        [
+          "answer-document",
+          "answer-image",
+          "attachment:old",
+          "message-file",
+          recordingId,
+          screenshotId,
+        ].toSorted(),
+      );
 
       // Omitted IDs reach the start only from a handoff it can deliver, count as covered or write back.
       const here = ProviderThreadId.make("provider-thread:here");

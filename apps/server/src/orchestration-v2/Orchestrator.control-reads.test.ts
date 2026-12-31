@@ -1,3 +1,4 @@
+import { makeVoiceQueueEditor } from "../speech/voiceQueue.ts";
 import * as NodeSqlite from "node:sqlite";
 
 import { assert, it } from "@effect/vitest";
@@ -3363,6 +3364,82 @@ it.effect("background work blocks settling when an automatic message is queued a
       .pipe(Effect.flip);
     assert.include(String(blocked.cause), "still running background agents or commands");
     assert.isNull((yield* projections.getThread(threadId)).settledOverride);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("voice edits only the same unchanged queued handoff in its own thread", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const threadId = ThreadId.make("thread:voice-edit");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-voice-edit"),
+      threadId,
+      projectId: ProjectId.make("project:voice-edit"),
+      title: "Voice handoff",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "mobile",
+    });
+    const messageId = MessageId.make("message:voice");
+    const originalText = "Investigate the failure";
+    for (const id of [MessageId.make("active"), messageId]) {
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`dispatch:voice-edit:${id}`),
+        threadId,
+        messageId: id,
+        text: id === messageId ? originalText : "Active turn",
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "user",
+        creationSource: "mobile",
+      });
+    }
+    const queued = (yield* projections.getThreadProjection(threadId)).runs.at(-1)!;
+    assert.equal(queued.status, "queued");
+    const runId = queued.id;
+    const edit = makeVoiceQueueEditor(orchestrator, threadId);
+    const handoff = { messageId, runId, originalText, text: "Check the logs first" };
+    assert.equal(yield* Effect.promise(() => edit({ ...handoff, messageId: "other" })), "changed");
+    assert.equal(yield* Effect.promise(() => edit({ ...handoff, text: "/logout" })), "denied");
+    const other = makeVoiceQueueEditor(orchestrator, ThreadId.make("other"));
+    assert.equal(yield* Effect.promise(() => other(handoff)), "changed");
+    assert.equal(yield* Effect.promise(() => edit(handoff)), "edited");
+    assert.equal(
+      yield* Effect.promise(() => edit({ ...handoff, text: "Stale change" })),
+      "changed",
+    );
+    const updated = yield* projections.getThreadProjection(threadId);
+    assert.equal(updated.messages.at(-1)?.text, handoff.text);
+    assert.equal(updated.runs.at(-1)?.status, "queued");
+    yield* orchestrator.dispatch({
+      type: "thread.interaction-mode.set",
+      threadId,
+      interactionMode: "plan",
+      commandId: CommandId.make("plan:voice-edit"),
+    });
+    assert.equal(
+      yield* Effect.promise(() =>
+        edit({ ...handoff, originalText: handoff.text, text: "Do more" }),
+      ),
+      "denied",
+    );
+    yield* orchestrator.dispatch({
+      type: "queued-run.cancel",
+      threadId,
+      runId,
+      commandId: CommandId.make("cancel:voice-edit"),
+    });
+    assert.equal(
+      yield* Effect.promise(() => edit({ ...handoff, originalText: handoff.text })),
+      "changed",
+    );
   }).pipe(Effect.provide(layerTest)),
 );
 

@@ -1,3 +1,4 @@
+import type { SendVoiceMessage } from "@t3tools/client-runtime/live-voice";
 import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
@@ -254,8 +255,8 @@ export interface ThreadComposerProps {
     stillSendable?: () => boolean,
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
-  /** Sends what the user said in Live voice, queued behind a running turn. */
-  readonly onLiveMessage?: (text: string) => Promise<void>;
+  /** Sends an explicit Live voice handoff and reports the observed delivery. */
+  readonly onLiveMessage?: SendVoiceMessage;
   readonly canSwitchProvider: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
@@ -689,6 +690,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const liveVoiceKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
   const liveVoiceSnapshot = useLiveVoiceSnapshot(liveVoiceKey);
   const isLiveVoicePresented = liveVoiceSnapshot.state !== "off";
+  const hideEditorForVoice = isLiveVoicePresented && !queuedEdit;
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const showAttachmentStrip =
     isExpanded ||
@@ -708,14 +710,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     thread: liveVoiceThreadRef,
     enabled: props.canOperateThread && !props.hidden && !isEditorLocked,
     running: props.activeThreadBusy,
-    send: async (text) => {
+    send: async (text, voiceId) => {
       if (props.isDraft) {
         props.onChangeDraftMessage(text);
         if (!(await props.onSendMessage())) throw new Error("Task not started");
-        return;
+        return "submitted";
       }
       if (!props.onLiveMessage) throw new Error("No active thread");
-      await props.onLiveMessage(text);
+      return props.onLiveMessage(text, voiceId);
     },
   });
   const showsCommandMenu =
@@ -1413,7 +1415,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
-        {isLiveVoicePresented && (
+        {hideEditorForVoice && (
           <VoiceCompanion threadKey={liveVoiceKey} snapshot={liveVoiceSnapshot} />
         )}
         <ComposerSurface
@@ -1436,10 +1438,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           >
             <View
               className="flex-row items-end"
-              accessibilityElementsHidden={isLiveVoicePresented}
-              importantForAccessibility={isLiveVoicePresented ? "no-hide-descendants" : "auto"}
-              pointerEvents={isLiveVoicePresented ? "none" : "auto"}
-              style={isLiveVoicePresented ? { opacity: 0 } : undefined}
+              accessibilityElementsHidden={hideEditorForVoice}
+              importantForAccessibility={hideEditorForVoice ? "no-hide-descendants" : "auto"}
+              pointerEvents={hideEditorForVoice ? "none" : "auto"}
+              style={hideEditorForVoice ? { opacity: 0 } : undefined}
             >
               {attachmentButton}
               <Animated.View

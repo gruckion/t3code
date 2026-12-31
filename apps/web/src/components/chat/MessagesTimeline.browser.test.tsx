@@ -1114,51 +1114,91 @@ function observeVisibleAudio() {
 }
 
 describe("MessagesTimeline messages", () => {
-  it("keeps a voice note above its typed caption with one shared action row", async () => {
-    using _observer = observeVisibleAudio();
-    const caption = "Here is the recording.";
-    const transcript = "Testing the recording and its caption.";
-    stubbedAsset.url = "https://example.test/voice.wav";
-    onTestFinished(() => {
-      stubbedAsset.url = "";
-    });
-    using _request = vi.spyOn(window, "fetch").mockImplementation(async (url) =>
-      String(url).includes("voice-transcript")
-        ? Response.json({
-            phrases: [{ start: 0, text: transcript }],
-            peaks: Array.from({ length: 60 }, (_, i) => 0.15 + Math.sin(i / 7) ** 2 * 0.7),
-          })
-        : new Response(new Blob([encodeSpeechWav(new Float32Array(64000))], { type: "audio/wav" })),
-    );
-    await using screen = await renderTimeline([
-      message(caption, {
-        attachments: [
-          {
-            type: "file",
-            id: "attachment-voice",
-            name: "recording-1700000000000.wav",
-            mimeType: "audio/wav",
-            sizeBytes: 128044,
-          },
-        ],
-      }),
-    ]);
-    await vi.waitFor(() => expect(screen.text()).toContain(transcript));
-    await vi.waitFor(() =>
-      expect(screen.button("Play recording")).toHaveProperty("disabled", false),
-    );
-    const bubble = screen.container.querySelector<HTMLElement>("[data-user-message-bubble]")!;
-    const note = screen.container.querySelector<HTMLElement>(".voice-note")!;
-    expect(note.getBoundingClientRect().width).toBeLessThanOrEqual(420);
-    expect(bubble.textContent).toContain(caption);
-    expect(bubble.contains(note)).toBe(false);
-    expect(screen.buttons("Copy message")).toHaveLength(1);
-    expect(screen.buttons("Playback speed.")).toHaveLength(1);
-    expect(note.getBoundingClientRect().bottom).toBeLessThan(bubble.getBoundingClientRect().top);
-    expect(
-      Math.abs(note.getBoundingClientRect().right - bubble.getBoundingClientRect().right),
-    ).toBeLessThan(2);
-  });
+  it.each([
+    { label: "alone", caption: "", image: false },
+    { label: "with text", caption: "Here is the recording.", image: false },
+    { label: "with an image", caption: "", image: true },
+    { label: "with an image and text", caption: "Take a look.", image: true },
+  ])(
+    "keeps a voice note aligned to the right $label after transcription",
+    async ({ caption, image }) => {
+      using _observer = observeVisibleAudio();
+      const transcript =
+        "Testing the recording and its caption with a long transcript that wraps to several lines and should remain aligned with the rest of this message.";
+      const pending = Promise.withResolvers<Response>();
+      stubbedAsset.url = "https://example.test/voice.wav";
+      onTestFinished(() => {
+        stubbedAsset.url = "";
+      });
+      using _request = vi
+        .spyOn(window, "fetch")
+        .mockImplementation(async (url) =>
+          String(url).includes("voice-transcript")
+            ? pending.promise.then((response) => response.clone())
+            : new Response(
+                new Blob([encodeSpeechWav(new Float32Array(64000))], { type: "audio/wav" }),
+              ),
+        );
+      await using screen = await renderTimeline([
+        message(caption, {
+          attachments: [
+            {
+              type: "file",
+              id: "attachment-voice",
+              name: "recording-1700000000000.wav",
+              mimeType: "audio/wav",
+              sizeBytes: 128044,
+            },
+            ...(image
+              ? [
+                  {
+                    type: "image" as const,
+                    id: "shot",
+                    name: "shot.png",
+                    mimeType: "image/png",
+                    sizeBytes: 70,
+                    previewUrl:
+                      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                  },
+                ]
+              : []),
+          ],
+        }),
+      ]);
+      await vi.waitFor(() => expect(screen.text()).toContain("Transcribing…"));
+      const pendingRight = screen.container
+        .querySelector<HTMLElement>(".voice-note")!
+        .getBoundingClientRect().right;
+      pending.resolve(
+        Response.json({
+          phrases: [{ start: 0, text: transcript }],
+          peaks: Array.from({ length: 60 }, (_, i) => 0.15 + Math.sin(i / 7) ** 2 * 0.7),
+        }),
+      );
+      await vi.waitFor(() => expect(screen.text()).toContain(transcript));
+      await vi.waitFor(() =>
+        expect(screen.button("Play recording")).toHaveProperty("disabled", false),
+      );
+      const bubble = screen.container.querySelector<HTMLElement>("[data-user-message-bubble]")!;
+      const note = screen.container.querySelector<HTMLElement>(".voice-note")!;
+      expect(note.getBoundingClientRect().width).toBeLessThanOrEqual(420);
+      if (caption) {
+        expect(bubble.textContent).toContain(caption);
+        expect(bubble.contains(note)).toBe(false);
+        expect(note.getBoundingClientRect().bottom).toBeLessThan(
+          bubble.getBoundingClientRect().top,
+        );
+      } else {
+        expect(getComputedStyle(bubble).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      }
+      expect(Math.abs(note.getBoundingClientRect().right - pendingRight)).toBeLessThan(2);
+      expect(screen.buttons("Copy message")).toHaveLength(1);
+      expect(screen.buttons("Playback speed.")).toHaveLength(1);
+      expect(
+        Math.abs(note.getBoundingClientRect().right - bubble.getBoundingClientRect().right),
+      ).toBeLessThan(2);
+    },
+  );
 
   it("settles when equally long messages have very different rendered heights", async () => {
     const props = baseProps();

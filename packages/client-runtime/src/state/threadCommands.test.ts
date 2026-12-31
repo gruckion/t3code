@@ -3,6 +3,7 @@ import {
   CommandId,
   EnvironmentId,
   MessageId,
+  ProviderTurnId,
   RunId,
   ProjectId,
   ThreadId,
@@ -49,7 +50,7 @@ import {
   getShellArrayReplacementIndex,
   type ShellStreamEvent,
 } from "./shellReducer.ts";
-import { v2Projection } from "./orchestrationV2TestFixtures.ts";
+import { v2Projection, v2MessageRow } from "./orchestrationV2TestFixtures.ts";
 import { EMPTY_ENVIRONMENT_THREAD_STATE, type EnvironmentThreadState } from "./threadState.ts";
 import { createThreadEnvironmentAtoms } from "./threadCommands.ts";
 import * as ThreadCommandQueue from "./threadCommandQueue.ts";
@@ -343,6 +344,75 @@ it.effect.each(["queue", "auto"] as const)(
       // The host may still have work to do after the commit that the thread showed.
       expect(h.cancelled).toEqual([]);
       yield* Deferred.succeed(pending.reply, { sequence: 4 });
+    }),
+);
+
+it.effect.each(["queued", "started", "steered", "submitted", "failed"] as const)(
+  "Live voice uses auto dispatch and confirms %s from the matching message only",
+  (outcome) =>
+    Effect.gen(function* () {
+      const threadId = v2Projection.thread.id;
+      const item = v2MessageRow("voice", 1).item;
+      if (item.type !== "user_message") throw new Error("Expected a user message");
+      const run = {
+        id: RunId.make("voice-run"),
+        threadId,
+        ordinal: 2,
+        providerInstanceId: v2Projection.thread.providerInstanceId,
+        modelSelection: v2Projection.thread.modelSelection,
+        providerThreadId: null,
+        userMessageId: item.messageId,
+        rootNodeId: null,
+        activeAttemptId: null,
+        status: outcome === "queued" ? ("queued" as const) : ("running" as const),
+        requestedAt: NOW,
+        startedAt: null,
+        completedAt: null,
+        checkpointId: null,
+        contextHandoffId: null,
+      };
+      const state: EnvironmentThreadState = {
+        ...EMPTY_ENVIRONMENT_THREAD_STATE,
+        status: "live",
+        sequence: 1,
+        data: Option.some({
+          ...v2Projection,
+          runs: outcome === "queued" || outcome === "started" ? [run] : [],
+          turnItems: [
+            { ...item, inputIntent: "steer", messageId: MessageId.make("unrelated") },
+            {
+              ...item,
+              inputIntent: "steer",
+              providerTurnId: ProviderTurnId.make("native-turn"),
+              status:
+                outcome === "failed" ? "failed" : outcome === "steered" ? "completed" : "pending",
+            },
+          ],
+        }),
+      };
+      const h = yield* makeHarness({ threadChanges: Stream.make(state) });
+      const send = yield* Effect.forkChild(
+        h.commands.sendVoiceMessage.run(h.registry, {
+          environmentId: ENVIRONMENT_ID,
+          input: {
+            threadId,
+            message: { messageId: item.messageId, role: "user", text: item.text, attachments: [] },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+          },
+        }),
+      );
+      const request = yield* Queue.take(h.requests);
+      expect(request.command).toMatchObject({
+        type: "message.dispatch",
+        messageId: item.messageId,
+        deliveryIntent: "auto",
+        dispatchMode: { type: "start_immediately" },
+      });
+      yield* Deferred.succeed(request.reply, { sequence: 1 });
+      expect(yield* Fiber.join(send)).toEqual(
+        outcome === "queued" ? { queuedRunId: run.id } : outcome,
+      );
     }),
 );
 

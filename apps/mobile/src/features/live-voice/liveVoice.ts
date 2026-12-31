@@ -1,6 +1,7 @@
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   createRealtimeSession,
+  type SendVoiceMessage,
   type LiveVoiceSession,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
@@ -53,7 +54,7 @@ export type LiveVoiceStartInput = {
   readonly prepared: PreparedConnection;
   readonly readAloudSettings: () => ReadAloudSettings;
   readonly thread: LiveVoiceThread;
-  readonly send: (text: string) => Promise<void>;
+  readonly send: SendVoiceMessage;
   readonly onError: (message: string) => void;
   readonly resolve: MessageResolver;
 };

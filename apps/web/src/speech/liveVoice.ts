@@ -1,5 +1,7 @@
 import {
   createRealtimeSession,
+  createVoiceAudioStats,
+  type SendVoiceMessage,
   type LiveVoiceSession,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
@@ -50,7 +52,7 @@ export function forgetLiveVoiceThread(threadKey: string) {
 export type LiveVoiceStartInput = {
   readonly threadKey: string;
   readonly prepared: PreparedConnection;
-  readonly send: (text: string) => Promise<void>;
+  readonly send: SendVoiceMessage;
   readonly onError: (message: string) => void;
 };
 
@@ -68,7 +70,51 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
       signal.throwIfAborted();
       const stream = await requestMicrophone(mic, signal, true);
       const pc = new RTCPeerConnection();
+      const monitoring = new AbortController();
+      const report = (name: string) => {
+        if (!monitoring.signal.aborted) events.audio?.({ [name]: 1 });
+      };
+      const sample = createVoiceAudioStats();
+      let polling = false;
+      const timer = setInterval(() => {
+        if (polling || !player.srcObject) return;
+        polling = true;
+        void pc
+          .getStats()
+          .then((stats) => {
+            if (monitoring.signal.aborted) return;
+            stats.forEach((row) => {
+              if (row.type === "media-playout") {
+                const metrics = sample(row);
+                if (
+                  metrics.synthesizedSamplesMs !== undefined ||
+                  metrics.synthesizedSamplesEvents !== undefined
+                )
+                  events.audio?.(metrics);
+              } else if (row.type === "inbound-rtp" && row.kind === "audio") {
+                const metrics = sample(row);
+                if (player.muted) metrics.speakerMuted = 1;
+                if (player.paused) metrics.paused = 1;
+                events.audio?.(metrics);
+              }
+            });
+          })
+          .catch(() => report("statsError"))
+          .finally(() => {
+            polling = false;
+          });
+      }, 1000);
+      const options = { signal: monitoring.signal };
+      for (const name of ["playing", "waiting", "stalled", "error", "pause"])
+        player.addEventListener(name, () => report(name), options);
+      navigator.mediaDevices.addEventListener(
+        "devicechange",
+        () => report("deviceChange"),
+        options,
+      );
       const close = () => {
+        monitoring.abort();
+        clearInterval(timer);
         pc.close();
         stream.getTracks().forEach((t) => t.stop());
         player.pause();
@@ -76,6 +122,8 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
       };
       try {
         pc.ontrack = (e) => {
+          e.track.addEventListener("mute", () => report("trackMute"), options);
+          e.track.addEventListener("unmute", () => report("trackUnmute"), options);
           player.srcObject = new MediaStream([e.track]);
           void player.play().catch(events.disconnected);
         };

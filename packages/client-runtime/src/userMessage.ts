@@ -18,6 +18,7 @@ import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
 } from "@t3tools/shared/composerContextReferences";
+import { splitAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import { imageMimeType } from "@t3tools/shared/image";
 import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
@@ -31,6 +32,18 @@ export function userMessageReadAloudText(prompt: string) {
     linkPastedSecretReferences(prompt).text,
     (ref) => ref.label,
   );
+}
+
+/** Read the full queued prompt, even when a queue row only shows a one-line preview. */
+export function queuedMessageReadAloudText(
+  text: string,
+  context: OrchestrationMessageContext | undefined,
+  attachments: readonly { readonly id: string }[],
+) {
+  if (isAttachmentOnlyBootstrapPrompt(text)) return "";
+  const body = withoutVoiceReferences(text, context, attachments);
+  const prompt = splitUserMessageFileQuotes(body, context?.records).text;
+  return userMessageReadAloudText(splitAssistantCitations(prompt).text).trim();
 }
 
 /** The working row while T3 Code's own compaction runs. */

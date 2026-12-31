@@ -605,12 +605,15 @@ export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 type RunInterruptCommand = Extract<OrchestrationV2Command, { readonly type: "run.interrupt" }> & {
   readonly allowAlreadySettled?: true;
 };
+export const STALE_VOICE_HANDOFF = "The voice handoff changed or is no longer queued.";
 export type QueuedRunEditCommand = Extract<
   OrchestrationV2Command,
   { readonly type: "queued-run.edit" }
 > & {
   /** An agent rewords the text without seeing what its links carry, so omitted ones are kept. */
   readonly keepContextLinks?: true;
+  /** Compare the voice handoff under the queue lock, after any concurrent composer edits. */
+  readonly expectedVoiceMessage?: { readonly id: MessageId; readonly text: string };
 };
 type DispatchCommand =
   | Exclude<
@@ -15798,7 +15801,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Run ${command.runId} is not queued.`,
+        cause: command.expectedVoiceMessage
+          ? STALE_VOICE_HANDOFF
+          : `Run ${command.runId} is not queued.`,
       });
     }
     const projection = yield* loadProjectionForCommand(command, ["messages", "turnItems"], {
@@ -15813,7 +15818,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Queued run ${queuedRun.id} has no user message.`,
+        cause: command.expectedVoiceMessage
+          ? STALE_VOICE_HANDOFF
+          : `Queued run ${queuedRun.id} has no user message.`,
       });
     }
     if (
@@ -15832,6 +15839,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         commandType: command.type,
         cause: "A guest's message cannot be edited. Cancel it instead.",
+      });
+    }
+    const expected = command.expectedVoiceMessage;
+    if (
+      expected &&
+      (projection.thread.archivedAt !== null ||
+        projection.thread.deletedAt !== null ||
+        queuedRun.threadId !== command.threadId ||
+        queuedMessage.threadId !== command.threadId ||
+        queuedMessage.runId !== queuedRun.id ||
+        queuedMessage.id !== expected.id ||
+        queuedMessage.text !== expected.text ||
+        queuedMessage.context !== undefined ||
+        queuedMessage.attachments.length !== 0)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: STALE_VOICE_HANDOFF,
+      });
+    }
+    if (
+      expected &&
+      (projection.thread.runtimeMode !== "full-access" ||
+        projection.thread.interactionMode === "plan" ||
+        queuedMessage.createdBy !== "user" ||
+        queuedMessage.senderThreadId !== undefined ||
+        queuedMessage.scheduledTaskId !== undefined ||
+        isSlashCommand({ text: command.text, attachments: [] }))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Voice cannot edit this queued message.",
       });
     }
     const text = command.keepContextLinks
