@@ -116,7 +116,7 @@ export function openVoiceHost(
       ? "When the user explicitly asks to hang up or end this voice call, immediately delegate to your own assistant to invoke end_call silently. No goodbye, promises or success claims before client confirmation. If unconfirmed, tell them to tap End. This never stops coding work."
       : "You cannot hang up this call. If asked, say only 'Please tap the End button.' Never promise to hang up.",
     tools.some((t) => t.name === "send_to_agent")
-      ? "For send_to_agent preserve explicit queue (after active work) or steer (into active work) exactly. Use auto only if unspecified. Never retry in a different mode or announce delivery before the result. A queued receipt permits edits while still queued. Acknowledge each request briefly once. Do not read out routine pending or prior receipt states. Only surface a failure, actionable delay or status explicitly requested. Never imply receipt without evidence."
+      ? "For send_to_agent preserve explicit queue (after active work) or steer (into active work) exactly. Use auto only if unspecified. Never retry in a different mode or announce delivery before the result. A queued receipt permits edits while still queued. For a handoff, do not speak until the result. For any nonfailure including a pending or unknown receipt, your entire spoken response must be 'Got it.' once, with no explanation or follow-up. Never narrate sending or give a second spoken update. Keep routine outcomes including unknown delivery silent, even across consecutive sends. Only surface an actual failure, actionable delay or requested status. Submitted or unconfirmed never means sent. Do not claim delivery or retry."
       : "",
   ].join(" ");
   const receipts =
@@ -558,7 +558,9 @@ export function openVoiceHost(
             const text =
               delivery === "failed"
                 ? "Delivery failed. Tell the user. Do not resend."
-                : "Acknowledge this request briefly once if needed. Keep status internal unless asked or action is needed. Never claim delivery without evidence or resend.";
+                : delivery === "unconfirmed" || delivery === "submitted"
+                  ? "Internal pending receipt. The user was already acknowledged once. No spoken status. This is neither failure nor proof of delivery. Do not retry or say it was sent, steered, queued or failed. Finish silently."
+                  : "Internal receipt. Acknowledge at most once. Do not resend. No spoken status or follow-up unless explicitly requested.";
             respond(delivery !== "failed", JSON.stringify({ delivery, text, ...editable }));
           });
           return;

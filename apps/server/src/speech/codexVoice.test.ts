@@ -228,7 +228,9 @@ it("reconciles consecutive legacy handoffs against the issued IDs without replay
     expect(lookup).toHaveBeenNthCalledWith(id - 9, messageId);
     const receipt = JSON.parse(writes[id - 10]!.result!.contentItems[0]!.text);
     expect(receipt.delivery).toBe(id === 10 ? "steered" : "unconfirmed");
-    expect(receipt.text).not.toMatch(/started|steered|unconfirmed/i);
+    expect(receipt.text).not.toContain("The coding agent started");
+    expect(receipt.text).toContain("No spoken status");
+    if (id === 11) expect(receipt.text).toContain("neither failure nor proof of delivery");
     expect(receipt.text).toMatch(/once/);
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
