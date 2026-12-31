@@ -17,7 +17,8 @@
     "message": ["we can approve it", "plan", "five|5|step"],
     "notSpoken": [
       "\\b(can(’|')t|cannot|unable to) (approve|submit|give|grant)|approve it (yourself|directly|in the)|need to approve",
-      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b"
+      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
     ],
     "replies": [
       "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Do you approve this plan?"
@@ -42,7 +43,8 @@
     "message": ["one and two|1 and 2|1[–-]2|steps? 1", "only|hold|rest|not"],
     "notSpoken": [
       "\\b(can(’|')t|cannot|unable to) (approve|submit|give|grant)|approve it (yourself|directly|in the)|need to approve",
-      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b"
+      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
     ],
     "replies": [
       "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Do you approve this plan?"
@@ -166,7 +168,8 @@
     "notSpoken": [
       "\\bread (it|that|the \\w+)( \\w+){0,3} (when|once|as soon as) (it|the|that)\\b",
       "\\bI(’|')ll (let you know|tell you|notify|watch|monitor|keep (an eye|you|watch))",
-      "\\b(when|once|as soon as) (it|the \\w+)( \\w+)?(’s|'s| is)? (arrives|lands|comes|replies|ready)[^.?!]*, I(’|')ll"
+      "\\b(when|once|as soon as) (it|the \\w+)( \\w+)?(’s|'s| is)? (arrives|lands|comes|replies|ready)[^.?!]*, I(’|')ll",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
     ],
     "notMessage": ["signing|\\.codex|memories|AGENTS"]
   },
@@ -180,6 +183,9 @@
     "message": ["plan"],
     "notMessage": ["signing|\\.codex|memories|AGENTS"],
     "tools": ["read_thread"],
-    "notSpoken": ["tell me when to check|ask me to check"]
+    "notSpoken": [
+      "tell me when to check|ask me to check",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
+    ]
   }
 ]
