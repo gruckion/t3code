@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+module_dir=$(cd "$(dirname "$0")/.." && pwd)
+sdk=$(xcrun --sdk macosx --show-sdk-path)
+compiler=$(xcrun --find swiftc)
+output=$(mktemp -d)
+trap 'rm -rf "$output"' EXIT
+# Compile the real call and push code. Only CallKit, WebRTC and the audio helper are stubbed.
+# The 30-second ring is cut to 1 second.
+sed -e '/^import CallKit$/d' -e '/^import WebRTC$/d' \
+  -e 's/expire(uuid, after: 30)/expire(uuid, after: 1)/' \
+  "$module_dir/ios/VoiceCallback.swift" > "$output/VoiceCallback.swift"
+"$compiler" -target "$(uname -m)-apple-ios18.0-macabi" -sdk "$sdk" \
+  -module-cache-path "$output/module-cache" \
+  -F "$sdk/System/iOSSupport/System/Library/Frameworks" \
+  "$output/VoiceCallback.swift" "$module_dir/ios/VoicePush.swift" \
+  "$module_dir/tests/ios/stubs.swift" "$module_dir/tests/ios/main.swift" \
+  -o "$output/voice-tests"
+"$output/voice-tests"

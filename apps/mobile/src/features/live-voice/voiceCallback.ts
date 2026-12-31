@@ -5,7 +5,13 @@ type Projection = EnvironmentThread["projection"];
 export type CallbackEvent = {
   readonly id: string;
   readonly action: "answer" | "end" | "mute" | "unmute";
+  readonly status?: "blocked" | "missed" | "failed" | "declined";
 };
+
+// The Expo bridge on build 7 passes CallKit's NSError as a localized description.
+export function blockedByFocus(message: string) {
+  return /com\.apple\.CallKit\.error\.incomingcall\b[^0-9]*3\b/i.test(message);
+}
 
 export type CallbackStatus =
   | "manual-connected"
@@ -220,8 +226,7 @@ export function watchVoiceCallback(
     } catch (error) {
       if (finished || answered) return;
       const message = error instanceof Error ? error.message : String(error);
-      // The Expo bridge on build 7 passes CallKit's NSError as a localized description.
-      const filtered = /com\.apple\.CallKit\.error\.incomingcall\b[^0-9]*3\b/i.test(message);
+      const filtered = blockedByFocus(message);
       input.report(filtered ? "filtered-by-focus" : "failed");
       incoming = undefined;
       clear();

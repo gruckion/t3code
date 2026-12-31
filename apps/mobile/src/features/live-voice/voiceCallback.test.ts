@@ -1,5 +1,11 @@
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import {
+  receiveServerCallbacks,
+  type CallbackAnswer,
+  type CallbackNative,
+  type CallbackRequest,
+} from "./serverCallback";
 import { listenForMineRestart } from "./mineRestart";
 import { watchVoiceCallback, type CallbackEvent } from "./voiceCallback";
 
@@ -415,4 +421,191 @@ it("hangs up once for this Mac, survives disconnection and rings only on verifie
     vi.unstubAllGlobals();
     vi.useRealTimers();
   }
+});
+
+const due = { id: "abc", threadId: "origin", reason: "Build", summary: "Tests passed" };
+
+function receiver(
+  options: {
+    pushed?: "answer" | "ringing";
+    claimed?: boolean;
+    show?: () => Promise<void>;
+    activeThread?: () => string | null;
+    ready?: () => boolean;
+    beforeDue?: () => Promise<void>;
+  } = {},
+) {
+  vi.useFakeTimers();
+  const event = new Map<string, (event: CallbackEvent) => void>();
+  const native = {
+    showVoiceCallback: vi.fn(options.show ?? (async () => {})),
+    endVoiceCallback: vi.fn(),
+    getPendingVoicePush: async () =>
+      options.pushed ? { id: due.id, action: options.pushed } : null,
+    addListener: (key: string, listener: (value: CallbackEvent) => void) => {
+      event.set(key, listener);
+      return { remove: () => event.delete(key) };
+    },
+  } as CallbackNative;
+  const speak = vi.fn(() => true);
+  const stop = vi.fn();
+  const mute = vi.fn();
+  const navigate = vi.fn();
+  const focusBlocked = vi.fn();
+  const requests: CallbackRequest[] = [];
+  let claimed = false;
+  let inFlight = 0;
+  let maxRequests = 0;
+  const service = receiveServerCallbacks({
+    native,
+    navigate,
+    ready: options.ready ?? (() => true),
+    foreground: () => true,
+    activeThread: options.activeThread ?? (() => null),
+    busy: () => false,
+    clearPassiveWatch: vi.fn(),
+    speak,
+    stop,
+    mute,
+    focusBlocked,
+    async post(request) {
+      requests.push(request);
+      maxRequests = Math.max(++inFlight, maxRequests);
+      try {
+        if (request.action === "due") {
+          await options.beforeDue?.();
+          return { ok: true, callbacks: claimed ? [] : [due] };
+        }
+        if (request.action === "claim") {
+          claimed = options.claimed !== false;
+          return { ok: true, claimed, callback: due };
+        }
+        return { ok: true };
+      } finally {
+        inFlight--;
+      }
+    },
+  });
+  return {
+    ...service,
+    speak,
+    mute,
+    stop,
+    navigate,
+    focusBlocked,
+    show: native.showVoiceCallback,
+    end: native.endVoiceCallback,
+    requests,
+    maxRequests: () => maxRequests,
+    reports: () => requests.flatMap((item) => (item.action === "report" ? [item.status] : [])),
+    event: (action: CallbackEvent["action"]) =>
+      event.get("onVoiceCallback")?.({ id: due.id, action }),
+    push: (action: CallbackEvent["action"], status?: CallbackEvent["status"]) =>
+      event.get("voiceCallbackPush")?.({ id: due.id, action, ...(status && { status }) }),
+  };
+}
+
+it("claims on app launch with no previous Live session and answers only in the originating thread", async () => {
+  const phone = receiver();
+  const other = vi.fn();
+  phone.bind("other", other);
+  await phone.poll();
+  phone.event("answer");
+  phone.event("answer");
+  expect(other).not.toHaveBeenCalled();
+  expect(phone.navigate).toHaveBeenCalledExactlyOnceWith("origin");
+  const start = vi.fn((answer: CallbackAnswer) => {
+    expect(answer.context).toEqual(due);
+    answer.connected();
+    return true;
+  });
+  phone.bind("origin", start);
+  phone.bind("origin", start);
+  phone.event("mute");
+  phone.event("end");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(start).toHaveBeenCalledOnce();
+  expect(phone.show).toHaveBeenCalledExactlyOnceWith("abc");
+  expect(phone.reports()).toEqual(["ringing", "answered", "connected"]);
+  expect(phone.mute).toHaveBeenCalledExactlyOnceWith(true);
+  expect(phone.stop).toHaveBeenCalledOnce();
+  phone.dispose();
+});
+
+it("waits for the authorized connection on cold push answer and skips a second CallKit presentation", async () => {
+  let ready = false;
+  const phone = receiver({ pushed: "answer", ready: () => ready });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.requests).toEqual([]);
+  ready = true;
+  await phone.poll();
+  phone.push("answer");
+  phone.event("answer");
+  expect(phone.navigate).toHaveBeenCalledExactlyOnceWith("origin");
+  phone.push("end");
+  const start = vi.fn();
+  phone.bind("origin", start);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(start).not.toHaveBeenCalled();
+  expect(phone.show).not.toHaveBeenCalled();
+  expect(phone.requests[0]).toEqual({ action: "claim", id: "abc", push: true });
+  expect(phone.reports()).toEqual(["ringing", "answered", "failed"]);
+  phone.dispose();
+});
+
+it("coalesces wakeups while polling and never rings after another device claims", async () => {
+  const gate = Promise.withResolvers<void>();
+  const phone = receiver({ claimed: false, beforeDue: () => gate.promise });
+  const first = phone.poll();
+  await vi.advanceTimersByTimeAsync(0);
+  await phone.poll();
+  await phone.poll();
+  expect(phone.requests).toEqual([{ action: "due" }]);
+  gate.resolve();
+  await first;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.maxRequests()).toBe(1);
+  expect(phone.show).not.toHaveBeenCalled();
+  expect(phone.reports()).toEqual([]);
+  phone.dispose();
+});
+
+it("leaves another thread's callback due while busy and speaks matching callbacks without a ring", async () => {
+  let active = "other";
+  const phone = receiver({ activeThread: () => active });
+  await phone.poll();
+  expect(phone.requests).toEqual([{ action: "due" }]);
+  active = "origin";
+  await phone.poll();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.speak).toHaveBeenCalledExactlyOnceWith(due);
+  expect(phone.show).not.toHaveBeenCalled();
+  expect(phone.reports()).toEqual(["spoken"]);
+  phone.dispose();
+});
+
+it("reports Focus for a filtered CallKit presentation without retrying", async () => {
+  const phone = receiver({
+    show: async () => {
+      throw new Error("com.apple.CallKit.error.incomingcall error 3.");
+    },
+  });
+  await phone.poll();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(phone.show).toHaveBeenCalledOnce();
+  expect(phone.focusBlocked).toHaveBeenCalledExactlyOnceWith("origin");
+  expect(phone.reports()).toEqual(["blocked"]);
+  phone.dispose();
+});
+
+it("keeps native push outcomes when the ordinary CallKit end event arrives first", async () => {
+  const phone = receiver({ pushed: "ringing" });
+  await vi.advanceTimersByTimeAsync(0);
+  phone.event("end");
+  phone.push("end", "missed");
+  phone.push("end", "missed");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.reports()).toEqual(["ringing", "missed"]);
+  expect(phone.show).not.toHaveBeenCalled();
+  phone.dispose();
 });

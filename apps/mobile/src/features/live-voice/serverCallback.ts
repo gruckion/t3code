@@ -1,0 +1,271 @@
+import { blockedByFocus, type CallbackEvent, type VoiceCallbackModule } from "./voiceCallback";
+
+type Callback = { id: string; threadId: string; reason: string; summary: string };
+type Status =
+  | NonNullable<CallbackEvent["status"]>
+  | "ringing"
+  | "answered"
+  | "connected"
+  | "spoken";
+export type CallbackRequest =
+  | { action: "due" }
+  | { action: "claim"; id: string; push?: true }
+  | { action: "register"; token: string }
+  | { action: "report"; id: string; status: Status };
+
+type Response = {
+  readonly ok: boolean;
+  readonly callbacks?: readonly Callback[];
+  readonly claimed?: boolean;
+  readonly callback?: Callback;
+};
+type Push = Omit<CallbackEvent, "action"> & { action: "ringing" | "answer" | "end" };
+export type CallbackNative = VoiceCallbackModule & {
+  getVoicePushToken?(): Promise<string | null>;
+  getPendingVoicePush?(): Promise<Push | null>;
+  addListener(event: "voiceCallbackPush", listener: (event: Push) => void): { remove(): void };
+};
+export type CallbackAnswer = {
+  context: Callback;
+  connected(): void;
+  ended(): void;
+};
+type Call = {
+  context: Callback;
+  pushed: boolean;
+  since: number;
+  answered: boolean;
+  started: boolean;
+  connected: boolean;
+  muted: boolean;
+};
+
+export function receiveServerCallbacks(input: {
+  native: CallbackNative;
+  post: (request: CallbackRequest) => Promise<Response>;
+  ready: () => boolean;
+  foreground: () => boolean;
+  activeThread: () => string | null;
+  busy: () => boolean;
+  speak: (context: Callback) => boolean;
+  clearPassiveWatch: () => void;
+  navigate: (threadId: string) => void;
+  focusBlocked: (threadId: string) => void;
+  stop: () => void;
+  mute: (muted: boolean) => void;
+}) {
+  let disposed = false;
+  let polling = false;
+  let refresh = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let answerTimer: ReturnType<typeof setTimeout> | undefined;
+  let call: Call | undefined;
+  let pushed: Push | undefined;
+  let lastPush: string | undefined;
+  let token: string | undefined;
+  let screen: { threadId: string; answer: (answer: CallbackAnswer) => boolean } | undefined;
+
+  // Keep status reports in order even when the phone is answered before the first POST returns.
+  let queue = Promise.resolve();
+  function post(request: CallbackRequest) {
+    const next = queue.then(() => {
+      if (disposed || !input.ready()) throw new Error("Disconnected");
+      return input.post(request);
+    });
+    queue = next.then(
+      () => {},
+      () => {},
+    );
+    return next;
+  }
+  function report(context: Callback, status: Status) {
+    if (status === "blocked") input.focusBlocked(context.threadId);
+    void post({ action: "report", id: context.id, status }).catch(() => {});
+  }
+  function dismiss(id: string) {
+    void Promise.resolve(input.native.endVoiceCallback(id)).catch(() => {});
+  }
+  function finish(current: Call, event?: CallbackEvent | Push) {
+    if (call !== current) return;
+    call = undefined;
+    clearTimeout(answerTimer);
+    if (!current.connected) {
+      const status = current.answered
+        ? "failed"
+        : (event?.status ?? (Date.now() - current.since >= 29_000 ? "missed" : "declined"));
+      report(current.context, status);
+    }
+    if (!event) dismiss(current.context.id);
+    else if (current.started) input.stop();
+  }
+  function connect(current: Call) {
+    if (current.started || !current.answered || screen?.threadId !== current.context.threadId)
+      return;
+    if (input.activeThread() !== null || !input.ready()) return finish(current);
+    current.started = true;
+    const started = screen.answer({
+      context: current.context,
+      connected: () => {
+        if (current === call && !current.connected) {
+          current.connected = true;
+          report(current.context, "connected");
+        }
+      },
+      ended: () => finish(current),
+    });
+    if (!started) return finish(current);
+    clearTimeout(answerTimer);
+    if (current.muted) input.mute(true);
+  }
+  function action(event: CallbackEvent | Push) {
+    const current = call;
+    if (!current || current.context.id.toLowerCase() !== event.id.toLowerCase()) return;
+    if (event.action === "end") return finish(current, event);
+    if (event.action === "answer" && !current.answered) {
+      current.answered = true;
+      report(current.context, "answered");
+      // Navigation may still be mounting the target composer on a cold start.
+      answerTimer = setTimeout(() => finish(current), 20_000);
+      if (screen?.threadId === current.context.threadId) connect(current);
+      else input.navigate(current.context.threadId);
+    } else if (event.action === "mute" || event.action === "unmute") {
+      current.muted = event.action === "mute";
+      if (current.started) input.mute(current.muted);
+    }
+  }
+  function present(context: Callback, push?: Push) {
+    const active = input.activeThread();
+    if (active !== null || input.busy() || call || !input.ready()) {
+      if (push) dismiss(context.id);
+      report(context, active === context.threadId && input.speak(context) ? "spoken" : "missed");
+      return;
+    }
+    input.clearPassiveWatch();
+    const current: Call = {
+      context,
+      pushed: !!push,
+      since: Date.now(),
+      answered: false,
+      started: false,
+      connected: false,
+      muted: false,
+    };
+    call = current;
+    if (push) {
+      if (push.action !== "end") report(context, "ringing");
+      action(push);
+      return;
+    }
+    void input.native
+      .showVoiceCallback(context.id)
+      .then(() => {
+        if (call === current && !current.answered) report(context, "ringing");
+      })
+      .catch((error: unknown) => {
+        if (call !== current || current.answered) return;
+        call = undefined;
+        report(context, blockedByFocus(String(error)) ? "blocked" : "failed");
+      });
+  }
+  async function poll() {
+    if (disposed) return;
+    clearTimeout(timer);
+    if (polling) {
+      refresh = true;
+      return;
+    }
+    if (!input.ready()) return;
+    polling = true;
+    let delay = 5000;
+    try {
+      if (pushed) {
+        const id = pushed.id;
+        const result = await post({ action: "claim", id, push: true });
+        if (disposed || pushed?.id !== id) return;
+        const push = pushed;
+        pushed = undefined;
+        lastPush = id;
+        if (result.claimed && result.callback?.id === id) present(result.callback, push);
+        else dismiss(id);
+        return;
+      }
+      if (token) {
+        await post({ action: "register", token });
+        token = undefined;
+      }
+      const active = input.activeThread();
+      if ((!input.foreground() && active === null) || (call && !call.connected) || input.busy())
+        return;
+      const due = await post({ action: "due" });
+      if (disposed || pushed) return;
+      const next = due.callbacks?.find((item) => active === null || active === item.threadId);
+      if (!next) return;
+      const result = await post({ action: "claim", id: next.id });
+      if (disposed || !result.claimed) return;
+      present(result.callback ?? next);
+    } catch {
+      delay = 15_000;
+    } finally {
+      polling = false;
+      if (
+        !disposed &&
+        input.ready() &&
+        (refresh || pushed || input.foreground() || input.activeThread() !== null)
+      ) {
+        timer = setTimeout(() => void poll(), refresh ? 0 : delay);
+      }
+      refresh = false;
+    }
+  }
+  function onPush(event: Push) {
+    if (disposed) return;
+    if (event.id === call?.context.id) return action(event);
+    if (event.id === lastPush) return;
+    if (pushed?.id === event.id && (pushed.action === "end" || event.action === "ringing")) return;
+    pushed = event;
+    void poll();
+  }
+  const listener = input.native.addListener("onVoiceCallback", (event) => {
+    if (!call?.pushed || event.action === "mute" || event.action === "unmute") action(event);
+  });
+  const native = input.native;
+  const pushListener =
+    native.getPendingVoicePush && native.addListener("voiceCallbackPush", onPush);
+  void native
+    .getPendingVoicePush?.()
+    .then((event) => {
+      if (event) onPush(event);
+    })
+    .catch(() => {});
+  void native
+    .getVoicePushToken?.()
+    .then((value) => {
+      if (value) {
+        token = value;
+        void poll();
+      }
+    })
+    .catch(() => {});
+  return {
+    poll,
+    get pending() {
+      return !!call || !!pushed;
+    },
+    bind(threadId: string, answer: (answer: CallbackAnswer) => boolean) {
+      const next = { threadId, answer };
+      screen = next;
+      if (call) connect(call);
+      return () => {
+        if (screen === next) screen = undefined;
+      };
+    },
+    dispose() {
+      disposed = true;
+      clearTimeout(timer);
+      clearTimeout(answerTimer);
+      listener.remove();
+      pushListener?.remove();
+      if (call) finish(call);
+    },
+  };
+}

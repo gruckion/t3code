@@ -708,6 +708,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const live = useThreadLiveVoice({
     thread: liveVoiceThreadRef,
     enabled: props.canOperateThread && !props.hidden && !isEditorLocked,
+    canReceiveCallback: props.canOperateThread && !props.isDraft && !isEditorLocked,
     running: props.activeThreadBusy,
     send: async (text, voiceId, voiceMode = "auto") => {
       if (props.isDraft) {

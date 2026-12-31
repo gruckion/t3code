@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/t
 import { createRealtimeSession, type VoiceEvents } from "./realtime.ts";
 import { voiceMessages } from "./transcript.ts";
 
-async function start(threadKey: string, onCallbackRequest?: () => boolean) {
+async function start(
+  threadKey: string,
+  options: Pick<
+    Parameters<typeof createRealtimeSession>[0],
+    "callback" | "onCallbackRequest" | "onCallbackScheduled" | "callbackContext" | "voiceCallbacks"
+  > = {},
+) {
   const sent: unknown[] = [];
   let socket!: Socket;
   class Socket {
@@ -39,7 +45,7 @@ async function start(threadKey: string, onCallbackRequest?: () => boolean) {
   let events!: VoiceEvents;
   const onListening = vi.fn();
   const session = createRealtimeSession({
-    ...(onCallbackRequest && { onCallbackRequest }),
+    ...options,
     onListening,
     threadKey,
     connect: async (handlers) => {
@@ -212,6 +218,79 @@ describe("createRealtimeSession", () => {
       live.session.setMuted(true);
       live.session.setMuted(false);
       expect(live.onListening).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("opts desktop into voice callbacks independently of the five-second phone timer", async () => {
+    const desktop = await start("env:desktop", { voiceCallbacks: true });
+    const query = new URL(desktop.socket.url).searchParams;
+    expect(query.get("voiceCallbacks")).toBe("1");
+    expect(query.has("timedCallback")).toBe(false);
+    const ordinary = await start("env:ordinary");
+    expect(new URL(ordinary.socket.url).searchParams.has("voiceCallbacks")).toBe(false);
+  });
+
+  it("suppresses the automatic watch on confirmed schedules, updates and before a callback handoff", async () => {
+    const onCallbackScheduled = vi.fn();
+    const phone = await start("env:schedule", {
+      onCallbackScheduled,
+      onCallbackRequest: () => true,
+    });
+    const query = new URL(phone.socket.url).searchParams;
+    expect(query.get("voiceCallbacks")).toBe("1");
+    expect(query.get("timedCallback")).toBe("1");
+    phone.receive({ type: "callback", action: "schedule", id: "one" });
+    phone.receive({ type: "callback", action: "update", id: "one" });
+    phone.receive({ type: "callback", action: "cancel", id: "one" });
+    phone.receive({ type: "callback", action: "schedule" });
+    expect(onCallbackScheduled).toHaveBeenCalledTimes(2);
+    onCallbackScheduled.mockClear();
+    phone.send.mockResolvedValue("started");
+    const handoff = {
+      type: "tool",
+      tool: "send_to_agent",
+      callId: "work",
+      callback: true,
+      message: "Build it and call me",
+    };
+    phone.receive(handoff);
+    phone.receive(handoff);
+    phone.receive({ ...handoff, callId: "other", callback: false });
+    expect(onCallbackScheduled).toHaveBeenCalledOnce();
+    expect(onCallbackScheduled).toHaveBeenCalledBefore(phone.send);
+    expect(phone.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("includes only the callback reason and summary when answering and notifies a live call", async () => {
+    const callbackContext = { reason: "Done", summary: "Build passed", id: "private" };
+    const phone = await start("env:answer", { callbackContext });
+    const next = { reason: "Blocked", summary: "Permission needed", id: "two" };
+    phone.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+    expect(phone.session.notifyCallback(next)).toBe(false);
+    phone.events.connected();
+    phone.events.data(JSON.stringify({ type: "session.started" }));
+    expect(phone.sent.at(-1)).toEqual({
+      type: "listening",
+      callback: true,
+      reason: "Done",
+      summary: "Build passed",
+    });
+    expect(phone.session.notifyCallback(next)).toBe(true);
+    expect(phone.sent.at(-1)).toEqual({ type: "notify_callback", ...next });
+    phone.session.stop();
+    expect(phone.session.notifyCallback(next)).toBe(false);
+  });
+
+  it.each([true, false])(
+    "keeps the existing listening frame for calls without context (callback=%s)",
+    async (callback) => {
+      const live = await start("env:no-context", { callback });
+      live.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+      live.events.connected();
+      live.events.data(JSON.stringify({ type: "session.started" }));
+      expect(live.sent.at(-1)).toEqual(
+        callback ? { type: "listening", callback: true } : { type: "listening" },
+      );
     },
   );
 
@@ -550,7 +629,7 @@ it.each([true, false])(
   "acknowledges only armed callbacks, without sending or disconnecting (armed=%s)",
   async (armed) => {
     const arm = vi.fn(() => armed);
-    const phone = await start("env:callback", arm);
+    const phone = await start("env:callback", { onCallbackRequest: arm });
     expect(new URL(phone.socket.url).searchParams.get("timedCallback")).toBe("1");
     const request = { type: "tool", tool: "callback_after_hangup", callId: "cb" };
     phone.receive(request);

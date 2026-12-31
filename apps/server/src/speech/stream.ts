@@ -10,6 +10,7 @@ import { makeVoiceDeliveryLookup } from "./voiceReceipts.ts";
 import { makeVoiceQueueEditor } from "./voiceQueue.ts";
 import { voiceInstructions } from "./voiceInstructions.ts";
 import { makeVoiceThread } from "./voiceThread.ts";
+import { callbackStore } from "./callbackStore.ts";
 import { voiceHistory } from "./voiceHistory.ts";
 import {
   AuthFilesystemReadScope,
@@ -162,6 +163,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
     const settings = yield* ServerSettingsService;
     const projects = yield* ProjectService;
     const projections = yield* ProjectionStoreV2;
+    const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
     const orchestrator = yield* OrchestratorV2;
     return HttpRouter.add(
       "GET",
@@ -265,6 +267,24 @@ export const speechStreamRouteLayer = Layer.unwrap(
               {
                 model: "gpt-6.3-astra",
                 timedCallback: query.get("timedCallback") === "1",
+                ...(shell && supportsControls && query.get("voiceCallbacks") === "1"
+                  ? {
+                      callbacks: {
+                        activeRun: async () => {
+                          const current = await runPromise(projections.getThreadShell(threadId));
+                          if (!current || current.id !== threadId || current.deletedAt)
+                            throw new Error("Voice thread unavailable.");
+                          return current.activeRunId ?? undefined;
+                        },
+                        command: (input, runId) =>
+                          callbackStore(stateDir + "/voice-callbacks").command(
+                            threadId,
+                            input,
+                            runId,
+                          ),
+                      },
+                    }
+                  : {}),
                 instructions: voiceInstructions(snapshot, fullAccess),
                 history,
                 initialItems: history.read(),

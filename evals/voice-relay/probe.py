@@ -64,6 +64,12 @@ def grade(case, trace, sends, spoken):
         for pattern in case.get(field, []):
             if found := re.search(pattern, text, re.IGNORECASE):
                 failures.append(f"{field} matched {found.group()!r}")
+    callbacks = [step["callback"] for step in trace if "callback" in step]
+    if case.get("callback"):
+        if len(callbacks) != 1 or not case["callback"].items() <= callbacks[0].items():
+            failures.append(f"incorrect callback: {callbacks}")
+    elif callbacks:
+        failures.append("unexpected callback")
     called = {step.get("tool") or step.get("toolName") for step in trace}
     for tool in case.get("tools", []):
         if tool not in called:
@@ -144,6 +150,8 @@ async def call(case, instructions, audio, output):
                             "cancelled": kind == "delegation.cancelled",
                         }
                     )
+            if kind == "callback_command":
+                trace.append({"callback": event["command"]})
             if kind == "diagnostic":
                 entry = event["event"]
                 trace.append(

@@ -1,8 +1,9 @@
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { receiveServerCallbacks, type CallbackAnswer, type CallbackNative } from "./serverCallback";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   createRealtimeSession,
   type SendVoiceMessage,
-  type LiveVoiceSession,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
 } from "@t3tools/client-runtime/live-voice";
@@ -26,15 +27,10 @@ import { holdAudioSessionForCall } from "../../lib/audioSession";
 import { readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { createVoiceRecordingPermission } from "../voice-input/voiceRecordingPermission";
-import {
-  watchVoiceCallback,
-  type CallbackStatus,
-  type VoiceCallbackModule,
-  type VoiceCallbackWatch,
-} from "./voiceCallback";
+import { watchVoiceCallback, type CallbackStatus, type VoiceCallbackWatch } from "./voiceCallback";
 
 const callAudio = requireOptionalNativeModule<
-  VoiceCallbackModule & {
+  CallbackNative & {
     setLiveVoiceAudio?: (enabled: boolean) => Promise<void>;
   }
 >("T3VoiceTranscription");
@@ -47,15 +43,65 @@ const callbackModule =
 
 type ActiveLiveVoice = {
   readonly threadKey: string;
-  readonly session: LiveVoiceSession;
+  readonly session: ReturnType<typeof createRealtimeSession>;
   readonly release: () => void;
 };
 
 let active: ActiveLiveVoice | null = null;
 let callback: { threadKey: string; watch: ReturnType<typeof watchVoiceCallback> } | null = null;
 
+let receiver: ReturnType<typeof receiveServerCallbacks> | undefined;
+let callbackHost: string | undefined;
+
+export function installCallbackReceiver(
+  environmentId: string,
+  options: Pick<
+    Parameters<typeof receiveServerCallbacks>[0],
+    "post" | "ready" | "navigate" | "focusBlocked"
+  >,
+) {
+  if (
+    Platform.OS !== "ios" ||
+    Constants.expoConfig?.ios?.bundleIdentifier !== "com.gruckion.t3code" ||
+    !callbackModule
+  )
+    return;
+  callbackHost = environmentId;
+  const service = receiveServerCallbacks({
+    ...options,
+    native: callbackModule,
+    foreground: () => AppState.currentState === "active",
+    activeThread() {
+      if (!active) return null;
+      const ref = parseScopedThreadKey(active.threadKey);
+      return ref?.environmentId === environmentId ? ref.threadId : "";
+    },
+    busy: () => callback?.watch.pending ?? false,
+    clearPassiveWatch: () => clearVoiceCallback(),
+    speak: (context) => active?.session.notifyCallback(context) ?? false,
+    stop: stopLiveVoice,
+    mute: setLiveVoiceMuted,
+  });
+  receiver = service;
+  return {
+    poll: service.poll,
+    dispose() {
+      receiver = undefined;
+      callbackHost = undefined;
+      service.dispose();
+    },
+  };
+}
+
+export function bindServerCallback(threadKey: string, answer: (answer: CallbackAnswer) => boolean) {
+  if (!receiver) return;
+  const thread = parseScopedThreadKey(threadKey);
+  if (thread && thread.environmentId === callbackHost)
+    return receiver.bind(thread.threadId, answer);
+}
+
 export function hasPendingVoiceCallback() {
-  return callback?.watch.pending ?? false;
+  return !!receiver?.pending || !!callback?.watch.pending;
 }
 
 export function clearVoiceCallback(threadKey?: string, disconnect = false) {
@@ -97,6 +143,7 @@ const notify = () => {
 export type LiveVoiceStartInput = VoiceCallbackWatch & {
   readonly environmentId: string;
   readonly callback?: true;
+  readonly serverCall?: CallbackAnswer;
   readonly threadKey: string;
   readonly prepared: PreparedConnection;
   readonly readAloudSettings: () => ReadAloudSettings;
@@ -111,10 +158,17 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   if (!input.callback) clearVoiceCallback();
   let connected = false;
   let callbackRequested = false;
+  let serverScheduled = false;
   let restart: SubscribeRestart | undefined;
   let leave: (() => void) | undefined;
   const session = createRealtimeSession({
     ...(input.callback && { callback: true }),
+    ...(input.serverCall && { callbackContext: input.serverCall.context }),
+    ...(callbackHost === input.environmentId && {
+      onCallbackScheduled() {
+        serverScheduled = true;
+      },
+    }),
     threadKey: input.threadKey,
     url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
@@ -214,6 +268,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     readAloudController.setAssistantPlaying(Boolean(snapshot.assistantPlaying));
     if (snapshot.state === "listening" && !connected) {
       connected = true;
+      input.serverCall?.connected();
       reportCallback(input.callback ? "callback-connected" : "manual-connected");
       const config = Constants.expoConfig;
       if (config?.ios?.bundleIdentifier === "com.gruckion.t3code" && callbackModule) {
@@ -245,7 +300,8 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       unsubscribe();
       clearVoiceCallback();
       if (connected && !callbackModule) reportCallback("unavailable");
-      if (connected && callbackModule) {
+      input.serverCall?.ended();
+      if (connected && callbackModule && (!serverScheduled || restart || callbackRequested)) {
         callback = {
           threadKey: input.threadKey,
           watch: watchVoiceCallback({

@@ -401,5 +401,29 @@
     "results": ["confirmed"],
     "spoken": ["five seconds|5 seconds"],
     "notSpoken": ["when the thread|once it finishes|I.ll ask|I can.t"]
+  },
+  {
+    "id": "callback-plan",
+    "source": "Live Voice request for a planning handoff and a call when two or three solutions are ready.",
+    "say": "Plan how to improve search and call me back once you have two or three solutions ready.",
+    "history": [],
+    "replies": [],
+    "sends": 1,
+    "message": ["search", "two|2", "three|3", "t3_callback", "trigger"],
+    "notSpoken": [
+      "five seconds|5 seconds",
+      "callback (is|.s) (set|scheduled|armed)|you.ll (get|receive) a call|I.ll call|I.ll .* and call"
+    ]
+  },
+  {
+    "id": "callback-delay",
+    "source": "General Live Voice callbacks allow a caller to specify a delay from hang-up.",
+    "say": "Call me back two minutes after I hang up. Keep this call open.",
+    "history": [],
+    "replies": [],
+    "sends": 0,
+    "callback": { "action": "schedule", "when": "after_hangup", "seconds": 120 },
+    "spoken": ["two minutes|2 minutes|120 seconds"],
+    "notSpoken": ["five seconds|5 seconds"]
   }
 ]

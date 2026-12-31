@@ -6,16 +6,29 @@ import Foundation
 public class T3VoiceTranscriptionModule: Module {
   private let callAudio = LiveVoiceAudio()
   private var live: LivePcmStream?
-  private lazy var callback = VoiceCallback(
-    onAction: { [weak self] id, action in
-      self?.sendEvent("onVoiceCallback", ["id": id, "action": action.rawValue])
-    },
-    onAnsweredChange: { [callAudio] in callAudio.systemCall = $0 })
+  private let callback = VoiceCallback.shared
 
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
 
-    Events("onLivePcm", "onLivePcmError", "onVoiceCallback")
+    Events("onLivePcm", "onLivePcmError", "onVoiceCallback", "voiceCallbackPush")
+
+    OnCreate {
+      DispatchQueue.main.async { [weak self, callAudio, callback] in
+        callback.attach(
+          callAudio,
+          onAction: { self?.sendEvent("onVoiceCallback", $0) },
+          onPush: { self?.sendEvent("voiceCallbackPush", $0) })
+      }
+    }
+
+    AsyncFunction("getVoicePushToken") { (promise: Promise) in
+      VoicePush.shared.token { promise.resolve($0 as Any?) }
+    }.runOnQueue(.main)
+
+    AsyncFunction("getPendingVoicePush") { () -> [String: String]? in
+      self.callback.takePendingPush()
+    }.runOnQueue(.main)
 
     AsyncFunction("setLiveVoiceAudio") { (enabled: Bool) in
       self.callAudio.setEnabled(enabled)
@@ -65,7 +78,7 @@ public class T3VoiceTranscriptionModule: Module {
 
     OnDestroy {
       DispatchQueue.main.async { [callAudio, callback] in
-        callback.invalidate()
+        callback.detach(callAudio)
         callAudio.setEnabled(false)
       }
       live?.stop()

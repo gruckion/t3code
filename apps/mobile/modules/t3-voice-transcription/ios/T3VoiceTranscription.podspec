@@ -10,5 +10,5 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   s.dependency 'JitsiWebRTC'
   s.source_files = '*.swift'
-  s.frameworks = 'AudioToolbox', 'AVFoundation', 'CallKit'
+  s.frameworks = 'AudioToolbox', 'AVFoundation', 'CallKit', 'PushKit'
 end

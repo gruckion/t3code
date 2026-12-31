@@ -2,6 +2,7 @@
   "platforms": ["apple", "android"],
   "apple": {
     "modules": ["T3VoiceTranscriptionModule"],
+    "appDelegateSubscribers": ["T3VoicePushSubscriber"],
     "podspecPath": "ios/T3VoiceTranscription.podspec"
   },
   "android": {

@@ -1,3 +1,4 @@
+import { useFocusEffect } from "@react-navigation/native";
 import { fetchVoiceTranscript, type SendVoiceMessage } from "@t3tools/client-runtime/live-voice";
 import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -5,7 +6,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Option from "effect/Option";
 import { msg, useMessages } from "gt-react-native";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
@@ -18,8 +19,10 @@ import { setThreadComposerError } from "../../state/thread-composer-error";
 import { environmentThreadDetails } from "../../state/threads";
 import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
 import { runSpeech } from "../voice-input/voiceDestination";
+import type { CallbackAnswer } from "./serverCallback";
 import { liveVoiceThread } from "./LiveVoiceThreadSync";
 import {
+  bindServerCallback,
   clearVoiceCallback,
   liveVoiceThreadKey,
   startLiveVoice,
@@ -31,6 +34,7 @@ export function useThreadLiveVoice(input: {
   readonly thread: ScopedThreadRef | null;
   /** False for threads this connection cannot operate. */
   readonly enabled: boolean;
+  readonly canReceiveCallback: boolean;
   readonly running: boolean;
   readonly send: SendVoiceMessage;
 }) {
@@ -49,7 +53,9 @@ export function useThreadLiveVoice(input: {
   );
   const canCall = canOperate && route !== null && threadKey !== null;
   const available = input.enabled && canCall;
-  const answer = useRef<(key: string) => boolean | undefined>(() => undefined);
+  const answer = useRef<(key: string, call?: CallbackAnswer) => boolean | undefined>(
+    () => undefined,
+  );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stop capture and passive watches when the composer loses access
   useLayoutEffect(() => {
@@ -68,7 +74,11 @@ export function useThreadLiveVoice(input: {
     [threadKey],
   );
 
-  const start = (thread: ScopedThreadRef, key: string, callback = false) => {
+  const start = (
+    thread: ScopedThreadRef,
+    key: string,
+    callback: boolean | CallbackAnswer = false,
+  ) => {
     // An explicit callback may outlive this composer. Recheck the original host before opening the mic.
     if (callback && !readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)) {
       setThreadComposerError(key, m(msg("Live voice is not available here.")));
@@ -88,6 +98,7 @@ export function useThreadLiveVoice(input: {
       environmentId: thread.environmentId,
       threadKey: key,
       ...(callback && { callback: true }),
+      ...(typeof callback === "object" && { serverCall: callback }),
       subscribeThread: (update) =>
         appAtomRegistry.subscribe(environmentThreadDetails.threadAtom(thread), update, {
           immediate: true,
@@ -110,10 +121,10 @@ export function useThreadLiveVoice(input: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- CallKit can answer long after hang-up, with a new connection and send handler
   useLayoutEffect(() => {
-    answer.current = (key) => {
+    answer.current = (key, call) => {
       if (key !== threadKey) return undefined;
       if (!canCall || !input.thread || !threadKey) return false;
-      if (!input.enabled) {
+      if (!input.enabled && !call) {
         const detail = appAtomRegistry.get(environmentThreadDetails.threadAtom(input.thread));
         if (
           !detail?.projection.runtimeRequests.some(
@@ -126,10 +137,16 @@ export function useThreadLiveVoice(input: {
           return false;
       }
       setTranscriptKey(null);
-      return start(input.thread, threadKey, true);
+      return start(input.thread, threadKey, call ?? true);
     };
   });
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!threadKey || !canCall || !input.canReceiveCallback) return;
+      return bindServerCallback(threadKey, (call) => answer.current(threadKey, call) === true);
+    }, [threadKey, canCall, input.canReceiveCallback]),
+  );
   return {
     available,
     active,

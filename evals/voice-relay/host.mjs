@@ -32,6 +32,13 @@ const host = openVoiceHost(
   {
     model: "gpt-6.3-astra",
     timedCallback: true,
+    callbacks: {
+      activeRun: async () => "synthetic-run",
+      command(command) {
+        console.log(JSON.stringify({ type: "callback_command", command }));
+        return { id: "synthetic-call", when: command.when, status: "scheduled" };
+      },
+    },
     instructions: voiceInstructions(
       JSON.stringify({ title: "Private update feed" }),
       true,

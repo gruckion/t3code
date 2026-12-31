@@ -63,6 +63,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
   const player = new Audio();
   const session = createRealtimeSession({
+    voiceCallbacks: true,
     threadKey: input.threadKey,
     url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,

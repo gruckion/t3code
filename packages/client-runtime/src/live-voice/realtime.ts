@@ -34,6 +34,8 @@ export type SendVoiceMessage = (
   mode?: "queue" | "steer" | "auto",
 ) => Promise<VoiceDelivery>;
 
+type CallbackContext = { reason: string; summary: string };
+
 export function createRealtimeSession(input: {
   threadKey: string;
   connect: (events: VoiceEvents, signal: AbortSignal) => Promise<Peer>;
@@ -43,7 +45,13 @@ export function createRealtimeSession(input: {
   onListening?: () => void;
   callback?: boolean;
   onCallbackRequest?: () => boolean;
-}): LiveVoiceSession {
+  voiceCallbacks?: boolean;
+  onCallbackScheduled?: () => void;
+  callbackContext?: CallbackContext;
+}): LiveVoiceSession & {
+  notifyCallback: (context: CallbackContext & { id?: string }) => boolean;
+} {
+  const voiceCallbacks = input.voiceCallbacks || input.onCallbackScheduled || input.callbackContext;
   const transcript = createVoiceTranscript(input.threadKey);
   let snapshot: LiveVoiceSnapshot = {
     state: "off",
@@ -130,7 +138,12 @@ export function createRealtimeSession(input: {
     if (notified && !signal.aborted) {
       if (reportDelegation && socket?.readyState === 1)
         socket.send(
-          JSON.stringify({ type: "listening", ...(input.callback ? { callback: true } : {}) }),
+          JSON.stringify({
+            type: "listening",
+            callback: input.callback || input.callbackContext ? true : undefined,
+            reason: input.callbackContext?.reason,
+            summary: input.callbackContext?.summary,
+          }),
         );
       input.onListening?.();
     }
@@ -290,6 +303,12 @@ export function createRealtimeSession(input: {
         record({ kind: "tool", id: msg.id, text: msg.text, status: msg.status });
       return;
     }
+    if (
+      msg.type === "callback" &&
+      (msg.action === "schedule" || msg.action === "update") &&
+      typeof msg.id === "string"
+    )
+      return input.onCallbackScheduled?.();
     if (msg.type === "investigating") return publish({ investigating: msg.active === true });
     if (msg.type === "answer") return peer?.answer(msg.sdp);
     if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
@@ -321,6 +340,7 @@ export function createRealtimeSession(input: {
       msg.message.length <= 8000
     ) {
       try {
+        if (msg.callback === true) input.onCallbackScheduled?.();
         const receipt = await input.send(msg.message, msg.messageId, msg.mode ?? "auto");
         const state = typeof receipt === "string" ? receipt : "queued";
         if (typeof receipt !== "string") queuedRunId = receipt.queuedRunId;
@@ -367,6 +387,7 @@ export function createRealtimeSession(input: {
         if (signal.aborted) return;
         url.searchParams.set("mode", "conversation");
         url.searchParams.set("voiceControls", "1");
+        if (voiceCallbacks) url.searchParams.set("voiceCallbacks", "1");
         if (input.onCallbackRequest) url.searchParams.set("timedCallback", "1");
         const ref = parseScopedThreadKey(input.threadKey);
         if (ref) url.searchParams.set("threadId", ref.threadId);
@@ -388,6 +409,15 @@ export function createRealtimeSession(input: {
         ws.onerror = ws.onclose = disconnect;
       } catch (e) {
         stop(e instanceof Error ? e.message : "Could not start voice.");
+      }
+    },
+    notifyCallback({ reason, summary, id }) {
+      if (!voiceCallbacks || !notified || signal.aborted || socket?.readyState !== 1) return false;
+      try {
+        socket.send(JSON.stringify({ type: "notify_callback", reason, summary, id }));
+        return true;
+      } catch {
+        return false;
       }
     },
     stop: () => stop(),

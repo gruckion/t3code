@@ -5,8 +5,15 @@ import UIKit
 import WebRTC
 
 /// Reports one incoming Live voice call to the system. Use it on the main queue only.
+/// A push can start a call before JavaScript loads, so the call outlives the Expo module.
 final class VoiceCallback: NSObject, CXProviderDelegate {
-  enum Action: String { case answer, end, mute, unmute }
+  static let shared = VoiceCallback()
+
+  enum Action: String { case ringing, answer, end, mute, unmute }
+  /// Why a call ended without a hang-up. `blocked` means Focus.
+  enum EndStatus: String { case blocked, missed, failed, declined }
+  /// The `id`, `action` and optional `status` that JavaScript receives.
+  typealias Event = [String: String]
 
   private enum Failure: LocalizedError {
     case invalidID, busy, ended
@@ -22,13 +29,16 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   private struct Call {
     let id: String
     let uuid: UUID
+    let pushed: Bool
     var answered = false
     var announced = false
   }
 
-  private let onAction: (String, Action) -> Void
-  private let onAnsweredChange: (Bool) -> Void
-  private let rtc = RTCAudioSession.sharedInstance()
+  private weak var audio: LiveVoiceAudio?
+  private var onAction: ((Event) -> Void)?
+  private var onPush: ((Event) -> Void)?
+  private var pendingPush: Event?
+  private lazy var rtc = RTCAudioSession.sharedInstance()
   private var provider: CXProvider?
   private var call: Call?
   private var timeout: DispatchWorkItem?
@@ -36,11 +46,68 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   private var scheduled: (id: String, completion: (Error?) -> Void)?
   private var countdown: UIBackgroundTaskIdentifier = .invalid
 
-  init(
-    onAction: @escaping (String, Action) -> Void, onAnsweredChange: @escaping (Bool) -> Void
+  func attach(
+    _ audio: LiveVoiceAudio, onAction: @escaping (Event) -> Void,
+    onPush: @escaping (Event) -> Void
   ) {
+    // A JavaScript reload can create the new module before it destroys the old one.
+    if let previous = self.audio { detach(previous) }
+    self.audio = audio
     self.onAction = onAction
-    self.onAnsweredChange = onAnsweredChange
+    self.onPush = onPush
+    audio.systemCall = call?.answered == true
+  }
+
+  func detach(_ audio: LiveVoiceAudio) {
+    guard self.audio === audio else { return }
+    // The next JavaScript instance can still take a pushed call that nobody answered.
+    if call.map({ !$0.pushed || $0.answered }) ?? true { invalidate() }
+    self.audio = nil
+    onAction = nil
+    onPush = nil
+  }
+
+  /// The latest state of the pushed call, for JavaScript that loads after the push.
+  func takePendingPush() -> Event? {
+    defer { if pendingPush?["action"] == Action.end.rawValue { pendingPush = nil } }
+    return pendingPush
+  }
+
+  /// iOS stops the app if a VoIP push does not report a call, so this always reports one.
+  func receivePush(_ id: String?, completion: @escaping () -> Void) {
+    let pushed = id.flatMap(UUID.init(uuidString:))
+    if let id, pushed != nil, call == nil, scheduled == nil {
+      return show(id, pushed: true) { _ in completion() }
+    }
+    let uuid = pushed ?? UUID()
+    let repeated = call?.uuid == uuid
+    let provider = activeProvider()
+    provider.reportNewIncomingCall(with: uuid, update: callUpdate()) { [weak self] error in
+      DispatchQueue.main.async {
+        if !repeated {
+          if error == nil { provider.reportCall(with: uuid, endedAt: nil, reason: .failed) }
+          if let id, pushed != nil { self?.onPush?(Self.event(id, .end, .failed)) }
+        }
+        completion()
+      }
+    }
+  }
+
+  private static func event(_ id: String, _ action: Action, _ status: EndStatus?) -> Event {
+    var event = ["id": id, "action": action.rawValue]
+    event["status"] = status?.rawValue
+    return event
+  }
+
+  private func send(_ call: Call, _ action: Action, _ status: EndStatus? = nil) {
+    onAction?(Self.event(call.id, action, status))
+    if call.pushed, action == .answer || action == .end { sendPush(call.id, action, status) }
+  }
+
+  private func sendPush(_ id: String, _ action: Action, _ status: EndStatus? = nil) {
+    let event = Self.event(id, action, status)
+    pendingPush = event
+    onPush?(event)
   }
 
   // The JS clock can pause when the phone locks immediately after hang-up.
@@ -72,25 +139,21 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     pending.completion(Failure.ended)
   }
 
-  func show(_ id: String, completion: @escaping (Error?) -> Void) {
+  func show(_ id: String, pushed: Bool = false, completion: @escaping (Error?) -> Void) {
     guard let uuid = UUID(uuidString: id) else { return completion(Failure.invalidID) }
     guard call == nil, scheduled == nil else { return completion(Failure.busy) }
-    call = Call(id: id, uuid: uuid)
+    call = Call(id: id, uuid: uuid, pushed: pushed)
 
-    let update = CXCallUpdate()
-    update.remoteHandle = CXHandle(type: .generic, value: "Mine Live Voice")
-    update.localizedCallerName = "Mine Live Voice"
-    update.hasVideo = false
-    update.supportsHolding = false
-    update.supportsGrouping = false
-    update.supportsUngrouping = false
-    update.supportsDTMF = false
     let provider = activeProvider()
-    provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
+    provider.reportNewIncomingCall(with: uuid, update: callUpdate()) { [weak self] error in
       DispatchQueue.main.async {
         guard let self else { return completion(Failure.ended) }
         if let error {
-          if self.call?.uuid == uuid { self.clear() }
+          if self.call?.uuid == uuid {
+            self.clear()
+            let focus = (error as? CXErrorCodeIncomingCallError)?.code == .filteredByDoNotDisturb
+            if pushed { self.sendPush(id, .end, focus ? .blocked : .failed) }
+          }
           return completion(error)
         }
         guard let call = self.call, call.uuid == uuid else {
@@ -98,7 +161,10 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
           provider.reportCall(with: uuid, endedAt: nil, reason: .remoteEnded)
           return completion(Failure.ended)
         }
-        if !call.answered { self.expire(uuid, after: 30) }
+        if !call.answered {
+          self.expire(uuid, after: 30)
+          if pushed { self.sendPush(id, .ringing) }
+        }
         completion(nil)
       }
     }
@@ -110,6 +176,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     guard let call, call.uuid == UUID(uuidString: id) else { return }
     provider?.reportCall(with: call.uuid, endedAt: nil, reason: .remoteEnded)
     clear()
+    if call.pushed { pendingPush = nil }
   }
 
   func invalidate() {
@@ -119,6 +186,18 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     provider = nil
     // An invalidated provider sends no deactivation callback.
     if audioActive { deactivateAudio() }
+  }
+
+  private func callUpdate() -> CXCallUpdate {
+    let update = CXCallUpdate()
+    update.remoteHandle = CXHandle(type: .generic, value: "Mine Live Voice")
+    update.localizedCallerName = "Mine Live Voice"
+    update.hasVideo = false
+    update.supportsHolding = false
+    update.supportsGrouping = false
+    update.supportsUngrouping = false
+    update.supportsDTMF = false
+    return update
   }
 
   private func activeProvider() -> CXProvider {
@@ -142,7 +221,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
       self.provider?.reportCall(
         with: uuid, endedAt: nil, reason: call.answered ? .failed : .unanswered)
       self.clear()
-      self.onAction(call.id, .end)
+      self.send(call, .end, call.answered ? .failed : .missed)
     }
     timeout = work
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
@@ -154,7 +233,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     guard let ended = call else { return }
     call = nil
     guard ended.answered else { return }
-    onAnsweredChange(false)
+    audio?.systemCall = false
     rtc.isAudioEnabled = false
     // While the system still holds the session, didDeactivate hands audio back to WebRTC.
     if !audioActive { rtc.useManualAudio = false }
@@ -170,7 +249,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   func providerDidReset(_ provider: CXProvider) {
     guard let call else { return }
     clear()
-    onAction(call.id, .end)
+    send(call, .end, .failed)
   }
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
@@ -179,7 +258,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     rtc.useManualAudio = true
     rtc.isAudioEnabled = false
     self.call?.answered = true
-    onAnsweredChange(true)
+    audio?.systemCall = true
     do {
 #if compiler(>=6.2) // Xcode 26
       let bluetooth: AVAudioSession.CategoryOptions = .allowBluetoothHFP
@@ -193,7 +272,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
       action.fail()
       provider.reportCall(with: call.uuid, endedAt: nil, reason: .failed)
       clear()
-      onAction(call.id, .end)
+      send(call, .end, .failed)
       return
     }
     // Activation normally follows at once. End the call if it never does.
@@ -204,13 +283,13 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
     guard let call, call.uuid == action.callUUID else { return action.fail() }
     clear()
-    onAction(call.id, .end)
+    send(call, .end, call.answered ? nil : .declined)
     action.fulfill()
   }
 
   func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
     guard let call, call.uuid == action.callUUID else { return action.fail() }
-    onAction(call.id, action.isMuted ? .mute : .unmute)
+    send(call, action.isMuted ? .mute : .unmute)
     action.fulfill()
   }
 
@@ -224,7 +303,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     rtc.isAudioEnabled = true
     guard !call.announced else { return }
     self.call?.announced = true
-    onAction(call.id, .answer)
+    send(call, .answer)
   }
 
   func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {

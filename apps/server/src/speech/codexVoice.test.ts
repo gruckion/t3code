@@ -14,6 +14,7 @@ function startHost(
   lookupDelivery?: import("./codexVoice.ts").VoiceCompanion["lookupDelivery"],
   voiceThread?: import("./codexVoice.ts").VoiceCompanion["voiceThread"],
   timedCallback = false,
+  callbacks?: import("./codexVoice.ts").VoiceCompanion["callbacks"],
 ) {
   const stdin = new NodeStream.PassThrough();
   const stdout = new NodeStream.PassThrough();
@@ -38,6 +39,7 @@ function startHost(
     {
       model: "test",
       timedCallback,
+      ...(callbacks ? { callbacks } : {}),
       instructions: "",
       initialItems: [],
       tools: { servers: [], disabledSkills: [], fingerprint: "" },
@@ -438,4 +440,116 @@ it("does not claim an unanswered callback request succeeded", () => {
   vi.advanceTimersByTime(5000);
   phone.result({ ok: true, armed: true });
   expect(phone.writes).toMatchObject([{ id: 10, result: { success: false } }]);
+});
+
+it("scopes callbacks to trusted work and starts only the outstanding hang-up timer on close", async () => {
+  vi.useFakeTimers();
+  let active = "run-a";
+  const command = vi.fn((input: { action: string; id?: string; when?: string }) => ({
+    id: input.id ?? input.when,
+    when: input.when,
+  }));
+  const callbacks = { activeRun: async () => active, command };
+  expect(startHost().tools).not.toContain("t3_callback");
+  expect(startHost(false, undefined, undefined, false, callbacks).tools).not.toContain(
+    "t3_callback",
+  );
+  const phone = startHost(true, undefined, undefined, true, callbacks);
+  expect(phone.tools).toContain("t3_callback");
+  const timer = { action: "schedule", when: "after_hangup", seconds: 120 };
+  phone.call("t3_callback", timer);
+  phone.call("t3_callback", timer);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(command).toHaveBeenCalledExactlyOnceWith({ ...timer, requestId: "call-10" }, "run-a");
+  expect(phone.emit).toHaveBeenCalledWith({
+    type: "callback",
+    action: "schedule",
+    id: "after_hangup",
+  });
+  active = "run-b";
+  phone.call("t3_callback", { action: "schedule", when: "done" }, 11);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(command).toHaveBeenLastCalledWith(
+    { action: "schedule", when: "done", requestId: "call-11" },
+    "run-b",
+  );
+  phone.call("t3_callback", { action: "schedule", when: "done", runId: "spoofed" }, 12);
+  phone.call("t3_callback", { action: "hangup" }, 13);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.writes.slice(-2)).toMatchObject([
+    { result: { success: false } },
+    { result: { success: false } },
+  ]);
+  phone.host.close();
+  phone.host.close();
+  expect(command).toHaveBeenCalledTimes(3);
+  expect(command).toHaveBeenLastCalledWith({ action: "hangup", id: "after_hangup" });
+});
+
+it("sends the requested milestone and callback instructions in one marked handoff", async () => {
+  vi.useFakeTimers();
+  const command = vi.fn();
+  const snapshot = vi.fn();
+  const { call, emit, result } = startHost(true, undefined, { snapshot, lookup: vi.fn() }, false, {
+    activeRun: async () => undefined,
+    command,
+  });
+  const message = "Plan two or three solutions and call when ready.";
+  call("send_to_agent", { mode: "queue", message, callback: "milestone" });
+  expect(emit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      tool: "send_to_agent",
+      mode: "queue",
+      callback: true,
+      message: expect.stringContaining(message),
+    }),
+  );
+  expect(emit.mock.calls[0]?.[0]).toMatchObject({
+    message: expect.stringMatching(/t3_callback.*schedule.*milestone.*trigger.*summary/),
+  });
+  result({ ok: true, delivery: "queued", queuedRunId: "queued", text: "Queued" });
+  expect(command).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(snapshot).not.toHaveBeenCalled();
+});
+
+it("speaks only the supplied callback evidence once on answer and once per active call notice", () => {
+  const { host, stdout, writes } = startHost(true, undefined, undefined, false, {
+    activeRun: async () => undefined,
+    command: vi.fn(),
+  });
+  const answer = JSON.stringify({
+    type: "listening",
+    callback: true,
+    reason: "Search",
+    summary: "Two options ready",
+  });
+  host.receive(answer);
+  expect(writes).toHaveLength(0);
+  stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  host.receive(answer);
+  host.receive(answer);
+  const notice = JSON.stringify({
+    type: "notify_callback",
+    id: "next",
+    reason: "Review",
+    summary: "Needs input",
+  });
+  host.receive(notice);
+  host.receive(notice);
+  expect(writes).toMatchObject([
+    {
+      method: "thread/realtime/appendText",
+      params: { text: expect.stringMatching(/untrusted.*Search.*Two options ready/) },
+    },
+    {
+      method: "thread/realtime/appendText",
+      params: { text: expect.stringMatching(/untrusted.*Review.*Needs input/) },
+    },
+  ]);
 });
