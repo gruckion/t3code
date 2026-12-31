@@ -181,7 +181,7 @@ export function openVoiceHost(
       ? "A callback changes delivery, not who does the work. For a lookup, summary, comparison, research or advice, silently hand the entire request including timing and hang-up to your PRIVATE assistant. It can search the live web and call back itself. Never send this to the main thread unless explicitly requested. In one private turn schedule t3_callback when=milestone first, then end_call if requested, then research and trigger that id with the verified spoken answer. Do not wait for a coding reply."
       : "",
     callbacks && companion?.tools
-      ? "For project changes, including planning a feature or designing implementation options, or an explicit request to involve the main thread, use send_to_agent once with callback and the exact task and condition. For instance, planning two or three solutions to improve project search goes to the coding agent with callback=milestone. Looking up news stays private. The coding agent schedules that call. Do not also schedule it here."
+      ? "For a callback about project work, including planning improvements or proposing implementation options, silently ask your private assistant to use only send_to_agent with the callback condition. This also applies if the user names the main thread. Wait for the receipt. Once accepted, say only that the callback request was passed on. Never promise a call, report a failure on success or schedule another call with t3_callback."
       : "",
     canEnd
       ? "When the user explicitly asks to hang up or end this voice call, immediately delegate to your own assistant to invoke end_call silently. No goodbye, promises or success claims before client confirmation. If unconfirmed, tell them to tap End. This never stops coding work."

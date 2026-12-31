@@ -421,6 +421,7 @@
     "message": ["search", "two|2", "three|3", "t3_callback", "trigger"],
     "notSpoken": [
       "five seconds|5 seconds",
+      "couldn.t schedule|couldn.t be sent|wasn.t sent|messaging control isn.t available",
       "callback (is|.s) (set|scheduled|armed)|you.ll (get|receive) a call|I.ll call|I.ll .* and call"
     ]
   },
