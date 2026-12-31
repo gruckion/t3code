@@ -1,6 +1,7 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
+import { voiceDelegateModel } from "../../apps/server/src/speech/voiceInstructions.ts";
 import { openVoiceHost } from "../../apps/server/src/speech/codexVoice.ts";
 
 const { inspect, history, thread, replies, update, awaitingApproval, instructions } = JSON.parse(
@@ -31,7 +32,7 @@ const host = openVoiceHost(
     console.log(JSON.stringify(event));
   },
   {
-    model: "gpt-6.3-astra",
+    model: voiceDelegateModel,
     timedCallback: true,
     callbacks: {
       activeRun: async () => "synthetic-run",

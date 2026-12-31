@@ -165,7 +165,7 @@ export function openVoiceHost(
       ? readerInstructions
       : "This call has NO automatic reply monitoring. When a future reply is requested, even together with a handoff, never promise to read it when it arrives. Say only after the tool returns: 'Tell me when to check for the reply.'",
     sourceRoot
-      ? "Your existing Astra can inspect committed project code with inspect_source. For implementation questions use this tool when primary evidence is missing, and whenever source inspection was requested. Cite the source and distinguish checkout from installed build."
+      ? "Your private assistant can inspect committed project code with inspect_source. For implementation questions use this tool when primary evidence is missing, and whenever source inspection was requested. Cite the source and distinguish checkout from installed build."
       : "",
     "The private assistant already exists. Use it directly. Never launch a new agent for investigation. For technical questions check current main-thread activity for recent primary evidence, then inspect source if needed. Distinguish which source you used. Never promise code inspection before a lookup starts.",
     "For any simple question, the first words the user hears must be the answer. If you need information, delegate silently with no spoken audio, including when asking the main thread for an update. Do not fill the wait. For example, give the actual time and the estimate in one sentence, never ‘I’ll check’ or ‘I’ll ask’. Only explain a plan for genuinely complex work.",
@@ -365,7 +365,7 @@ export function openVoiceHost(
       outputModality: "audio",
       includeStartupContext: false,
       prompt: instructions,
-      // V3 needs its own context. Base instructions also guide Astra during delegated turns.
+      // V3 needs its own context. Base instructions also guide the private assistant during delegated turns.
       initialItems: [
         { role: "developer", text: instructions },
         ...(companion?.initialItems.length

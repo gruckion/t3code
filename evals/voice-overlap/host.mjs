@@ -1,4 +1,7 @@
-import { voiceInstructions } from "../../apps/server/src/speech/voiceInstructions.ts";
+import {
+  voiceDelegateModel,
+  voiceInstructions,
+} from "../../apps/server/src/speech/voiceInstructions.ts";
 import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
 import { openVoiceHost } from "../../apps/server/src/speech/codexVoice.ts";
@@ -11,7 +14,7 @@ const control = process.env.VOICE_CONTROL;
 const host = control
   ? openVoiceHost(emit, undefined, control !== "unavailable")
   : openVoiceHost(emit, {
-      model: "gpt-6.3-astra",
+      model: voiceDelegateModel,
       instructions: voiceInstructions(
         JSON.stringify({ title: "iPhone build verification", status: "running" }),
         false,

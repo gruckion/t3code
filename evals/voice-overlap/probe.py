@@ -102,7 +102,7 @@ async def session(history, first, second, output):
                 if kind == "error":
                     raise RuntimeError(event.get("message", "Voice session failed"))
                 if kind == "model":
-                    assert event["model"] == "gpt-6.3-astra"
+                    assert event["model"] == "gpt-6-luna", event["model"]
                 if kind == "answer":
                     await peer.setRemoteDescription(
                         RTCSessionDescription(event["sdp"], "answer")

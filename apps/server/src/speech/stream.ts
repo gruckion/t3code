@@ -8,7 +8,7 @@ import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import { makeVoiceDeliveryLookup } from "./voiceReceipts.ts";
 import { makeVoiceQueueEditor } from "./voiceQueue.ts";
-import { voiceInstructions } from "./voiceInstructions.ts";
+import { voiceDelegateModel, voiceInstructions } from "./voiceInstructions.ts";
 import { makeVoiceThread } from "./voiceThread.ts";
 import { isDirectLoopbackRequest } from "../auth/utils.ts";
 import { makeMacTransfers } from "./macTransfer.ts";
@@ -274,7 +274,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
             yield* runRealtimeSocket(
               socket,
               {
-                model: "gpt-6.3-astra",
+                model: voiceDelegateModel,
                 timedCallback: query.get("timedCallback") === "1",
                 ...(shell && supportsControls && query.get("voiceCallbacks") === "1"
                   ? {
