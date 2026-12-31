@@ -1,5 +1,6 @@
 import type { EnvironmentThread } from "@t3tools/client-runtime/state/shell";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { listenForMineRestart } from "./mineRestart";
 import { watchVoiceCallback, type CallbackEvent } from "./voiceCallback";
 
 function snapshot(status: string, item?: Record<string, unknown>, blocking = true) {
@@ -38,7 +39,7 @@ function snapshot(status: string, item?: Record<string, unknown>, blocking = tru
   } as unknown as EnvironmentThread;
 }
 
-function phone(initial = snapshot("running")) {
+function phone(initial = snapshot("running"), restart?: (ready: () => void) => () => void) {
   vi.useFakeTimers();
   let update: ((thread: EnvironmentThread | null) => void) | undefined;
   let listener: ((event: CallbackEvent) => void) | undefined;
@@ -61,6 +62,7 @@ function phone(initial = snapshot("running")) {
       },
     },
     uuid: () => "abc",
+    ...(restart && { restart }),
     subscribeThread: (receive) => {
       update = receive;
       receive(initial);
@@ -210,4 +212,108 @@ it("never retries a failed CallKit presentation", async () => {
   vi.advanceTimersByTime(5000);
   expect(call.show).toHaveBeenCalledOnce();
   expect(call.answer).not.toHaveBeenCalled();
+});
+
+it("ignores replies and failures during a Mac restart and rings once as soon as it is ready", () => {
+  const cancel = vi.fn();
+  const restart = vi.fn<(ready: () => void) => () => void>(() => cancel);
+  const call = phone(undefined, restart);
+  call.send(snapshot("completed", {}));
+  vi.advanceTimersByTime(5000);
+  call.send(snapshot("failed"));
+  vi.advanceTimersByTime(5000);
+  expect(call.show).not.toHaveBeenCalled();
+
+  const ready = restart.mock.calls[0]![0];
+  ready();
+  expect(call.show).toHaveBeenCalledExactlyOnceWith("abc");
+  expect(cancel).toHaveBeenCalledOnce();
+  call.event("answer");
+  call.event("mute");
+  call.event("end");
+  expect(call.answer).toHaveBeenCalledOnce();
+  expect(call.mute).toHaveBeenCalledWith(true);
+  expect(call.stop).toHaveBeenCalledOnce();
+  ready();
+  call.clear();
+  expect(call.show).toHaveBeenCalledOnce();
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("ignores a late restart signal after leaving the thread", () => {
+  const cancel = vi.fn();
+  const restart = vi.fn<(ready: () => void) => () => void>(() => cancel);
+  const call = phone(undefined, restart);
+  call.clear();
+  expect(cancel).toHaveBeenCalledOnce();
+  restart.mock.calls[0]![0]();
+  expect(call.show).not.toHaveBeenCalled();
+});
+
+it("releases the restart subscription even when the Mac is already ready", () => {
+  const cancel = vi.fn();
+  const call = phone(undefined, (ready) => {
+    ready();
+    return cancel;
+  });
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(call.show).toHaveBeenCalledOnce();
+  call.clear();
+  expect(call.end).toHaveBeenCalledExactlyOnceWith("abc");
+  expect(cancel).toHaveBeenCalledOnce();
+});
+
+it("hangs up once for this Mac, survives disconnection and rings only on verified return", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1000000);
+  const notice = {
+    environmentId: "mac",
+    id: "operation",
+    version: "build",
+    expiresAt: 1300000,
+    state: "restarting",
+  };
+  const events = [
+    { ...notice, state: "ready" },
+    { ...notice, environmentId: "other" },
+    { ...notice, expiresAt: 1 },
+    notice,
+    null,
+    { ...notice, state: "ready", version: "previous" },
+    { ...notice, state: "ready", id: "other" },
+    { ...notice, state: "ready" },
+  ];
+  const get = vi.fn(async () => {
+    const data = events.shift();
+    if (!data) throw new Error("disconnected");
+    return { status: 200, json: async () => data };
+  });
+  const ring = vi.fn();
+  const stop = vi.fn((watch: (ready: () => void) => () => void) => {
+    watch(ring);
+  });
+  vi.stubGlobal("fetch", get);
+  try {
+    expect(
+      listenForMineRestart("https://example.com/updates/manifest", "mac", stop),
+    ).toBeUndefined();
+    const leave = listenForMineRestart(
+      "https://mine.test.ts.net:8443/updates/manifest",
+      "mac",
+      stop,
+    );
+    await vi.advanceTimersByTimeAsync(8900);
+    expect(stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(stop).toHaveBeenCalledTimes(1);
+    leave?.();
+    await vi.advanceTimersByTimeAsync(3800);
+    expect(ring).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(ring).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledTimes(8);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });

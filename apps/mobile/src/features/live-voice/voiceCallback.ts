@@ -110,6 +110,7 @@ function callbackUpdate(projection: Projection) {
 export function watchVoiceCallback(
   input: VoiceCallbackWatch & {
     readonly native: VoiceCallbackModule;
+    readonly restart?: (ready: () => void) => () => void;
     readonly uuid: () => string;
     readonly stop: () => void;
     readonly mute: (muted: boolean) => void;
@@ -122,11 +123,17 @@ export function watchVoiceCallback(
   let answered = false;
   let listener: { remove(): void } | undefined;
   let unsubscribe: (() => void) | undefined;
+  let watching = true;
 
-  function clear() {
+  function stopWatching() {
+    watching = false;
     clearTimeout(timer);
     unsubscribe?.();
     unsubscribe = undefined;
+  }
+
+  function clear() {
+    stopWatching();
     listener?.remove();
     listener = undefined;
     const id = incoming;
@@ -135,8 +142,8 @@ export function watchVoiceCallback(
   }
 
   function ring() {
-    unsubscribe?.();
-    unsubscribe = undefined;
+    if (!watching) return;
+    stopWatching();
     const id = input.uuid();
     incoming = id;
     listener = input.native.addListener("onVoiceCallback", (event) => {
@@ -155,6 +162,14 @@ export function watchVoiceCallback(
     void input.native.showVoiceCallback(id).catch(() => {
       if (!answered) clear();
     });
+  }
+
+  if (input.restart) {
+    const cancel = input.restart(ring);
+    // The Mac may already be ready when the subscription starts.
+    if (watching) unsubscribe = cancel;
+    else cancel();
+    return clear;
   }
 
   unsubscribe = input.subscribeThread((thread) => {

@@ -48,9 +48,17 @@ export function useThreadLiveVoice(input: {
     if (!threadKey || !canCall) return;
     return () => {
       if (liveVoiceThreadKey() === threadKey) stopLiveVoice();
-      clearVoiceCallback(threadKey);
+      clearVoiceCallback(threadKey, true);
     };
   }, [threadKey, canCall]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancel the native restart watch only when leaving its thread, across temporary host disconnects
+  useLayoutEffect(
+    () => () => {
+      if (threadKey) clearVoiceCallback(threadKey);
+    },
+    [threadKey],
+  );
 
   const start = (thread: ScopedThreadRef, key: string, callback = false) => {
     if (!route) {
@@ -58,6 +66,7 @@ export function useThreadLiveVoice(input: {
       return;
     }
     void startLiveVoice({
+      environmentId: thread.environmentId,
       threadKey: key,
       ...(callback && { callback: true }),
       subscribeThread: (update) =>

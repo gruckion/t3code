@@ -11,6 +11,8 @@ import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 
 import { requireOptionalNativeModule } from "expo";
+import Constants from "expo-constants";
+import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
@@ -42,9 +44,10 @@ type ActiveLiveVoice = {
 };
 
 let active: ActiveLiveVoice | null = null;
-let callback: { threadKey: string; clear: () => void } | null = null;
+let callback: { restarting: boolean; threadKey: string; clear: () => void } | null = null;
 
-export function clearVoiceCallback(threadKey?: string) {
+export function clearVoiceCallback(threadKey?: string, disconnect = false) {
+  if (disconnect && callback?.restarting) return;
   if (!callback || (threadKey && callback.threadKey !== threadKey)) return;
   const current = callback;
   callback = null;
@@ -74,6 +77,7 @@ const notify = () => {
 };
 
 export type LiveVoiceStartInput = VoiceCallbackWatch & {
+  readonly environmentId: string;
   readonly callback?: true;
   readonly threadKey: string;
   readonly prepared: PreparedConnection;
@@ -88,6 +92,8 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
   if (!input.callback) clearVoiceCallback();
   let connected = false;
+  let restart: SubscribeRestart | undefined;
+  let leave: (() => void) | undefined;
   // One voice at a time: a reply being read aloud would talk over the conversation.
   readAloudController.stop();
   liveVoiceLevels.value = SILENT_LEVELS;
@@ -172,7 +178,17 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   let reportedError: string | null = null;
   const unsubscribe = session.subscribe(() => {
     const snapshot = session.getSnapshot();
-    if (snapshot.state === "listening") connected = true;
+    if (snapshot.state === "listening" && !connected) {
+      connected = true;
+      const config = Constants.expoConfig;
+      if (config?.ios?.bundleIdentifier === "com.gruckion.t3code" && callAudio?.showVoiceCallback) {
+        leave = listenForMineRestart(config.updates?.url, input.environmentId, (subscribe) => {
+          if (active !== entry) return;
+          restart = subscribe;
+          stopLiveVoice();
+        });
+      }
+    }
     if (snapshot.interrupted.size) {
       const merged = new Map(interrupted);
       for (const [id, offset] of snapshot.interrupted)
@@ -196,9 +212,11 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       clearVoiceCallback();
       if (connected && typeof callAudio?.showVoiceCallback === "function") {
         callback = {
+          restarting: Boolean(restart),
           threadKey: input.threadKey,
           clear: watchVoiceCallback({
             native: callAudio,
+            ...(restart && { restart }),
             uuid: randomUUID,
             subscribeThread: input.subscribeThread,
             answer: input.answer,
@@ -207,6 +225,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           }),
         };
       }
+      leave?.();
     },
   };
   active = entry;
