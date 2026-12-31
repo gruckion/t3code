@@ -251,6 +251,9 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           threadKey: input.threadKey,
           watch: watchVoiceCallback({
             report: reportCallback,
+            focusMessage: input.resolve(
+              msg("Focus blocked the callback. Turn off Focus and request another call."),
+            ),
             onError: input.onError,
             onFinish: () => {
               callback = null;

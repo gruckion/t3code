@@ -58,6 +58,7 @@ function phone(
   const onError = vi.fn();
   const report = vi.fn();
   const watch = watchVoiceCallback({
+    focusMessage: "Focus prevented this callback.",
     onError,
     report,
     native: {
@@ -103,6 +104,21 @@ function phone(
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+it("identifies a Focus-filtered callback without claiming it rang or retrying", async () => {
+  const schedule = vi.fn(async () => {
+    throw new Error(
+      "The operation couldn’t be completed. (com.apple.CallKit.error.incomingcall error 3.)",
+    );
+  });
+  const call = phone(undefined, { requested: true, schedule });
+  await vi.advanceTimersByTimeAsync(65000);
+  expect(call.report.mock.calls).toEqual([["scheduled"], ["filtered-by-focus"]]);
+  expect(call.onError).toHaveBeenCalledWith("Focus prevented this callback.");
+  expect(call.pending()).toBe(false);
+  expect(schedule).toHaveBeenCalledOnce();
+  expect(call.show).not.toHaveBeenCalled();
 });
 
 it("hands off the countdown at hang-up and never adds a second JavaScript ring", async () => {

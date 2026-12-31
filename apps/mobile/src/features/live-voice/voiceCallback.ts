@@ -18,6 +18,7 @@ export type CallbackStatus =
   | "scheduled"
   | "presenting"
   | "accepted"
+  | "filtered-by-focus"
   | "failed"
   | "answered"
   | "answer-unavailable"
@@ -131,6 +132,7 @@ export function watchVoiceCallback(
     readonly native: VoiceCallbackModule;
     readonly requested?: boolean;
     readonly restart?: (ready: () => void) => () => void;
+    readonly focusMessage: string;
     readonly onError: (message: string) => void;
     readonly report: (status: CallbackStatus) => void;
     readonly onFinish?: () => void;
@@ -217,10 +219,13 @@ export function watchVoiceCallback(
       if (!finished && !answered) input.report("accepted");
     } catch (error) {
       if (finished || answered) return;
-      input.report("failed");
+      const message = error instanceof Error ? error.message : String(error);
+      // The Expo bridge on build 7 passes CallKit's NSError as a localized description.
+      const filtered = /com\.apple\.CallKit\.error\.incomingcall\b[^0-9]*3\b/i.test(message);
+      input.report(filtered ? "filtered-by-focus" : "failed");
       incoming = undefined;
       clear();
-      input.onError(error instanceof Error ? error.message : String(error));
+      input.onError(filtered ? input.focusMessage : message);
     }
   }
 

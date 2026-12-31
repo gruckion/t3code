@@ -13,6 +13,17 @@ const endpoint = Updates.isEnabled
   ? nativeUpdateUrl(Application.applicationId, Constants.expoConfig?.updates?.url)
   : null;
 
+async function applyRelease(url: string, release: string | null) {
+  const { liveVoiceThreadKey, hasPendingVoiceCallback } = await import("../live-voice/liveVoice");
+  return applyMineUpdate(
+    release ? () => requestNativeUpdate(url, release) : () => Updates.reloadAsync(),
+    () =>
+      liveVoiceThreadKey() === null &&
+      !hasPendingVoiceCallback() &&
+      AppState.currentState === "active",
+  );
+}
+
 export function useMineUpdateAccessory(visible: boolean) {
   const gt = useGT();
   const { isUpdatePending } = Updates.useUpdates();
@@ -60,32 +71,26 @@ export function useMineUpdateAccessory(visible: boolean) {
 
   if (!visible || !endpoint || (!release && !isUpdatePending)) return null;
   const url = endpoint;
-  const apply = async () => {
+  const apply = () => {
     if (applying.current) return;
     applying.current = true;
     setBusy(true);
-    try {
-      const { liveVoiceThreadKey, hasPendingVoiceCallback } =
-        await import("../live-voice/liveVoice");
-      const applied = await applyMineUpdate(
-        release ? () => requestNativeUpdate(url, release) : () => Updates.reloadAsync(),
-        () =>
-          liveVoiceThreadKey() === null &&
-          !hasPendingVoiceCallback() &&
-          AppState.currentState === "active",
-      );
-      if (!applied) Alert.alert(gt`Wait for Live Voice to finish before updating.`);
-      else if (release) setRelease(null);
-    } catch {
-      Alert.alert(
-        release
-          ? gt`Keep your iPhone unlocked and connected to your Mac, then try again.`
-          : gt`Could not restart the app.`,
-      );
-    } finally {
-      applying.current = false;
-      setBusy(false);
-    }
+    void applyRelease(url, release)
+      .then((applied) => {
+        if (!applied) Alert.alert(gt`Wait for Live Voice to finish before updating.`);
+        else if (release) setRelease(null);
+      })
+      .catch(() => {
+        Alert.alert(
+          release
+            ? gt`Keep your iPhone unlocked and connected to your Mac, then try again.`
+            : gt`Could not restart the app.`,
+        );
+      })
+      .finally(() => {
+        applying.current = false;
+        setBusy(false);
+      });
   };
   const title = release ? gt`App update ready` : gt`Update ready`;
   return (
@@ -93,7 +98,7 @@ export function useMineUpdateAccessory(visible: boolean) {
       accessibilityRole="button"
       accessibilityState={{ busy }}
       disabled={busy}
-      onPress={() => void apply()}
+      onPress={apply}
       className="h-11 flex-row items-center gap-2.5 px-4 active:opacity-60"
     >
       {busy ? (
