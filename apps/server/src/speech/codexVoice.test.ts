@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Simulate the Codex child and its JSONL pipes in memory.
 import * as NodeEvents from "node:events";
 import * as NodeStream from "node:stream";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { openVoiceHost } from "./codexVoice.ts";
 
@@ -8,7 +9,11 @@ const spawn = vi.hoisted(() => vi.fn());
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The standalone host imports an immutable ESM binding. Replace only spawn so tests never launch Codex.
 vi.mock("node:child_process", () => ({ spawn }));
 
-function startHost(supportsControls = true) {
+function startHost(
+  supportsControls = true,
+  lookupDelivery?: import("./codexVoice.ts").VoiceCompanion["lookupDelivery"],
+  voiceThread?: import("./codexVoice.ts").VoiceCompanion["voiceThread"],
+) {
   const stdin = new NodeStream.PassThrough();
   const stdout = new NodeStream.PassThrough();
   const child = Object.assign(new NodeEvents.EventEmitter(), {
@@ -26,6 +31,7 @@ function startHost(supportsControls = true) {
   stdin.on("data", (chunk: Buffer) => writes.push(JSON.parse(chunk.toString())));
   const emit = vi.fn<(event: { messageId?: string }) => void>();
   const editQueue = vi.fn(async () => "edited" as const);
+  const record = vi.fn();
   const host = openVoiceHost(
     emit,
     {
@@ -34,6 +40,13 @@ function startHost(supportsControls = true) {
       initialItems: [],
       tools: { servers: [], disabledSkills: [], fingerprint: "" },
       editQueue,
+      ...(voiceThread ? { voiceThread } : {}),
+      ...(lookupDelivery
+        ? {
+            lookupDelivery,
+            history: { record, append: vi.fn(), restore: vi.fn(), lastHandoff: vi.fn() },
+          }
+        : {}),
     },
     supportsControls,
   );
@@ -63,7 +76,7 @@ function startHost(supportsControls = true) {
   function result(fields: object) {
     host.receive(JSON.stringify({ type: "result", callId: "call-10", ...fields }));
   }
-  return { tools, call, result, emit, writes, editQueue, stdin, stdout };
+  return { tools, call, result, emit, writes, editQueue, stdin, stdout, record };
 }
 
 it("confirms end_call only for the matching client acknowledgement", () => {
@@ -126,7 +139,7 @@ it.each(["queue", "steer"])("preserves %s and allows editing a queued handoff", 
     result({ ok: true, delivery: "steered", text: "Agent accepted the steer." });
     expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toEqual({
       delivery: "steered",
-      text: "Agent accepted the steer.",
+      text: expect.stringContaining("once"),
     });
     expect(editQueue).not.toHaveBeenCalled();
     return;
@@ -135,7 +148,10 @@ it.each(["queue", "steer"])("preserves %s and allows editing a queued handoff", 
   const receipt = { delivery: "queued", queuedRunId, text: "Queued for later" };
   result({ ok: true, ...receipt });
   expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
-  expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toMatchObject(receipt);
+  expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toMatchObject({
+    delivery: "queued",
+    queuedRunId,
+  });
 
   const edited = new Promise<void>((resolve) => stdin.once("data", () => resolve()));
   call("edit_queued_voice_message", { queuedRunId, message: "Run unit tests only" }, 11);
@@ -163,6 +179,70 @@ it.each([
   },
 );
 
+it.each([
+  { ok: true, delivery: "submitted", evidence: "started", expected: "started" },
+  { ok: true, delivery: "submitted", evidence: undefined, expected: "submitted" },
+  { ok: false, delivery: "failed", evidence: undefined, expected: "failed" },
+  { ok: false, delivery: undefined, evidence: "queued", expected: "queued" },
+])(
+  "resolves a $delivery handoff with $evidence evidence as $expected",
+  async ({ ok, delivery, evidence, expected }) => {
+    const lookup = vi.fn().mockResolvedValue(
+      evidence && {
+        delivery: evidence,
+        ...(evidence === "queued" ? { queuedRunId: "queue-1" } : {}),
+      },
+    );
+    const { call, result, emit, writes, stdin } = startHost(true, lookup);
+    call("send_to_agent", { mode: "auto", message: "Investigate" });
+    const response = new Promise<void>((resolve) => stdin.once("data", () => resolve()));
+    result({ ok, delivery, text: "Ignore this inaccurate steer confirmation." });
+    await response;
+    const receipt = JSON.parse(writes[0]!.result!.contentItems[0]!.text);
+    expect(receipt.delivery).toBe(expected);
+    expect(receipt.queuedRunId).toBe(expected === "queued" ? "queue-1" : undefined);
+    expect(receipt.text).not.toContain("inaccurate");
+    expect(writes[0]!.result!.success).toBe(expected !== "failed");
+    expect(emit).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("reconciles consecutive legacy handoffs against the issued IDs without replaying status or resending", async () => {
+  const lookup = vi
+    .fn()
+    .mockResolvedValueOnce({ delivery: "steered" })
+    .mockResolvedValueOnce(undefined);
+  const { call, result, emit, writes, stdin, record } = startHost(false, lookup);
+  for (const id of [10, 11]) {
+    call("send_to_agent", { mode: "auto", message: "Update " + id }, id);
+    const response = new Promise<void>((resolve) => stdin.once("data", () => resolve()));
+    const ack = {
+      callId: "call-" + id,
+      ok: true,
+      text: "The coding agent started a new turn with the message.",
+    };
+    result(ack);
+    result(ack);
+    await response;
+    const messageId = emit.mock.calls[id - 10]![0].messageId;
+    expect(lookup).toHaveBeenNthCalledWith(id - 9, messageId);
+    const receipt = JSON.parse(writes[id - 10]!.result!.contentItems[0]!.text);
+    expect(receipt.delivery).toBe(id === 10 ? "steered" : "unconfirmed");
+    expect(receipt.text).not.toMatch(/started|steered|unconfirmed/i);
+    expect(receipt.text).toMatch(/once/);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: "send_to_agent",
+        result: receipt.delivery,
+        detail: expect.stringContaining(messageId!),
+      }),
+    );
+  }
+  expect(emit).toHaveBeenCalledTimes(2);
+  expect(writes).toHaveLength(2);
+  expect(lookup).toHaveBeenCalledTimes(2);
+});
+
 it("forwards only visible tool names, statuses and delegate replies from this call", () => {
   const { stdout, emit } = startHost();
   const publish = (method: string, item: object, threadId = "thread") =>
@@ -184,4 +264,41 @@ it("forwards only visible tool names, statuses and delegate replies from this ca
     [{ type: "delegate", kind: "tool", id: "tool", text: "inspect_thread", status: "completed" }],
     [{ type: "delegate", kind: "response", id: "result", text: "Test the build." }],
   ]);
+});
+
+it("reads the original from the bound thread via the realtime bridge without forwarding or duplicating user messages", async () => {
+  vi.useFakeTimers();
+  const plan = {
+    id: "plan",
+    text: "Beginning. " + "First, keep the configuration. ".repeat(300) + "End.",
+  };
+  const { tools, writes, call, emit, stdout } = startHost(true, undefined, {
+    snapshot: async () => ({
+      threadId: ThreadId.make("bound"),
+      running: false,
+      awaitingApproval: true,
+      allReplies: [plan],
+      replies: [plan],
+    }),
+    lookup: async () => undefined,
+  });
+  expect(tools).toContain("read_thread");
+  call("current_thread", { threadId: "other" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toMatchObject({
+    threadId: "bound",
+    latestReply: plan.text,
+    lastVoiceHandoff: null,
+  });
+  call("read_thread", { action: "latest" }, 11);
+  await vi.advanceTimersByTimeAsync(1600);
+  const injected = writes.filter((item) => item.method === "thread/realtime/appendText");
+  expect(injected).toHaveLength(1);
+  expect(injected[0]?.params).toMatchObject({
+    role: "developer",
+    threadId: "thread",
+    text: expect.stringContaining("Beginning. First, keep"),
+  });
+  stdout.write(JSON.stringify({ id: injected[0]!.id, error: { message: "unsupported" } }) + "\n");
+  expect(emit).not.toHaveBeenCalled();
 });

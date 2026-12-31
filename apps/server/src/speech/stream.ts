@@ -5,8 +5,10 @@ import { resolveAgentTools } from "../mcp/resolveAgentTools.ts";
 import { McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
 import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
+import { makeVoiceDeliveryLookup } from "./voiceReceipts.ts";
 import { makeVoiceQueueEditor } from "./voiceQueue.ts";
 import { voiceInstructions } from "./voiceInstructions.ts";
+import { makeVoiceThread } from "./voiceThread.ts";
 import { voiceHistory } from "./voiceHistory.ts";
 import { AuthStandardClientScopes, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import {
@@ -233,7 +235,13 @@ export const speechStreamRouteLayer = Layer.unwrap(
                 instructions: voiceInstructions(snapshot, fullAccess),
                 history,
                 initialItems: history.read(),
-                ...(fullAccess ? { editQueue: makeVoiceQueueEditor(orchestrator, threadId) } : {}),
+                ...(shell ? { voiceThread: makeVoiceThread(projections, threadId) } : {}),
+                ...(fullAccess
+                  ? {
+                      editQueue: makeVoiceQueueEditor(orchestrator, threadId),
+                      lookupDelivery: makeVoiceDeliveryLookup(projections, threadId),
+                    }
+                  : {}),
                 ...(mcp ? { mcp } : {}),
                 ...(tools ? { tools } : {}),
               },

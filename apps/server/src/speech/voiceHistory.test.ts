@@ -74,3 +74,43 @@ it("only revises a matching voice receipt and reports denied, stale and ambiguou
   expect((await queue.revise("run-a", "started")).text).toContain("already started");
   expect(seen).toEqual(["server-a:first", "server-b:second", "server-a:revised"]);
 });
+
+it("looks up only the newest attributable voice handoff in this thread without replaying receipts", () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-"));
+  try {
+    const first = voiceHistory(dir, "main");
+    const tool = { type: "tool", tool: "send_to_agent", id: "call-1" };
+    const sent = { messageId: "first", delivery: "steered" };
+    first.record({ ...tool, result: sent.delivery, detail: JSON.stringify(sent) });
+    const live = voiceHistory(dir, "main");
+    expect(live.lastHandoff()).toEqual(sent);
+    expect(voiceHistory(dir, "other").lastHandoff()).toBeUndefined();
+    // A new call may reuse the same provider call ID. While pending we can't name an older send.
+    live.record({ ...tool, result: "started" });
+    expect(live.lastHandoff()).toBeUndefined();
+    live.record({ ...tool, result: "failed" });
+    expect(live.lastHandoff()).toEqual(sent);
+    const queued = { messageId: "second", delivery: "queued" };
+    live.record({
+      ...tool,
+      id: "call-2",
+      result: queued.delivery,
+      detail: JSON.stringify({ ...queued, queuedRunId: "run" }),
+    });
+    expect(live.lastHandoff()).toEqual(queued);
+    const before = live.page({});
+    expect(voiceHistory(dir, "main").lastHandoff()).toEqual(queued);
+    expect(live.page({})).toEqual(before);
+    expect(live.read()).toEqual([]);
+    for (const [result, detail] of [
+      ["success", "T3 steered the active coding turn."],
+      ["unconfirmed", '{"delivery":"unconfirmed"}'],
+      ["queued", JSON.stringify(sent)],
+    ] as const) {
+      live.record({ ...tool, result, detail });
+      expect(live.lastHandoff()).toBeUndefined();
+    }
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});

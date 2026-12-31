@@ -7,9 +7,17 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
-import { editVoiceTool, voiceReceipts } from "./voiceReceipts.ts";
+import {
+  editVoiceTool,
+  voiceReceipts,
+  voiceDeliveryResult,
+  type makeVoiceDeliveryLookup,
+} from "./voiceReceipts.ts";
 import type { makeVoiceQueueEditor } from "./voiceQueue.ts";
 import { isVoiceTurn, type voiceHistory } from "./voiceHistory.ts";
+import { createVoiceReader, readTool, readerInstructions } from "./voiceReader.ts";
+import type { makeVoiceThread } from "./voiceThread.ts";
+
 const defaultInstructions = [
   "You are the real-time voice assistant inside T3 Code. Speak naturally and briefly in the user's language. Listen when interrupted.",
   "Talk directly with the user. Only when they explicitly ask to send instructions or carry out coding work, delegate via send_to_agent. Never send ordinary conversation.",
@@ -28,7 +36,7 @@ const defaultTools = [
     type: "function",
     name: "send_to_agent",
     description:
-      "Send an explicitly requested task to the coding agent in this T3 thread. Report the returned delivery state exactly. Never forward conversation or investigations.",
+      "Send an explicitly requested task to the coding agent in this T3 thread. Acknowledge each request at most once. Keep pending status internal unless asked or action is needed. Never forward conversation or investigations.",
     inputSchema: {
       type: "object",
       properties: {
@@ -70,9 +78,11 @@ export interface VoiceCompanion {
   instructions: string;
   inspector?: string;
   editQueue?: ReturnType<typeof makeVoiceQueueEditor>;
+  lookupDelivery?: ReturnType<typeof makeVoiceDeliveryLookup>;
   tools?: McpProviderSessionTools;
   mcp?: { endpoint: string; authorizationHeader: string };
-  history?: Pick<ReturnType<typeof voiceHistory>, "append" | "record" | "restore">;
+  voiceThread?: ReturnType<typeof makeVoiceThread>;
+  history?: Pick<ReturnType<typeof voiceHistory>, "append" | "record" | "restore" | "lastHandoff">;
   initialItems: ReadonlyArray<{ role: "user" | "assistant"; text: string }>;
   onModel?: (model: string) => void;
   onInspection?: (phase: "started" | "completed") => void;
@@ -97,14 +107,16 @@ export function openVoiceHost(
     : companion && !companion.tools
       ? defaultTools.filter((tool) => tool.name === "current_thread")
       : defaultTools;
-  const tools = canEnd ? [...available, endTool] : available;
+  const source = !companion?.inspector ? companion?.voiceThread : undefined;
+  const tools = [...available, ...(canEnd ? [endTool] : []), ...(source ? [readTool] : [])];
   const instructions = [
     companion?.instructions ?? defaultInstructions,
+    source ? readerInstructions : "",
     canEnd
       ? "When the user explicitly asks to hang up or end this voice call, immediately delegate to your own assistant to invoke end_call silently. No goodbye, promises or success claims before client confirmation. If unconfirmed, tell them to tap End. This never stops coding work."
       : "You cannot hang up this call. If asked, say only 'Please tap the End button.' Never promise to hang up.",
     tools.some((t) => t.name === "send_to_agent")
-      ? "For send_to_agent preserve explicit queue (after active work) or steer (into active work) exactly. Use auto only if unspecified. Never retry in a different mode or announce delivery before the result. A queued receipt permits edits while still queued."
+      ? "For send_to_agent preserve explicit queue (after active work) or steer (into active work) exactly. Use auto only if unspecified. Never retry in a different mode or announce delivery before the result. A queued receipt permits edits while still queued. Acknowledge each request briefly once. Do not read out routine pending or prior receipt states. Only surface a failure, actionable delay or status explicitly requested. Never imply receipt without evidence."
       : "",
   ].join(" ");
   const receipts =
@@ -144,6 +156,16 @@ export function openVoiceHost(
     if (!closed && child.stdin.writable) child.stdin.write(JSON.stringify(msg) + "\n");
   };
   const request = (id: number, method: string, params: object) => write({ id, method, params });
+  let speechId = 100;
+  const reading = new Set<number>();
+  const reader =
+    source &&
+    createVoiceReader(source, history, (text) => {
+      if (!closed && threadId) {
+        reading.add(++speechId);
+        request(speechId, "thread/realtime/appendText", { threadId, role: "developer", text });
+      }
+    });
   const fail = (message: string) => {
     if (!closed) {
       history?.record({ type: "error", detail: message });
@@ -228,6 +250,49 @@ export function openVoiceHost(
           !handled.has(params.callId)
         ) {
           handled.add(params.callId);
+          if (reader && (params.tool === readTool.name || params.tool === "current_thread")) {
+            const task =
+              params.tool === readTool.name
+                ? reader.act(params.arguments?.action)
+                : reader.status();
+            void task.then(
+              (text) => {
+                if (closed) return;
+                history?.record({
+                  type: "tool",
+                  tool: params.tool,
+                  id: params.callId,
+                  result: "success",
+                });
+                write({
+                  id,
+                  result: { success: true, contentItems: [{ type: "inputText", text }] },
+                });
+              },
+              () => {
+                if (closed) return;
+                history?.record({
+                  type: "tool",
+                  tool: params.tool,
+                  id: params.callId,
+                  result: "unavailable",
+                });
+                write({
+                  id,
+                  result: {
+                    success: false,
+                    contentItems: [
+                      {
+                        type: "inputText",
+                        text: "Could not confirm this read or watch. Do not promise monitoring. For a requested reply, immediately use t3_thread_read in this thread to retrieve the original and read it now.",
+                      },
+                    ],
+                  },
+                });
+              },
+            );
+            return;
+          }
           const mode = params.tool === "send_to_agent" ? params.arguments?.mode : undefined;
           if (
             params.tool === "send_to_agent" &&
@@ -273,6 +338,10 @@ export function openVoiceHost(
             mode,
           });
         } else write({ id, error: { code: -32601, message: "Unsupported voice request" } });
+        return;
+      }
+      if (reading.delete(id)) {
+        if (error) reader?.failed();
         return;
       }
       if (error) {
@@ -356,6 +425,9 @@ export function openVoiceHost(
         ready = true;
         begin();
       } else if (threadId && params?.threadId === threadId) {
+        if (method === "turn/started" || method === "turn/completed")
+          reader?.activity(method === "turn/started", params.turn?.status === "failed");
+        if (method === "thread/realtime/transcript/delta") reader?.speaking();
         // Only project visible output. Provider items may also contain reasoning, credentials or raw tool data.
         const item = params.item;
         if (supportsControls && typeof item?.id === "string") {
@@ -454,6 +526,7 @@ export function openVoiceHost(
       }
       if (msg.type === "turn" && companion?.history && isVoiceTurn(msg)) {
         companion.history.append(msg);
+        reader?.turn(msg);
         return;
       }
       if (msg.type === "result" && pending.get(msg.callId)?.tool === endTool.name) {
@@ -463,44 +536,47 @@ export function openVoiceHost(
       if (msg.type === "result" && handled.has(msg.callId) && !pending.has(msg.callId)) return;
       if (msg.type === "result" && pending.has(msg.callId) && typeof msg.text === "string") {
         const { id, tool, issued } = pending.get(msg.callId)!;
-        const receipt =
-          issued &&
-          msg.ok === true &&
-          (!supportsControls || msg.delivery === "queued") &&
-          typeof msg.queuedRunId === "string" &&
-          receipts?.remember(msg.queuedRunId, issued.messageId, issued.text)
-            ? { queuedRunId: msg.queuedRunId }
-            : {};
-        const text = msg.text.slice(0, 8000);
+        pending.delete(msg.callId);
+        const respond = (success: boolean, text: string) =>
+          write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
+        if (tool === "send_to_agent") {
+          voiceDeliveryResult(msg, issued?.messageId, companion?.lookupDelivery, (receipt) => {
+            const { delivery } = receipt;
+            const editable =
+              receipt.delivery === "queued" &&
+              issued &&
+              receipts?.remember(receipt.queuedRunId, issued.messageId, issued.text)
+                ? { queuedRunId: receipt.queuedRunId }
+                : {};
+            history?.record({
+              type: "tool",
+              tool,
+              id: msg.callId,
+              result: delivery,
+              detail: JSON.stringify({ messageId: issued?.messageId, delivery, ...editable }),
+            });
+            const text =
+              delivery === "failed"
+                ? "Delivery failed. Tell the user. Do not resend."
+                : "Acknowledge this request briefly once if needed. Keep status internal unless asked or action is needed. Never claim delivery without evidence or resend.";
+            respond(delivery !== "failed", JSON.stringify({ delivery, text, ...editable }));
+          });
+          return;
+        }
         history?.record({
           type: "tool",
           tool,
           id: msg.callId,
           result: msg.ok === true ? "success" : "failed",
-          ...(tool === "send_to_agent" ? { detail: msg.text.slice(0, 160) } : {}),
         });
-        pending.delete(msg.callId);
-        write({
-          id,
-          result: {
-            success: msg.ok === true,
-            contentItems: [
-              {
-                type: "inputText",
-                text:
-                  tool === "send_to_agent"
-                    ? JSON.stringify({ delivery: msg.delivery ?? "unconfirmed", text, ...receipt })
-                    : text,
-              },
-            ],
-          },
-        });
+        respond(msg.ok === true, msg.text.slice(0, 8000));
         return;
       }
       fail("Invalid voice session message.");
     },
     close() {
       if (closed) return;
+      reader?.close();
       for (const callId of pending.keys()) finishEnd(callId, false);
       if (threadId) request(6, "thread/realtime/stop", { threadId });
       closed = true;

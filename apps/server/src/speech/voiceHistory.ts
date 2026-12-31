@@ -164,6 +164,43 @@ export function voiceHistory(stateDir: string, threadId: string) {
   return {
     sessionId,
     restore,
+    lastHandoff(): { messageId: string; delivery: string } | undefined {
+      const failed = new Set<string>();
+      for (const entry of newest()) {
+        if (entry.type !== "tool" || entry.tool !== "send_to_agent") continue;
+        const call = entry.id && entry.sessionId ? entry.sessionId + ":" + entry.id : undefined;
+        if (entry.result === "failed" || entry.result === "unavailable") {
+          if (call) failed.add(call);
+          continue;
+        }
+        // Skip the opening event of a failed send. An unresolved or legacy attempt
+        // must never turn an older handoff into a confident answer.
+        if (call && failed.has(call)) continue;
+        if (
+          !entry.detail ||
+          !entry.result ||
+          !["queued", "steered", "started", "submitted", "unconfirmed"].includes(entry.result)
+        )
+          return;
+        try {
+          const detail: unknown = JSON.parse(entry.detail);
+          if (
+            typeof detail === "object" &&
+            detail !== null &&
+            "messageId" in detail &&
+            typeof detail.messageId === "string" &&
+            /^[A-Za-z0-9_.:-]{1,160}$/.test(detail.messageId) &&
+            "delivery" in detail &&
+            detail.delivery === entry.result
+          ) {
+            return { messageId: detail.messageId, delivery: entry.result };
+          }
+        } catch {
+          // Legacy clients stored human-readable confirmations without message IDs.
+        }
+        return;
+      }
+    },
     read: () => recentTurns(restore()),
     append(turn: VoiceTurn) {
       if (!isVoiceTurn(turn)) return;

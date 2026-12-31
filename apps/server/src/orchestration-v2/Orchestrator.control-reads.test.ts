@@ -1,3 +1,4 @@
+import { makeVoiceDeliveryLookup } from "../speech/voiceReceipts.ts";
 import { makeVoiceQueueEditor } from "../speech/voiceQueue.ts";
 import * as NodeSqlite from "node:sqlite";
 
@@ -3404,6 +3405,14 @@ it.effect("voice edits only the same unchanged queued handoff in its own thread"
     const queued = (yield* projections.getThreadProjection(threadId)).runs.at(-1)!;
     assert.equal(queued.status, "queued");
     const runId = queued.id;
+    const lookup = makeVoiceDeliveryLookup(projections, threadId);
+    assert.deepEqual(yield* Effect.promise(() => lookup(messageId)), {
+      delivery: "queued",
+      queuedRunId: runId,
+    });
+    assert.isUndefined(yield* Effect.promise(() => lookup("unrelated")));
+    const otherLookup = makeVoiceDeliveryLookup(projections, ThreadId.make("other"));
+    assert.isUndefined(yield* Effect.promise(() => otherLookup(messageId)));
     const edit = makeVoiceQueueEditor(orchestrator, threadId);
     const handoff = { messageId, runId, originalText, text: "Check the logs first" };
     assert.equal(yield* Effect.promise(() => edit({ ...handoff, messageId: "other" })), "changed");
