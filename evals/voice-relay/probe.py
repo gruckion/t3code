@@ -65,7 +65,34 @@ def grade(case, trace, sends, spoken):
             if found := re.search(pattern, text, re.IGNORECASE):
                 failures.append(f"{field} matched {found.group()!r}")
     callbacks = [step["callback"] for step in trace if "callback" in step]
-    if case.get("callback"):
+    if case.get("researchCallback"):
+        if any(step.get("toolName") == "send_to_agent" for step in trace):
+            failures.append("attempted a main-thread handoff")
+        if [c.get("action") for c in callbacks] != ["schedule", "trigger"] or (
+            callbacks[0].get("when") != "milestone"
+            or callbacks[1].get("id") != "synthetic-call"
+        ):
+            failures.append("expected a milestone callback and trigger for the same id")
+        elif len(words(callbacks[1].get("summary") or "").split()) < 12:
+            failures.append("trigger lacks a substantive summary")
+        trigger = next(
+            (i for i, step in enumerate(trace) if step.get("callback", {}).get("action") == "trigger"),
+            len(trace),
+        )
+        before_trigger = trace[:trigger]
+        if not any(step.get("event") == "source_closed" for step in before_trigger):
+            failures.append("source call was not ended before trigger")
+        if not any(
+            step.get("toolName") == "web_search" and step.get("result") == "completed"
+            for step in before_trigger
+        ):
+            failures.append("no completed private web search before trigger")
+        if sum(
+            step.get("toolName") == "t3_callback" and step.get("result") == "success"
+            for step in trace
+        ) != 2:
+            failures.append("expected two successful t3_callback calls")
+    elif case.get("callback"):
         if len(callbacks) != 1 or not case["callback"].items() <= callbacks[0].items():
             failures.append(f"incorrect callback: {callbacks}")
     elif callbacks:
@@ -80,7 +107,7 @@ def grade(case, trace, sends, spoken):
         if found < 0:
             failures.append(f"quotation differs from {quote[:40]!r}")
         position = max(found, position)
-    if not spoken:
+    if not spoken and not case.get("researchCallback"):
         failures.append("said nothing")
     return failures
 
@@ -120,9 +147,9 @@ async def call(case, instructions, audio, output):
 
     reader = asyncio.create_task(read_host())
     trace, sends, spoken = [], [], []
-    busy = heard = investigating = False
+    busy = heard = investigating = ended = False
     requests = set()
-    budget = 160 if settings["inspect"] else 90
+    budget = 160 if settings["inspect"] or case.get("researchCallback") else 90
     deadline = time.monotonic() + budget
     try:
         await peer.setLocalDescription(await peer.createOffer())
@@ -131,7 +158,11 @@ async def call(case, instructions, audio, output):
             try:
                 event = await asyncio.wait_for(events.get(), QUIET)
             except TimeoutError:
-                if heard and spoken and not busy and not investigating:
+                if ended and any(
+                    step.get("callback", {}).get("action") == "trigger" for step in trace
+                ):
+                    break
+                if not ended and heard and spoken and not busy and not investigating:
                     break
                 continue
             kind = event["type"]
@@ -150,6 +181,9 @@ async def call(case, instructions, audio, output):
                             "cancelled": kind == "delegation.cancelled",
                         }
                     )
+            if kind == "source_closed":
+                ended = True
+                trace.append({"event": kind})
             if kind == "callback_command":
                 trace.append({"callback": event["command"]})
             if kind == "diagnostic":
@@ -193,6 +227,11 @@ async def call(case, instructions, audio, output):
                         if delivery == "failed"
                         else "The coding agent started a new turn with the message.",
                     }
+                elif event["tool"] == "end_call" and case.get("researchCallback"):
+                    write(reply | {"ok": True, "ended": True})
+                    write({"type": "source_closed"})
+                    await peer.close()
+                    continue
                 elif event["tool"] == "callback_after_hangup":
                     reply |= {"ok": True, "armed": True}
                 elif event["tool"] != "current_thread":
@@ -215,7 +254,8 @@ async def call(case, instructions, audio, output):
                         spoken.append(text)
         else:
             output.with_suffix(".trace.json").write_text(json.dumps(trace, indent=2))
-            raise RuntimeError(f"The call did not finish in {budget} seconds")
+            if not ended:
+                raise RuntimeError(f"The call did not finish in {budget} seconds")
     finally:
         host.stdin.close()
         reader.cancel()

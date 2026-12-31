@@ -24,6 +24,7 @@ const voiceThread = saved && {
   lookup: async () => undefined,
 };
 const sent = new Map();
+let callback;
 const host = openVoiceHost(
   (event) => {
     if (event.tool === "send_to_agent" && event.messageId) sent.set(event.callId, event.messageId);
@@ -34,9 +35,31 @@ const host = openVoiceHost(
     timedCallback: true,
     callbacks: {
       activeRun: async () => "synthetic-run",
-      command(command) {
+      command(command, runId) {
+        if (command.action === "list") return { callbacks: callback ? [callback] : [] };
+        if (
+          command.action === "hangup" &&
+          callback?.when === "after_hangup" &&
+          command.id === callback.id
+        )
+          return callback;
         console.log(JSON.stringify({ type: "callback_command", command }));
-        return { id: "synthetic-call", when: command.when, status: "scheduled" };
+        if (command.action === "schedule") {
+          callback = { id: "synthetic-call", when: command.when, runId, status: "scheduled" };
+        } else if (callback && command.id === callback.id && command.action === "update") {
+          callback = { ...callback, when: command.when ?? callback.when };
+        } else if (callback && command.id === callback.id && command.action === "cancel") {
+          callback = { ...callback, status: "cancelled" };
+        } else if (
+          command.action === "trigger" &&
+          callback?.when === "milestone" &&
+          command.id === callback.id
+        ) {
+          callback = { ...callback, status: "ready" };
+        } else {
+          throw new Error("Unexpected synthetic callback command");
+        }
+        return callback;
       },
     },
     instructions: voiceInstructions(
@@ -70,6 +93,11 @@ const host = openVoiceHost(
 const lines = NodeReadline.createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   const message = JSON.parse(line);
+  if (message.type === "source_closed") {
+    host.close();
+    console.log(JSON.stringify({ type: "source_closed" }));
+    return;
+  }
   if (message.tool === "send_to_agent" && message.ok && saved && update) {
     setTimeout(
       () => saved.push({ id: "fresh", text: update, afterMessageIds: [sent.get(message.callId)] }),

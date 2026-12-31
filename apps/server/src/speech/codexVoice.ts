@@ -134,7 +134,7 @@ const callbackTool = {
 };
 
 export function openVoiceHost(
-  emit: (message: object) => void,
+  sendEvent: (message: object) => void,
   companion?: VoiceCompanion,
   supportsControls = false,
 ) {
@@ -177,8 +177,11 @@ export function openVoiceHost(
     callbacks
       ? "For explicit phone callbacks, silently delegate to your assistant. Use t3_callback for timers and conditions on existing work. Delay is from now, after_hangup is from call close. Confirm only after success. Keep the call open unless asked to end it."
       : "",
+    callbacks
+      ? "A callback changes delivery, not who does the work. For a lookup, summary, comparison, research or advice, silently hand the entire request including timing and hang-up to your PRIVATE assistant. It can search the live web and call back itself. Never send this to the main thread unless explicitly requested. In one private turn schedule t3_callback when=milestone first, then end_call if requested, then research and trigger that id with the verified spoken answer. Do not wait for a coding reply."
+      : "",
     callbacks && companion?.tools
-      ? "New work with a callback, or a milestone only the coding agent can judge, is a main-thread handoff. Use send_to_agent once with callback set and the exact task and condition in message. For example, plan and call when two or three solutions are ready means callback=milestone. The host adds the t3_callback instructions. Stay silent until accepted, then say only 'I passed on your request for a callback' in their language. Only the main agent can schedule this call. Never promise it will ring or schedule a second call."
+      ? "For project changes, including planning a feature or designing implementation options, or an explicit request to involve the main thread, use send_to_agent once with callback and the exact task and condition. For instance, planning two or three solutions to improve project search goes to the coding agent with callback=milestone. Looking up news stays private. The coding agent schedules that call. Do not also schedule it here."
       : "",
     canEnd
       ? "When the user explicitly asks to hang up or end this voice call, immediately delegate to your own assistant to invoke end_call silently. No goodbye, promises or success claims before client confirmation. If unconfirmed, tell them to tap End. This never stops coding work."
@@ -206,6 +209,11 @@ export function openVoiceHost(
     },
   });
   let closed = false;
+  let disconnected = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const emit = (message: object) => {
+    if (!disconnected) sendEvent(message);
+  };
   let threadId: string | undefined;
   let offer: string | undefined;
   let ready = false;
@@ -307,7 +315,7 @@ export function openVoiceHost(
           ? "Phone confirmed. It will ring five seconds after you hang up. Keep this call open."
           : "The phone did not confirm the callback. Do not rely on it or report success."
         : confirmed
-          ? "Client confirmed this voice call ended."
+          ? "Client confirmed this voice call ended. If you scheduled private research, continue it now and trigger its existing callback with the verified summary before you finish."
           : "The client did not confirm hang-up. Tell the user to tap End. Do not claim success.";
     write({
       id: request.id,
@@ -379,13 +387,48 @@ export function openVoiceHost(
   child.stdin.on("error", () => fail("Codex voice disconnected."));
   child.once("close", () => {
     NodeFS.rmSync(cwd, { recursive: true, force: true });
-    fail("Codex voice disconnected.");
+    if (disconnected) dispose();
+    else fail("Codex voice disconnected.");
   });
   const lines = NodeReadline.createInterface({ input: child.stdout });
+  function dispose() {
+    if (closed) return;
+    closed = true;
+    clearTimeout(deadline);
+    lines.close();
+    child.stdin.end();
+    child.kill();
+    try {
+      callbacks?.abandonResearch();
+    } catch {
+      history?.record({ type: "tool", tool: voiceCallbackTool.name, result: "cleanup_failed" });
+    }
+  }
   lines.on("line", (line) => {
     if (closed) return;
     try {
       const { id, method, params, result, error } = JSON.parse(line);
+      if (
+        params?.threadId === threadId &&
+        params?.item?.type === "webSearch" &&
+        (method === "item/started" || method === "item/completed")
+      ) {
+        const status = method === "item/started" ? "running" : "completed";
+        history?.record({ type: "tool", id: params.item.id, tool: "web_search", result: status });
+        emit({ type: "delegate", kind: "tool", id: params.item.id, text: "web_search", status });
+      }
+      if (disconnected) {
+        // The peer is gone. Only the private turn's outstanding callback can still be delivered.
+        if (!method || id == null) return;
+        if (
+          method !== "item/tool/call" ||
+          params?.tool !== voiceCallbackTool.name ||
+          params.arguments?.action !== "trigger"
+        ) {
+          write({ id, error: { code: -32601, message: "Voice call ended" } });
+          return;
+        }
+      }
       if (method && id != null) {
         if (
           method === "item/tool/call" &&
@@ -510,11 +553,17 @@ export function openVoiceHost(
               });
               write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
             };
-            void callbacks.run(params.arguments, params.callId).then(
+            void callbacks.run(params.arguments, params.callId, params.turnId).then(
               (result) => {
-                if (!result || closed) return;
+                if (closed) return;
+                if (!result)
+                  return finish(
+                    false,
+                    "No matching pending callback. Use the id from your private schedule receipt.",
+                  );
                 if (result.event) emit(result.event);
                 finish(true, JSON.stringify(result.receipt));
+                if (disconnected && !callbacks.hasPendingResearch()) dispose();
               },
               () =>
                 finish(
@@ -628,7 +677,7 @@ export function openVoiceHost(
           approvalPolicy: "never",
           config: {
             features: { shell_tool: false },
-            web_search: "disabled",
+            web_search: companion?.tools && !companion.inspector ? "live" : "disabled",
             ...(companion ? { model_reasoning_effort: "high" } : {}),
             mcp_servers: {
               ...Object.fromEntries(
@@ -766,6 +815,7 @@ export function openVoiceHost(
   });
   return {
     receive(data: string) {
+      if (disconnected || closed) return;
       const msg = JSON.parse(data);
       if (msg.type === "offer" && typeof msg.sdp === "string" && !offer) {
         offer = msg.sdp;
@@ -901,7 +951,8 @@ export function openVoiceHost(
       fail("Invalid voice session message.");
     },
     close() {
-      if (closed) return;
+      if (closed || disconnected) return;
+      disconnected = true;
       transferCallId = undefined;
       callbacks?.close((id) =>
         history?.record({
@@ -915,11 +966,16 @@ export function openVoiceHost(
       reader?.close();
       for (const callId of pending.keys()) finishControl(callId, false);
       if (threadId) request(6, "thread/realtime/stop", { threadId });
-      closed = true;
       history?.record({ type: "session", result: "closed" });
-      lines.close();
-      child.stdin.end();
-      child.kill();
+      try {
+        if (callbacks?.hasPendingResearch()) {
+          deadline = setTimeout(dispose, 5 * 60_000);
+          return;
+        }
+      } catch {
+        history?.record({ type: "tool", tool: voiceCallbackTool.name, result: "lookup_failed" });
+      }
+      dispose();
     },
   };
 }

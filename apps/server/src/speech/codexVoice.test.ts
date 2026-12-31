@@ -76,13 +76,19 @@ function startHost(
   writes.length = 0;
 
   function call(tool: string, args: object = {}, id = 10) {
-    const params = { threadId: "thread", callId: "call-" + id, tool, arguments: args };
+    const params = {
+      threadId: "thread",
+      turnId: "private-turn",
+      callId: "call-" + id,
+      tool,
+      arguments: args,
+    };
     stdout.write(JSON.stringify({ id, method: "item/tool/call", params }) + "\n");
   }
   function result(fields: object) {
     host.receive(JSON.stringify({ type: "result", callId: "call-10", ...fields }));
   }
-  return { host, tools, call, result, emit, writes, editQueue, stdin, stdout, record };
+  return { host, tools, call, result, emit, writes, editQueue, stdin, stdout, record, start };
 }
 
 function transferHost(
@@ -684,3 +690,63 @@ it("speaks only the supplied callback evidence once on answer and once per activ
     },
   ]);
 });
+
+it.each(["complete", "omitted id", "timeout"])(
+  "keeps only private research alive after hang-up until %s",
+  async (outcome) => {
+    vi.useFakeTimers();
+    let pending: object | undefined;
+    const command = vi.fn((input: import("./callbackStore.ts").CallbackCommand, runId?: string) => {
+      if (input.action === "schedule") {
+        pending = { id: "owned", when: input.when, runId, status: "scheduled" };
+        return pending;
+      }
+      if (input.action === "list") return { callbacks: pending ? [pending] : [] };
+      pending = undefined;
+      return { id: "owned", status: input.action === "trigger" ? "ready" : "cancelled" };
+    });
+    const activeRun = vi.fn(async () => "main");
+    const { call, host, result, emit, start, stdin } = startHost(
+      true,
+      undefined,
+      undefined,
+      false,
+      { command, activeRun },
+    );
+    expect(start).toMatchObject({
+      config: { web_search: "live" },
+      sandbox: "read-only",
+      approvalPolicy: "never",
+    });
+    call(
+      "t3_callback",
+      { action: "schedule", when: "milestone", reason: "Summarize the latest research" },
+      9,
+    );
+    await Promise.resolve();
+    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ type: "callback", id: "owned" }));
+    call("end_call");
+    result({ ok: true, ended: true });
+    host.close();
+    expect(stdin.writable).toBe(true);
+    emit.mockClear();
+    call("send_to_agent", { message: "should never reach main" }, 11);
+    if (outcome === "complete") {
+      call("t3_callback", { action: "trigger", id: "owned", summary: "Verified answer." }, 12);
+      await Promise.resolve();
+    } else if (outcome === "omitted id") {
+      call("t3_callback", { action: "trigger", summary: "Verified answer." }, 12);
+      await Promise.resolve();
+      expect(command).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "trigger", id: "owned", summary: "Verified answer." }),
+        expect.any(String),
+      );
+    } else vi.advanceTimersByTime(300_000);
+    expect(stdin.writable).toBe(false);
+    expect(
+      command.mock.calls.map(([input]) => input.action).filter((action) => action !== "list"),
+    ).toEqual(["schedule", outcome === "timeout" ? "cancel" : "trigger"]);
+    expect(emit).not.toHaveBeenCalled();
+    expect(activeRun).not.toHaveBeenCalled();
+  },
+);

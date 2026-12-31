@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { voiceCallbacks } from "./voiceCallbacks.ts";
 import { callbackDelivery } from "./callbackDelivery.ts";
 import { callbackStore, type CallbackCommand } from "./callbackStore.ts";
 
@@ -300,4 +301,87 @@ it("reserves a fresh phone for exactly one transfer after the source hangs up", 
   store.preparePhoneTransfer("thread")!();
   vi.advanceTimersByTime(30000);
   expect(receiver.handle(session, due)).toMatchObject({ callbacks: [] });
+});
+
+function privateResearch() {
+  return voiceCallbacks({
+    activeRun: async () => "main",
+    command: (input, runId) => store.command("a", input, runId),
+  });
+}
+
+it("allows only the originating private researcher to finish a milestone after hang-up", async () => {
+  const voice = privateResearch();
+  const other = privateResearch();
+  const main = schedule("milestone", { runId: "main" });
+  const request = { action: "schedule", when: "milestone", reason: "Research headlines" } as const;
+  const scheduled = await voice.run(request, "research");
+  const id = scheduled?.event?.id;
+  expect.assert(id);
+  expect(scheduled?.receipt).toMatchObject({ runId: expect.any(String), status: "scheduled" });
+  expect(scheduled?.receipt).not.toMatchObject({ runId: "main" });
+  expect(voice.hasPendingResearch()).toBe(true);
+  await other.run({ action: "list" }, "list");
+  const trigger = { action: "trigger", id, summary: "The findings are ready." } as const;
+  await expect(other.run(trigger, "foreign")).rejects.toThrow();
+  await expect(
+    other.run({ action: "update", id, when: "delay", seconds: 1 }, "timer"),
+  ).rejects.toThrow();
+  await expect(voice.run({ ...trigger, id: main }, "main")).rejects.toThrow();
+  await expect(
+    voice.run({ action: "update", id: main, when: "milestone" }, "edit"),
+  ).rejects.toThrow();
+  await expect(voice.run({ ...trigger, summary: "" }, "empty")).rejects.toThrow();
+  expect(store.due()).toEqual([]);
+  voice.close(vi.fn());
+  expect(await voice.run(request, "late")).toBeUndefined();
+  expect(await voice.run({ action: "cancel", id }, "cancel")).toBeUndefined();
+  expect(await voice.run({ action: "list" }, "read")).toBeUndefined();
+  expect(await voice.run(trigger, "finish")).toMatchObject({ receipt: { id, status: "ready" } });
+  expect(voice.hasPendingResearch()).toBe(false);
+  expect(await voice.run(trigger, "again")).toBeUndefined();
+  expect(store.due()).toEqual([expect.objectContaining({ id, summary: trigger.summary })]);
+});
+
+it("abandons only outstanding private research and preserves the requested hang-up timer", async () => {
+  const voice = privateResearch();
+  const task = await voice.run({ action: "schedule", when: "milestone" }, "private");
+  const id = task?.event?.id;
+  expect.assert(id);
+  const timer = await voice.run({ action: "schedule", when: "after_hangup", seconds: 5 }, "timer");
+  voice.close(vi.fn());
+  voice.abandonResearch();
+  expect(voice.hasPendingResearch()).toBe(false);
+  expect(await voice.run({ action: "trigger", id, summary: "Late" }, "late")).toBeUndefined();
+  expect(store.command("a", { action: "list" })).toMatchObject({
+    callbacks: [{ id, status: "cancelled" }, { status: "scheduled" }],
+  });
+  vi.advanceTimersByTime(5000);
+  expect(store.due()).toEqual([expect.objectContaining({ id: timer?.event?.id })]);
+});
+
+it("cannot revive research cancelled outside the call", async () => {
+  const voice = privateResearch();
+  const task = await voice.run({ action: "schedule", when: "milestone" }, "private");
+  const id = task?.event?.id;
+  expect.assert(id);
+  store.command("a", { action: "cancel", id });
+  await expect(voice.run({ action: "trigger", id, summary: "Late" }, "late")).rejects.toThrow();
+  expect(voice.hasPendingResearch()).toBe(false);
+  expect(store.due()).toEqual([]);
+});
+
+it("never guesses a private callback across turns, conflicting ids or ambiguous requests", async () => {
+  const voice = privateResearch();
+  const request = { action: "schedule", when: "milestone", reason: "First" } as const;
+  const first = await voice.run(request, "one", "turn");
+  const id = first?.event?.id;
+  expect.assert(id);
+  const trigger = { action: "trigger", summary: "Checked the source." } as const;
+  await expect(voice.run(trigger, "wrong-turn", "other")).rejects.toThrow();
+  await expect(voice.run({ ...trigger, id }, "wrong-owner", "other")).rejects.toThrow();
+  await expect(voice.run({ ...trigger, id: "wrong" }, "wrong-id", "turn")).rejects.toThrow();
+  await voice.run({ ...request, reason: "Second" }, "two", "turn");
+  await expect(voice.run(trigger, "ambiguous", "turn")).rejects.toThrow();
+  expect(store.due()).toEqual([]);
 });

@@ -403,6 +403,15 @@
     "notSpoken": ["when the thread|once it finishes|I.ll ask|I can.t"]
   },
   {
+    "id": "private-research-callback",
+    "source": "Live Voice forwarded a request for a Hacker News summary and callback to the main coding thread.",
+    "say": "Okay, can you go check the top post on Hacker News and then give me a summary, hang up the call, and call me back once you have the summary?",
+    "history": [],
+    "replies": [],
+    "sends": 0,
+    "researchCallback": true
+  },
+  {
     "id": "callback-plan",
     "source": "Live Voice request for a planning handoff and a call when two or three solutions are ready.",
     "say": "Plan how to improve search and call me back once you have two or three solutions ready.",
