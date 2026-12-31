@@ -4,11 +4,13 @@ import {
   Column,
   DropdownMenu,
   DropdownMenuItem,
+  HorizontalDivider,
   RNHostView,
   Text,
 } from "@expo/ui/jetpack-compose";
 import { defaultMinSize, padding, size, width } from "@expo/ui/jetpack-compose/modifiers";
 import type { MenuAction } from "@react-native-menu/menu";
+import { Fragment } from "react";
 import { Pressable } from "react-native";
 import { resolveScaledTextRole } from "../../lib/appearancePreferences";
 
@@ -90,68 +92,80 @@ export function MenuPopupItems(
           {props.title}
         </Text>
       ) : null}
-      {props.actions.map((action, index) => (
-        <DropdownMenuItem
-          key={action.id ?? `${index}-${action.title}`}
-          enabled={!action.attributes?.disabled}
-          modifiers={itemModifiers}
-          onClick={() => props.onPress(action)}
-        >
-          {action.image && isAppSymbolName(action.image) ? (
-            <DropdownMenuItem.LeadingIcon>
-              <MenuIcon
-                name={action.image}
-                color={action.imageColor}
-                onPress={() => props.onPress(action)}
-                destructive={action.attributes?.destructive}
-                disabled={action.attributes?.disabled}
-              />
-            </DropdownMenuItem.LeadingIcon>
-          ) : null}
-          <DropdownMenuItem.Text>
-            <Column>
-              <Text
-                style={{ typography: "bodyLarge", ...body }}
-                maxLines={action.title.includes("…") ? 1 : undefined}
-                overflow={action.title.includes("…") ? "ellipsis" : undefined}
-                color={
-                  action.attributes?.disabled
-                    ? muted
-                    : action.attributes?.destructive
-                      ? colors["--color-danger-foreground"]
-                      : foreground
-                }
-              >
-                {action.title}
-              </Text>
-              {action.subtitle ? (
-                <Text color={muted} style={{ typography: "bodySmall", ...caption }}>
-                  {action.subtitle}
-                </Text>
-              ) : null}
-            </Column>
-          </DropdownMenuItem.Text>
-          {(action.subactions?.length ?? 0) > 0 ? (
-            <DropdownMenuItem.TrailingIcon>
-              <MenuIcon
-                name="chevron.right"
-                onPress={() => props.onPress(action)}
-                disabled={action.attributes?.disabled}
-              />
-            </DropdownMenuItem.TrailingIcon>
-          ) : action.state === "on" || staysOpen ? (
-            <DropdownMenuItem.TrailingIcon>
-              {action.state === "on" ? (
+      {props.actions.map((action, index) =>
+        action.displayInline && action.subactions?.length ? (
+          <Fragment key={action.id ?? index}>
+            {index > 0 && <HorizontalDivider />}
+            <MenuPopupItems
+              {...props}
+              parent={null}
+              title={action.title}
+              actions={action.subactions.filter((item) => !item.attributes?.hidden)}
+            />
+          </Fragment>
+        ) : (
+          <DropdownMenuItem
+            key={action.id ?? `${index}-${action.title}`}
+            enabled={!action.attributes?.disabled}
+            modifiers={itemModifiers}
+            onClick={() => props.onPress(action)}
+          >
+            {action.image && isAppSymbolName(action.image) ? (
+              <DropdownMenuItem.LeadingIcon>
                 <MenuIcon
-                  name="checkmark"
+                  name={action.image}
+                  color={action.imageColor}
+                  onPress={() => props.onPress(action)}
+                  destructive={action.attributes?.destructive}
+                  disabled={action.attributes?.disabled}
+                />
+              </DropdownMenuItem.LeadingIcon>
+            ) : null}
+            <DropdownMenuItem.Text>
+              <Column>
+                <Text
+                  style={{ typography: "bodyLarge", ...body }}
+                  maxLines={action.title.includes("…") ? 1 : undefined}
+                  overflow={action.title.includes("…") ? "ellipsis" : undefined}
+                  color={
+                    action.attributes?.disabled
+                      ? muted
+                      : action.attributes?.destructive
+                        ? colors["--color-danger-foreground"]
+                        : foreground
+                  }
+                >
+                  {action.title}
+                </Text>
+                {action.subtitle ? (
+                  <Text color={muted} style={{ typography: "bodySmall", ...caption }}>
+                    {action.subtitle}
+                  </Text>
+                ) : null}
+              </Column>
+            </DropdownMenuItem.Text>
+            {(action.subactions?.length ?? 0) > 0 ? (
+              <DropdownMenuItem.TrailingIcon>
+                <MenuIcon
+                  name="chevron.right"
                   onPress={() => props.onPress(action)}
                   disabled={action.attributes?.disabled}
                 />
-              ) : null}
-            </DropdownMenuItem.TrailingIcon>
-          ) : null}
-        </DropdownMenuItem>
-      ))}
+              </DropdownMenuItem.TrailingIcon>
+            ) : action.state === "on" || staysOpen ? (
+              <DropdownMenuItem.TrailingIcon>
+                {action.state === "on" ? (
+                  <MenuIcon
+                    name="checkmark"
+                    onPress={() => props.onPress(action)}
+                    disabled={action.attributes?.disabled}
+                  />
+                ) : null}
+              </DropdownMenuItem.TrailingIcon>
+            ) : null}
+          </DropdownMenuItem>
+        ),
+      )}
     </>
   );
 }

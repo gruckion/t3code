@@ -3,7 +3,11 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
-import { usePublishThreadVoiceButton, useThreadVoiceButton } from "./ThreadVoiceButton";
+import {
+  usePublishThreadVoiceButton,
+  useThreadVoiceButton,
+  useThreadVoiceMenu,
+} from "./ThreadVoiceButton";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 
 const screen = vi.hoisted(() => ({
@@ -86,13 +90,14 @@ describe("ThreadScreenHost", () => {
     const container = document.createElement("div");
     const root = createRoot(container);
     using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
-    const headerRendered = vi.fn();
+    const headerRendered = vi.fn<(show: ReturnType<typeof useThreadVoiceMenu>) => void>();
+    const selected = vi.fn();
     function Header() {
-      headerRendered();
+      headerRendered(useThreadVoiceMenu());
       return useThreadVoiceButton();
     }
     function Composer({ label }: { readonly label: string }) {
-      usePublishThreadVoiceButton(<button>{label}</button>);
+      usePublishThreadVoiceButton(<button>{label}</button>, (view) => selected(label, view));
       return null;
     }
     const header = <Header />;
@@ -108,12 +113,19 @@ describe("ThreadScreenHost", () => {
       );
 
     render("Start");
+    const [show] = headerRendered.mock.calls[0]!;
+    show("transcript");
+    expect(selected).toHaveBeenCalledWith("Start", "transcript");
     expect(container.textContent).toBe("Start");
     headerRendered.mockClear();
     render("End");
     expect(container.textContent).toBe("End");
     expect(headerRendered).not.toHaveBeenCalled();
+    show("work");
+    expect(selected).toHaveBeenLastCalledWith("End", "work");
     render(null);
+    show("work");
+    expect(selected).toHaveBeenCalledTimes(2);
     expect(container.textContent).toBe("");
   });
 

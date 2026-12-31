@@ -8,7 +8,6 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import Constants from "expo-constants";
 import { skillReloadRefresh } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -169,7 +168,7 @@ import { attachVoiceRecording } from "../voice-input/rawAudio";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
 import { usePublishThreadVoiceButton } from "./ThreadVoiceButton";
 import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
-import { VoiceCompanion } from "../live-voice/VoiceCompanion";
+import { VoiceCompanion, VoiceWorkSheet } from "../live-voice/VoiceCompanion";
 import { LiveVoiceThreadSync } from "../live-voice/LiveVoiceThreadSync";
 import { setLiveVoiceMuted } from "../live-voice/liveVoice";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
@@ -257,12 +256,6 @@ export interface ThreadComposerProps {
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
 }
-
-// Only the Mine build's asset catalog has the custom image; see plugins/withMineShowWorkIcon.cjs.
-const SHOW_WORK_IMAGE =
-  Platform.OS === "ios" && Constants.expoConfig?.ios?.bundleIdentifier === "com.gruckion.t3code"
-    ? "mine.message.brain"
-    : "bubble.left.and.bubble.right";
 
 const COMPOSER_ATTACHMENT_ENTERING =
   Platform.OS === "android"
@@ -690,7 +683,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     threadId: props.selectedThread.id,
   };
   const liveVoiceKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const companionRef = useRef<{ expand: () => void; openDelegate: () => void }>(null);
+  const companionRef = useRef<{ toggleTranscript: () => void }>(null);
+  const [workKey, setWorkKey] = useState<string | null>(null);
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const showAttachmentStrip =
     isExpanded ||
@@ -953,7 +947,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     onSend: (followUp) => void handleSend(followUp),
   });
   const preparingVoice = live.snapshot.state === "preparing";
-  const canViewDelegate = live.active && !preparingVoice;
   const voiceAction = showVoiceButton ? (
     <ComposerActionButton
       accessibilityLabel={
@@ -967,41 +960,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       icon={live.active ? "phone.down.fill" : "waveform"}
       investigating={live.active && live.snapshot.investigating === true}
       onPress={live.toggle}
-      {...(!canViewDelegate && {
-        onLongPress: () => {
-          Keyboard.dismiss();
-          leaveComposer(() => {
-            if (companionRef.current) companionRef.current.expand();
-            else live.openTranscript();
-          });
-        },
-      })}
     />
   ) : null;
-  const talkButton =
-    voiceAction && canViewDelegate ? (
-      <Menu
-        accessibilityLabel={gt`Live voice`}
-        shouldOpenOnLongPress
-        actions={[
-          {
-            id: "delegate",
-            title: gt`Show work`,
-            image: SHOW_WORK_IMAGE,
-          },
-        ]}
-        onPressAction={({ nativeEvent }) => {
-          if (nativeEvent.event !== "delegate") return;
-          Keyboard.dismiss();
-          leaveComposer(() => companionRef.current?.openDelegate());
-        }}
-      >
-        {voiceAction}
-      </Menu>
-    ) : (
-      voiceAction
-    );
-  usePublishThreadVoiceButton(talkButton);
+  usePublishThreadVoiceButton(voiceAction, (view) => {
+    Keyboard.dismiss();
+    leaveComposer(() => {
+      if (view === "work") setWorkKey(liveVoiceKey);
+      else if (live.active) companionRef.current?.toggleTranscript();
+      else if (live.transcriptOpen) live.closeTranscript();
+      else live.openTranscript();
+    });
+  });
   const draftEditorRef = expandedSheet.mounted ? sheetEditorRef : inputRef;
   const openExpandedSheet = () => {
     // The inline editor unmounts under the sheet, which may not report its blur.
@@ -1470,6 +1439,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
+        {workKey === liveVoiceKey && live.available && (
+          <VoiceWorkSheet
+            threadKey={liveVoiceKey}
+            snapshot={live.snapshot}
+            onClose={() => setWorkKey(null)}
+          />
+        )}
         {(live.active || live.transcriptOpen) && (
           <VoiceCompanion
             ref={companionRef}

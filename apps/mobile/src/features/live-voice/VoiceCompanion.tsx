@@ -71,7 +71,7 @@ export function VoiceCompanion({
   snapshot,
   onClose,
 }: {
-  ref: Ref<{ expand: () => void; openDelegate: () => void }>;
+  ref: Ref<{ toggleTranscript: () => void }>;
   threadKey: string;
   snapshot: LiveVoiceSnapshot;
   onClose: (() => void) | null;
@@ -81,13 +81,10 @@ export function VoiceCompanion({
   const [size, setSize] = useState<"small" | "normal" | "large" | number>(
     onClose ? "large" : "normal",
   );
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
   useImperativeHandle(
     ref,
     () => ({
-      expand: () => setSize("large"),
-      openDelegate: () => setOpen(true),
+      toggleTranscript: () => setSize((current) => (current === "small" ? "large" : "small")),
     }),
     [],
   );
@@ -266,26 +263,38 @@ export function VoiceCompanion({
           )}
         </ScrollView>
       )}
-      {!onClose && (
-        <WorkspaceInspectorSheet
-          open={open}
-          onClose={close}
-          content={{
-            active: "astra",
-            panes: [
-              {
-                key: "astra",
-                render: () => (
-                  <View className="flex-1 bg-background">
-                    <SheetHeader title={gt`Work`} presentation="inline" onClose={close} />
-                    <VoiceWorkFeed threadKey={threadKey} snapshot={snapshot} />
-                  </View>
-                ),
-              },
-            ],
-          }}
-        />
-      )}
     </View>
+  );
+}
+
+export function VoiceWorkSheet({
+  threadKey,
+  snapshot,
+  onClose,
+}: {
+  threadKey: string;
+  snapshot: LiveVoiceSnapshot;
+  onClose: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <WorkspaceInspectorSheet
+      open
+      onClose={onClose}
+      content={{
+        active: "work",
+        panes: [
+          {
+            key: "work",
+            render: () => (
+              <View className="flex-1 bg-background">
+                <SheetHeader title={gt`Work`} presentation="inline" onClose={onClose} />
+                <VoiceWorkFeed threadKey={threadKey} snapshot={snapshot} />
+              </View>
+            ),
+          },
+        ],
+      }}
+    />
   );
 }

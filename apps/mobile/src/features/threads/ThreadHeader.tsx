@@ -40,7 +40,7 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
-import { useThreadVoiceButton } from "./ThreadVoiceButton";
+import { useThreadVoiceButton, useThreadVoiceMenu } from "./ThreadVoiceButton";
 import { useThreadServersMenu } from "./useThreadServersMenu";
 
 export function ThreadHeader(props: {
@@ -65,6 +65,7 @@ export function ThreadHeader(props: {
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const voiceButton = useThreadVoiceButton();
+  const showVoiceView = useThreadVoiceMenu();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
@@ -206,6 +207,27 @@ export function ThreadHeader(props: {
     })),
     ...actions,
   ];
+  if (voiceButton) {
+    items.push({
+      id: "voice",
+      title: gt`Live voice`,
+      inline: true,
+      items: [
+        {
+          id: "voice-transcript",
+          title: gt`Transcript`,
+          icon: "text.bubble",
+          onPress: () => showVoiceView("transcript"),
+        },
+        {
+          id: "voice-work",
+          title: gt`Show work`,
+          icon: "brain",
+          onPress: () => showVoiceView("work"),
+        },
+      ],
+    });
+  }
   const bar = (
     <AppBar
       title={props.title}
