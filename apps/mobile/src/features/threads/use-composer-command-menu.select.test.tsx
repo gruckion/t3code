@@ -314,6 +314,7 @@ it.each(["openrouter kimi", "moonshotai kimi", "kimi openrouter"])(
         environmentId: null,
         projectCwd: null,
         selectedProviderStatus: null,
+        modCommands: null,
         modelOptions,
         modelProviders,
         hasThread: true,
