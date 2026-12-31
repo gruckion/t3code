@@ -475,6 +475,38 @@ it.each([
   await reading;
 });
 
+it("follows the spoken word across table rows with links and repeated words", async () => {
+  const markdown = [
+    "| PR | What to check |",
+    "| --- | --- |",
+    "| [#2027](https://github.com/example/repo/pull/2027) — Setup | Check access. Retry setup. |",
+    "| [#2028](https://github.com/example/repo/pull/2028) — Payments | Check access. Retry payments. |",
+  ].join("\n");
+  await using _screen = await render(
+    <div ref={readAloudHighlightRoot("reply")}>
+      <ChatMarkdown cwd="/tmp/project" text={markdown} speechOffsets />
+    </div>,
+  );
+  const reading = readAloudController.start("reply", markdown, {
+    ...DEFAULT_READ_ALOUD_SETTINGS,
+    provider: "system",
+  });
+  await vi.waitFor(() => expect(readAloudController.getSnapshot().status).toBe("playing"));
+  const spoken = readAloudText(markdown, true);
+  for (const [row, start] of [spoken.indexOf("Retry"), spoken.lastIndexOf("Retry")].entries()) {
+    await act(() => readAloudWords.emit({ start, end: start + 5 }));
+    const word = [...(CSS.highlights.get("t3-read-aloud-word") ?? [])][0];
+    expect(word?.toString()).toBe("Retry");
+    expect(word?.startContainer.parentElement?.closest("tr")).toBe(
+      document.querySelectorAll("tbody tr")[row],
+    );
+    const block = [...(CSS.highlights.get("t3-read-aloud-block") ?? [])][0];
+    expect(block?.toString()).toContain(row === 0 ? "Setup" : "Payments");
+  }
+  readAloudController.stop();
+  await reading;
+});
+
 it("highlights an inline-code path inside a link label as written", async () => {
   const markdown = "See [`/tmp/a.ts`](https://example.com) then `/tmp/a.ts`";
   await using _screen = await render(

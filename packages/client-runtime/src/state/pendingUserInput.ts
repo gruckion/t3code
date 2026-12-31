@@ -1,3 +1,35 @@
+import type { ThreadUserInputQuestion } from "./threadRequests.ts";
+
+export function questionReadAloud(
+  environmentId: string,
+  threadId: string,
+  requestId: string,
+  question: ThreadUserInputQuestion,
+) {
+  // The speaker reads one document, but each answer field is rendered separately.
+  // Keep source offsets so identical words in different answers never share a highlight.
+  let text = question.question;
+  function append(value: string) {
+    text += "\n\n";
+    const start = text.length;
+    text += value;
+    return { start, end: text.length };
+  }
+  const options = question.options.map((option) => ({
+    label: append(option.label),
+    description:
+      option.description && option.description !== option.label
+        ? append(option.description)
+        : undefined,
+    preview: option.preview ? append(option.preview) : undefined,
+  }));
+  return {
+    id: JSON.stringify(["question", environmentId, threadId, requestId, question.id]),
+    text,
+    options,
+  };
+}
+
 /** The question fields answer handling reads. Web and mobile question types both fit it. */
 export interface PendingUserInputQuestion {
   readonly id: string;

@@ -28404,7 +28404,6 @@
   "57bd94f6f6554806": "Kompakte Zeilen",
   "c662b3cfe97094fa": "Close pane",
   "73f3511661c97bb6": "Aktivitäts-Heatmap",
-  "ca6c28c7b2cbbce5": "Entfernen",
   "a40a3326fc761e9d": "Nachricht verkleinern",
   "7b9698a0475c9128": [
     [
@@ -28426,7 +28425,6 @@
       }
     ]
   ],
-  "40136df83a0f869d": "Live-Sprache braucht das Sprachmodell einer Umgebung. Wähle eines unter Einstellungen → Sprache.",
   "afaf5d1cdbbb7e0e": "Das Live-Sprachmodell wird vorbereitet…",
   "29117ffa9a329f69": "Panes",
   "717b86261d0e7b62": "Ticket",
@@ -28442,7 +28440,6 @@
   ],
   "49159ab710d120ab": "Eine andere App oder Aufnahme hat das Mikrofon übernommen.",
   "1a0a88adffb2d796": "Review-Status konnte nicht aktualisiert werden",
-  "f1eb843a33b539c9": "Tagesfilter entfernen",
   "333462e0353dd2eb": "Heute",
   "00305f5d8de99b40": "Hört zu…",
   "fcdb8acf1020c425": "Letzte 13 Wochen",
@@ -28487,7 +28484,6 @@
   ],
   "5adb9cf5be45891e": "Klappt die Threads in Review aus.",
   "30b1cadb81e203a5": "Spricht…",
-  "57a555ea9bc0e028": "Heute",
   "4e6f7b8a383477e2": "Klappt die Threads in Review ein.",
   "241327f5c68f1dbf": [
     [
@@ -28527,5 +28523,8 @@
     ],
     " has not drawn in this pane"
   ],
-  "da2d76003ad10b3a": "Ticket im Titel ausblenden"
+  "da2d76003ad10b3a": "Ticket im Titel ausblenden",
+  "547a04026e556bbb": "Transkript",
+  "4fd2650e76e97386": "Wird transkribiert",
+  "dfbb301a7642e809": "Verbindung zur Umgebung getrennt"
 }

@@ -46453,7 +46453,6 @@
   "b971c34c2a6001c1": "Szybkość",
   "b406fdff78ca6204": "Szybkość odtwarzania.",
   "06159fe223ae0433": "Pomijaj bloki kodu",
-  "8e581086faee8a75": "Czytaj tekst i identyfikatory w treści bez odczytywania bloków kodu.",
   "a7ed9f047a895afc": "Pomijaj bloki kodu podczas czytania",
   "c4bc14284dfb850e": "Podgląd",
   "327315889483ee44": "Odtwórz krótką próbkę z użyciem wybranego dostawcy mowy.",
@@ -51420,10 +51419,8 @@
   "f98d069c2f236017": "pasek boczny jeden wiersz gęsty mały wątek wiersz stan kropka",
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
   "cfb14a099a6e6757": "Kompaktowe wiersze",
-  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
   "63bb7c8a36a4be22": "W recenzji",
   "195328c194e426d1": "Nazwa maszyny",
-  "1c8425c1dd726b0a": "File and site names",
   "aeae9d7b223af7fd": "No mods installed",
   "f85340285d5312c0": "Rewrites each reply so the voice reads paths, links, hashes, and code naturally. Jev, and the narration model when set, receive the reply text.",
   "9bbb4228925820fb": "Widżety modów",
@@ -51431,7 +51428,6 @@
   "bca5490aad8d0f6a": "Tekst stanu",
   "94eb1e2ca5841177": "Names and identifiers",
   "2d72c0064c464437": "Przejdź do wiadomości",
-  "fa081cfca6657e83": "Wyłącz wyciszenie",
   "cf1e61138f3031d0": [
     "Options for ",
     {
@@ -51448,11 +51444,9 @@
       "max"
     ]
   ],
-  "ebab53aedbe5a3f0": "Month names",
   "0c8c227ddb93e141": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "8eac0d613f6e0471": "Więcej opcji układu wierszy…",
   "a546303645b40421": "Marketplace source",
-  "70c601990cc16cdc": "Głos na żywo wymaga lokalnej transkrypcji",
   "938c07cb940e607d": "Numbers and units",
   "5299b2286ac207e3": "Pokazuje każdy wątek w pasku bocznym w jednym krótkim wierszu z kropką stanu, tytułem, powiązanym zgłoszeniem i czasem.",
   "2bed5ffe26275ba6": "Edytor: uruchom lub zatrzymaj głos na żywo",
@@ -51470,7 +51464,6 @@
   "be0ed48aab54a835": "Code blocks",
   "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
-  "8a44863c273efcb1": "Numbers and units",
   "1b17d1b2a492b51f": "Wyczyść",
   "1385dbf1d12edecf": "Medium",
   "fd529918bd5dfe3a": "pasek boczny nagłówki dzisiaj wczoraj tydzień miesiąc rok dokończone foldery",
@@ -51532,7 +51525,6 @@
       "name"
     ]
   ],
-  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "924447ff26511499": "Read hashes of 32 or more characters, such as cache file names, as their last four characters.",
   "5d0049730d9679bb": "Jev API key",
   "2b9c5e85ef930e1e": "Komentarz",
@@ -51548,7 +51540,6 @@
     " nierozliczonych"
   ],
   "73f3511661c97bb6": "Mapa aktywności",
-  "7e6744d8b6db5d3b": "Wybierz model mowy środowiska w Ustawienia → Głos.",
   "717adb76e87c2058": "Comparisons",
   "553b71a8947b58d6": "Wyświetla każdą sekcję paska bocznego od najnowszych, pod nagłówkami takimi jak Dzisiaj, Wczoraj i wcześniej. Przypięte zachowują Twoją kolejność. Wyłącz, aby przywrócić swoją kolejność w Aktywne.",
   "e3e5252e7cc797b6": "pasek boczny kompaktowy zgłoszenie klucz numer ticket linear jira",
@@ -51571,7 +51562,6 @@
   "ad67c2355f8baec8": "Migration files",
   "89af81952b03702b": "Quotes",
   "5ceb61bc2f216833": "Mapa aktywności",
-  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
   "b8480c6dfd09d39c": "Ukryj zgłoszenie w tytule",
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "974b11c1e26e20b5": "Przenieś do W recenzji",
@@ -51592,7 +51582,6 @@
   "f78565db1bae9fbb": "Grupuj według daty",
   "5d90bee6bc773d1f": "Pokaż w wierszach",
   "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
-  "fdacfa462e6fa207": "Wycisz",
   "d06628033e8cf69c": "The key for the narration model.",
   "d954b8e0dec8fb2c": "Wczoraj",
   "22d0e8695940086f": "Pokazuje powiązane zgłoszenie po numerze, np. #5890 zamiast SOL-5890.",
@@ -51665,5 +51654,13 @@
   "4ee0159d5c590771": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
   "edafaa5c95ede90b": "Install plugin",
   "afaf5d1cdbbb7e0e": "Przygotowywanie modelu głosu na żywo…",
-  "5479be0be707a237": "Uruchom głos na żywo"
+  "5479be0be707a237": "Uruchom głos na żywo",
+  "547a04026e556bbb": "Transkrypcja",
+  "b650adefbbca480a": "Włącz głośnik",
+  "852671dd882a875b": "Wycisz głośnik",
+  "333462e0353dd2eb": "Dzisiaj",
+  "7777229329a92acb": "Wycisz mikrofon",
+  "077f9ec884e17e9e": "Włącz mikrofon",
+  "5dffebcef78e85e0": "W zeszłym tygodniu",
+  "027122edb0efe04d": "Wczoraj"
 }

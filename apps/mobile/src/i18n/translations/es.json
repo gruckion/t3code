@@ -28574,12 +28574,10 @@
   "3bc863e1b606f92e": "Pegar JSON",
   "73f3511661c97bb6": "Mapa de actividad",
   "5dffebcef78e85e0": "La semana pasada",
-  "f1eb843a33b539c9": "Quitar el filtro de día",
   "49159ab710d120ab": "Otra app o grabación tomó el micrófono.",
   "1a0a88adffb2d796": "No se pudo actualizar la revisión",
   "20f2f6bf5c95da65": "Mod status",
   "96bd34d4cf7a401a": "agrupar por fecha",
-  "ca6c28c7b2cbbce5": "Quitar",
   "974b11c1e26e20b5": "Mover a En revisión",
   "239e02315a53e240": "Mensaje",
   "9c1c3b2fbd2fabfd": "Quitar de En revisión",
@@ -28679,7 +28677,6 @@
       }
     ]
   ],
-  "40136df83a0f869d": "La voz en vivo necesita el modelo de voz de un entorno. Elige uno en Ajustes → Voz.",
   "83d2120a7dbf7e78": "Shows every mod status line",
   "333462e0353dd2eb": "Hoy",
   "257f65098e6395eb": "El micrófono se detuvo.",
@@ -28719,9 +28716,11 @@
   "04e12c095de320ac": "compacto",
   "ceae41362a55fcb5": "Mostrar en las filas",
   "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
-  "57a555ea9bc0e028": "Hoy",
   "ef84de1d6d09d9da": "Silenciado",
   "3c30f5e23124d1e5": "Todas las fechas",
   "30b1cadb81e203a5": "Hablando…",
-  "3a6bc55ec74b8aab": "Nothing to show yet"
+  "3a6bc55ec74b8aab": "Nothing to show yet",
+  "4fd2650e76e97386": "Transcribiendo",
+  "547a04026e556bbb": "Transcripción",
+  "dfbb301a7642e809": "Entorno desconectado"
 }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { createVoiceTranscript, voiceMessages } from "./transcript.ts";
 
 import {
   createLiveVoiceSession,
@@ -221,4 +222,32 @@ describe("liveVoiceSpacedText", () => {
       "Use Next.js 3.5",
     );
   });
+});
+
+it("streams both speakers once, keeps final corrections, and finishes a cut-off reply locally", () => {
+  const thread = "voice-test-thread";
+  const transcript = createVoiceTranscript(thread);
+  transcript.receive({ type: "input_transcript.added", item: { text: " Hello" } });
+  transcript.receive({
+    type: "turn.created",
+    turn: { id: "first", role: "user", transcript: " Hello" },
+  });
+  transcript.receive({ type: "turn.delta", turn_id: "first", delta: " there" });
+  expect(voiceMessages(thread)[0]?.text).toBe("Hello there");
+  transcript.receive({
+    type: "turn.done",
+    turn: { id: "first", role: "user", transcript: " Hello there!" },
+  });
+  transcript.receive({ type: "turn.delta", turn_id: "first", delta: " there" });
+  transcript.receive({
+    type: "turn.created",
+    turn: { id: "second", role: "assistant", transcript: " Hi" },
+  });
+  transcript.receive({ type: "turn.delta", turn_id: "second", delta: " again." });
+  transcript.finish();
+  expect(voiceMessages(thread)).toMatchObject([
+    { role: "user", text: "Hello there!", streaming: false },
+    { role: "assistant", text: "Hi again.", streaming: false },
+  ]);
+  expect(voiceMessages("other-thread")).toHaveLength(0);
 });

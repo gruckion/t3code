@@ -24,6 +24,14 @@ import { isFileQuoteReviewComment } from "@t3tools/shared/reviewCommentFormat";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { videoMimeType } from "@t3tools/shared/video";
 import { msg } from "gt-i18n";
+import { linkPastedSecretReferences } from "./secretRequest.ts";
+
+export function userMessageReadAloudText(prompt: string) {
+  return replaceComposerContextReferences(
+    linkPastedSecretReferences(prompt).text,
+    (ref) => ref.label,
+  );
+}
 
 /** The working row while T3 Code's own compaction runs. */
 export const IDLE_COMPACTING_LABELS = {

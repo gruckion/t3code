@@ -142,6 +142,19 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             showCopyButton={row.showAssistantCopyButton}
             copyStreaming={row.assistantCopyStreaming}
           />
+        ) : !row.assistantMetaBelow && !row.message.streaming && !emptyResponse ? (
+          <div className={cn("mt-1.5 flex items-center gap-2", HOVER_REVEAL_CLASS)}>
+            <MessageCopyButton text={text} variant="ghost" />
+            {row.projectedItem ? (
+              <AssistantReplyButton message={row.message} itemId={row.projectedItem.sourceItemId} />
+            ) : null}
+            <ReadAloudButton
+              id={readAloudId}
+              text={text}
+              environmentId={ctx.activeThreadEnvironmentId}
+              windowsDrivePaths={ctx.windowsDrivePaths}
+            />
+          </div>
         ) : null}
       </div>
     </>

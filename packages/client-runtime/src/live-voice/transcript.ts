@@ -1,0 +1,81 @@
+import * as DateTime from "effect/DateTime";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+
+type VoiceMessage = {
+  readonly id: MessageId;
+  readonly role: "user" | "assistant";
+  readonly text: string;
+  readonly runId: null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly streaming: boolean;
+};
+
+// A spoken exchange is local history. Only send_to_agent can start a coding turn.
+const histories = new Map<string, readonly VoiceMessage[]>();
+const empty: readonly VoiceMessage[] = [];
+const listeners = new Set<() => void>();
+
+export function subscribeVoiceMessages(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function voiceMessages(threadKey: string) {
+  return histories.get(threadKey) ?? empty;
+}
+
+export function createVoiceTranscript(threadKey: string) {
+  function publish(messages: readonly VoiceMessage[]) {
+    histories.delete(threadKey);
+    histories.set(threadKey, messages.slice(-200));
+    if (histories.size > 32) histories.delete(histories.keys().next().value!);
+    for (const listener of listeners) listener();
+  }
+  return {
+    receive(event: unknown) {
+      if (!event || typeof event !== "object" || !("type" in event)) return;
+      const delta = event.type === "turn.delta";
+      const done = event.type === "turn.done";
+      if (!delta && !done && event.type !== "turn.created") return;
+      const turn =
+        "turn" in event && event.turn && typeof event.turn === "object" ? event.turn : null;
+      const key =
+        delta && "turn_id" in event ? event.turn_id : turn && "id" in turn ? turn.id : null;
+      if (typeof key !== "string" || !key) return;
+      const id = MessageId.make("voice:" + key);
+      const messages = voiceMessages(threadKey);
+      const previous = messages.find((m) => m.id === id);
+      if (previous && (!previous.streaming || event.type === "turn.created")) return;
+      const role = previous?.role ?? (turn && "role" in turn ? turn.role : null);
+      if (role !== "user" && role !== "assistant") return;
+      // V3 also emits *_transcript.added for each fragment. Use only the turn stream,
+      // including its initial words and authoritative final transcription.
+      const text =
+        delta && "delta" in event && typeof event.delta === "string"
+          ? (previous?.text ?? "") + event.delta
+          : turn && "transcript" in turn && typeof turn.transcript === "string"
+            ? turn.transcript
+            : (previous?.text ?? "");
+      const now = DateTime.formatIso(DateTime.nowUnsafe());
+      const next: VoiceMessage = {
+        id,
+        role,
+        text: text.trimStart(),
+        runId: null,
+        createdAt: previous?.createdAt ?? now,
+        updatedAt: now,
+        streaming: !done,
+      };
+      publish(previous ? messages.map((m) => (m === previous ? next : m)) : [...messages, next]);
+    },
+    finish() {
+      const messages = voiceMessages(threadKey);
+      if (messages.some((m) => m.streaming)) {
+        publish(messages.map((m) => (m.streaming ? { ...m, streaming: false } : m)));
+      }
+    },
+  };
+}

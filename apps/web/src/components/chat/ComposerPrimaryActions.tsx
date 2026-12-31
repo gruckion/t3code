@@ -27,7 +27,7 @@ import { formatContextWindowTokens } from "~/lib/contextWindow";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { useShortcutModifierState } from "../../shortcutModifierState";
 import { StageBackdropButtonArt, useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
-import { Button } from "../ui/button";
+import { Button, contrastButtonColors } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -46,7 +46,21 @@ interface PendingActionState {
   isComplete: boolean;
 }
 
+export function VoiceWaveIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3 10v4M9 3v18M15 7v10M21 10v4"
+        stroke="currentColor"
+        strokeWidth="2.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
 interface ComposerPrimaryActionsProps {
+  liveVoiceActive?: boolean;
+  onStartVoice?: (() => void) | undefined;
   /** Footer controls (dictation) that always sit right before the primary button. */
   children?: ReactNode;
   compact: boolean;
@@ -311,6 +325,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canSteer = true,
   alternateShortcutLabel = null,
   stopShortcutLabel = null,
+  liveVoiceActive = false,
+  onStartVoice,
   voiceInputActive = false,
   isSendBusy,
   isSendHeld = false,
@@ -486,6 +502,16 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     );
   }
 
+  // During a call, End owns the empty Send slot. Keep Send, Resume and Stop reachable.
+  if (
+    liveVoiceActive &&
+    !hasSendableContent &&
+    !canResume &&
+    !isEditingQueuedMessage &&
+    !isSendHeld &&
+    !isSendBusy
+  )
+    return children;
   const showResume = canResume && !hasSendableContent && !isEditingQueuedMessage;
 
   const compactTokens =
@@ -494,17 +520,34 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       : null;
   const compactsBeforeSend = compactTokens !== null && !keepFullHistory;
 
-  const submitLabel = showResume
-    ? gt`Resume thread`
-    : isEditingQueuedMessage
-      ? gt`Update queued message`
-      : compactsBeforeSend
-        ? gt`Compact and send`
-        : isQueuing
-          ? gt`Queue message`
-          : isRunning
-            ? gt`Steer message`
-            : gt`Submit message`;
+  const talk =
+    !liveVoiceActive &&
+    onStartVoice &&
+    !hasSendableContent &&
+    !showResume &&
+    !isRunning &&
+    !isEditingQueuedMessage &&
+    !isSendHeld &&
+    !isSendBusy &&
+    !voiceInputActive &&
+    !isPreparingWorktree &&
+    !isSendDisabled &&
+    !isEnvironmentUnavailable
+      ? onStartVoice
+      : undefined;
+  const submitLabel = talk
+    ? gt`Start live voice`
+    : showResume
+      ? gt`Resume thread`
+      : isEditingQueuedMessage
+        ? gt`Update queued message`
+        : compactsBeforeSend
+          ? gt`Compact and send`
+          : isQueuing
+            ? gt`Queue message`
+            : isRunning
+              ? gt`Steer message`
+              : gt`Submit message`;
   const submitStatus = isEnvironmentUnavailable
     ? gt`Environment disconnected`
     : isSendHeld
@@ -526,23 +569,26 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       : alternateShortcutLabel
         ? gt`Click to queue, ${{ modifier }}-click or ${{ shortcut: alternateShortcutLabel }} to steer`
         : gt`Click to queue, ${{ modifier }}-click to steer`;
-  const submitTooltip =
-    submitStatus ??
-    (compactsBeforeSend
-      ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
-      : isRunning && !isEditingQueuedMessage && canSteer
-        ? dispatchTooltip
-        : submitLabel);
+  const submitTooltip = talk
+    ? submitLabel
+    : (submitStatus ??
+      (compactsBeforeSend
+        ? gt`Summarize ${{ tokens: compactTokens }} tokens of history, then send`
+        : isRunning && !isEditingQueuedMessage && canSteer
+          ? dispatchTooltip
+          : submitLabel));
 
   const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButton = (
     <button
-      type={showResume ? "button" : "submit"}
+      type={showResume || talk ? "button" : "submit"}
       className={cn(
         "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
-        stageBackdropVariant
-          ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
-          : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
+        talk
+          ? contrastButtonColors
+          : stageBackdropVariant
+            ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
+            : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
       )}
       {...pointerFocusProps}
       ref={pointer === null ? undefined : watchModifier}
@@ -556,25 +602,28 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           return;
         }
         noteSendClick(event);
-        if (showResume) onResume?.();
+        if (talk) talk();
+        else if (showResume) onResume?.();
         else onSubmitMessage?.(event);
       }}
       disabled={
         isBusyOrHeld ||
         isSendDisabled ||
         isEnvironmentUnavailable ||
-        (!hasSendableContent && !showResume)
+        (!hasSendableContent && !showResume && !talk)
       }
       aria-label={submitStatus ?? submitLabel}
       aria-busy={isBusyOrHeld || undefined}
     >
-      {stageBackdropVariant ? (
+      {!talk && stageBackdropVariant ? (
         <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
           <StageBackdropButtonArt variant={stageBackdropVariant} />
         </span>
       ) : null}
       {isBusyOrHeld ? (
         <Spinner size="sm" aria-hidden="true" />
+      ) : talk ? (
+        <VoiceWaveIcon />
       ) : showResume ? (
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (

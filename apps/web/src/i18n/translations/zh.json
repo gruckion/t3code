@@ -35302,7 +35302,6 @@
   "b971c34c2a6001c1": "语速",
   "b406fdff78ca6204": "播放速度。",
   "06159fe223ae0433": "跳过代码块",
-  "8e581086faee8a75": "朗读正文和行内标识符，不朗读代码块。",
   "a7ed9f047a895afc": "朗读时跳过代码块",
   "c4bc14284dfb850e": "试听",
   "327315889483ee44": "使用所选语音提供方播放一段简短示例。",
@@ -39289,11 +39288,7 @@
   "6f7afa24cd7fc7c1": "会话活动",
   "2d89866d24986e47": "Mods are off: your Claude settings set disableAllHooks.",
   "2d2aec3f669466d0": "无法更新审查状态",
-  "1c8425c1dd726b0a": "File and site names",
-  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
   "9bbb4228925820fb": "Mod 小组件",
-  "fdacfa462e6fa207": "静音",
-  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
   "1dd1ec6d11de076a": "Turn on theme sound",
   "0ca3b9fdd2b079f2": "侧边栏 会话 标题 issue 键 工单 前缀 去掉 linear jira",
   "556f23b082be9a7d": "Narration base URL",
@@ -39313,7 +39308,6 @@
     ]
   ],
   "cdaf800cb6a5cd02": "Plugin status lines",
-  "7e6744d8b6db5d3b": "请在 设置 → 语音 中选择环境的语音模型。",
   "a546303645b40421": "Marketplace source",
   "ef84de1d6d09d9da": "已静音",
   "94eb1e2ca5841177": "Names and identifiers",
@@ -39336,18 +39330,15 @@
   "736b5d324bb50d80": "状态文字",
   "195328c194e426d1": "机器名称",
   "cd4556f70f1aac5e": "Read underscores and hyphens in identifiers, and the slash in repository and branch names, as spaces.",
-  "8a44863c273efcb1": "Numbers and units",
   "ac3e353b5810eb66": "Long hashes",
   "da48a0467d89cc1b": "Month names",
   "2c719ddc5fef550a": "以文字而非彩色圆点显示“完成”或“已唤醒”等状态。",
-  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "2095de010ee668a9": "File paths",
   "a7e78345a62dd090": "File patterns",
   "f98d069c2f236017": "侧边栏 一行 紧凑 小 会话 行 状态 圆点",
   "c1f57ac275e3cf3a": "Reading Claude's plugins…",
   "e29fb3ab400ef431": "Ambience",
   "55e7a616e01f8c4f": "Read the dot in names such as settings.json and github.com as dot.",
-  "ebab53aedbe5a3f0": "Month names",
   "fd529918bd5dfe3a": "侧边栏 标题 今天 昨天 周 月 年 已搞定 文件夹",
   "01bf8abbf9409627": "视图选项",
   "e109b5e284006128": "Hashes",
@@ -39359,7 +39350,6 @@
   "ac40ecf63bda42be": "Arrows",
   "a371e53b1ef3a7f0": "当会话标题以其关联 issue 的键开头时，侧边栏标题中省略该键。",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
-  "fa081cfca6657e83": "取消静音",
   "5e356fb74d331422": [
     [
       "day"
@@ -39379,7 +39369,6 @@
     ]
   ],
   "8645583332ec940f": "项目名称",
-  "70c601990cc16cdc": "实时语音需要本地转写",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
   "b8480c6dfd09d39c": "在标题中隐藏工单号",
   "a363fb2ccc63b2a6": [
@@ -39481,5 +39470,13 @@
       "v": "v"
     }
   ],
-  "ed977dccee4fdf71": "上周"
+  "ed977dccee4fdf71": "上周",
+  "547a04026e556bbb": "转写文本",
+  "7777229329a92acb": "将麦克风静音",
+  "027122edb0efe04d": "昨天",
+  "b650adefbbca480a": "取消扬声器静音",
+  "852671dd882a875b": "将扬声器静音",
+  "5dffebcef78e85e0": "上周",
+  "333462e0353dd2eb": "今天",
+  "077f9ec884e17e9e": "取消麦克风静音"
 }

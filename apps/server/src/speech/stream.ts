@@ -17,6 +17,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Socket from "effect/socket/Socket";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { runRealtimeSocket } from "./realtime.ts";
 import * as SpeechService from "./SpeechService.ts";
 
 // A recording client streams audio continuously; behind a proxy a vanished
@@ -137,7 +138,11 @@ export const speechStreamRouteLayer = Layer.unwrap(
         if (!session.success.scopes.includes(AuthOrchestrationOperateScope))
           return HttpServerResponse.empty({ status: 403 });
         const socket = yield* request.upgrade;
-        yield* runSpeechSocket(socket, speech).pipe(Effect.scoped);
+        const realtime =
+          new URL(request.url, "http://localhost").searchParams.get("mode") === "conversation";
+        yield* (realtime ? runRealtimeSocket(socket) : runSpeechSocket(socket, speech)).pipe(
+          Effect.scoped,
+        );
         return HttpServerResponse.empty();
       }),
     );

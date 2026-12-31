@@ -16,6 +16,7 @@ import {
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as Dialog from "../../components/ui/Dialog";
+import { subscribeVoiceMessages, voiceMessages } from "@t3tools/client-runtime/live-voice";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
@@ -387,7 +388,7 @@ export interface ThreadDetailScreenProps {
     onWillEnqueue?: () => void,
   ) => Promise<MessageId | null>;
   /** Queues a standalone text command, such as `/goal clear`, without touching the draft. */
-  readonly onSendCommand: (text: string) => Promise<MessageId | null>;
+  readonly onSendCommand: (text: string, queue?: boolean) => Promise<MessageId | null>;
   readonly onReconnectEnvironment: () => void;
   readonly canSwitchThreadProvider: boolean;
   readonly onRespondToApproval: ApprovalResponder;
@@ -529,8 +530,9 @@ function ThreadTimelineFeed(
     !projectedMessages?.some((message) => message.id === pendingCreationMessage.messageId)
       ? [pendingThreadCreationMessage(pendingCreationMessage)]
       : [];
+  const spoken = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
   const baseFeed = buildThreadFeed(timelineVisibleTurnItems, {
-    anchoredMessages: pendingCreation,
+    anchoredMessages: [...pendingCreation, ...spoken],
     attempts: structure?.projection.attempts,
     nodes: structure?.projection.nodes,
     cache: feedCache,
@@ -700,6 +702,10 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
+  const draftHasVoice = useSyncExternalStore(
+    subscribeVoiceMessages,
+    () => Boolean(props.draftMode) && voiceMessages(selectedThreadKey).length > 0,
+  );
   const modPromptSuggestion = useModPromptSuggestion(
     props.draftMode ? null : scopeThreadRef(props.environmentId, props.selectedThread.id),
   );
@@ -1939,7 +1945,7 @@ function ThreadDetailBody(
     <View className="flex-1" onLayout={handleScreenLayout}>
       <ThreadViewEffects threadRef={props.selectedThreadDetailRef} />
       {!usesNativeWorkspaceColumns ? <NativeLayoutObserver onChange={setScreenMetrics} /> : null}
-      {props.draftMode ? (
+      {props.draftMode && !draftHasVoice ? (
         props.draftMode.content(
           navigationHeaderHeight,
           liveKeyboardHeight + estimatedOverlayHeight + 24,
@@ -1976,7 +1982,7 @@ function ThreadDetailBody(
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
               <ColumnWidth width={columnWidth}>
                 <McpServerIconsProvider environmentId={props.environmentId}>
-                  {props.selectedThreadFeed !== undefined ? (
+                  {props.selectedThreadFeed !== undefined && !draftHasVoice ? (
                     <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />
                   ) : (
                     <ThreadTimelineFeed
@@ -2440,6 +2446,10 @@ function ThreadDetailBody(
                         onStopThread={props.onStopThread}
                         onResumeQueue={props.onResumeQueue}
                         onSendMessage={handleSendMessage}
+                        onLiveMessage={async (text) => {
+                          if (!(await props.onSendCommand(text, true)))
+                            throw new Error("Message not sent");
+                        }}
                         onShowUsageLimits={showUsageLimits}
                         canSwitchProvider={props.canSwitchThreadProvider}
                         onHeightChange={handleComposerHeightChange}

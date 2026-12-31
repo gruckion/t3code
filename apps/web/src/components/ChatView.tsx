@@ -2,6 +2,7 @@ import {
   composerRequiresModifier,
   composerShortcutEmpty,
 } from "@t3tools/client-runtime/composer-shortcut-context";
+import { subscribeVoiceMessages, voiceMessages } from "@t3tools/client-runtime/live-voice";
 import { LiveVoiceThreadSync } from "./chat/LiveVoiceThreadSync";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -197,6 +198,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { BackgroundThreadContext } from "./chat/backgroundThread";
 import { useLocation, useNavigate } from "@tanstack/react-router";
@@ -1936,6 +1938,7 @@ export default function ChatView(props: ChatViewProps) {
     blobPreviews: optimisticBlobPreviews,
     setOptimisticUserMessages: setHeldOptimisticUserMessages,
   });
+  const spoken = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(routeThreadKey));
   const anchoredTimelineMessages = feedbackSubmissions.flatMap((submission) =>
     submission.status === "interrupted"
       ? []
@@ -1954,7 +1957,7 @@ export default function ChatView(props: ChatViewProps) {
   const serverWorkNodes = useThreadNodes(workRowsRef);
   const timelineEntriesInput = {
     optimisticMessages: optimisticUserMessages,
-    anchoredMessages: anchoredTimelineMessages,
+    anchoredMessages: [...anchoredTimelineMessages, ...spoken],
     attachmentUrlById: timelineAttachmentUrlById,
     ...(serverProjection === null
       ? {}
@@ -1968,7 +1971,7 @@ export default function ChatView(props: ChatViewProps) {
     ...(serverProjection === null ? {} : { nodes: serverWorkNodes }),
     visibleTurnItems: serverTimelineRows,
   });
-  const draftTimelineEntries = optimisticUserMessages.map(
+  const draftTimelineEntries = [...optimisticUserMessages, ...spoken].map(
     (message) =>
       ({
         id: message.id,

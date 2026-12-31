@@ -16,7 +16,14 @@ import { flushSync } from "react-dom";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
-import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "../../state/server";
+import { readAloudHighlightRoot } from "../../speech/readAloudHighlight";
+import { ReadAloudButton } from "./ReadAloudButton";
+import {
+  questionReadAloud,
+  type PendingUserInputDraftAnswer,
+} from "@t3tools/client-runtime/state/pending-user-input";
 import { derivePendingUserInputProgress } from "../../pendingUserInput";
 import { CheckboxMark } from "../ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -111,6 +118,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const optionsRef = useRef<HTMLDivElement>(null);
   const questionTextId = useId();
+  const windowsDrivePaths = useAtomValue(
+    serverEnvironment.configValueAtom(threadRef.environmentId),
+    (config) => config?.environment.capabilities.windowsDrivePaths,
+  );
   const advance = useStableCallback(onAdvance);
   const [optimisticSingleSelect, setOptimisticSingleSelect] = useState<{
     questionId: string;
@@ -245,6 +256,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     return null;
   }
 
+  const speech = questionReadAloud(
+    threadRef.environmentId,
+    threadRef.threadId,
+    prompt.requestId,
+    activeQuestion,
+  );
   const promptDirection = markdownFieldsDirection(
     prompt.questions.flatMap((question) => [
       question.header,
@@ -263,79 +280,80 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         setCollapsedQuestionId(open ? null : activeQuestion.id);
       }}
     >
-      <CollapsibleTrigger
-        render={<ComposerBanner.Row render={<button type="button" />} />}
-        title={
-          isCollapsed
-            ? gt`Show the question and its options`
-            : gt`Hide the question and its options`
-        }
-        data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
-        className="px-4 py-1.5"
-      >
-        <ComposerBanner.Content>
-          <span
-            className={cn(
-              "min-w-0 text-muted-foreground",
-              isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
-            )}
-            dir={textDirection(activeQuestion.header)}
-          >
-            {activeQuestion.header}
-          </span>
-          {isCollapsed ? (
-            <>
-              <ComposerBanner.Separator />
-              <span
-                className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
-                dir={markdownProseDirection(activeQuestion.question)}
-              >
-                {activeQuestion.question}
-              </span>
-            </>
-          ) : null}
-        </ComposerBanner.Content>
-        <ComposerBanner.Actions className="gap-0">
-          {prompt.questions.length > 1 ? (
-            <ComposerBanner.Count>
-              {questionIndex + 1}/{prompt.questions.length}
-            </ComposerBanner.Count>
-          ) : null}
-          <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
-          {prompt.dismissible ? (
-            <ComposerBanner.Dismiss
-              render={<span role="button" tabIndex={0} />}
-              aria-label={gt`Dismiss question without answering`}
-              title={gt`Dismiss question without answering`}
-              disabled={isResponding}
-              data-pending-user-input-dismiss
-              onClick={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter" && event.key !== " ") return;
-                event.preventDefault();
-                event.stopPropagation();
-                onDismiss(prompt.requestId);
-              }}
-            />
-          ) : null}
-        </ComposerBanner.Actions>
-      </CollapsibleTrigger>
+      <div className="flex items-center pe-4">
+        <CollapsibleTrigger
+          render={<ComposerBanner.Row render={<button type="button" />} />}
+          title={
+            isCollapsed
+              ? gt`Show the question and its options`
+              : gt`Hide the question and its options`
+          }
+          data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
+          className="flex-1 ps-4 py-1.5"
+        >
+          <ComposerBanner.Content>
+            <span
+              className={cn(
+                "min-w-0 text-muted-foreground",
+                isCollapsed ? "max-w-1/2 truncate" : "wrap-anywhere",
+              )}
+              dir={textDirection(activeQuestion.header)}
+            >
+              {activeQuestion.header}
+            </span>
+            {isCollapsed ? (
+              <>
+                <ComposerBanner.Separator />
+                <span
+                  className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
+                  dir={markdownProseDirection(activeQuestion.question)}
+                >
+                  {activeQuestion.question}
+                </span>
+              </>
+            ) : null}
+          </ComposerBanner.Content>
+          <ComposerBanner.Actions className="gap-0">
+            {prompt.questions.length > 1 ? (
+              <ComposerBanner.Count>
+                {questionIndex + 1}/{prompt.questions.length}
+              </ComposerBanner.Count>
+            ) : null}
+            <ComposerBanner.ToggleIcon expanded={!isCollapsed} />
+          </ComposerBanner.Actions>
+        </CollapsibleTrigger>
+        <ReadAloudButton
+          id={speech.id}
+          text={speech.text}
+          environmentId={threadRef.environmentId}
+          windowsDrivePaths={windowsDrivePaths}
+        />
+        {prompt.dismissible ? (
+          <ComposerBanner.Dismiss
+            type="button"
+            aria-label={gt`Dismiss question without answering`}
+            title={gt`Dismiss question without answering`}
+            disabled={isResponding}
+            data-pending-user-input-dismiss
+            onClick={() => onDismiss(prompt.requestId)}
+          />
+        ) : null}
+      </div>
       <CollapsiblePanel>
         {/* A new question starts at the top, not at the previous question's scroll offset. */}
-        <ComposerBanner.ScrollGroup key={activeQuestion.id}>
+        <ComposerBanner.ScrollGroup key={activeQuestion.id} ref={readAloudHighlightRoot(speech.id)}>
           {/* The options get their room first. A longer question shrinks to this height, at most half of the group, and scrolls; `basis-[content]` keeps a shorter one at its own. */}
           <div className="flex h-[min(5rem,20dvh)] shrink-999 basis-[content] flex-col">
             <ComposerBanner.Scroll className="flex flex-col">
               <ComposerBanner.Body
                 id={questionTextId}
+                data-speech-start={0}
+                data-speech-end={activeQuestion.question.length}
                 className="ps-6 pe-4 wrap-anywhere sm:ps-5.5"
               >
                 <ChatMarkdown
                   text={activeQuestion.question}
+                  speechOffsets
                   cwd={cwd}
                   threadRef={threadRef}
                   lineBreaks
@@ -354,6 +372,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 className="-ms-2 mt-1.5 sm:-ms-1.5"
               >
                 {activeQuestion.options.map((option, index) => {
+                  const range = speech.options[index];
                   const optionValue = option.value ?? option.label;
                   const isOptimisticallySelected =
                     optimisticSingleSelect?.questionId === activeQuestion.id &&
@@ -378,13 +397,20 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         )}
                       </span>
                       <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                        <span className="text-sm font-medium" dir={textDirection(option.label)}>
+                        <span
+                          data-speech-start={range?.label.start}
+                          data-speech-end={range?.label.end}
+                          className="text-sm font-medium"
+                          dir={textDirection(option.label)}
+                        >
                           {option.label}
                         </span>
                         {option.description && option.description !== option.label ? (
                           <span
                             className="text-secondary-label text-2xs"
                             dir={textDirection(option.description)}
+                            data-speech-start={range?.description?.start}
+                            data-speech-end={range?.description?.end}
                           >
                             {option.description}
                           </span>
@@ -413,13 +439,20 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                         {content}
                       </button>
                       {option.preview ? (
-                        <ChatMarkdown
-                          text={option.preview}
-                          cwd={cwd}
-                          threadRef={threadRef}
-                          lineBreaks
-                          className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
-                        />
+                        <div
+                          data-speech-base={range?.preview?.start}
+                          data-speech-start={0}
+                          data-speech-end={option.preview.length}
+                        >
+                          <ChatMarkdown
+                            speechOffsets
+                            text={option.preview}
+                            cwd={cwd}
+                            threadRef={threadRef}
+                            lineBreaks
+                            className="ps-9 pe-2 pb-1.5 text-xs text-foreground/70 sm:ps-8"
+                          />
+                        </div>
                       ) : null}
                     </div>
                   );

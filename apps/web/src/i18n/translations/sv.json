@@ -38833,7 +38833,6 @@
   "b971c34c2a6001c1": "Hastighet",
   "b406fdff78ca6204": "Uppspelningshastighet.",
   "06159fe223ae0433": "Hoppa över kodblock",
-  "8e581086faee8a75": "Läser upp text och inbäddade identifierare utan att läsa upp kodblock.",
   "a7ed9f047a895afc": "Hoppa över kodblock vid uppläsning",
   "c4bc14284dfb850e": "Förhandsvisning",
   "327315889483ee44": "Spelar upp ett kort exempel med den valda talleverantören.",
@@ -43131,9 +43130,7 @@
       "min"
     ]
   ],
-  "ebab53aedbe5a3f0": "Month names",
   "d06628033e8cf69c": "The key for the narration model.",
-  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
   "f8765cdd9f8029e7": "Read the slashes in file paths as spaces.",
   "fd8c7c8efccc6d9f": "Nothing to show yet",
   "4ebb0015542b3d8d": "Liveröst stoppad",
@@ -43204,7 +43201,6 @@
       }
     ]
   ],
-  "1c8425c1dd726b0a": "File and site names",
   "cf1e61138f3031d0": [
     "Options for ",
     {
@@ -43215,7 +43211,6 @@
   "bd1b7dcaebc94718": "Links",
   "0ca3b9fdd2b079f2": "sidofält tråd titel ärende nyckel prefix ta bort linear jira",
   "e3e5252e7cc797b6": "sidofält kompakt ärende nyckel nummer ticket linear jira",
-  "7e6744d8b6db5d3b": "Välj en miljös talmodell i Inställningar → Röst.",
   "b559fb880cc29cc3": "Leave it empty to use OpenAI.",
   "cb274898a9dd146a": "more plugin status lines",
   "b7672f67121b4d1b": "Turn off theme sound",
@@ -43249,7 +43244,6 @@
     "."
   ],
   "b4c5fc727003aa4b": "Theme sound options",
-  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "94b29e3b4cdb6de9": "Narration model",
   "afaf5d1cdbbb7e0e": "Förbereder modellen för live-röst…",
   "556f23b082be9a7d": "Narration base URL",
@@ -43258,7 +43252,6 @@
   "2bed5ffe26275ba6": "Redigerare: starta eller stoppa liveröst",
   "a371e53b1ef3a7f0": "När en trådtitel börjar med nyckeln för ett länkat ärende utelämnas nyckeln i titeln i sidofältet.",
   "4ee0159d5c590771": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
-  "fa081cfca6657e83": "Slå på ljud",
   "01bf8abbf9409627": "Visningsalternativ",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
   "b99a29f5b17c2379": "Mods",
@@ -43293,7 +43286,6 @@
   "b848773fd942cc02": "Install",
   "9bbb4228925820fb": "Mod-widgetar",
   "22d0e8695940086f": "Visar ett länkat ärende med dess nummer, till exempel #5890 för SOL-5890.",
-  "70c601990cc16cdc": "Liveröst kräver lokal transkribering",
   "7db402784658e936": "Enter a number",
   "cdaf800cb6a5cd02": "Plugin status lines",
   "974b11c1e26e20b5": "Flytta till Under granskning",
@@ -43307,8 +43299,6 @@
   "2605d384147be663": "Gruppera efter datum",
   "ad67c2355f8baec8": "Migration files",
   "1b17d1b2a492b51f": "Rensa",
-  "fdacfa462e6fa207": "Stäng av ljud",
-  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
   "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
   "a04d53da659d95c4": "Read arrows such as → and -> as words, and ranges such as main..HEAD as main to HEAD.",
   "53d278ddbf5548ea": "Read symbols such as >= and != as words.",
@@ -43337,5 +43327,12 @@
   "6568de29b404428c": "Visar ett rutnät över de senaste 13 veckorna ovanför trådarna i sidofältet, en ruta per dag. Klicka på en dag för att bara lista dess trådar.",
   "73f3511661c97bb6": "Aktivitetskarta",
   "2c719ddc5fef550a": "Visar en status som Klar eller Väckt som text i stället för en färgad prick.",
-  "8a44863c273efcb1": "Numbers and units"
+  "547a04026e556bbb": "Transkript",
+  "7777229329a92acb": "Stäng av mikrofonen",
+  "b650adefbbca480a": "Slå på högtalaren",
+  "077f9ec884e17e9e": "Slå på mikrofonen",
+  "027122edb0efe04d": "I går",
+  "5dffebcef78e85e0": "Förra veckan",
+  "333462e0353dd2eb": "I dag",
+  "852671dd882a875b": "Stäng av högtalaren"
 }

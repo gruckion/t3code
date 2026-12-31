@@ -28492,8 +28492,6 @@
       }
     ]
   ],
-  "ca6c28c7b2cbbce5": "Rensa",
-  "57a555ea9bc0e028": "Idag",
   "1a0a88adffb2d796": "Kunde inte uppdatera granskningen",
   "88c19bf6bc028943": [
     [
@@ -28523,7 +28521,6 @@
   "20f2f6bf5c95da65": "Mod status",
   "da2d76003ad10b3a": "Dölj ärende i titeln",
   "5d861a7e9e57cdbd": "Visning",
-  "40136df83a0f869d": "Live-röst behöver en miljös talmodell. Välj en under Inställningar → Röst.",
   "04e12c095de320ac": "kompakt",
   "4e6f7b8a383477e2": "Fäller ihop trådarna under granskning.",
   "333462e0353dd2eb": "Idag",
@@ -28571,7 +28568,6 @@
       "plugin"
     ]
   ],
-  "f1eb843a33b539c9": "Rensa dagfilter",
   "73f3511661c97bb6": "Aktivitetskarta",
   "cc68969039502339": "värmekarta",
   "4769c235c76735d8": "No panes open",
@@ -28614,5 +28610,8 @@
   "c662b3cfe97094fa": "Close pane",
   "077f9ec884e17e9e": "Slå på mikrofonen",
   "f78565db1bae9fbb": "Gruppera efter datum",
-  "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show."
+  "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
+  "547a04026e556bbb": "Transkript",
+  "4fd2650e76e97386": "Transkriberar",
+  "dfbb301a7642e809": "Anslutningen till miljön bröts"
 }

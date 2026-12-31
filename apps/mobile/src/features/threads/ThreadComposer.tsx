@@ -165,6 +165,7 @@ import { useComposerExpandedSheet } from "./use-composer-expanded-sheet";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
+import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
 import { LiveVoiceBar } from "../live-voice/LiveVoiceBar";
 import { LiveVoiceThreadSync } from "../live-voice/LiveVoiceThreadSync";
 import {
@@ -253,6 +254,7 @@ export interface ThreadComposerProps {
   ) => Promise<MessageId | null>;
   readonly onShowUsageLimits: (report: UsageLimitsReport | null) => void;
   /** Sends what the user said in Live voice, queued behind a running turn. */
+  readonly onLiveMessage?: (text: string) => Promise<void>;
   readonly canSwitchProvider: boolean;
   readonly onHeightChange?: (height: number) => void;
   readonly onEditorFocusChange?: (focused: boolean) => void;
@@ -557,9 +559,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       usageLimitsOffered && draftAttachments.length === 0 ? openUsageLimits : undefined,
     onOpenModelPicker: () => leaveComposer(settingsSheetPresentation.open),
     onOpenWrapped: () =>
-      leaveComposer(() =>
-        (navigation as { navigate: (name: string) => void }).navigate("Wrapped"),
-      ),
+      leaveComposer(() => (navigation as { navigate: (name: string) => void }).navigate("Wrapped")),
     modelOptions: mentionModelOptions,
     modelProviders: props.serverConfig?.providers,
     ...(props.onFreshSession === undefined ? {} : { onFreshSession: props.onFreshSession }),
@@ -703,6 +703,20 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const editorPlaceholder = offeredPromptSuggestion ?? props.placeholder;
   const editorPlaceholderHint = offeredPromptSuggestion === null ? undefined : gt`Space to use`;
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
+  const live = useThreadLiveVoice({
+    thread: liveVoiceThreadRef,
+    enabled: props.canOperateThread && !props.hidden && !isEditorLocked,
+    running: props.activeThreadBusy,
+    send: async (text) => {
+      if (props.isDraft) {
+        props.onChangeDraftMessage(text);
+        if (!(await props.onSendMessage())) throw new Error("Task not started");
+        return;
+      }
+      if (!props.onLiveMessage) throw new Error("No active thread");
+      await props.onLiveMessage(text);
+    },
+  });
   const showsCommandMenu =
     !isEditorLocked &&
     composerMenu.trigger !== null &&
@@ -777,6 +791,28 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     sendBlockedReason === null &&
     !modelUnavailable;
   const canSend = canSendAfterDictation && hasContent && !isSubmissionLocked;
+  const talk =
+    live.available &&
+    !hasContent &&
+    !props.activeThreadBusy &&
+    !dictationOwnsSend &&
+    !showDictationLevel &&
+    !showStopAction &&
+    !showResumeAction &&
+    canSendAfterDictation &&
+    !pendingNativeImageCount &&
+    !pendingPastedTextAttachmentCount &&
+    props.connectionState === "connected" &&
+    !queuedEdit &&
+    !isSubmissionLocked;
+  const talkButton = (
+    <ComposerActionButton
+      size={usesLargeControls ? "large" : "regular"}
+      accessibilityLabel={gt`Start Live voice`}
+      icon="waveform"
+      onPress={live.toggle}
+    />
+  );
   const canTapSend = isRecordingDictation
     ? canSendAfterDictation && pendingNativeImageCount === 0 && !voiceInput.sendPending
     : canSend;
@@ -1499,6 +1535,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                     disabled={!props.canOperateThread || resumingQueue}
                     onPress={() => void handleResumeQueue()}
                   />
+                ) : talk ? (
+                  talkButton
                 ) : (
                   <SendActionButton
                     size={usesLargeControls ? "large" : "regular"}
@@ -1561,13 +1599,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
               {attachmentButton}
               <View className="flex-1" />
               {dictationButton}
-              <SendActionButton
-                size={usesLargeControls ? "large" : "regular"}
-                accessibilityLabel={sendBlockedReason ?? sendLabel}
-                presentation={sendPresentation}
-                disabled={!canTapSend}
-                onSend={submitFromSheet}
-              />
+              {talk ? (
+                talkButton
+              ) : (
+                <SendActionButton
+                  size={usesLargeControls ? "large" : "regular"}
+                  accessibilityLabel={sendBlockedReason ?? sendLabel}
+                  presentation={sendPresentation}
+                  disabled={!canTapSend}
+                  onSend={submitFromSheet}
+                />
+              )}
             </>
           }
         >

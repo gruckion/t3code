@@ -1,0 +1,173 @@
+// oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
+import { createVoiceTranscript } from "./transcript.ts";
+import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
+
+type Peer = {
+  offer: string;
+  answer: (sdp: string) => Promise<void>;
+  mute: (muted: boolean) => void;
+  close: () => void;
+};
+
+export type VoiceEvents = {
+  connected: () => void;
+  disconnected: () => void;
+  data: (data: unknown) => void;
+};
+
+export function createRealtimeSession(input: {
+  threadKey: string;
+  connect: (events: VoiceEvents, signal: AbortSignal) => Promise<Peer>;
+  url: () => Promise<string>;
+  send: (text: string) => Promise<void>;
+  level?: (level: number) => void;
+}): LiveVoiceSession {
+  const transcript = createVoiceTranscript(input.threadKey);
+  let snapshot: LiveVoiceSnapshot = {
+    state: "off",
+    muted: false,
+    transcript: { committed: "", tentative: "" },
+    error: null,
+    interrupted: new Map(),
+  };
+  const listeners = new Set<() => void>();
+  const owner = new AbortController();
+  const { signal } = owner;
+  let thread: LiveVoiceThread = { running: false, replies: [] };
+  let peer: Peer | undefined;
+  let socket: WebSocket | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  const publish = (change: Partial<LiveVoiceSnapshot>) => {
+    snapshot = { ...snapshot, ...change };
+    for (const listener of listeners) listener();
+  };
+  const stop = (error: string | null = null) => {
+    if (signal.aborted) return;
+    owner.abort();
+    transcript.finish();
+    clearTimeout(timeout);
+    clearTimeout(silence);
+    clearInterval(heartbeat);
+    socket?.close();
+    peer?.close();
+    input.level?.(0);
+    publish({ state: "off", muted: false, error });
+  };
+  const disconnect = () => stop("Voice disconnected. Start another conversation to reconnect.");
+  const events: VoiceEvents = {
+    connected() {
+      if (signal.aborted) return;
+      clearTimeout(timeout);
+      publish({ state: "listening" });
+    },
+    disconnected: disconnect,
+    data(data) {
+      if (signal.aborted || typeof data !== "string") return;
+      let event;
+      try {
+        event = JSON.parse(data);
+      } catch {
+        return;
+      }
+      transcript.receive(event);
+      if (event?.type === "session.started") events.connected();
+      if (event?.type === "output_transcript.added" || event?.type === "input_transcript.added") {
+        const speaking = event.type === "output_transcript.added";
+        input.level?.(snapshot.muted ? 0 : 0.65);
+        if (!snapshot.muted) publish({ state: speaking ? "speaking" : "listening" });
+        clearTimeout(silence);
+        silence = setTimeout(() => {
+          input.level?.(0);
+          if (!signal.aborted) publish({ state: "listening" });
+        }, 950);
+      }
+    },
+  };
+  const received = new Set<string>();
+  async function receive(data: string) {
+    if (signal.aborted) return;
+    const msg = JSON.parse(data);
+    if (msg.type === "error") return stop(String(msg.message));
+    if (msg.type === "answer") return peer?.answer(msg.sdp);
+    if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
+    received.add(msg.callId);
+    let ok = false;
+    let text = "Unsupported request.";
+    if (msg.tool === "current_thread") {
+      ok = true;
+      text = JSON.stringify({
+        running: thread.running,
+        latestReply: thread.replies.at(-1)?.markdown.slice(-6000),
+      });
+    } else if (
+      msg.tool === "send_to_agent" &&
+      typeof msg.message === "string" &&
+      msg.message.trim() &&
+      msg.message.length <= 8000
+    ) {
+      try {
+        await input.send(msg.message);
+        text = "Message sent to the coding agent. Work may still be in progress.";
+        ok = true;
+      } catch {
+        text = "Message was not sent. Ask the user to check the thread.";
+      }
+    }
+    if (!signal.aborted)
+      socket?.send(JSON.stringify({ type: "result", callId: msg.callId, ok, text }));
+  }
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async start(initial) {
+      thread = initial;
+      publish({ state: "preparing" });
+      timeout = setTimeout(() => stop("Voice connection timed out."), 30000);
+      try {
+        const connection = await input.connect(events, signal);
+        if (signal.aborted) {
+          connection.close();
+          return;
+        }
+        peer = connection;
+        peer.mute(snapshot.muted);
+        const url = new URL(await input.url());
+        if (signal.aborted) return;
+        url.searchParams.set("mode", "conversation");
+        const ws = new WebSocket(url.toString());
+        socket = ws;
+        ws.onopen = () => {
+          if (signal.aborted) {
+            ws.close();
+            return;
+          }
+          ws.send(JSON.stringify({ type: "offer", sdp: connection.offer }));
+          heartbeat = setInterval(() => {
+            if (ws.readyState === 1) ws.send('{"type":"ping"}');
+          }, 10000);
+        };
+        ws.onmessage = (e) => {
+          void receive(e.data).catch(disconnect);
+        };
+        ws.onerror = ws.onclose = disconnect;
+      } catch (e) {
+        stop(e instanceof Error ? e.message : "Could not start voice.");
+      }
+    },
+    stop: () => stop(),
+    setMuted(muted) {
+      peer?.mute(muted);
+      publish({ muted, state: snapshot.state === "preparing" ? "preparing" : "listening" });
+    },
+    updateThread(next) {
+      thread = next;
+    },
+  };
+}
