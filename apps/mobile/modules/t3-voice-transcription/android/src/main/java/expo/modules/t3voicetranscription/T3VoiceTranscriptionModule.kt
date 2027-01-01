@@ -5,6 +5,7 @@ import android.media.AudioManager
 import android.os.Build
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.modules.ModuleDefinitionBuilder
@@ -26,6 +27,7 @@ class T3VoiceTranscriptionModule : Module() {
   private val lock = Any()
   private var operation: Pair<Int, Job>? = null
   private val recorders = ConcurrentHashMap<String, LiveVoiceRecorder>()
+  private var call: LiveVoiceCallService.Call? = null
   private var callAudio: LiveVoiceAudio? = null
   private var live: LivePcmStream? = null
 
@@ -34,7 +36,20 @@ class T3VoiceTranscriptionModule : Module() {
 
     defineDecodeRecording()
 
-    Events("onLivePcm", "onLivePcmError")
+    Events("onLivePcm", "onLivePcmError", "onLiveVoiceCallEnded")
+
+    AsyncFunction("startLiveVoiceCall") { id: String ->
+      val context = requireNotNull(appContext.reactContext).applicationContext
+      call = LiveVoiceCallService.Call(context, id) {
+        sendEvent("onLiveVoiceCallEnded", mapOf("id" to id))
+      }.also { it.start() }
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("endLiveVoiceCall") { id: String ->
+      if (call?.id != id) return@AsyncFunction
+      call?.end()
+      call = null
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("setLiveVoiceAudio").Coroutine<Unit> { enabled: Boolean ->
       withContext(Dispatchers.Main.immediate) {
@@ -148,7 +163,10 @@ class T3VoiceTranscriptionModule : Module() {
     }
 
     OnDestroy {
-      android.os.Handler(android.os.Looper.getMainLooper()).post { callAudio?.stop() }
+      android.os.Handler(android.os.Looper.getMainLooper()).post {
+        call?.end()
+        callAudio?.stop()
+      }
       synchronized(lock) { live?.stop() }
       recorders.values.toList().forEach { it.sharedObjectDidRelease() }
       scope.cancel()
