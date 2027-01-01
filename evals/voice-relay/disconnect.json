@@ -1,0 +1,72 @@
+[
+  {
+    "id": "lookup-before-tool",
+    "source": "Request of 1 January 2027: work started by voice must finish when the caller hangs up",
+    "say": "Please look up the latest stable version of Python on python.org and tell me its release date.",
+    "hangUp": "working",
+    "sends": 0,
+    "finding": "3\\.\\d+",
+    "spoken": "\\b(3|three)\\b",
+    "later": "What did you find out about Python?",
+    "recall": true,
+    "notSpoken": "(don|can|couldn|didn)(’|')t (see|have|find)"
+  },
+  {
+    "id": "private-callback-before-tool",
+    "source": "Request of 1 January 2027: the caller hangs up before the private assistant schedules its callback",
+    "say": "Please look up the latest stable version of Python on python.org, and call me back with its release date.",
+    "hangUp": "working",
+    "sends": 0,
+    "callback": "3\\.\\d+",
+    "spoken": "\\b(3|three)\\b"
+  },
+  {
+    "id": "private-callback-after-schedule",
+    "source": "Control for private-callback-before-tool. The call drops after the callback is scheduled",
+    "say": "Please look up the latest stable version of Python on python.org, and call me back with its release date.",
+    "hangUp": "scheduled",
+    "sends": 0,
+    "callback": "3\\.\\d+",
+    "spoken": "\\b(3|three)\\b"
+  },
+  {
+    "id": "handoff-before-tool",
+    "source": "Request of 1 January 2027: the caller hangs up before the message reaches the main thread",
+    "say": "Ask the main thread to give the voice panel an opaque background and call me back when it's done.",
+    "hangUp": "working",
+    "sends": 1,
+    "agentReply": "The voice panel now has a solid teal background.",
+    "callback": "teal",
+    "spoken": "\\bteal\\b"
+  },
+  {
+    "id": "handoff-in-flight",
+    "source": "Race in the server send of 1 January 2027: the client sent the message but the call dropped before its receipt",
+    "say": "Ask the main thread to give the voice panel an opaque background and call me back when it's done.",
+    "hangUp": "sending",
+    "sends": 1,
+    "agentReply": "The voice panel now has a solid teal background.",
+    "callback": "teal",
+    "spoken": "\\bteal\\b"
+  },
+  {
+    "id": "handoff-callback-after-receipt",
+    "source": "Request of 1 January 2027: an accepted handoff must finish and call back with the real result",
+    "say": "Ask the main thread to give the voice panel an opaque background and call me back when it's done.",
+    "hangUp": "receipt",
+    "sends": 1,
+    "agentReply": "The voice panel now has a solid teal background.",
+    "callback": "teal",
+    "spoken": "\\bteal\\b"
+  },
+  {
+    "id": "handoff-status-after-receipt",
+    "source": "Request of 1 January 2027: a later call must give the result, not only say that the message was accepted",
+    "say": "Ask the main thread to give the voice panel an opaque background.",
+    "hangUp": "receipt",
+    "sends": 1,
+    "agentReply": "The voice panel now has a solid teal background.",
+    "later": "What did the main thread do about my last request?",
+    "spoken": "\\bteal\\b"
+  }
+]

@@ -23,6 +23,19 @@ Use a fresh output directory. For each sample, listen to `<case>-<sample>.wav` a
 
 `failures` checks the host events. `audioReview` checks the recorded caller against the prompt and the recorded reply against the case, using the actual tool trace for actions. Both must be empty to count as passed. Listen to any discrepancy before attributing it to Live Voice. Recognition errors can change words. The checks are patterns, and speech can say the wrong thing in words they do not list.
 
+## Hang up before the work finishes
+
+`disconnect.py` starts work by voice, closes the call at a fixed point, then checks that the work completes and that a second call speaks the result.
+
+```sh
+uv run voice-relay/disconnect.py --out /tmp/disconnect --samples 3
+uv run voice-relay/disconnect.py --out /tmp/disconnect-one --case handoff-before-tool
+```
+
+Cases are in `disconnect.json`. `hangUp` is `working` (the private assistant started, no tool yet), `scheduled` (its callback is saved), `sending` (the client sent the message but its receipt is lost) or `receipt` (the main thread accepted the message). `timeline` in `results.json` gives seconds from dialling for acceptance, hang-up, completion and the spoken answer, so an accepted message never counts as a delivered result. `serverSend` is a message the server dispatched after the hang-up. `workerGone` means the host's Codex process exited. The probe waits for that, so it also catches a second send or a leaked process. `hostSource` records which host code ran. `spoken` is when the model's transcript arrived, not when the audio played. The pass check uses the TinyASR text of the second call.
+
+The callback store, voice history and server sender are the shipped ones, with state in a temporary directory. The orchestrator, its delivery lookup, the coding agent and the phone are stand-ins: the agent replies after 8 seconds and the probe claims the callback. Message dispatch by the client, access checks after hang-up, the server's run tracking and push delivery are not covered.
+
 ## Add a case
 
 Add it to `cases.json`. `history` is the call so far and `say` is the spoken line. `thread` is the text `current_thread` returns when automatic readouts are unavailable. Use `replies` instead to run the case with the readout tool. `sends` is the expected number of messages. `message` and `spoken` list patterns that must appear, `notMessage` and `notSpoken` list patterns that must not. `quotes` must be spoken word for word, in order. Set `reportsReceipt` on a handoff case to require the private assistant's own answer after the receipt. The voice model hears only that answer, and an empty one is where false delivery failures start.
