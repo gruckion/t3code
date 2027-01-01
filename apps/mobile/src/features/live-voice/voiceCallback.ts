@@ -72,7 +72,14 @@ function callbackUpdate(projection: Projection) {
     )
   )
     return null;
-  if (run.status === "failed") return { key: run.id, content: "", ordinal: run.ordinal };
+  if (run.status === "failed")
+    return {
+      key: run.id,
+      summary: "",
+      updatedAt: null,
+      ordinal: run.ordinal,
+      reason: "The task failed.",
+    };
   if (run.status !== "completed" && run.status !== "waiting" && run.status !== "running")
     return null;
 
@@ -88,7 +95,13 @@ function callbackUpdate(projection: Projection) {
       continue;
     // Live approvals and questions pause the provider while its run still says running.
     if (run.status === "running" && item.status !== "waiting") return null;
-    const update = { key: item.id, ordinal: run.ordinal, content: String(item.updatedAt) };
+    const update = {
+      key: item.id,
+      ordinal: run.ordinal,
+      updatedAt: item.updatedAt,
+      summary: "",
+      reason: "This thread needs your review.",
+    };
     switch (item.type) {
       case "approval_request":
       case "user_input_request":
@@ -115,7 +128,7 @@ function callbackUpdate(projection: Projection) {
           item.markdown.trim() &&
           plans.some((plan) => plan.id === item.planId && plan.status === "active")
         )
-          return { ...update, content: item.markdown };
+          return { ...update, summary: item.markdown };
         break;
       case "assistant_message":
         if (item.streaming) return null;
@@ -127,7 +140,7 @@ function callbackUpdate(projection: Projection) {
           (!item.phase || item.phase === "final_answer") &&
           item.text.trim()
         )
-          return { ...update, content: item.text };
+          return { ...update, summary: item.text, reason: "New reply" };
         break;
     }
   }
@@ -163,6 +176,13 @@ export function watchVoiceCallback(
     clear,
     get pending() {
       return (watching && timed) || (incoming !== undefined && !answered);
+    },
+    get answeredContext() {
+      if (!answered || !candidate) return;
+      return {
+        reason: candidate.reason,
+        summary: candidate.summary,
+      };
     },
     get answeredId() {
       return answered ? incoming : undefined;
@@ -273,7 +293,12 @@ export function watchVoiceCallback(
       update && baseline && update.ordinal >= baseline.ordinal && !baseline.seen.has(update.key)
         ? update
         : null;
-    if (candidate?.key === next?.key && candidate?.content === next?.content) return;
+    if (
+      candidate?.key === next?.key &&
+      candidate?.updatedAt === next?.updatedAt &&
+      candidate?.summary === next?.summary
+    )
+      return;
     clearTimeout(timer);
     candidate = next;
     if (candidate) timer = setTimeout(() => void ring(), 5000);

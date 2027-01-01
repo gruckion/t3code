@@ -186,9 +186,10 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       mute: (muted) => session.setMuted(muted),
     });
   };
+  const callbackContext = input.serverCall?.context ?? callback?.watch.answeredContext;
   const session = createRealtimeSession({
     ...(input.callback && { callback: true }),
-    ...(input.serverCall && { callbackContext: input.serverCall.context }),
+    ...(callbackContext && { callbackContext }),
     ...(callbackHost === input.environmentId && {
       transferFrom: "iphone",
       onCallbackScheduled() {

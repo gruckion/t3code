@@ -602,7 +602,7 @@ it("reads the original from the bound thread via the realtime bridge without for
   expect(emit).not.toHaveBeenCalled();
 });
 
-it("announces a callback update only after the client has answered and is listening, exactly once", async () => {
+it("greets a context-free callback once without replaying the previous thread answer", async () => {
   vi.useFakeTimers();
   const reply = { id: "answer", text: "The phone build passed verification." };
   const { host, stdout, writes } = startHost(true, undefined, {
@@ -636,8 +636,9 @@ it("announces a callback update only after the client has answered and is listen
   expect(updates()[0]?.params).toMatchObject({
     threadId: "thread",
     role: "developer",
-    text: expect.stringContaining(reply.text),
+    text: expect.stringContaining("greeting"),
   });
+  expect(JSON.stringify(updates())).not.toContain(reply.text);
 });
 
 it.each([

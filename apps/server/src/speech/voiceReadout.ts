@@ -83,9 +83,9 @@ export function voiceReadout() {
     const item = pending[0];
     if (!current || !item) return;
     const offset = confirmedPrefix(current.text, text);
-    // A user transcript can arrive before the readout it overlapped. Only a full,
-    // uninterrupted match can clear that provisional pause without a resume request.
-    if (!interrupted && (!offset || (paused && offset < current.text.length))) return;
+    // An earlier turn can finish after we request a readout. A shared opening is
+    // only a resume point for interrupted speech, never a reason to replay the tail.
+    if (!interrupted && offset < current.text.length) return;
     if (offset === item.text.length) pending.shift();
     else pending[0] = { id: item.id, text: item.text.slice(offset) };
     current = undefined;

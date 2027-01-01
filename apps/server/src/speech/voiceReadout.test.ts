@@ -23,6 +23,16 @@ it("reads the ordered original messages, never advancing on a paraphrase or gues
   expect(reader.current).toBeUndefined();
 });
 
+it("does not queue a second read when overlapping speech shares only the opening words", () => {
+  const reader = voiceReadout();
+  const reply = { id: "a", text: "The page was opened in your browser." };
+  reader.read([reply]);
+  expect(reader.spoken("The page is ready.", false, "earlier")).toBeUndefined();
+  expect(reader.current).toEqual(reply);
+  expect(reader.spoken(reply.text, false, "readout")).toBeUndefined();
+  expect(reader.current).toBeUndefined();
+});
+
 it("notifies once for a requested plan, even when a streaming item becomes an approval wait while busy", () => {
   const reader = voiceReadout();
   const draft = { ...plan, text: "Working", streaming: true };

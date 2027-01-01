@@ -102,6 +102,7 @@ function phone(
     clear: watch.clear,
     pending: () => watch.pending,
     answeredId: () => watch.answeredId,
+    context: () => watch.answeredContext,
     onError,
     report,
     send: (thread: EnvironmentThread | null) => update?.(thread),
@@ -156,6 +157,20 @@ it("rings once five seconds after hang-up when requested, even if a reply arrive
   call.send(snapshot("failed"));
   vi.advanceTimersByTime(5000);
   expect(call.show).toHaveBeenCalledOnce();
+});
+
+it("binds the readout to the reply that rang, never to an earlier answer on a timer", () => {
+  const call = phone();
+  call.send(snapshot("completed", { text: "The build passed." }));
+  vi.advanceTimersByTime(5000);
+  expect(call.context()).toBeUndefined();
+  call.event("answer");
+  expect(call.context()?.summary).toBe("The build passed.");
+  call.clear();
+  const timer = phone(snapshot("completed", { text: "Earlier result." }), { requested: true });
+  vi.advanceTimersByTime(5000);
+  timer.event("answer");
+  expect(timer.context()).toBeUndefined();
 });
 
 it("keeps an explicit request across composer cleanup until CallKit ends it", async () => {
