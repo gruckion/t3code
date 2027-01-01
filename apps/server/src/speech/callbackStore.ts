@@ -47,7 +47,15 @@ type Callback = {
   requests: { key: string; action: CallbackCommand["action"] }[];
   deviceId: string | null;
   transferTo?: string;
+  /** Scheduled by voice on this Mac, so the Mac is offered the call before any phone. */
+  prefers?: "mac";
+  /** The Mac could not present the call. */
+  macDeclined?: true;
 };
+
+/** Owner of calls claimed for the Mac. Phone keys are JSON arrays, so they never match it. */
+const MAC = "mac";
+const macHold = 15_000;
 
 const day = 86_400_000;
 const deliveryWindow = 10 * 60_000;
@@ -198,7 +206,35 @@ function openStore(path: string) {
     return phone && Date.now() - phone.seen < 8000 ? phone : undefined;
   }
 
+  // Kept in memory like the phone's, so a stopped receiver holds no call back for long.
+  let macSeen = 0;
+  function offeredTo(call: Callback, deviceId: string | undefined, now: number) {
+    if (call.status !== "ready") return false;
+    if (deviceId === MAC) return call.prefers === "mac";
+    if (call.transferTo) return call.transferTo === deviceId;
+    return (
+      call.prefers !== "mac" ||
+      call.macDeclined === true ||
+      now - macSeen >= 5000 ||
+      now - (call.dueAt ?? 0) >= macHold
+    );
+  }
+
   return {
+    noteMac() {
+      macSeen = Date.now();
+    },
+    /** Returns calls the Mac claimed but nobody answered, so a phone can take them. */
+    releaseMac() {
+      const now = refresh();
+      save(
+        calls.map((call) =>
+          call.deviceId === MAC && (call.status === "claimed" || call.status === "ringing")
+            ? { ...call, status: "ready", deviceId: null, macDeclined: true, updatedAt: now }
+            : call,
+        ),
+      );
+    },
     notePhone(session: string, key: string) {
       phone = { session, key, seen: Date.now() };
     },
@@ -234,7 +270,7 @@ function openStore(path: string) {
         return true;
       };
     },
-    command(threadId: string, input: CallbackCommand, runId?: string): unknown {
+    command(threadId: string, input: CallbackCommand, runId?: string, prefers?: "mac"): unknown {
       text(threadId);
       const now = refresh();
       const { action, id, requestId } = input;
@@ -313,6 +349,7 @@ function openStore(path: string) {
           requests: old?.requests ?? [],
           deviceId: null,
           ...(old?.transferTo && { transferTo: old.transferTo }),
+          ...((old ? old.prefers : prefers) && { prefers: "mac" as const }),
         };
         const duplicate = scoped.find(
           (call) =>
@@ -396,23 +433,13 @@ function openStore(path: string) {
       return call && delivery.some((stage) => stage === call.status) ? context(call) : undefined;
     },
     due(deviceId?: string) {
-      refresh();
-      return calls
-        .filter(
-          (call) => call.status === "ready" && (!call.transferTo || call.transferTo === deviceId),
-        )
-        .map(context);
+      const now = refresh();
+      return calls.filter((call) => offeredTo(call, deviceId, now)).map(context);
     },
     claim(id: string, deviceId: string): boolean {
       const now = refresh();
       const call = calls.find((item) => item.id === id);
-      if (
-        !call ||
-        call.status !== "ready" ||
-        !deviceId.trim() ||
-        (call.transferTo && call.transferTo !== deviceId)
-      )
-        return false;
+      if (!call || !deviceId.trim() || !offeredTo(call, deviceId, now)) return false;
       save(
         calls.map((item) =>
           item === call

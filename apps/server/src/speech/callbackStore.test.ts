@@ -385,3 +385,66 @@ it("never guesses a private callback across turns, conflicting ids or ambiguous 
   await expect(voice.run(trigger, "ambiguous", "turn")).rejects.toThrow();
   expect(store.due()).toEqual([]);
 });
+
+it("holds a call scheduled on the Mac from phones only while the Mac can take it", () => {
+  let sequence = 0;
+  const mac = () => {
+    const options = {
+      action: "schedule",
+      when: "milestone",
+      reason: `Call ${++sequence}`,
+    } as const;
+    const { id } = store.command("a", options, "run", "mac") as { id: string };
+    store.command("a", { action: "trigger", id, summary: "Ready" });
+    return id;
+  };
+  const due = (device: string) => store.due(device).map(({ id }) => id);
+
+  const absent = mac();
+  expect(due("phone")).toEqual([absent]);
+  store.noteMac();
+  expect(due("phone")).toEqual([]);
+  expect(store.claim(absent, "phone")).toBe(false);
+  expect(store.claim(absent, "mac")).toBe(true);
+  expect(store.claim(absent, "mac")).toBe(false);
+  store.releaseMac();
+  expect(due("phone")).toEqual([absent]);
+  expect(store.claim(absent, "phone")).toBe(true);
+  store.releaseMac();
+  expect(store.claimed(absent, "phone")).toMatchObject({ id: absent });
+
+  const ignored = mac();
+  for (let second = 0; second < 15; second++) {
+    store.noteMac();
+    expect(due("phone")).toEqual([]);
+    vi.advanceTimersByTime(1000);
+  }
+  store.noteMac();
+  expect(due("phone")).toEqual([ignored]);
+  store.command("a", { action: "cancel", id: ignored });
+  expect(store.claim(ignored, "mac")).toBe(false);
+
+  const elsewhere = schedule("milestone");
+  store.command("a", { action: "trigger", id: elsewhere, summary: "From the phone" });
+  expect(due("mac")).toEqual([]);
+  expect(store.claim(elsewhere, "mac")).toBe(false);
+  expect(due("phone")).toEqual([elsewhere]);
+
+  const untaken = mac();
+  store.claim(untaken, "mac");
+  store.releaseMac();
+  vi.advanceTimersByTime(10 * 60_000);
+  expect(due("phone")).toEqual([]);
+  expect(due("mac")).toEqual([]);
+  expect(store.command("a", { action: "list" })).toMatchObject({
+    callbacks: expect.arrayContaining([
+      expect.objectContaining({ id: untaken, status: "expired" }),
+    ]),
+  });
+
+  const answered = mac();
+  store.claim(answered, "mac");
+  store.report(answered, "mac", "answered");
+  store.releaseMac();
+  expect(store.claimed(answered, "mac")).toMatchObject({ id: answered });
+});

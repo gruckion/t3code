@@ -161,10 +161,11 @@ export const sendVoiceHistory = Effect.fn("speech.sendVoiceHistory")(function* (
 
 export const speechStreamRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
-    const macTransfers = makeMacTransfers();
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const speech = yield* SpeechService.SpeechService;
     const { stateDir } = yield* ServerConfig;
+    const callbacks = () => callbackStore(stateDir + "/voice-callbacks");
+    const macTransfers = makeMacTransfers(callbacks);
     const registry = yield* McpSessionRegistry;
     const settings = yield* ServerSettingsService;
     const projects = yield* ProjectService;
@@ -293,7 +294,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
                 }).pipe(Effect.orDie)
               : undefined;
             const source = query.get("transferFrom");
-            const callbacks = () => callbackStore(stateDir + "/voice-callbacks");
+            const onMac = source === "mac" && local;
             yield* runRealtimeSocket(
               socket,
               {
@@ -304,7 +305,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
                 },
                 ...(shell && supportsControls && query.get("voiceCallbacks") === "1"
                   ? {
-                      ...((source === "iphone" || (source === "mac" && local)) && {
+                      ...((source === "iphone" || onMac) && {
                         transfer: {
                           source,
                           prepare: async (target) => {
@@ -328,7 +329,8 @@ export const speechStreamRouteLayer = Layer.unwrap(
                             throw new Error("Voice thread unavailable.");
                           return current.activeRunId ?? undefined;
                         },
-                        command: (input, runId) => callbacks().command(threadId, input, runId),
+                        command: (input, runId) =>
+                          callbacks().command(threadId, input, runId, onMac ? "mac" : undefined),
                       },
                     }
                   : {}),
