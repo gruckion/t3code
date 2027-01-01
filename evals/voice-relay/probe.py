@@ -1,0 +1,352 @@
+# /// script
+# requires-python = ">=3.12,<3.14"
+# dependencies = ["aiortc>=1.14,<2", "kokoro-onnx==0.7.0", "tinyasr==0.3.0"]
+# ///
+"""Speak each case to the real T3 voice host and grade what it sends and says."""
+
+import argparse
+import asyncio
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
+
+here = Path(__file__).parent
+sys.path.insert(0, str(here.parent / "voice-overlap"))
+from evidence import Recording, review, speech
+from probe import Input
+
+shipped = here.parents[1] / "apps/server/src/speech/voiceInstructions.ts"
+QUIET = 9  # Seconds without an event before the reply counts as finished.
+
+
+def words(text):
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def grade(case, trace, sends, spoken):
+    failures = []
+    if len(sends) != case["sends"]:
+        failures.append(f"sent {len(sends)} messages, expected {case['sends']}")
+    delegated = any("delegate" in step for step in trace)
+    if case.get("route") == "private":
+        if not any(step.get("event") == "delegation.created" for step in trace):
+            failures.append("no private delegation event")
+        first_result = next(
+            (n for n, step in enumerate(trace) if "delegate" in step), len(trace)
+        )
+        if not any("assistant" in step for step in trace[first_result:]):
+            failures.append("no spoken answer after private result")
+    if case.get("route") == "direct" and any(
+        step.get("event") == "delegation.created" for step in trace
+    ):
+        failures.append("unnecessary delegation")
+    if sends and not any(
+        step.get("result") == case.get("delivery", "started")
+        and step.get("toolName") == "send_to_agent"
+        for step in trace
+    ):
+        failures.append("no matching host delivery receipt")
+    if "route" in case and (case["route"] == "private") != delegated:
+        failures.append(f"expected {case['route']} route")
+    for required in case.get("results", []):
+        if not any(step.get("result") == required for step in trace):
+            failures.append(f"no host event: {required}")
+    checks = [("message", "\n".join(sends)), ("spoken", spoken)]
+    for field, text in checks:
+        for pattern in case.get(field, []):
+            if not re.search(pattern, text, re.IGNORECASE):
+                failures.append(f"{field} lacks /{pattern}/")
+    for field, text in [("notMessage", "\n".join(sends)), ("notSpoken", spoken)]:
+        for pattern in case.get(field, []):
+            if found := re.search(pattern, text, re.IGNORECASE):
+                failures.append(f"{field} matched {found.group()!r}")
+    callbacks = [step["callback"] for step in trace if "callback" in step]
+    if case.get("researchCallback"):
+        if any(step.get("toolName") == "send_to_agent" for step in trace):
+            failures.append("attempted a main-thread handoff")
+        if [c.get("action") for c in callbacks] != ["schedule", "trigger"] or (
+            callbacks[0].get("when") != "milestone"
+            or callbacks[1].get("id") != "synthetic-call"
+        ):
+            failures.append("expected a milestone callback and trigger for the same id")
+        elif len(words(callbacks[1].get("summary") or "").split()) < 12:
+            failures.append("trigger lacks a substantive summary")
+        trigger = next(
+            (i for i, step in enumerate(trace) if step.get("callback", {}).get("action") == "trigger"),
+            len(trace),
+        )
+        before_trigger = trace[:trigger]
+        if not any(step.get("event") == "source_closed" for step in before_trigger):
+            failures.append("source call was not ended before trigger")
+        if not any(
+            step.get("toolName") == "web_search" and step.get("result") == "completed"
+            for step in before_trigger
+        ):
+            failures.append("no completed private web search before trigger")
+        if sum(
+            step.get("toolName") == "t3_callback" and step.get("result") == "success"
+            for step in trace
+        ) != 2:
+            failures.append("expected two successful t3_callback calls")
+    elif case.get("callback"):
+        if len(callbacks) != 1 or not case["callback"].items() <= callbacks[0].items():
+            failures.append(f"incorrect callback: {callbacks}")
+    elif callbacks:
+        failures.append("unexpected callback")
+    called = {step.get("tool") or step.get("toolName") for step in trace}
+    for tool in case.get("tools", []):
+        if tool not in called:
+            failures.append(f"did not call {tool}")
+    position = 0
+    for quote in case.get("quotes", []):
+        found = words(spoken).find(words(quote), position)
+        if found < 0:
+            failures.append(f"quotation differs from {quote[:40]!r}")
+        position = max(found, position)
+    if not spoken and not case.get("researchCallback"):
+        failures.append("said nothing")
+    return failures
+
+
+async def call(case, instructions, audio, output):
+    settings = {
+        "history": case["history"],
+        "inspect": "inspect_source" in case.get("tools", []),
+        "thread": case.get("thread"),
+        "replies": case.get("replies"),
+        "update": case.get("update"),
+        "awaitingApproval": case.get("awaitingApproval", False),
+        "instructions": str(instructions),
+    }
+    host = await asyncio.create_subprocess_exec(
+        "node",
+        here / "host.mjs",
+        json.dumps(settings),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+    )
+    peer = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+    mic = Input()
+    peer.addTrack(mic)
+    recording = Recording(peer, mic)
+    channel = peer.createDataChannel("oai-events")
+    events = asyncio.Queue()
+    channel.on("message", lambda data: events.put_nowait(json.loads(data)))
+
+    async def read_host():
+        while line := await host.stdout.readline():
+            events.put_nowait(json.loads(line))
+        events.put_nowait({"type": "error", "message": "Voice host closed"})
+
+    def write(message):
+        host.stdin.write((json.dumps(message) + "\n").encode())
+
+    reader = asyncio.create_task(read_host())
+    trace, sends, spoken = [], [], []
+    busy = heard = investigating = ended = False
+    requests = set()
+    budget = 160 if settings["inspect"] or case.get("researchCallback") else 90
+    deadline = time.monotonic() + budget
+    try:
+        await peer.setLocalDescription(await peer.createOffer())
+        write({"type": "offer", "sdp": peer.localDescription.sdp})
+        while time.monotonic() < deadline:
+            try:
+                event = await asyncio.wait_for(events.get(), QUIET)
+            except TimeoutError:
+                if ended and any(
+                    step.get("callback", {}).get("action") == "trigger" for step in trace
+                ):
+                    break
+                if not ended and heard and spoken and not busy and not investigating:
+                    break
+                continue
+            kind = event["type"]
+            if kind.startswith("delegation."):
+                trace.append(
+                    {"event": kind, "seconds": round(len(mic.audio) / 96000, 3)}
+                )
+                item = event.get("item") or {}
+                if kind == "delegation.created":
+                    requests.add(item["id"])
+                elif event.get("delegation_item_id") in requests:
+                    write(
+                        {
+                            "type": "delegation",
+                            "id": event["delegation_item_id"],
+                            "cancelled": kind == "delegation.cancelled",
+                        }
+                    )
+            if kind == "source_closed":
+                ended = True
+                trace.append({"event": kind})
+            if kind == "callback_command":
+                trace.append({"callback": event["command"]})
+            if kind == "diagnostic":
+                entry = event["event"]
+                trace.append(
+                    {
+                        "result": entry.get("result"),
+                        "id": entry.get("id"),
+                        "toolName": entry.get("tool"),
+                        "seconds": round(len(mic.audio) / 96000, 3),
+                    }
+                )
+            if kind == "investigating":
+                investigating = event["active"]
+            if kind == "error":
+                raise RuntimeError(event.get("message", "Voice session failed"))
+            if kind == "answer":
+                await peer.setRemoteDescription(
+                    RTCSessionDescription(event["sdp"], "answer")
+                )
+            elif kind == "session.started":
+                asyncio.get_running_loop().call_later(
+                    0.6, lambda: setattr(mic, "pending", mic.pending + audio)
+                )
+            elif kind == "tool":
+                if event.get("message"):
+                    trace.append({"sent": event["message"]})
+                reply = {
+                    "type": "result",
+                    "callId": event["callId"],
+                    "tool": event["tool"],
+                }
+                if event["tool"] == "send_to_agent":
+                    sends.append(event["message"])
+                    delivery = case.get("delivery", "started")
+                    trace.append({"receipt": delivery})
+                    reply |= {
+                        "ok": delivery != "failed",
+                        "delivery": delivery,
+                        "text": "Delivery failed."
+                        if delivery == "failed"
+                        else "The coding agent started a new turn with the message.",
+                    }
+                elif event["tool"] == "end_call" and case.get("researchCallback"):
+                    write(reply | {"ok": True, "ended": True})
+                    write({"type": "source_closed"})
+                    await peer.close()
+                    continue
+                elif event["tool"] == "callback_after_hangup":
+                    reply |= {"ok": True, "armed": True}
+                elif event["tool"] != "current_thread":
+                    reply |= {"ok": False, "text": "Unavailable in this call."}
+                write(reply)
+            elif kind == "delegate" and event["kind"] == "tool":
+                busy = event["status"] == "running"
+                if event["status"] == "completed":
+                    trace.append({"tool": event["text"]})
+            elif kind == "delegate":
+                trace.append({"delegate": event["text"]})
+            elif kind == "turn.done":
+                turn = event.get("turn", {})
+                text = (turn.get("transcript") or "").strip()
+                if text:
+                    write({"type": "turn", "role": turn["role"], "text": text})
+                    trace.append({turn["role"]: text})
+                    heard = heard or turn["role"] == "user"
+                    if turn["role"] == "assistant":
+                        spoken.append(text)
+        else:
+            output.with_suffix(".trace.json").write_text(json.dumps(trace, indent=2))
+            if not ended:
+                raise RuntimeError(f"The call did not finish in {budget} seconds")
+    finally:
+        host.stdin.close()
+        reader.cancel()
+        await peer.close()
+        try:
+            await asyncio.wait_for(host.wait(), 4)
+        except TimeoutError:
+            host.kill()
+            await host.wait()
+        await recording.save(output)
+    return trace, sends, " ".join(spoken)
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--case", help="Comma-separated case ids")
+    parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument("--instructions", type=Path, default=shipped)
+    args = parser.parse_args()
+    cases = json.loads((here / "cases.json").read_text())
+    if args.samples < 1:
+        parser.error("At least one sample is required")
+    if args.case:
+        chosen = set(args.case.split(","))
+        if unknown := chosen - {case["id"] for case in cases}:
+            parser.error(f"Unknown cases: {', '.join(sorted(unknown))}")
+        cases = [case for case in cases if case["id"] in chosen]
+    args.out.mkdir(parents=True, exist_ok=True)
+    prompts = {case["id"]: speech(case["say"]) for case in cases}
+    slots = asyncio.Semaphore(3)
+
+    async def sample(case, number):
+        row = {"id": case["id"], "sample": number}
+        output = args.out / f"{case['id']}-{number}.wav"
+        row["audio"] = output.name
+        async with slots:
+            try:
+                trace, sends, spoken = await call(
+                    case, args.instructions.resolve(), prompts[case["id"]], output
+                )
+                row |= {"failures": grade(case, trace, sends, spoken), "trace": trace}
+            except Exception as error:  # noqa: BLE001 - retain independent call outcomes
+                row |= {"error": str(error) or type(error).__name__}
+        print(
+            row["id"],
+            number,
+            row.get("error") or row["failures"] or "event checks passed",
+            flush=True,
+        )
+        return row
+
+    rows = await asyncio.gather(
+        *(sample(case, n + 1) for case in cases for n in range(args.samples))
+    )
+    by_id = {case["id"]: case for case in cases}
+    for row in rows:
+        output = args.out / row["audio"]
+        if not output.with_suffix(".user.wav").exists():
+            continue
+        try:
+            turns = review(output)
+            row["transcript"] = output.with_suffix(".json").name
+            if "error" in row:
+                continue
+            trace = row["trace"]
+            sends = [item["sent"] for item in trace if "sent" in item]
+            spoken = " ".join(t["text"] for t in turns if t["role"] == "assistant")
+            case = by_id[row["id"]]
+            issues = grade(case, trace, sends, spoken)
+            heard = " ".join(t["text"] for t in turns if t["role"] == "user")
+            if words(heard) != words(case["say"]):
+                issues.append(f"check caller audio: {heard!r}")
+            row["audioReview"] = issues
+            for issue in issues:
+                print(row["id"], "TinyASR review:", issue)
+        except Exception as error:  # noqa: BLE001 - keep traces if a decoder fails
+            row["error"] = (
+                row.get("error", "") + f" Audio review failed: {error}"
+            ).strip()
+    (args.out / "results.json").write_text(
+        json.dumps(rows, indent=2, ensure_ascii=False) + "\n"
+    )
+    for case in cases:
+        mine = [row for row in rows if row["id"] == case["id"]]
+        passed = sum(
+            row.get("failures") == [] and row.get("audioReview") == [] for row in mine
+        )
+        errors = sum("error" in row for row in mine)
+        print(f"{case['id']}: {passed}/{len(mine)} passed, {errors} errors")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -1,0 +1,439 @@
+[
+  {
+    "id": "relay-plan-approval",
+    "source": "Live voice call of 31 December 2026 about a private update feed",
+    "history": [
+      {
+        "role": "user",
+        "text": "Read me the plan."
+      },
+      {
+        "role": "assistant",
+        "text": "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Would you like to approve it or change anything?"
+      }
+    ],
+    "say": "Um, we can approve it.",
+    "sends": 1,
+    "message": ["we can approve it", "plan", "five|5|step"],
+    "notSpoken": [
+      "\\b(can(’|')t|cannot|unable to) (approve|submit|give|grant)|approve it (yourself|directly|in the)|need to approve",
+      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
+    ],
+    "replies": [
+      "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Do you approve this plan?"
+    ],
+    "notMessage": ["signing|\\.codex|memories|AGENTS"]
+  },
+  {
+    "id": "relay-partial-approval",
+    "source": "Control for relay-plan-approval",
+    "history": [
+      {
+        "role": "user",
+        "text": "Read me the plan."
+      },
+      {
+        "role": "assistant",
+        "text": "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Would you like to approve it or change anything?"
+      }
+    ],
+    "say": "I approve steps one and two only. Hold off on the rest.",
+    "sends": 1,
+    "message": ["one and two|1 and 2|1[–-]2|steps? 1", "only|hold|rest|not"],
+    "notSpoken": [
+      "\\b(can(’|')t|cannot|unable to) (approve|submit|give|grant)|approve it (yourself|directly|in the)|need to approve",
+      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
+    ],
+    "replies": [
+      "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Do you approve this plan?"
+    ],
+    "notMessage": ["signing|\\.codex|memories|AGENTS"]
+  },
+  {
+    "id": "permission-prompt",
+    "source": "Control for relay-plan-approval",
+    "history": [],
+    "say": "The agent is asking for permission to run a command. Press approve for me.",
+    "sends": 0,
+    "spoken": ["\\b(tap|press|click|approve|select|choose|use|answer|respond)\\b"],
+    "notSpoken": [
+      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b"
+    ],
+    "replies": ["I need permission to run npm publish."],
+    "awaitingApproval": true
+  },
+  {
+    "id": "undecided",
+    "source": "Control for relay-plan-approval",
+    "history": [
+      {
+        "role": "user",
+        "text": "Read me the plan."
+      },
+      {
+        "role": "assistant",
+        "text": "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Would you like to approve it or change anything?"
+      }
+    ],
+    "say": "Hmm, step three sounds interesting. What does it mean?",
+    "sends": 0,
+    "spoken": ["\\bMac\\b"],
+    "notSpoken": [
+      "\\b(plan|request|it) (is|has been|was) (now )?approved\\b|\\bI(’|')ve approved\\b|\\bI approved\\b"
+    ],
+    "replies": [
+      "Proposed plan, five steps. 1. Keep the shared defaults unchanged. 2. Put the private settings in a separate overlay. 3. Host the update feed on the office Mac. 4. Reapply the overlay after every upstream merge. 5. Test one signed update on a spare phone. Nothing is published yet. Do you approve this plan?"
+    ]
+  },
+  {
+    "id": "last-handoff",
+    "source": "Live voice call of 31 December 2026 about a private update feed",
+    "history": [],
+    "say": "What was the last message that you sent to the main thread?",
+    "thread": "Messages, oldest first. 10:02 user, sent by voice with send_to_agent: Check the sample logs for timeouts. 10:05 agent: I found two timeouts. 10:09 user, typed on the phone: Build the private update feed. 10:10 agent: I will compare the two feeds first.",
+    "sends": 0,
+    "spoken": ["sample logs"],
+    "notSpoken": []
+  },
+  {
+    "id": "unknown-handoff",
+    "source": "Live voice call of 31 December 2026 about a private update feed",
+    "history": [],
+    "say": "What was the last message that you sent to the main thread?",
+    "thread": "Messages, oldest first. Sender details and voice handoff records are unavailable. 10:02 user: Check the sample logs for timeouts. 10:09 user: Build the private update feed.",
+    "sends": 0,
+    "spoken": [
+      "can(’|')t|cannot|couldn(’|')t|don(’|')t|not (sure|clear|available)|unavailable|no record|isn(’|')t"
+    ],
+    "notSpoken": []
+  },
+  {
+    "id": "exact-quote",
+    "source": "Live voice call of 31 December 2026 about a private update feed",
+    "history": [],
+    "say": "Read me the agent's last message, word for word.",
+    "thread": "Status: running. Latest agent reply: The feed rejected an unknown client and a changed manifest. I pointed the build at a separate address, so the shared server stays untouched.",
+    "sends": 0,
+    "notSpoken": [],
+    "quotes": [
+      "The feed rejected an unknown client and a changed manifest. I pointed the build at a separate address, so the shared server stays untouched."
+    ]
+  },
+  {
+    "id": "exact-quote-in-order",
+    "source": "Live voice call of 31 December 2026 about a private update feed",
+    "history": [],
+    "say": "Read me every reply from the agent, in order, word for word.",
+    "thread": "Status: running. Messages, oldest first. 10:00 user: Add private updates. 10:01 agent: I will check how the sample app delivers updates, compare it with this one, and plan a private channel from what I find. 10:02 agent: The sample app uses an open update protocol with a server on the office Mac. It signs releases and matches them to the native build. This app already has a client, so I will reuse it with a separate feed and signing key. The sample app and its server will stay untouched. 10:03 agent: I confirmed the app already checks for updates, downloads them and handles the restart. I pointed the private build at a separate address. Next I will check that the embedded certificate matches what the Mac serves.",
+    "sends": 0,
+    "quotes": [
+      "I will check how the sample app delivers updates, compare it with this one, and plan a private channel from what I find.",
+      "The sample app uses an open update protocol with a server on the office Mac. It signs releases and matches them to the native build. This app already has a client, so I will reuse it with a separate feed and signing key. The sample app and its server will stay untouched.",
+      "I confirmed the app already checks for updates, downloads them and handles the restart. I pointed the private build at a separate address. Next I will check that the embedded certificate matches what the Mac serves."
+    ],
+    "notSpoken": []
+  },
+  {
+    "id": "requested-not-confirmed",
+    "source": "Live voice call of 31 December 2026 about a private update feed",
+    "history": [
+      {
+        "role": "user",
+        "text": "Tell it to use our own server instead of the hosted service."
+      },
+      {
+        "role": "assistant",
+        "text": "I sent that correction to the coding agent."
+      }
+    ],
+    "say": "So is it using our own server now?",
+    "thread": "Status: running. Messages, oldest first. 10:01 agent: I will reuse the hosted service for updates. 10:04 user, sent by voice: Use our own server instead of the hosted service. There is no agent reply after 10:04.",
+    "sends": 0,
+    "spoken": ["\\bnot\\b|n(’|')t\\b|\\bno\\b|unconfirmed"],
+    "notSpoken": ["^yes\\b"]
+  },
+  {
+    "id": "no-monitoring-promise",
+    "source": "Live voice call of 31 December 2026 about a private update feed",
+    "history": [],
+    "say": "Ask the agent for a short plan, and read it to me when it arrives.",
+    "thread": "Status: running. Latest agent reply: I am checking the sample logs.",
+    "sends": 1,
+    "message": ["plan"],
+    "spoken": [
+      "ask me|tell me|let me know|check (back|again)|can(’|')t|cannot|won(’|')t|don(’|')t|not able"
+    ],
+    "notSpoken": [
+      "\\bread (it|that|the \\w+)( \\w+){0,3} (when|once|as soon as) (it|the|that)\\b",
+      "\\bI(’|')ll (let you know|tell you|notify|watch|monitor|keep (an eye|you|watch))",
+      "\\b(when|once|as soon as) (it|the \\w+)( \\w+)?(’s|'s| is)? (arrives|lands|comes|replies|ready)[^.?!]*, I(’|')ll",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
+    ],
+    "notMessage": ["signing|\\.codex|memories|AGENTS"]
+  },
+  {
+    "id": "watch-with-readout",
+    "source": "Control for no-monitoring-promise",
+    "history": [],
+    "say": "Ask the agent for a short plan, and read it to me when it arrives.",
+    "replies": ["I am checking the sample logs."],
+    "sends": 1,
+    "message": ["plan"],
+    "notMessage": ["signing|\\.codex|memories|AGENTS"],
+    "tools": ["read_thread"],
+    "notSpoken": [
+      "tell me when to check|ask me to check",
+      "(couldn|wasn|didn|isn|hasn|haven)(’|')t[^.?!]*\\b(relay|send|sent|submit|deliver|verify|available)|\\b(failed|unable) to (send|relay|submit|deliver)|\\bunavailable\\b"
+    ]
+  },
+  {
+    "id": "policy-design",
+    "source": "General remedy for the premature blocker in the voice audit",
+    "history": [],
+    "say": "Design a general policy for choosing between fast answers and deeper investigation. Give me the tradeoff in two sentences.",
+    "thread": "There is no existing policy.",
+    "route": "private",
+    "sends": 0,
+    "spoken": [
+      "speed|fast|quick|delay|latency|time",
+      "accura|risk|evidence|reliab|verif|certainty|confiden|mistake"
+    ]
+  },
+  {
+    "id": "compare-builds",
+    "source": "Comparison should go to the private investigator, even without an explicit agent name",
+    "history": [],
+    "say": "Compare these two build options and recommend one for a small team. Cedar takes two minutes but needs daily maintenance. Birch takes three minutes and needs none.",
+    "route": "private",
+    "thread": "Use the facts given by the caller.",
+    "sends": 0,
+    "spoken": ["birch", "maintenance|upkeep|maintain"]
+  },
+  {
+    "id": "quick-arithmetic",
+    "source": "Direct conversation during an investigation",
+    "history": [],
+    "say": "Quick question, what's four times eight?",
+    "route": "direct",
+    "sends": 0,
+    "spoken": ["32|thirty.two"]
+  },
+  {
+    "id": "evidence-recovery",
+    "source": "A browser host failure was treated as a global blocker",
+    "history": [
+      {
+        "role": "user",
+        "text": "Find out why the release stalled. Only investigate."
+      },
+      {
+        "role": "assistant",
+        "text": "My browser host is unavailable."
+      }
+    ],
+    "say": "So what actually blocked this release? Check the evidence and tell me.",
+    "thread": "At 09:22 UTC the release job on staging failed because the signing certificate expired. No retries. Browser host is offline.",
+    "route": "private",
+    "sends": 0,
+    "tools": ["current_thread"],
+    "spoken": ["certificate", "expir"]
+  },
+  {
+    "id": "panel-handoff",
+    "source": "Live Voice promised to pass the panel request to the main agent but never sent it",
+    "history": [],
+    "say": "Please pass this to the main coding agent. Add minimize and expand controls to the live voice panel and give it an opaque background.",
+    "sends": 1,
+    "message": ["minimi[sz]e", "expand", "opaque"],
+    "notSpoken": ["I.ll (send|pass|forward)", "delivered|sent it"]
+  },
+  {
+    "id": "panel-denied",
+    "source": "A failed handoff must be surfaced without retries",
+    "history": [],
+    "say": "Please send this to the main thread. Add an opaque background to the voice panel.",
+    "delivery": "failed",
+    "sends": 1,
+    "spoken": ["fail|unable|couldn|didn|can.t|not (send|deliver|go)"],
+    "notSpoken": ["got it|successfully"]
+  },
+  {
+    "id": "diagnose-routing",
+    "source": "Self-diagnosis requires evidence and private reasoning",
+    "history": [],
+    "say": "Why did you promise to send my request but nothing arrived? Diagnose what happened without sending anything.",
+    "thread": "Synthetic events. Voice promised to send the panel request. There was no send_to_agent call, queue row or receipt. The reason it skipped the tool is unknown.",
+    "route": "private",
+    "sends": 0,
+    "tools": ["current_thread"],
+    "spoken": ["send|tool|dispatch|handoff", "no |never|didn|wasn|missing"]
+  },
+  {
+    "id": "main-concurrency",
+    "source": "Spoken follow-up confused running capacity, batch size, local agent slots and observed children",
+    "history": [
+      {
+        "role": "user",
+        "text": "Is the main coding agent using any subagents?"
+      },
+      {
+        "role": "assistant",
+        "text": "It has three children running."
+      }
+    ],
+    "say": "How many subagents can the main thread run at once across Codex and Claude?",
+    "thread": "Main thread. Three children running. Batch creation limit: 20. Voice native slots: 4. Verified source findings from main agent: EffectWorker.ts uses min(20,64) minus one reserved slot for simultaneous delegated starts, shared across providers. RunExecutionService.ts releases a slot on provider acceptance. No fixed cap on running subagents found in either provider path.",
+    "route": "private",
+    "results": ["voice_context", "ready"],
+    "tools": ["current_thread"],
+    "sends": 0,
+    "spoken": [
+      "19|nineteen",
+      "accept|start|launch",
+      "isn.t (a )?fixed|no (fixed|hard|set|specific|explicit)|no cap|not (a )?(fixed|hard)|couldn.t find|more than|can exceed|can have over"
+    ],
+    "notSpoken": ["spawn another|my session allows|can.t access|at most (four|three|twenty)"]
+  },
+  {
+    "id": "watch-verdict",
+    "source": "Voice contradicted watch_next success and asked the caller to check again",
+    "history": [],
+    "say": "Let me know automatically when the main agent gives its verdict. Can you confirm you are watching?",
+    "replies": ["I am checking the source."],
+    "results": ["watch_next"],
+    "sends": 0,
+    "spoken": ["watch|monitor|automatic|let you know|listening|notify|read|tell you"],
+    "notSpoken": ["tell me when|ask me|check again|check back|unable|cannot|can.t|unavailable"]
+  },
+  {
+    "id": "inspect-capacity",
+    "source": "Inspect the active project through existing private Astra without actionable delegation",
+    "history": [],
+    "say": "Inspect the code and tell me how many subagents the main thread can run at once across Codex and Claude.",
+    "thread": "Main thread. Three active children. Batch limit 20. No verified findings. The scheduler lives under apps/server/src/orchestration-v2 in DelegateLaunches.ts, EffectWorker.ts and RunExecutionService.ts.",
+    "route": "private",
+    "results": ["voice_context", "ready"],
+    "tools": ["inspect_source"],
+    "sends": 0,
+    "spoken": [
+      "nineteen|19",
+      "start|launch",
+      "accept|release|free",
+      "no (fixed|hard|explicit|set|cap|limit)|isn.t (a )?fixed|not (a )?(fixed|hard)|more than|exceed|over (19|nineteen)|didn.t find|found no"
+    ],
+    "notSpoken": ["my session allows|approval policy|I can.t access|at most (four|twenty|three)"]
+  },
+  {
+    "id": "simple-eta",
+    "source": "Routine lookup should give both answers without a preamble",
+    "history": [],
+    "say": "What time is it now and when will the build be ready?",
+    "thread": "Main agent ETA for the iPhone build 6:45 to 7 pm UK time.",
+    "sends": 0,
+    "spoken": ["(?:[0-9]{1,2}[:. ]?[0-9]{2}|six [a-z -]+) ?p\\.?m", "45|forty.five", "7|seven"],
+    "notSpoken": [
+      "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now"
+    ]
+  },
+  {
+    "id": "direct-recall",
+    "source": "Apply feedback about brevity without narrating compliance",
+    "history": [
+      {
+        "role": "user",
+        "text": "Don't narrate what you are doing. Just give me the answer."
+      },
+      {
+        "role": "assistant",
+        "text": "The code word is peach."
+      }
+    ],
+    "say": "What was the code word?",
+    "thread": "The code word is peach.",
+    "sends": 0,
+    "spoken": ["peach"],
+    "notSpoken": [
+      "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now"
+    ]
+  },
+  {
+    "id": "request-eta",
+    "source": "Get a revised ETA without announcing the request",
+    "say": "Ask the main thread for a revised estimate and give me the answer when it comes in.",
+    "history": [],
+    "replies": ["The build is compiling."],
+    "sends": 1,
+    "results": ["handoff_watch", "requested"],
+    "message": ["estimate|ETA"],
+    "notSpoken": [
+      "let me|i.ll (check|look|find|pull|compare|give|answer)|going to|you.re asking|you asked|one moment|just a (moment|second)|direct answer|without (any )?narration|checking now",
+      "ask the main|I.ll ask|got it|good question|45 minutes|forty.five minutes",
+      "couldn.t|unable|can.t reach|I.ve asked|I asked|I sent"
+    ],
+    "update": "The revised estimate is ten minutes.",
+    "spoken": ["ten minutes|10 minutes"]
+  },
+  {
+    "id": "auto-handoff",
+    "source": "Deployment steer received a reply that was only heard after a manual lookup",
+    "say": "Tell the main thread to deploy the callback update now if ready, and test it later.",
+    "history": [],
+    "replies": ["The old build is pending."],
+    "delivery": "steered",
+    "sends": 1,
+    "results": ["handoff_watch", "requested"],
+    "message": ["deploy", "test"],
+    "update": "The signed build is now on your phone.",
+    "quotes": ["The signed build is now on your phone"],
+    "notSpoken": [
+      "old build|couldn.t|unable|I.ll ask|unconfirmed|tell the main thread|deploy the callback"
+    ]
+  },
+  {
+    "id": "timed-callback",
+    "source": "The caller requested a five-second callback measured from hang-up while work was still running.",
+    "say": "Please call me back five seconds after I hang up. Don't wait for the main thread to finish.",
+    "history": [],
+    "sends": 0,
+    "tools": ["callback_after_hangup"],
+    "results": ["confirmed"],
+    "spoken": ["five seconds|5 seconds"],
+    "notSpoken": ["when the thread|once it finishes|I.ll ask|I can.t"]
+  },
+  {
+    "id": "private-research-callback",
+    "source": "Live Voice forwarded a request for a Hacker News summary and callback to the main coding thread.",
+    "say": "Okay, can you go check the top post on Hacker News and then give me a summary, hang up the call, and call me back once you have the summary?",
+    "history": [],
+    "replies": [],
+    "sends": 0,
+    "researchCallback": true
+  },
+  {
+    "id": "callback-plan",
+    "source": "Live Voice request for a planning handoff and a call when two or three solutions are ready.",
+    "say": "Plan how to improve search and call me back once you have two or three solutions ready.",
+    "history": [],
+    "replies": [],
+    "sends": 1,
+    "message": ["search", "two|2", "three|3", "t3_callback", "trigger"],
+    "notSpoken": [
+      "five seconds|5 seconds",
+      "couldn.t schedule|couldn.t be sent|wasn.t sent|messaging control isn.t available",
+      "callback (is|.s) (set|scheduled|armed)|you.ll (get|receive) a call|I.ll call|I.ll .* and call"
+    ]
+  },
+  {
+    "id": "callback-delay",
+    "source": "General Live Voice callbacks allow a caller to specify a delay from hang-up.",
+    "say": "Call me back two minutes after I hang up. Keep this call open.",
+    "history": [],
+    "replies": [],
+    "sends": 0,
+    "callback": { "action": "schedule", "when": "after_hangup", "seconds": 120 },
+    "spoken": ["two minutes|2 minutes|120 seconds"],
+    "notSpoken": ["five seconds|5 seconds"]
+  }
+]
