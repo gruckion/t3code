@@ -1,5 +1,33 @@
 [
   {
+    "id": "end-timer-3",
+    "source": "Mac callback test: timer ran before the caller hung up, or required a second prompt to hang up",
+    "say": "I want to test this on the Mac. Hang up and call me back in three seconds.",
+    "history": [],
+    "replies": [],
+    "sends": 0,
+    "callback": {
+      "action": "schedule",
+      "when": "after_hangup",
+      "seconds": 3
+    },
+    "endAfterTimer": true
+  },
+  {
+    "id": "end-timer-1",
+    "source": "Mac callback test: timer ran before the caller hung up, or required a second prompt to hang up",
+    "say": "Hang up, then call me back.",
+    "history": [],
+    "replies": [],
+    "sends": 0,
+    "callback": {
+      "action": "schedule",
+      "when": "after_hangup",
+      "seconds": 1
+    },
+    "endAfterTimer": true
+  },
+  {
     "id": "early-correction",
     "source": "Synthetic multi-part request with a mid-sentence correction",
     "history": [],

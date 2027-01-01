@@ -90,6 +90,10 @@ def grade(case, trace, sends, spoken):
             )
         ):
             failures.append("expected a single hang-up after an accepted handoff")
+    elif case.get("endAfterTimer"):
+        schedules = [i for i, step in enumerate(trace) if step.get("callback", {}).get("action") == "schedule"]
+        if not (len(schedules) == len(ends) == len(closes) == 1 and schedules[0] < ends[0] < closes[0]):
+            failures.append("expected one timer accepted before the host ended the call")
     elif ends and not case.get("researchCallback"):
         failures.append("unexpected hang-up")
     if case.get("researchCallback"):
@@ -136,7 +140,7 @@ def grade(case, trace, sends, spoken):
         if found < 0:
             failures.append(f"quotation differs from {quote[:40]!r}")
         position = max(found, position)
-    if not spoken and not case.get("researchCallback") and not case.get("endAfterHandoff"):
+    if not spoken and not any(case.get(k) for k in ("researchCallback", "endAfterHandoff", "endAfterTimer")):
         failures.append("said nothing")
     return failures
 
