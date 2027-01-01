@@ -745,7 +745,7 @@ export const IRIS_THEME: ThemeDefinition = {
 };
 
 // Mine uses the standard light palette when the system switches to light mode.
-export const MINE_GLASS_THEME: ThemeDefinition = {
+const MINE_GLASS_THEME: ThemeDefinition = {
   id: "mine-glass",
   label: "Mine Glass",
   appearance: "dark",
@@ -804,7 +804,7 @@ export const MINE_GLASS_THEME: ThemeDefinition = {
   },
 };
 
-export const MINE_DARK_THEME: ThemeDefinition = {
+const MINE_DARK_THEME: ThemeDefinition = {
   id: "mine-dark",
   label: "Mine Dark",
   appearance: "dark",
