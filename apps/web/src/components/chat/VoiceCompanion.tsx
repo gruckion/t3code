@@ -138,24 +138,7 @@ export function VoiceCompanion({
   };
   // Some calls never report audio buffer events, so the transcript also marks speech.
   const speaking = snapshot.assistantPlaying ?? snapshot.state === "speaking";
-  const waveform =
-    speaking && !speakerMuted ? (
-      <span
-        ref={observeVisibleAnimation}
-        aria-hidden
-        className="pointer-events-none mx-0.5 flex size-5 items-center justify-center gap-0.5 text-foreground"
-      >
-        {[10, 16, 20, 14, 8].map((height, index) => (
-          <span
-            key={height}
-            className="w-0.5 rounded-full bg-current motion-safe:animate-voice-connect"
-            style={{ height, animationDuration: "700ms", animationDelay: `-${index * 175}ms` }}
-          />
-        ))}
-      </span>
-    ) : (
-      <AudioLinesIcon aria-hidden className="mx-1 size-4" />
-    );
+  const animateGrip = speaking && !speakerMuted;
   return (
     <aside ref={panel} aria-label={gt`Live voice`} className="relative text-sm text-foreground">
       <div className="grid min-h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center text-xs font-medium text-muted-foreground">
@@ -199,7 +182,12 @@ export function VoiceCompanion({
           }}
         >
           <span className="h-0.5 w-3 rounded-full bg-current" />
-          {waveform}
+          <AudioLinesIcon
+            aria-hidden
+            ref={animateGrip ? observeVisibleAnimation : undefined}
+            className="voice-grip pointer-events-none mx-1 size-4"
+            data-playing={animateGrip || undefined}
+          />
           <span className="h-0.5 w-3 rounded-full bg-current" />
         </div>
         <div className="flex min-w-0 items-center justify-end -mr-2">

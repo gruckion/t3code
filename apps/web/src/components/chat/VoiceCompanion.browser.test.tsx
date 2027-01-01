@@ -227,6 +227,8 @@ it("animates the resize grip only during audible assistant playback", async () =
   await using screen = await render(view(false));
   const grip = screen.getByRole("separator", { name: "Live voice" }).element();
   const animations = () => grip.getAnimations({ subtree: true });
+  const waveform = grip.querySelector("svg");
+  expect(waveform).not.toBeNull();
   const playing = () => animations().some((animation) => animation.playState === "running");
 
   call.receive({ type: "delegation.created" });
@@ -235,12 +237,14 @@ it("animates the resize grip only during audible assistant playback", async () =
   call.receive({ type: "turn.created", turn: { id: "reply", role: "assistant" } });
   call.receive({ type: "output_audio_buffer.started" });
   await expect.poll(playing).toBe(true);
+  expect(grip.querySelector("svg")).toBe(waveform);
   await screen.rerender(view(true));
   expect(animations()).toEqual([]);
   await screen.rerender(view(false));
   await expect.poll(playing).toBe(true);
   call.receive({ type: "output_audio_buffer.stopped" });
   await expect.poll(animations).toEqual([]);
+  expect(grip.querySelector("svg")).toBe(waveform);
 });
 
 it("animates the resize grip from the transcript when no playback events arrive", async () => {
@@ -264,7 +268,8 @@ it("animates the resize grip from the transcript when no playback events arrive"
   await expect
     .poll(() => {
       speak();
-      const bar = animations()[0]?.effect;
+      // The central stroke has the largest range of motion.
+      const bar = animations()[2]?.effect;
       if (bar instanceof KeyframeEffect && bar.target)
         seen.add(Math.round(bar.target.getBoundingClientRect().height));
       return seen.size;

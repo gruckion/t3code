@@ -41,30 +41,30 @@ const CARD_CHROME = 54;
 /** The compact composer row 44, the composer's top padding 6, this card's bottom margin 8, a gap 8. */
 const COMPOSER_CHROME = 66;
 
-const PlaybackWaveform = memo(function PlaybackWaveform() {
+const PlaybackWaveform = memo(function PlaybackWaveform({ playing }: { playing: boolean }) {
   const reducedMotion = useReducedMotion();
   return (
-    <View pointerEvents="none" className="size-[15px] flex-row items-center justify-center gap-px">
-      {[7, 12, 15, 11, 8].map((height, index) => (
-        <Animated.View
-          key={height}
-          className="w-0.5 rounded-full bg-foreground"
-          style={{
-            height,
-            ...(!reducedMotion && {
+    <Animated.View
+      pointerEvents="none"
+      style={
+        playing && !reducedMotion
+          ? {
               animationName: {
-                from: { transform: [{ scaleY: 0.35 }] },
+                from: { transform: [{ scaleY: 1 }] },
+                "28%": { transform: [{ scaleY: 0.68 }] },
+                "52%": { transform: [{ scaleY: 1.08 }] },
+                "74%": { transform: [{ scaleY: 0.82 }] },
                 to: { transform: [{ scaleY: 1 }] },
               },
-              animationDuration: 280,
-              animationDelay: -index * 110,
-              animationDirection: "alternate",
+              animationTimingFunction: "ease-in-out",
+              animationDuration: 720,
               animationIterationCount: "infinite",
-            }),
-          }}
-        />
-      ))}
-    </View>
+            }
+          : undefined
+      }
+    >
+      <SymbolView name="waveform" size={15} tintColorClassName="accent-foreground-muted" />
+    </Animated.View>
   );
 });
 
@@ -321,11 +321,7 @@ export function VoiceCompanion({
             className="h-11 w-16 flex-row items-center justify-center gap-1"
           >
             <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
-            {!onClose && snapshot.assistantPlaying ? (
-              <PlaybackWaveform />
-            ) : (
-              <SymbolView name="waveform" size={15} tintColorClassName="accent-foreground-muted" />
-            )}
+            <PlaybackWaveform playing={!onClose && !!snapshot.assistantPlaying} />
             <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
           </View>
         </GestureDetector>
