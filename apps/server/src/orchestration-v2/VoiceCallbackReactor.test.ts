@@ -396,3 +396,65 @@ it.effect("rings for a subagent's approval, not for a question its parent answer
     expect(t.summaries()).toEqual(["Needs you before it can continue."]);
   }).pipe(Effect.provide(layerTest), Effect.scoped),
 );
+
+it.effect(
+  "calls once about an unanswered message question, with no prior callback or exposed text",
+  () =>
+    Effect.gen(function* () {
+      const t = yield* setup;
+      yield* Layer.build(VoiceCallbackReactor.layer);
+      yield* settle;
+      const request = (id: string, status: "pending" | "resolved") =>
+        ({
+          id: EventId.make(id + status),
+          type: "runtime-request.updated",
+          threadId: t.thread.id,
+          runId: t.run.id,
+          occurredAt: t.now,
+          payload: {
+            id: RuntimeRequestId.make(id),
+            nodeId: t.run.rootNodeId ?? NodeId.make("root"),
+            providerTurnId: null,
+            nativeRequestRef: null,
+            kind: "user_input",
+            status,
+            responseCapability: { type: "message" },
+            createdAt: t.now,
+            resolvedAt: status === "pending" ? null : t.now,
+          },
+        }) satisfies OrchestrationV2DomainEvent;
+      const question = (id: string, text = "Which database?") => [
+        turnItemUpdatedEvent(
+          "item:" + id,
+          makeTurnItem(t.thread.id, TurnItemId.make("item:" + id), t.now, {
+            type: "user_input_request",
+            status: "waiting",
+            runId: t.run.id,
+            responseMode: "message",
+            requestId: RuntimeRequestId.make(id),
+            questions: [{ id: "q", header: "Database", question: text, options: [] }],
+          }),
+        ),
+        request(id, "pending"),
+      ];
+      yield* t.write(...question("quick"), ...question("secret", "Please enter your password"));
+      yield* settle;
+      yield* t.write(request("quick", "resolved"), ...question("open"));
+      yield* settle;
+      yield* TestClock.adjust("50 seconds");
+      expect(t.store.due()).toEqual([]);
+      yield* TestClock.adjust("6 seconds");
+      yield* settle;
+      expect(t.store.due()).toEqual([
+        {
+          id: expect.any(String),
+          threadId: t.thread.id,
+          reason: "T3 Code has a question",
+          summary: "",
+        },
+      ]);
+      yield* t.write(request("open", "resolved"));
+      yield* settle;
+      expect(t.store.due()).toEqual([]);
+    }).pipe(Effect.provide(layerTest), Effect.scoped),
+);

@@ -21,6 +21,7 @@ import {
 } from "./voiceAnswer.ts";
 import type { makeVoiceQueueEditor } from "./voiceQueue.ts";
 import type { makeVoiceSender } from "./voiceSender.ts";
+import { QUESTION_CALLBACK } from "./callbackStore.ts";
 import { voiceTransferTarget } from "./voiceTransferTarget.ts";
 import { isVoiceTurn, type voiceHistory, type VoiceTurn } from "./voiceHistory.ts";
 import { createVoiceReader, readTool, readerInstructions } from "./voiceReader.ts";
@@ -1162,6 +1163,9 @@ export function openVoiceHost(
       if (msg.type === "listening" || msg.type === "notify_callback") {
         const reason = typeof msg.reason === "string" ? msg.reason.trim().slice(0, 300) : "";
         const summary = typeof msg.summary === "string" ? msg.summary.trim().slice(0, 1200) : "";
+        // The existing question reader fetches the live card and enables its voice answer.
+        if (reason === QUESTION_CALLBACK && !summary && reader && msg.type === "notify_callback")
+          return;
         if (msg.type === "notify_callback") {
           if (!callbacks || !answered || (!reason && !summary)) return;
           if (typeof msg.id === "string") {
@@ -1173,6 +1177,10 @@ export function openVoiceHost(
         }
         if (msg.callback === true && answered && threadId && !callbackHandled) {
           callbackHandled = true;
+          if (reason === QUESTION_CALLBACK && !summary && reader) {
+            reader.onQuestionCallback();
+            return;
+          }
           if (callbacks && (reason || summary)) {
             speakCallback({ reason, summary });
             return;

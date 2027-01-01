@@ -295,6 +295,10 @@ export const speechStreamRouteLayer = Layer.unwrap(
               : undefined;
             const source = query.get("transferFrom");
             const onMac = source === "mac" && local;
+            if (shell && fullAccess) {
+              const release = callbacks().voiceOpened(threadId);
+              yield* Effect.addFinalizer(() => Effect.sync(release));
+            }
             yield* runRealtimeSocket(
               socket,
               {

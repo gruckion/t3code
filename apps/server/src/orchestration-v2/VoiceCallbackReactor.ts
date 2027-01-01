@@ -1,9 +1,4 @@
-import {
-  type NodeId,
-  RunId,
-  type RuntimeRequestId,
-  ThreadId,
-} from "@t3tools/contracts/baseSchemas";
+import { type NodeId, RunId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   isProviderNativeSubagentThread,
   type OrchestrationV2DomainEvent,
@@ -19,6 +14,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
 import { forkParked } from "../serverActivation.ts";
+import { asksForSecret } from "../speech/voiceQuestions.ts";
 import { callbackStore } from "../speech/callbackStore.ts";
 import { neverStarted, runOutcome } from "./RestartBackgroundNote.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -281,9 +277,91 @@ const make = Effect.gen(function* () {
       ),
     );
 
-  // Runs for every reactor event. With no callback waiting on a run it does nothing more.
+  const questionOpen = Effect.fn("VoiceCallbackReactor.questionOpen")(function* (
+    threadId: ThreadId,
+    requestId: RuntimeRequestId,
+  ) {
+    const { thread, runtimeRequests, turnItems } = yield* threads.getThreadRecords(
+      threadId,
+      ["runtimeRequests", "turnItems"],
+      {
+        runtimeRequestStatuses: ["pending"],
+        turnItemTypes: ["user_input_request"],
+        turnItemRequestIds: [requestId],
+      },
+    );
+    return (
+      !thread.deletedAt &&
+      !thread.archivedAt &&
+      !thread.settledAt &&
+      thread.runtimeMode === "full-access" &&
+      thread.interactionMode !== "plan" &&
+      thread.lineage.relationshipToParent !== "subagent" &&
+      !isProviderNativeSubagentThread(thread) &&
+      runtimeRequests.some(
+        (r) =>
+          r.id === requestId &&
+          r.kind === "user_input" &&
+          r.status === "pending" &&
+          r.responseCapability.type === "message",
+      ) &&
+      turnItems.some(
+        (item) =>
+          item.type === "user_input_request" &&
+          item.requestId === requestId &&
+          item.responseMode === "message" &&
+          item.questions.length > 0 &&
+          !asksForSecret(item.questions),
+      )
+    );
+  });
+
+  const watchQuestion = (threadId: ThreadId, requestId: RuntimeRequestId, remaining?: number) =>
+    FiberMap.run(
+      checks,
+      `question\n${threadId}\n${requestId}`,
+      guarded(
+        Effect.gen(function* () {
+          let delay = remaining;
+          if (delay === undefined) {
+            if (!(yield* questionOpen(threadId, requestId))) return;
+            delay = yield* withStore((store) => store.watchQuestion(threadId, requestId));
+            if (delay === undefined) return;
+          }
+          yield* Effect.sleep(delay);
+          const open = yield* questionOpen(threadId, requestId);
+          yield* withStore((store) => store.settleQuestion(threadId, requestId, open));
+        }),
+        threadId,
+      ),
+      { onlyIfMissing: true },
+    );
+
   const handle = Effect.fnUntraced(
     function* (event: OrchestrationV2DomainEvent | null) {
+      if (!event) {
+        for (const timer of yield* withStore((store) => store.questionTimers())) {
+          yield* watchQuestion(
+            ThreadId.make(timer.threadId),
+            RuntimeRequestId.make(timer.requestId),
+            timer.delay,
+          );
+        }
+      } else if (
+        event.type === "turn-item.updated" &&
+        event.payload.type === "user_input_request" &&
+        event.payload.responseMode === "message"
+      ) {
+        // Providers may publish the card and the runtime request in either order.
+        yield* watchQuestion(event.threadId, event.payload.requestId);
+      } else if (event.type === "runtime-request.updated" && event.payload.kind === "user_input") {
+        const request = event.payload;
+        if (request.status === "pending" && request.responseCapability.type === "message") {
+          yield* watchQuestion(event.threadId, request.id);
+        } else {
+          yield* withStore((store) => store.settleQuestion(event.threadId, request.id, false));
+        }
+      }
       const bound = yield* withStore((store) => store.bound());
       for (const call of bound) {
         const threadId = ThreadId.make(call.threadId);
@@ -315,6 +393,10 @@ const make = Effect.gen(function* () {
           event.type === "run.created" ||
           event.type === "run.updated" ||
           event.type === "subagent.updated" ||
+          (event.type === "runtime-request.updated" && event.payload.kind === "user_input") ||
+          (event.type === "turn-item.updated" &&
+            event.payload.type === "user_input_request" &&
+            event.payload.responseMode === "message") ||
           blockersOf(event).length > 0
             ? handle(event)
             : Effect.void,

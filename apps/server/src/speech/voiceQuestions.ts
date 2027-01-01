@@ -185,6 +185,11 @@ export function createQuestionSpeaker(
           heardEarlier.add(entry.detail);
       schedule();
     },
+    // A callback is specifically for still-open questions, including one heard before hang-up.
+    onQuestionCallback() {
+      heardEarlier.clear();
+      schedule();
+    },
     /** Any speech delays the next question until the line is quiet. */
     quiet: schedule,
     startedSpeaking,

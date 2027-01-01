@@ -448,3 +448,60 @@ it("holds a call scheduled on the Mac from phones only while the Mac can take it
   store.releaseMac();
   expect(store.claimed(answered, "mac")).toMatchObject({ id: answered });
 });
+
+it("restores question timers without ringing on an unchecked or already answered card", () => {
+  const reopen = (name: string) => {
+    const copy = NodePath.join(dir, name);
+    NodeFS.mkdirSync(copy);
+    NodeFS.copyFileSync(
+      NodePath.join(dir, "callbacks.json"),
+      NodePath.join(copy, "callbacks.json"),
+    );
+    return callbackStore(copy);
+  };
+  store.watchQuestion("a", "q");
+  vi.setSystemTime(start + 40_000);
+  const restarted = reopen("restarted");
+  expect(restarted.questionTimers()).toEqual([{ threadId: "a", requestId: "q", delay: 20_000 }]);
+  vi.setSystemTime(start + 61_000);
+  expect(restarted.due()).toEqual([]);
+  restarted.settleQuestion("a", "q", false);
+  expect(restarted.due()).toEqual([]);
+  store.settleQuestion("a", "q", true);
+  expect(store.due()).toHaveLength(1);
+  const offline = reopen("offline");
+  expect(offline.due()).toEqual([]);
+  expect(offline.questionTimers()[0]?.delay).toBe(0);
+  offline.settleQuestion("a", "q", true);
+  expect(offline.due()).toHaveLength(1);
+  offline.voiceOpened("a")();
+  expect(offline.due()).toEqual([]);
+});
+
+it("uses the open voice call or one phone call for several unanswered questions", () => {
+  const close = store.voiceOpened("a");
+  store.watchQuestion("a", "q");
+  store.watchQuestion("a", "q");
+  vi.setSystemTime(start + 60_000);
+  store.settleQuestion("a", "q", true);
+  expect(store.due()).toEqual([]);
+  close();
+  store.watchQuestion("a", "second");
+  store.watchQuestion("a", "third");
+  vi.setSystemTime(start + 120_000);
+  store.settleQuestion("a", "second", true);
+  store.settleQuestion("a", "third", true);
+  expect(store.due()).toHaveLength(1);
+  const phone = callbackDelivery(dir);
+  const session = AuthSessionId.make("paired");
+  const result = phone.handle(session, {
+    action: "claim",
+    id: store.due()[0]!.id,
+    deviceId: "phone",
+  });
+  expect(result).toMatchObject({
+    claimed: true,
+    callback: { threadId: "a", reason: "T3 Code has a question", summary: "" },
+  });
+  expect(store.due()).toEqual([]);
+});

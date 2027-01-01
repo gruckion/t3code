@@ -3,6 +3,9 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+export const QUESTION_CALLBACK = "T3 Code has a question";
+const questionDelay = 60_000;
+
 export type CallbackCommand = {
   action: "schedule" | "update" | "cancel" | "list" | "trigger" | "hangup";
   id?: string;
@@ -47,6 +50,8 @@ type Callback = {
   requests: { key: string; action: CallbackCommand["action"] }[];
   deviceId: string | null;
   transferTo?: string;
+  /** Only the reactor can release an unanswered question after checking its current card. */
+  questionId?: string;
   /** Scheduled by voice on this Mac, so the Mac is offered the call before any phone. */
   prefers?: "mac";
   /** The Mac could not present the call. */
@@ -163,7 +168,12 @@ function advance(call: Callback, now: number): Callback | null {
         ? call.updatedAt + (call.when === "after_hangup" ? day : 30 * day)
         : call.dueAt + (call.transferTo ? 30_000 : deliveryWindow);
     if (now >= expires) return { ...call, status: "expired", updatedAt: now };
-    if (call.status === "scheduled" && call.dueAt !== null && call.dueAt <= now) {
+    if (
+      !call.questionId &&
+      call.status === "scheduled" &&
+      call.dueAt !== null &&
+      call.dueAt <= now
+    ) {
       return { ...call, status: "ready", updatedAt: now };
     }
   } else if (call.status !== "connected" && delivery.some((status) => status === call.status)) {
@@ -180,6 +190,10 @@ function openStore(path: string) {
     ? JSON.parse(NodeFS.readFileSync(path, "utf8"))
     : [];
   if (!Array.isArray(calls)) throw new Error("Invalid callback store");
+  // Recheck unclaimed questions against the projection before offering them after a restart.
+  for (const call of calls) {
+    if (call.questionId && call.status === "ready") call.status = "scheduled";
+  }
 
   function save(next: Callback[]) {
     if (next.length === calls.length && next.every((call, index) => call === calls[index])) return;
@@ -220,7 +234,78 @@ function openStore(path: string) {
     );
   }
 
+  const listening = new Map<string, number>();
+
   return {
+    voiceOpened(threadId: string) {
+      // A manual join takes over any question still waiting for a phone to claim it.
+      save(
+        calls.map((c) =>
+          c.threadId === threadId && c.questionId && c.status === "ready"
+            ? { ...c, status: "cancelled", updatedAt: Date.now() }
+            : c,
+        ),
+      );
+      listening.set(threadId, (listening.get(threadId) ?? 0) + 1);
+      return () => {
+        const left = (listening.get(threadId) ?? 1) - 1;
+        if (left) listening.set(threadId, left);
+        else listening.delete(threadId);
+      };
+    },
+    questionTimers() {
+      const now = refresh();
+      return calls.flatMap((c) =>
+        c.questionId && c.status === "scheduled" && c.dueAt !== null
+          ? [{ threadId: c.threadId, requestId: c.questionId, delay: Math.max(0, c.dueAt - now) }]
+          : [],
+      );
+    },
+    watchQuestion(threadId: string, requestId: string) {
+      const now = refresh();
+      if (calls.some((c) => c.threadId === threadId && c.questionId === requestId)) return;
+      save([
+        ...calls,
+        {
+          id: NodeCrypto.randomUUID(),
+          threadId,
+          runId: null,
+          questionId: requestId,
+          when: "delay",
+          seconds: questionDelay / 1000,
+          dueAt: now + questionDelay,
+          reason: QUESTION_CALLBACK,
+          summary: "",
+          status: "scheduled",
+          updatedAt: now,
+          requests: [],
+          deviceId: null,
+        },
+      ]);
+      return questionDelay;
+    },
+    settleQuestion(threadId: string, requestId: string, open: boolean) {
+      const now = refresh();
+      const ring =
+        open &&
+        !listening.has(threadId) &&
+        !calls.some(
+          (c) =>
+            c.threadId === threadId &&
+            c.questionId !== requestId &&
+            (c.status === "ready" ||
+              c.status === "claimed" ||
+              c.status === "ringing" ||
+              c.status === "answered"),
+        );
+      save(
+        calls.map((c) =>
+          c.threadId === threadId && c.questionId === requestId && pending(c)
+            ? { ...c, status: ring ? "ready" : "cancelled", dueAt: now, updatedAt: now }
+            : c,
+        ),
+      );
+    },
     noteMac() {
       macSeen = Date.now();
     },
@@ -323,6 +408,7 @@ function openStore(path: string) {
       }
       if (action === "schedule" ? id !== undefined : !old)
         throw new Error("Invalid callback id for this thread");
+      if (old?.questionId && action !== "cancel") throw new Error("Question timing is automatic");
       if (old && !pending(old)) {
         if (action === "cancel" && old.status === "cancelled") return receipt(old);
         throw new Error("Callback is no longer pending");

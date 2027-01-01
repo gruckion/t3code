@@ -1224,68 +1224,82 @@ it("isolates an early code draft, rejects side effects and drops it on interrupt
   worker.close();
 });
 
-it("asks an open question over live audio and binds only the user's subsequent answer to the same card", async () => {
-  vi.useFakeTimers();
-  const answer = vi.fn(async () => "answered" as const);
-  const card = {
-    requestId: RuntimeRequestId.make("card"),
-    questions: [{ id: "mic", header: "Test", question: "Did the microphone work?", options: [] }],
-  };
-  const { tools, stdout, host, writes, call } = startHost(
-    true,
-    undefined,
-    {
-      snapshot: async () => ({
-        threadId: ThreadId.make("bound"),
-        running: true,
-        awaitingApproval: false,
-        allReplies: [],
-        replies: [],
-      }),
-      lookup: async () => undefined,
-      questions: async () => [card],
-      answers: async () => [],
-    },
-    false,
-    undefined,
-    undefined,
-    answer,
-  );
-  expect(tools).toContain("answer_question");
-  const input = { requestId: "card", answers: [{ questionId: "mic", answer: "It connects now" }] };
-  stdout.write(
-    JSON.stringify({
-      method: "thread/realtime/sdp",
-      params: { threadId: "thread", sdp: "answer" },
-    }) + "\n",
-  );
-  await vi.advanceTimersByTimeAsync(1600);
-  expect(
-    writes.filter((w) => w.method === "thread/realtime/appendText").map((w) => w.params),
-  ).toMatchObject([{ text: expect.stringContaining(card.questions[0]!.question) }]);
-  call("answer_question", input);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(answer).not.toHaveBeenCalled();
-  host.receive(
-    JSON.stringify({ type: "turn", id: "voice:reply", role: "user", text: "It connects now" }),
-  );
-  call("current_thread", {}, 11);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(
-    JSON.parse(writes.find((w) => w.id === 11)!.result!.contentItems[0]!.text).pendingQuestions,
-  ).toMatchObject([card]);
-  call("answer_question", { ...input, requestId: "other" }, 12);
-  call("answer_question", { ...input, answers: [null] }, 13);
-  call("answer_question", input, 14);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(answer).toHaveBeenCalledExactlyOnceWith(input);
-  expect(writes.find((w) => w.id === 14)?.result?.success).toBe(true);
-  expect(writes.filter((w) => [10, 12, 13].includes(w.id)).map((w) => w.result?.success)).toEqual([
-    false,
-    false,
-    false,
-  ]);
-});
+it.each([false, true])(
+  "asks the live card once and binds only the subsequent spoken answer (callback: %s)",
+  async (callback) => {
+    vi.useFakeTimers();
+    const answer = vi.fn(async () => "answered" as const);
+    const card = {
+      requestId: RuntimeRequestId.make("card"),
+      questions: [{ id: "mic", header: "Test", question: "Did the microphone work?", options: [] }],
+    };
+    const { tools, stdout, host, writes, call } = startHost(
+      true,
+      undefined,
+      {
+        snapshot: async () => ({
+          threadId: ThreadId.make("bound"),
+          running: true,
+          awaitingApproval: false,
+          allReplies: [],
+          replies: [],
+        }),
+        lookup: async () => undefined,
+        questions: async () => [card],
+        answers: async () => [],
+      },
+      false,
+      { activeRun: async () => undefined, command: vi.fn() },
+      undefined,
+      answer,
+    );
+    expect(tools).toContain("answer_question");
+    const input = {
+      requestId: "card",
+      answers: [{ questionId: "mic", answer: "It connects now" }],
+    };
+    stdout.write(
+      JSON.stringify({
+        method: "thread/realtime/sdp",
+        params: { threadId: "thread", sdp: "answer" },
+      }) + "\n",
+    );
+    if (callback) {
+      host.receive(
+        JSON.stringify({
+          type: "listening",
+          callback,
+          reason: "T3 Code has a question",
+          summary: "",
+        }),
+      );
+    }
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(
+      writes.filter((w) => w.method === "thread/realtime/appendText").map((w) => w.params),
+    ).toMatchObject([{ text: expect.stringContaining(card.questions[0]!.question) }]);
+    call("answer_question", input);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).not.toHaveBeenCalled();
+    host.receive(
+      JSON.stringify({ type: "turn", id: "voice:reply", role: "user", text: "It connects now" }),
+    );
+    call("current_thread", {}, 11);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      JSON.parse(writes.find((w) => w.id === 11)!.result!.contentItems[0]!.text).pendingQuestions,
+    ).toMatchObject([card]);
+    call("answer_question", { ...input, requestId: "other" }, 12);
+    call("answer_question", { ...input, answers: [null] }, 13);
+    call("answer_question", input, 14);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answer).toHaveBeenCalledExactlyOnceWith(input);
+    expect(writes.find((w) => w.id === 14)?.result?.success).toBe(true);
+    expect(writes.filter((w) => [10, 12, 13].includes(w.id)).map((w) => w.result?.success)).toEqual(
+      [false, false, false],
+    );
+  },
+);
 
 function workingHost(callbacks?: import("./codexVoice.ts").VoiceCompanion["callbacks"]) {
   vi.useFakeTimers();

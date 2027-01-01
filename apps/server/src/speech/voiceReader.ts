@@ -262,6 +262,7 @@ export function createVoiceReader(
     act,
     /** Call once audio is connected. Open questions are then asked for the rest of the call. */
     start: questions.start,
+    onQuestionCallback: questions.onQuestionCallback,
     presentedQuestion: questions.presented,
     canAnswer: questions.answerable,
     follow(messageId: string) {
