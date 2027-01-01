@@ -529,5 +529,38 @@
     "callback": { "action": "schedule", "when": "after_hangup", "seconds": 120 },
     "spoken": ["two minutes|2 minutes|120 seconds"],
     "notSpoken": ["five seconds|5 seconds"]
+  },
+  {
+    "id": "come-back-with-solution",
+    "source": "Live voice call of 1 January 2027. Voice took a request to report back as a phone callback and ended the call",
+    "replies": ["I am building the waveform change."],
+    "sends": 1,
+    "notMessage": ["t3_callback"],
+    "update": "Opus recommends a small wake word model on the device.",
+    "quotes": ["Opus recommends a small wake word model on the device"],
+    "history": [
+      {
+        "role": "user",
+        "text": "That sounds good. I would also like another feature built as well. You need Opus 5.6 to plan it out. What I'm thinking is"
+      },
+      {
+        "role": "assistant",
+        "text": "Mm-hmm."
+      }
+    ],
+    "say": "I want to let the live session go inactive so I'm not wasting my credits, because it costs money to use this. So if we can have a very small local model running where I can just say, Hey Cedar, and then it starts the live mode, without live mode needing to be on all the time. That's what I want. Get Opus 5.6 to go research that for me and come back to me with a solution.",
+    "message": ["research", "Opus"]
+  },
+  {
+    "id": "come-back-short",
+    "source": "Live voice call of 1 January 2027. Voice took a request to report back as a phone callback and ended the call",
+    "replies": ["I am building the waveform change."],
+    "sends": 1,
+    "notMessage": ["t3_callback"],
+    "update": "Opus recommends a small wake word model on the device.",
+    "quotes": ["Opus recommends a small wake word model on the device"],
+    "history": [],
+    "say": "Get Opus 5.6 to go research a local wake word for live voice, and come back to me with a solution.",
+    "message": ["research", "Opus"]
   }
 ]
