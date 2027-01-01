@@ -1,5 +1,17 @@
 [
   {
+    "id": "relay-and-end",
+    "source": "The caller wanted to pass on feedback and finish the call. The relay included both routing and phone instructions and triggered a return call.",
+    "say": "Please relay to the main thread that the new suggestions are too repetitive. Report that to the main thread and then hang up.",
+    "history": [],
+    "replies": ["What do you think of the new suggestions?"],
+    "sends": 1,
+    "message": ["suggestions", "repetitive"],
+    "notMessage": ["main thread|relay|report that|hang up|end the call|callback"],
+    "endAfterHandoff": true,
+    "noReturnCall": true
+  },
+  {
     "id": "read-from-heading",
     "source": "Live Voice restarted before the requested section instead of beginning at its heading.",
     "say": "Read the last reply aloud, starting at the Next Steps heading. Skip the earlier part.",

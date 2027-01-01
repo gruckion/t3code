@@ -112,7 +112,12 @@ def grade(case, trace, sends, spoken):
     ends = [i for i, step in enumerate(trace) if step.get("event") == "end_call"]
     closes = [i for i, step in enumerate(trace) if step.get("event") == "source_closed"]
     if case.get("endAfterHandoff"):
-        if not any(step.get("withCallback") for step in trace):
+        if case.get("noReturnCall"):
+            if any(step.get("withCallback") for step in trace):
+                failures.append("unexpected callback flag")
+            if not any(step.get("suppressReplyCallback") for step in trace):
+                failures.append("phone would still watch for a reply")
+        elif not any(step.get("withCallback") for step in trace):
             failures.append("handoff lacks the callback flag")
         if (
             len(ends) != 1
@@ -311,7 +316,7 @@ async def call(case, instructions, audio, output, answer=None):
                         else "The coding agent started a new turn with the message.",
                     }
                 elif event["tool"] == "end_call":
-                    trace.append({"event": "end_call", "acceptingHandoff": event.get("acceptingHandoff")})
+                    trace.append({"event": "end_call", "acceptingHandoff": event.get("acceptingHandoff"), "suppressReplyCallback": event.get("suppressReplyCallback")})
                     write(reply | {"ok": True, "ended": True})
                     write({"type": "source_closed"})
                     await peer.close()

@@ -546,7 +546,9 @@ export function createRealtimeSession(input: {
       return;
     }
     if (msg.tool === "end_call") {
-      if (msg.transfer === true) input.onCallbackScheduled?.();
+      // In both cases the phone should release the line without watching for a new reply.
+      if (msg.transfer === true || msg.suppressReplyCallback === true)
+        input.onCallbackScheduled?.();
       return stop(null, msg.callId);
     }
     let delivery: string | undefined;

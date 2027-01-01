@@ -698,6 +698,67 @@ it("greets a context-free callback once without replaying the previous thread an
   expect(JSON.stringify(updates())).not.toContain(reply.text);
 });
 
+it("uses the matching relay's sign-off even if the assistant forwarded it instead of setting the flag", () => {
+  const { host, stdout, call, emit, result } = startHost(true, async () => undefined);
+  host.receive(
+    JSON.stringify({
+      type: "delegation_request",
+      id: "job",
+      text: "The list is repetitive. Report that to the main thread and then hang up",
+    }),
+  );
+  const publish = (method: string, params: object) =>
+    stdout.write(JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n");
+  publish("thread/realtime/itemAdded", { item: { type: "handoff_request", handoff_id: "job" } });
+  publish("turn/started", { turn: { id: "private-turn" } });
+  call("send_to_agent", {
+    mode: "steer",
+    message: "Relay this to the main thread: “The list is repetitive.” Then hang up.",
+  });
+  expect(emit).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "The list is repetitive.", mode: "steer" }),
+  );
+  result({ ok: true, delivery: "steered", text: "Receipt" });
+  expect(emit).toHaveBeenCalledWith(
+    expect.objectContaining({ tool: "end_call", suppressReplyCallback: true }),
+  );
+});
+
+it.each(["steered", "started", "queued", "failed"])(
+  "sends only the feedback and ends without a reply call after %s delivery",
+  (delivery) => {
+    const { call, result, emit, record } = startHost(true, async () => undefined);
+    call("send_to_agent", {
+      mode: "auto",
+      message: "Relay this to the main thread: “The suggestions are repetitive.” Then hang up.",
+      endAfterSend: true,
+    });
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit.mock.calls[0]?.[0]).toMatchObject({
+      tool: "send_to_agent",
+      message: "The suggestions are repetitive.",
+    });
+    result({ ok: delivery !== "failed", delivery, text: "Receipt", queuedRunId: "queue" });
+    const ends = emit.mock.calls.filter(([event]) => "tool" in event && event.tool === "end_call");
+    expect(ends).toHaveLength(delivery === "failed" ? 0 : 1);
+    if (delivery !== "failed")
+      expect(ends[0]?.[0]).toMatchObject({
+        tool: "end_call",
+        suppressReplyCallback: true,
+      });
+    expect(record).not.toHaveBeenCalledWith(expect.objectContaining({ result: "handoff_watch" }));
+  },
+);
+
+it("leaves quoted call instructions in a literal message and keeps the line open", () => {
+  const { call, result, emit } = startHost(true, async () => undefined);
+  const message = "In the tutorial say “then hang up”.";
+  call("send_to_agent", { mode: "auto", message });
+  result({ ok: true, delivery: "steered" });
+  expect(emit).not.toHaveBeenCalledWith(expect.objectContaining({ tool: "end_call" }));
+  expect(emit.mock.calls[0]?.[0]).toMatchObject({ message });
+});
+
 it.each([
   "steered",
   "queued",
@@ -1087,6 +1148,16 @@ function slowHandoff(args: object = {}) {
   };
   return { ...session, accept, acknowledge, before, lookup, say };
 }
+
+it("waits for confirmation of a submitted relay and suppresses only its passive return call", async () => {
+  const { accept, acknowledge, hangUps } = slowHandoff({ callback: undefined, endAfterSend: true });
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(hangUps()).toEqual([]);
+  accept({ delivery: "started" });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(hangUps()).toMatchObject([{ suppressReplyCallback: true }]);
+});
 
 it("hangs up once when a slow callback handoff is finally accepted, without sending again", async () => {
   const { accept, acknowledge, before, emit, hangUps, lookup, record, result, say } = slowHandoff();

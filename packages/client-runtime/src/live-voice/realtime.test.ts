@@ -819,6 +819,15 @@ describe("createRealtimeSession", () => {
     expect(live.send).not.toHaveBeenCalled();
   });
 
+  it("turns off the passive reply call before ending a relay", async () => {
+    const onCallbackScheduled = vi.fn();
+    const live = await start("env:relay", { onCallbackScheduled });
+    live.events.connected();
+    live.receive({ type: "tool", tool: "end_call", callId: "end", suppressReplyCallback: true });
+    expect(onCallbackScheduled).toHaveBeenCalledBefore(live.peer.close);
+    expect(live.sent.at(-1)).toMatchObject({ callId: "end", ended: true });
+  });
+
   it("keeps listening on refusal and suppresses passive callbacks before a transfer hang-up", async () => {
     const onCallbackScheduled = vi.fn();
     const live = await start("env:transfer", { transferFrom: "iphone", onCallbackScheduled });
