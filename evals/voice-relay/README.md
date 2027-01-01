@@ -11,7 +11,7 @@ uv run voice-relay/probe.py --out runs/voice --case relay-plan-approval,undecide
 
 It uses real account quota. Three calls run at once. Each lasts up to 90 seconds, or up to 160 seconds for repository inspection or private research. No message leaves the probe, and the MCP servers in your Codex config are turned off. Your Codex `AGENTS.md` still loads, as it does in a real call.
 
-To compare with older text, save that version of `voiceInstructions.ts` outside the repo and pass it with `--instructions <file>`.
+To compare with older text, save that version of `voiceInstructions.ts` outside the repo and pass it with `--instructions <file>`. It replaces the voice text and the private assistant's text.
 
 For voice delegation use `--case main-concurrency,inspect-capacity,watch-verdict,request-eta,simple-eta,direct-recall`. The inspection case grants the private assistant read access to eligible committed source files in this checkout. Run it only in an authorized project. The ETA handoff case simulates the agent reply after a successful send. It checks both the watch and the actual spoken answer. The host clock is live.
 
@@ -25,4 +25,4 @@ Use a fresh output directory. For each sample, listen to `<case>-<sample>.wav` a
 
 ## Add a case
 
-Add it to `cases.json`. `history` is the call so far and `say` is the spoken line. `thread` is the text `current_thread` returns when automatic readouts are unavailable. Use `replies` instead to run the case with the readout tool. `sends` is the expected number of messages. `message` and `spoken` list patterns that must appear, `notMessage` and `notSpoken` list patterns that must not. `quotes` must be spoken word for word, in order.
+Add it to `cases.json`. `history` is the call so far and `say` is the spoken line. `thread` is the text `current_thread` returns when automatic readouts are unavailable. Use `replies` instead to run the case with the readout tool. `sends` is the expected number of messages. `message` and `spoken` list patterns that must appear, `notMessage` and `notSpoken` list patterns that must not. `quotes` must be spoken word for word, in order. Set `reportsReceipt` on a handoff case to require the private assistant's own answer after the receipt. The voice model hears only that answer, and an empty one is where false delivery failures start.

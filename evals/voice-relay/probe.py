@@ -54,6 +54,12 @@ def grade(case, trace, sends, spoken):
         for step in trace
     ):
         failures.append("no matching host delivery receipt")
+    # The voice model never sees the receipt. Without this answer it has to guess the outcome.
+    # The main thread's later reply arrives as a delegate step too, so it does not count.
+    if case.get("reportsReceipt") and not any(
+        step.get("delegate", case.get("update")) != case.get("update") for step in trace
+    ):
+        failures.append("private assistant returned no result after the receipt")
     if "route" in case and (case["route"] == "private") != delegated:
         failures.append(f"expected {case['route']} route")
     for required in case.get("results", []):

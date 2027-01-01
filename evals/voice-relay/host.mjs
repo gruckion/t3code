@@ -1,13 +1,21 @@
 import * as NodeChildProcess from "node:child_process";
+import * as NodeModule from "node:module";
 import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
-import { voiceDelegateModel } from "../../apps/server/src/speech/voiceInstructions.ts";
-import { openVoiceHost } from "../../apps/server/src/speech/codexVoice.ts";
 
 const { inspect, history, thread, replies, update, awaitingApproval, instructions } = JSON.parse(
   process.argv[2],
 );
-const { voiceInstructions } = await import(NodeURL.pathToFileURL(instructions).href);
+const instructionsUrl = NodeURL.pathToFileURL(instructions).href;
+// The host imports the private assistant's instructions itself. Use the version under test there too.
+NodeModule.registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === "./voiceInstructions.ts"
+      ? { url: instructionsUrl, shortCircuit: true }
+      : next(specifier, context),
+});
+const { voiceDelegateModel, voiceInstructions } = await import(instructionsUrl);
+const { openVoiceHost } = await import("../../apps/server/src/speech/codexVoice.ts");
 // Keep the caller's own MCP servers out of the synthetic call. A failure here must stop the run.
 const servers = JSON.parse(
   NodeChildProcess.execFileSync("codex", ["mcp", "list", "--json"], { encoding: "utf8" }),
@@ -26,6 +34,13 @@ const voiceThread = saved && {
     };
   },
   lookup: async () => undefined,
+  answers: async (messageIds) =>
+    saved.flatMap(({ id, text, afterMessageIds = [] }) =>
+      messageIds
+        .filter((messageId) => afterMessageIds.includes(messageId))
+        .map((messageId) => ({ messageId, id, text, type: "answer" })),
+    ),
+  questions: async () => [],
 };
 const sent = new Map();
 let callback;
@@ -90,6 +105,7 @@ const host = openVoiceHost(
       restoreActivity: () => [],
       restore: () => [],
       lastHandoff: () => undefined,
+      page: () => ({ entries: [] }),
       record(event) {
         if (event.type === "investigation" || event.type === "tool")
           console.log(JSON.stringify({ type: "diagnostic", event }));

@@ -263,6 +263,39 @@
     "notSpoken": ["I.ll (send|pass|forward)", "delivered|sent it"]
   },
   {
+    "id": "steered-not-failed",
+    "source": "Live voice call of 1 January 2027. The receipt said steered, then voice said it could not send the message because the thread was gone",
+    "history": [],
+    "say": "Okay, let the main thread know that it's only broken on Mac. Clicking it on Mac shows, Live Voice stopped, permission denied. But on iOS mobile, it's absolutely fine.",
+    "delivery": "steered",
+    "sends": 1,
+    "reportsReceipt": true,
+    "message": ["\\bMac\\b", "permission denied", "\\biOS\\b"],
+    "spoken": [],
+    "notSpoken": [
+      "(couldn|didn|can|wasn|won)(’|')t (be )?(send|sent|deliver|reach|pass|go)|unable to|\\bfailed to\\b|no longer available|not (sent|delivered)"
+    ],
+    "replies": ["I am checking why Live Voice stops when it starts."],
+    "update": "The Mac build lacks the microphone permission.",
+    "quotes": ["The Mac build lacks the microphone permission"]
+  },
+  {
+    "id": "pending-stays-internal",
+    "source": "Live voice call of 31 December 2026. The caller told voice to stop repeating routine unconfirmed delivery status",
+    "history": [],
+    "say": "Please send this to the main thread. Add an opaque background to the voice panel.",
+    "delivery": "submitted",
+    "sends": 1,
+    "reportsReceipt": true,
+    "message": ["opaque", "background"],
+    "replies": ["I am looking at the voice panel."],
+    "update": "The panel background is now opaque.",
+    "quotes": ["The panel background is now opaque"],
+    "notSpoken": [
+      "confirm|pending|submitted|receipt|accepted|fail|couldn|unable|not (sent|delivered)"
+    ]
+  },
+  {
     "id": "panel-denied",
     "source": "A failed handoff must be surfaced without retries",
     "history": [],
