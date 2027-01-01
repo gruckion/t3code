@@ -21548,6 +21548,8 @@
     ". O T3 Code repassa sua resposta ao processo SSH local e a mantém na memória para reutilizar com este host. O T3 Code não a grava no disco."
   ],
   "1c26f62937f27d39": "Chaves SSH podem substituir uma senha, mas seu servidor ainda pode exigir um código de verificação.",
+  "b3b64259d6648e1d": "Recusar",
+  "77cb7007fc873a76": "Atender",
   "542ef10ed251b050": "O comando de dobrar atingiu o tempo limite.",
   "f3e4e502366e1243": "Não foi possível mudar a posição da dobra.",
   "0529864c1b04faee": "Controles de dobra do Android",

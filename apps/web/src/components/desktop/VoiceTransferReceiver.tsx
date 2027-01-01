@@ -4,7 +4,7 @@ import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-inp
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { APP_STAGE_LABEL } from "../../branding";
 import { isElectron } from "../../env";
@@ -13,24 +13,39 @@ import { resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import { isMacPlatform } from "../../lib/utils";
 import {
   liveVoiceThreadKey,
+  notifyLiveVoiceCallback,
+  type LiveVoiceCallback,
   startRegisteredLiveVoice,
   waitForLiveVoiceStarter,
 } from "../../speech/liveVoice";
 import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
 import { hasActiveVoiceInputMatching } from "../../speech/voiceInputSession";
-import { ringForTransfer, startVoiceTransferReceiver } from "../../speech/voiceTransfer";
+import type { VoiceCallback, VoiceCallbackPrompt } from "../../speech/voiceCallback";
+import {
+  ringForCallback,
+  ringForTransfer,
+  startVoiceTransferReceiver,
+} from "../../speech/voiceTransfer";
 import { readThreadShell } from "../../state/entities";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { readPreparedConnection } from "../../state/session";
 import { revealThreadPopout } from "../../threadPopoutStore";
 import { toastManager } from "../ui/toast";
+import { VoiceCallbackDialog } from "./VoiceCallbackDialog";
 
 const OPEN_THREAD_TIMEOUT_MS = 5_000;
 
 const microphoneBusy = () =>
   liveVoiceThreadKey() !== null || hasActiveVoiceInputMatching(() => true);
 
-/** Takes Live Voice calls that the user moves to this Mac from another device. */
+/** Without a grant the call would wait for an answer to a prompt. */
+async function microphoneReady() {
+  if (microphoneBusy()) return false;
+  const { state } = await navigator.permissions.query({ name: "microphone" });
+  return state === "granted" && !microphoneBusy();
+}
+
+/** Takes Live Voice calls that the user moves to this Mac from another device or asked to get. */
 export function VoiceTransferReceiver() {
   const environmentId = useAtomValue(primaryEnvironmentIdAtom);
   // T3 Code (Mine) is built on the nightly channel.
@@ -43,10 +58,7 @@ function Receiver({ environmentId }: { readonly environmentId: EnvironmentId }) 
   const router = useRouter();
   const gt = useGT();
   const prepare = useStableCallback(async (threadId: ThreadId, signal: AbortSignal) => {
-    if (microphoneBusy()) return false;
-    // Without a grant the call would wait for an answer to a prompt.
-    const { state } = await navigator.permissions.query({ name: "microphone" });
-    if (state !== "granted" || signal.aborted || microphoneBusy()) return false;
+    if (!(await microphoneReady()) || signal.aborted) return false;
     const threadRef = scopeThreadRef(environmentId, threadId);
     if (!revealThreadPopout(threadRef)) {
       await router.navigate({
@@ -60,13 +72,25 @@ function Receiver({ environmentId }: { readonly environmentId: EnvironmentId }) 
     );
     return ready && !microphoneBusy();
   });
-  const start = useStableCallback((threadId: ThreadId) => {
+  const start = useStableCallback((threadId: ThreadId, callback?: LiveVoiceCallback) => {
     const threadRef = scopeThreadRef(environmentId, threadId);
-    if (microphoneBusy() || !startRegisteredLiveVoice(scopedThreadKey(threadRef))) return false;
+    if (microphoneBusy() || !startRegisteredLiveVoice(scopedThreadKey(threadRef), callback))
+      return false;
     if (!revealThreadPopout(threadRef))
       void window.desktopBridge?.revealWindow().catch(() => undefined);
     return true;
   });
+  const [prompt, setPrompt] = useState<VoiceCallbackPrompt | null>(null);
+  const show = useStableCallback((next: VoiceCallbackPrompt | null) => {
+    setPrompt(next);
+    if (next) void window.desktopBridge?.revealWindow().catch(() => undefined);
+  });
+  const speak = useStableCallback((callback: VoiceCallback) =>
+    notifyLiveVoiceCallback(
+      scopedThreadKey(scopeThreadRef(environmentId, callback.threadId)),
+      callback,
+    ),
+  );
   const onStartFailed = useStableCallback(() => {
     toastManager.add({ type: "error", title: gt`Live voice stopped` });
   });
@@ -82,10 +106,18 @@ function Receiver({ environmentId }: { readonly environmentId: EnvironmentId }) 
         },
         prepare,
         ring: ringForTransfer,
-        start,
+        start: (threadId) => start(threadId),
         onStartFailed,
+        callback: {
+          speak,
+          available: microphoneReady,
+          show,
+          ring: ringForCallback,
+          start: ({ threadId, reason, summary }, events) =>
+            start(threadId, { reason, summary, ...events }),
+        },
       }),
-    [environmentId, onStartFailed, prepare, start],
+    [environmentId, onStartFailed, prepare, show, speak, start],
   );
-  return null;
+  return <VoiceCallbackDialog prompt={prompt} />;
 }

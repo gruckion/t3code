@@ -21587,6 +21587,8 @@
     ". T3 Code pasa tu respuesta al proceso SSH local y la mantiene en memoria para reutilizarla con este host. T3 Code no la escribe en el disco."
   ],
   "1c26f62937f27d39": "Las claves SSH pueden sustituir a una contraseña, pero tu servidor puede seguir pidiendo un código de verificación.",
+  "b3b64259d6648e1d": "Rechazar",
+  "77cb7007fc873a76": "Responder",
   "542ef10ed251b050": "Se agotó el tiempo del comando de plegado.",
   "f3e4e502366e1243": "No se pudo cambiar la postura de plegado.",
   "0529864c1b04faee": "Controles de plegado de Android",

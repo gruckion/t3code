@@ -18,6 +18,7 @@ import {
   toggleVoiceSpeaker,
   useVoiceSpeakerMuted,
   startLiveVoice,
+  type LiveVoiceCallback,
   stopLiveVoice,
   liveVoiceThreadKey,
 } from "../../speech/liveVoice";
@@ -48,10 +49,11 @@ export function useComposerLiveVoice(input: {
   const { active } = input;
   const speakerMuted = useVoiceSpeakerMuted();
   const available = input.enabled && !!prepared;
-  const start = useStableCallback(() => {
+  const startCall = useStableCallback((callback?: LiveVoiceCallback) => {
     if (!available || !prepared) return;
     const { threadRef, runtimeMode } = input;
     startLiveVoice({
+      callback,
       threadKey,
       prepared,
       send: async (text, voiceId, voiceMode = "auto") => {
@@ -83,6 +85,7 @@ export function useComposerLiveVoice(input: {
         toastManager.add({ type: "error", title: gt`Live voice stopped`, description: message }),
     });
   });
+  const start = useStableCallback(() => startCall());
   const toggle = useStableCallback(() => {
     if (liveVoiceThreadKey() === threadKey) stopLiveVoice();
     else start();
@@ -90,8 +93,8 @@ export function useComposerLiveVoice(input: {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers this composer's thread to the command palette while it can start a session
   useEffect(
-    () => (available ? registerLiveVoiceStarter(threadKey, start) : undefined),
-    [available, threadKey, start],
+    () => (available ? registerLiveVoiceStarter(threadKey, startCall) : undefined),
+    [available, threadKey, startCall],
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone when the composer moves to another thread or unmounts
   useEffect(

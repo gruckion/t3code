@@ -2,17 +2,33 @@ import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { encodeSpeechWav } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
 
+import {
+  createVoiceCallbacks,
+  type VoiceCallbackInput,
+  type VoiceCallbackStatus,
+} from "./voiceCallback";
+
 const OFFER_LIFETIME_MS = 10_000;
 const STABLE_CONNECTION_MS = 10_000;
 const MAX_RETRY_MS = 30_000;
 
 const decodeMessage = Schema.decodeUnknownOption(
   Schema.fromJsonString(
-    Schema.Struct({
-      type: Schema.Literals(["offer_transfer", "start_transfer"]),
-      id: Schema.String,
-      threadId: ThreadId,
-    }),
+    Schema.Union([
+      Schema.Struct({
+        type: Schema.Literals(["offer_transfer", "start_transfer"]),
+        id: Schema.String,
+        threadId: ThreadId,
+      }),
+      Schema.Struct({
+        type: Schema.Literal("offer_callback"),
+        id: Schema.String,
+        threadId: ThreadId,
+        reason: Schema.String,
+        summary: Schema.String,
+      }),
+      Schema.Struct({ type: Schema.Literal("cancel_callback"), id: Schema.String }),
+    ]),
   ),
 );
 
@@ -32,6 +48,7 @@ export type VoiceTransferReceiverInput = {
   readonly ring: (signal: AbortSignal) => Promise<void>;
   readonly start: (threadId: ThreadId) => boolean;
   readonly onStartFailed: () => void;
+  readonly callback: Omit<VoiceCallbackInput, "prepare" | "onStartFailed">;
   /** Calls `ping` every 10 seconds until the returned function runs. */
   readonly keepAlive?: (ping: () => void) => () => void;
 };
@@ -51,6 +68,7 @@ export function startVoiceTransferReceiver({
   ring,
   start,
   onStartFailed,
+  callback,
   keepAlive = workerKeepAlive,
 }: VoiceTransferReceiverInput): () => void {
   const lifetime = new AbortController();
@@ -59,6 +77,10 @@ export function startVoiceTransferReceiver({
   let failures = 0;
   // The phone has already let go once a transfer starts, so losing the socket does not cancel it.
   let starting = false;
+  let sendStatus: ((id: string, status: VoiceCallbackStatus) => void) | undefined;
+  const callbacks = createVoiceCallbacks({ ...callback, prepare, onStartFailed }, (id, status) =>
+    sendStatus?.(id, status),
+  );
 
   const retry = () => {
     if (lifetime.signal.aborted) return;
@@ -102,7 +124,9 @@ export function startVoiceTransferReceiver({
     const close = () => {
       if (closeSocket !== close) return;
       closeSocket = undefined;
+      sendStatus = undefined;
       dropOffer();
+      callbacks.disconnected();
       stopKeepAlive?.();
       clearTimeout(stableTimer);
       socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
@@ -110,10 +134,11 @@ export function startVoiceTransferReceiver({
       retry();
     };
     closeSocket = close;
+    sendStatus = (id, status) => send({ type: "callback_status", id, status });
 
     const answer = async (id: string, threadId: ThreadId) => {
       dropOffer();
-      if (starting) {
+      if (starting || callbacks.pending) {
         send({ type: "transfer_ready", id, ok: false });
         return;
       }
@@ -141,7 +166,17 @@ export function startVoiceTransferReceiver({
     socket.onmessage = ({ data }) => {
       const decoded = decodeMessage(data);
       if (decoded._tag === "None") return;
-      const { type, id, threadId } = decoded.value;
+      const message = decoded.value;
+      if (message.type === "offer_callback") {
+        const { id, threadId, reason, summary } = message;
+        void callbacks.offer({ id, threadId, reason, summary }, starting || offer !== null);
+        return;
+      }
+      if (message.type === "cancel_callback") {
+        callbacks.cancel(message.id);
+        return;
+      }
+      const { type, id, threadId } = message;
       if (type === "offer_transfer") {
         void answer(id, threadId);
         return;
@@ -156,6 +191,7 @@ export function startVoiceTransferReceiver({
   return () => {
     lifetime.abort();
     clearTimeout(retryTimer);
+    callbacks.dispose();
     closeSocket?.();
   };
 }
@@ -198,4 +234,23 @@ export async function ringForTransfer(signal: AbortSignal) {
   });
   player.pause();
   URL.revokeObjectURL(source);
+}
+
+/** Repeats the ring until `signal` aborts. */
+export async function ringForCallback(signal: AbortSignal) {
+  while (!signal.aborted) {
+    await ringForTransfer(signal);
+    await new Promise<void>((resolve) => {
+      if (signal.aborted) return resolve();
+      const pause = setTimeout(resolve, 1_200);
+      signal.addEventListener(
+        "abort",
+        () => {
+          clearTimeout(pause);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+  }
 }

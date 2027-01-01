@@ -2,7 +2,6 @@ import {
   createRealtimeSession,
   createVoiceAudioStats,
   type SendVoiceMessage,
-  type LiveVoiceSession,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
 } from "@t3tools/client-runtime/live-voice";
@@ -20,7 +19,7 @@ import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
 type ActiveLiveVoice = {
   readonly threadKey: string;
-  readonly session: LiveVoiceSession;
+  readonly session: ReturnType<typeof createRealtimeSession>;
   readonly player: HTMLAudioElement;
 };
 
@@ -64,7 +63,17 @@ export function forgetLiveVoiceThread(threadKey: string) {
   latestThreads.delete(threadKey);
 }
 
+/** A call the user asked for: the voice opens with its reason and summary. */
+export type LiveVoiceCallback = {
+  readonly reason: string;
+  readonly summary: string;
+  /** The call is live and the voice host has the reason and summary. */
+  readonly connected: () => void;
+  readonly ended: () => void;
+};
+
 export type LiveVoiceStartInput = {
+  readonly callback?: LiveVoiceCallback | undefined;
   readonly threadKey: string;
   readonly prepared: PreparedConnection;
   readonly send: SendVoiceMessage;
@@ -76,6 +85,10 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
   const player = new Audio();
   const session = createRealtimeSession({
     voiceCallbacks: true,
+    ...(input.callback && {
+      callbackContext: { reason: input.callback.reason, summary: input.callback.summary },
+      onListening: input.callback.connected,
+    }),
     ...(isElectron && isMacPlatform(navigator.platform) && { transferFrom: "mac" }),
     threadKey: input.threadKey,
     url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
@@ -246,6 +259,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
     }
     if (snapshot.state === "off") {
       if (active === entry) active = null;
+      input.callback?.ended();
     }
     notify();
   });
@@ -263,6 +277,14 @@ export function stopLiveVoice() {
 
 export function liveVoiceThreadKey() {
   return active?.threadKey ?? null;
+}
+
+/** Tells a call that is on in the thread why it was to be called. False when none can take it. */
+export function notifyLiveVoiceCallback(
+  threadKey: string,
+  callback: { readonly id: string; readonly reason: string; readonly summary: string },
+) {
+  return active?.threadKey === threadKey && active.session.notifyCallback(callback);
 }
 
 export function setLiveVoiceMuted(muted: boolean) {
@@ -299,9 +321,10 @@ export function useLiveVoiceInterruption(threadKey: string, messageId: string) {
 }
 
 // Composers that can start a live session, by thread, for the header toggle and command palette.
-const starters = new Map<string, () => void>();
+type LiveVoiceStarter = (callback?: LiveVoiceCallback) => void;
+const starters = new Map<string, LiveVoiceStarter>();
 
-export function registerLiveVoiceStarter(threadKey: string, start: () => void) {
+export function registerLiveVoiceStarter(threadKey: string, start: LiveVoiceStarter) {
   starters.set(threadKey, start);
   notify();
   return () => {
@@ -342,8 +365,8 @@ export function waitForLiveVoiceStarter(threadKey: string, signal: AbortSignal):
 }
 
 /** Starts the thread's call from its composer, and never replaces a call that is on. */
-export function startRegisteredLiveVoice(threadKey: string): boolean {
+export function startRegisteredLiveVoice(threadKey: string, callback?: LiveVoiceCallback): boolean {
   if (active) return false;
-  starters.get(threadKey)?.();
+  starters.get(threadKey)?.(callback);
   return liveVoiceThreadKey() === threadKey;
 }

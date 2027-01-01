@@ -5,7 +5,15 @@ import {
   startRegisteredLiveVoice,
   waitForLiveVoiceStarter,
 } from "./liveVoice";
+import type { VoiceCallback, VoiceCallbackPrompt } from "./voiceCallback";
 import { startVoiceTransferReceiver } from "./voiceTransfer";
+
+const CONTEXT = { reason: "The build finished", summary: "All tests passed." };
+const status = (value: string, id = "callback-1") => ({
+  type: "callback_status",
+  id,
+  status: value,
+});
 
 class Socket {
   static readonly OPEN = 1;
@@ -26,6 +34,19 @@ class Socket {
   receive(type: string, id = "offer-1", threadId = "thread-1") {
     this.onmessage?.({ data: JSON.stringify({ type, id, threadId }) });
   }
+  offerCallback(id = "callback-1") {
+    const message = { type: "offer_callback", id, threadId: "thread-1", ...CONTEXT };
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
+  get statuses() {
+    return this.sent.filter(
+      (message) =>
+        typeof message === "object" &&
+        message !== null &&
+        "type" in message &&
+        message.type === "callback_status",
+    );
+  }
 }
 
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -44,6 +65,15 @@ async function receiver() {
     ),
     start: vi.fn(() => true),
     onStartFailed: vi.fn(),
+    callback: {
+      speak: vi.fn((_callback: VoiceCallback) => false),
+      available: vi.fn(async () => true),
+      show: vi.fn((_prompt: VoiceCallbackPrompt | null) => {}),
+      ring: vi.fn(async (_signal: AbortSignal) => {}),
+      start: vi.fn(
+        (_callback: VoiceCallback, _events: { connected: () => void; ended: () => void }) => true,
+      ),
+    },
     keepAlive: (ping: () => void) => {
       const timer = setInterval(ping, 10_000);
       return () => clearInterval(timer);
@@ -53,7 +83,8 @@ async function receiver() {
   await flush();
   const socket = Socket.all[0]!;
   socket.onopen?.();
-  return { ...input, socket, finishRing: () => finishRing() };
+  const prompt = () => input.callback.show.mock.lastCall?.[0] ?? null;
+  return { ...input, socket, prompt, finishRing: () => finishRing() };
 }
 
 beforeEach(() => {
@@ -169,4 +200,101 @@ it("waits for the thread's composer and gives up when cancelled", async () => {
   const missing = waitForLiveVoiceStarter("env:a", cancelled.signal);
   cancelled.abort();
   expect(await missing).toBe(false);
+});
+
+it("rings for a callback and opens the call with its context only after an answer", async () => {
+  const { callback, prepare, prompt, ring, socket } = await receiver();
+  socket.offerCallback();
+  socket.offerCallback();
+  await flush();
+  expect(socket.statuses).toEqual([status("ringing")]);
+  expect(prompt()).toMatchObject({ reason: CONTEXT.reason });
+  expect(prepare).not.toHaveBeenCalled();
+  expect(callback.start).not.toHaveBeenCalled();
+  // A call moved from the phone cannot take over the prompt.
+  socket.receive("offer_transfer", "moved");
+  await flush();
+  expect(socket.sent).toContainEqual({ type: "transfer_ready", id: "moved", ok: false });
+
+  const { answer, decline } = prompt()!;
+  answer();
+  answer();
+  decline();
+  await flush();
+  expect(prompt()).toBeNull();
+  expect(callback.ring.mock.calls[0]![0].aborted).toBe(true);
+  expect(socket.statuses).toEqual([status("ringing"), status("answered")]);
+  expect(callback.start).toHaveBeenCalledOnce();
+  const [started, events] = callback.start.mock.calls[0]!;
+  expect(started).toEqual({ id: "callback-1", threadId: "thread-1", ...CONTEXT });
+  events.connected();
+  events.ended();
+  expect(socket.statuses.slice(2)).toEqual([status("connected")]);
+  expect(ring).not.toHaveBeenCalled();
+});
+
+it("closes a callback prompt that is declined, unanswered, cancelled or cut off", async () => {
+  const { callback, prompt, socket } = await receiver();
+  const offer = async (id: string) => {
+    socket.offerCallback(id);
+    await flush();
+    expect(prompt()).not.toBeNull();
+    return prompt()!;
+  };
+  (await offer("no")).decline();
+  expect(prompt()).toBeNull();
+  await offer("late");
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(prompt()).toBeNull();
+  const cancelled = await offer("cancelled");
+  socket.receive("cancel_callback", "other");
+  expect(prompt()).not.toBeNull();
+  socket.receive("cancel_callback", "cancelled");
+  expect(prompt()).toBeNull();
+  cancelled.answer();
+  const lost = await offer("lost");
+  socket.onclose?.();
+  expect(prompt()).toBeNull();
+  lost.answer();
+  await flush();
+  expect(callback.start).not.toHaveBeenCalled();
+  expect(socket.statuses).toEqual([
+    status("ringing", "no"),
+    status("declined", "no"),
+    status("ringing", "late"),
+    status("missed", "late"),
+    status("ringing", "cancelled"),
+    status("ringing", "lost"),
+  ]);
+});
+
+it("hands a callback to the thread's live call and never rings over another", async () => {
+  const { callback, prepare, onStartFailed, prompt, socket } = await receiver();
+  callback.speak.mockReturnValueOnce(true);
+  socket.offerCallback("spoken");
+  callback.available.mockResolvedValueOnce(false);
+  socket.offerCallback("busy");
+  await flush();
+  expect(callback.show).not.toHaveBeenCalled();
+  expect(socket.statuses).toEqual([status("connected", "spoken"), status("missed", "busy")]);
+
+  // The microphone was taken, or the call ended, after the answer.
+  prepare.mockResolvedValueOnce(false);
+  socket.offerCallback("taken");
+  await flush();
+  prompt()!.answer();
+  await flush();
+  expect(onStartFailed).toHaveBeenCalledOnce();
+  socket.offerCallback("dropped");
+  await flush();
+  prompt()!.answer();
+  await flush();
+  callback.start.mock.calls[0]![1].ended();
+  expect(socket.statuses.slice(2)).toEqual(
+    ["taken", "dropped"].flatMap((id) => [
+      status("ringing", id),
+      status("answered", id),
+      status("failed", id),
+    ]),
+  );
 });
