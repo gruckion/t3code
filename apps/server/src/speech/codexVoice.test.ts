@@ -305,7 +305,7 @@ it.each(["queue", "steer"])("preserves %s and allows editing a queued handoff", 
     result({ ok: true, delivery: "steered", text: "Agent accepted the steer." });
     expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toEqual({
       delivery: "steered",
-      text: expect.stringContaining("once"),
+      text: expect.stringContaining("Do not resend or claim failure"),
     });
     expect(editQueue).not.toHaveBeenCalled();
     return;
@@ -395,9 +395,9 @@ it("reconciles consecutive legacy handoffs against the issued IDs without replay
     const receipt = JSON.parse(writes[id - 10]!.result!.contentItems[0]!.text);
     expect(receipt.delivery).toBe(id === 10 ? "steered" : "unconfirmed");
     expect(receipt.text).not.toContain("The coding agent started");
-    expect(receipt.text).toContain("No spoken status");
+    expect(receipt.text).toContain("final answer 'Got it.'");
     if (id === 11) expect(receipt.text).toContain("neither failure nor proof of delivery");
-    expect(receipt.text).toMatch(/once/);
+    expect(receipt.text).toContain("Never finish empty");
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({
         tool: "send_to_agent",

@@ -1123,15 +1123,15 @@ export function openVoiceHost(
               delivery === "failed"
                 ? "Delivery failed. Tell the user. Do not resend."
                 : delivery === "unconfirmed" || delivery === "submitted"
-                  ? "Internal pending receipt. Acknowledge at most once. No spoken status. This is neither failure nor proof of delivery. Do not retry or say it was sent, steered, queued or failed."
+                  ? "Internal pending receipt. This is neither failure nor proof of delivery. Do not retry or say it was sent, steered, queued or failed. Finish with the final answer 'Got it.' in the user's language. Never finish empty."
                   : issued?.callback
                     ? !issued.keepCallOpen
                       ? "Request accepted. The host is handling hang-up. Stay silent."
                       : "Only the request was accepted. The callback is not confirmed. Say only 'I passed on your request for a callback' in the user's language."
-                    : "Request accepted. Do not resend or claim failure. For questions wait silently for the reply. Otherwise acknowledge at most once. No spoken status unless explicitly requested.";
+                    : "Request accepted. Do not resend or claim failure. Finish with the final answer 'Got it.' in the user's language. Never finish empty or add a delivery status unless explicitly requested.";
             const watch =
               reader && issued && !issued.callback && delivery !== "failed"
-                ? "The host is watching this handoff and will speak the reply itself. End this tool turn now. Do not poll current_thread or supply an answer."
+                ? "The host is watching this handoff and will speak the reply itself. Do not poll current_thread or supply the reply."
                 : undefined;
             respond(delivery !== "failed", JSON.stringify({ delivery, text, watch, ...editable }));
             if (
