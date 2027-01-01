@@ -46,7 +46,9 @@ const pushHttp = Layer.merge(
     loadOrCreateKey: Dpop.loadCallbackProofKey(),
   }).pipe(Layer.provide(Dpop.layer)),
 );
-function runPush<A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>) {
+function runPush<A, E>(
+  effect: Effect.Effect<A, E, HttpClient.HttpClient | ManagedRelay.ManagedRelayDpopSigner>,
+) {
   return Effect.runPromise(effect.pipe(Effect.provide(pushHttp)));
 }
 
@@ -56,7 +58,7 @@ function send(
   prepared: PreparedConnection,
   deviceId: string,
   request: Request,
-  run: typeof runPush,
+  run: typeof runSpeech,
 ) {
   return run(
     Effect.gen(function* () {
@@ -98,6 +100,7 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
   let background: PreparedConnection | null = null;
   const current = () => appAtomRegistry.get(connection) ?? background;
   async function restorePush() {
+    if (appAtomRegistry.get(connection)) return;
     const paired = await Effect.runPromise(
       Effect.gen(function* () {
         const prepared = yield* readCallbackConnection();
@@ -107,8 +110,12 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
       }).pipe(Effect.provide(MobileSecureStorage.layer)),
     );
     if (!paired || appAtomRegistry.get(connection) || AppState.currentState === "active") return;
+    const prepared = await runPush(
+      RemoteEnvironmentAuthorization.prepareCallbackConnection(paired.prepared),
+    );
+    if (appAtomRegistry.get(connection) || AppState.currentState === "active") return;
     deviceId = paired.id;
-    background = paired.prepared;
+    background = prepared;
   }
   // A push can launch the app behind the lock screen without mounting any thread.
   function answer(threadId: string, call?: CallbackAnswer): boolean {
@@ -171,7 +178,7 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
   };
   const unsubscribe = appAtomRegistry.subscribe(connection, wake, { immediate: true });
   const stopSiriCalls = receiveSiriCalls(callAudio, async (threadId) => {
-    if (!current()) await restorePush();
+    await restorePush();
     return (await post({ action: "request", threadId })).ok;
   });
   const appState = AppState.addEventListener("change", wake);

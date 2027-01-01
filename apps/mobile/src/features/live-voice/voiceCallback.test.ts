@@ -554,6 +554,27 @@ it("answers a push during a locked launch without waiting for the app session", 
   phone.dispose();
 });
 
+it("retries a transient locked restore while the answer is pending and stops after end", async () => {
+  let ready = false;
+  const restorePush = vi
+    .fn(async () => {
+      ready = true;
+    })
+    .mockRejectedValueOnce(new Error("Temporary network failure"));
+  const phone = receiver({
+    ready: () => ready,
+    restorePush,
+    foreground: () => false,
+    pushed: "answer",
+  });
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(phone.reports()).toEqual(["ringing", "answered"]);
+  phone.push("end");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(restorePush).toHaveBeenCalledTimes(2);
+  phone.dispose();
+});
+
 it("never activates the callback route for background polling or a cancelled push", async () => {
   const restorePush = vi.fn(async () => {});
   const phone = receiver({ ready: () => false, restorePush, foreground: () => false });

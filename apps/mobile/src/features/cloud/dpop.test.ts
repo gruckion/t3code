@@ -5,6 +5,7 @@ import * as NodeCrypto from "node:crypto";
 import { vi } from "vite-plus/test";
 import { describe, expect, it } from "@effect/vitest";
 import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
+import { RemoteEnvironmentAuthorization } from "@t3tools/client-runtime/authorization";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
 import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
@@ -94,34 +95,65 @@ describe("mobile DPoP", () => {
           connectionId: "direct",
           environmentId,
         });
-        const ticket = (expiresAtEpochMs: number) =>
-          getEnvironmentSpeechStreamUrl({
-            target,
-            environmentId,
-            label: target.label,
-            httpBaseUrl,
-            socketUrl: "wss://paired.example",
-            httpAuthorization: {
-              _tag: "Dpop",
-              accessToken: "example-token",
-              expiresAtEpochMs,
-              directConnection: {
-                connectionId: target.connectionId,
-                httpBaseUrl,
-                storedTokenOnly: true,
-              },
+        const prepared = (expiresAtEpochMs: number) => ({
+          target,
+          environmentId,
+          label: target.label,
+          httpBaseUrl,
+          socketUrl: "wss://paired.example",
+          httpAuthorization: {
+            _tag: "Dpop" as const,
+            accessToken: "example-token",
+            expiresAtEpochMs,
+            directConnection: {
+              connectionId: target.connectionId,
+              httpBaseUrl,
+              storedTokenOnly: true as const,
             },
-          });
+          },
+        });
+        const ticket = (expiresAtEpochMs: number) =>
+          getEnvironmentSpeechStreamUrl(prepared(expiresAtEpochMs));
+        let token = "example-token";
+        let host = "different-host";
         const request = vi.fn<typeof fetch>(async (input, init) => {
+          if (String(input).endsWith("/.well-known/t3/environment")) {
+            return Response.json({
+              environmentId: host,
+              label: "Paired",
+              platform: { os: "darwin", arch: "arm64" },
+              serverVersion: "9.0.0",
+              capabilities: { repositoryIdentity: true },
+            });
+          }
+          if (String(input).endsWith("/oauth/token")) {
+            expect(init?.redirect).toBe("error");
+            expect(
+              verifyDpopProof({
+                proof: new Headers(init?.headers).get("dpop")!,
+                method: "POST",
+                url: String(input),
+                nowEpochSeconds: 0,
+              }),
+            ).toMatchObject({ ok: true });
+            token = "renewed-token";
+            return Response.json({
+              access_token: token,
+              issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+              token_type: "DPoP",
+              expires_in: 3600,
+              scope: "orchestration:read orchestration:operate",
+            });
+          }
           const headers = new Headers(init?.headers);
-          expect(headers.get("authorization")).toBe("DPoP example-token");
+          expect(headers.get("authorization")).toBe("DPoP " + token);
           expect(
             verifyDpopProof({
               proof: headers.get("dpop")!,
               method: "POST",
               url: String(input),
               nowEpochSeconds: 0,
-              expectedAccessToken: "example-token",
+              expectedAccessToken: token,
             }),
           ).toMatchObject({ ok: true });
           return Response.json({ ticket: "example-ticket", expiresAt: "2030-01-01T00:00:00.000Z" });
@@ -138,6 +170,20 @@ describe("mobile DPoP", () => {
         const url = yield* ticket(10000).pipe(Effect.provide(http));
         expect(new URL(url).searchParams.get("wsTicket")).toBe("example-ticket");
         expect(request).toHaveBeenCalledOnce();
+        const saved = new Map(secureStore);
+        const expired = prepared(0);
+        const renew = RemoteEnvironmentAuthorization.prepareCallbackConnection(expired).pipe(
+          Effect.provide(http),
+        );
+        expect((yield* Effect.exit(renew))._tag).toBe("Failure");
+        expect(token).toBe("example-token");
+        expect(request).toHaveBeenCalledTimes(2);
+        host = environmentId;
+        const refreshed = yield* renew;
+        const resumed = yield* getEnvironmentSpeechStreamUrl(refreshed).pipe(Effect.provide(http));
+        expect(new URL(resumed).searchParams.get("wsTicket")).toBe("example-ticket");
+        expect(token).toBe("renewed-token");
+        expect(secureStore).toEqual(saved);
       }).pipe(Effect.provide(Dpop.layer)),
   );
 

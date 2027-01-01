@@ -69,6 +69,7 @@ export function receiveServerCallbacks(input: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let call: Call | undefined;
   let pushed: Push | undefined;
+  let restoreAttempts = 0;
   let lastPush: string | undefined;
   let token: string | undefined;
   let screen: { threadId: string; answer: (answer: CallbackAnswer) => boolean } | undefined;
@@ -223,8 +224,10 @@ export function receiveServerCallbacks(input: {
     let delay = 5000;
     try {
       // A locked launch does not mount the normal connection until the phone is unlocked.
-      if (pushed && pushed.action !== "end" && !input.ready() && !input.foreground()) {
+      if (pushed && pushed.action !== "end" && !input.foreground()) {
+        restoreAttempts++;
         await input.restorePush?.();
+        if (!input.ready()) delay = 1000;
       }
       if (disposed || !input.ready()) return;
       if (pushed) {
@@ -258,8 +261,13 @@ export function receiveServerCallbacks(input: {
       polling = false;
       if (
         !disposed &&
-        input.ready() &&
-        (refresh || pushed || input.foreground() || input.activeThread() !== null)
+        ((pushed &&
+          pushed.action !== "end" &&
+          !input.foreground() &&
+          input.restorePush &&
+          restoreAttempts < 3) ||
+          (input.ready() &&
+            (refresh || pushed || input.foreground() || input.activeThread() !== null)))
       ) {
         timer = setTimeout(() => void poll(), refresh ? 0 : delay);
       }
@@ -271,6 +279,7 @@ export function receiveServerCallbacks(input: {
     if (event.id.toLowerCase() === call?.context.id.toLowerCase()) return action(event);
     if (event.id === lastPush) return;
     if (pushed?.id === event.id && (pushed.action === "end" || event.action === "ringing")) return;
+    if (event.id !== pushed?.id || event.action === "answer") restoreAttempts = 0;
     pushed = event;
     void poll();
   }

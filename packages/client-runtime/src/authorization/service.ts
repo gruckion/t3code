@@ -29,6 +29,7 @@ import {
   ConnectionTransientError,
   type ConnectionAttemptError,
   type DirectDpopConnection,
+  type PreparedConnection,
 } from "../connection/model.ts";
 import { isNearbyAddress } from "../connection/routes.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
@@ -224,6 +225,87 @@ const fetchDescriptor = Effect.fn("clientRuntime.connection.remote.fetchDescript
     httpBaseUrl,
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
   }).pipe(Effect.mapError((error) => mapRemoteEnvironmentError(error, connectionMethod)));
+});
+
+const renewDirectCredential = Effect.fn("environment.authorization.renewDirectCredential")(
+  function* (
+    connection: DirectDpopConnection,
+    current: { readonly accessToken: string },
+    signer: ManagedRelay.ManagedRelayDpopSigner["Service"],
+    timeoutMs?: number,
+  ) {
+    const proof = yield* signer
+      .createProof({
+        method: "POST",
+        url: environmentEndpointUrl(connection.httpBaseUrl, "/oauth/token"),
+      })
+      .pipe(
+        Effect.mapError(
+          () =>
+            new ConnectionBlockedError({
+              reason: "configuration",
+              ...translatableDetail(msg("Could not create the environment authorization proof.")),
+            }),
+        ),
+      );
+    const access = yield* exchangeRemoteDpopAccessToken({
+      httpBaseUrl: connection.httpBaseUrl,
+      credential: current.accessToken,
+      credentialType: AuthAccessTokenType,
+      ...(timeoutMs !== undefined && { timeoutMs }),
+      dpopProof: proof,
+    }).pipe(
+      Effect.mapError((error) => mapRemoteDpopEnvironmentError(error, "direct")),
+      Effect.withSpan("environment.authorization.directRenewal"),
+    );
+    return new DpopConnectionCredential({
+      accessToken: access.access_token,
+      expiresAtEpochMs: (yield* Clock.currentTimeMillis) + access.expires_in * 1_000,
+    });
+  },
+);
+
+// A locked callback has the paired key but no interactive session. Keep this renewal
+// local to the call so a concurrent foreground reconnect cannot be overwritten.
+export const prepareCallbackConnection = Effect.fn(
+  "environment.authorization.prepareCallbackConnection",
+)(function* (prepared: PreparedConnection) {
+  const auth = prepared.httpAuthorization;
+  if (
+    auth?._tag !== "Dpop" ||
+    !auth.directConnection?.storedTokenOnly ||
+    auth.expiresAtEpochMs > (yield* Clock.currentTimeMillis) + DPOP_ACCESS_TOKEN_REFRESH_SKEW_MS
+  )
+    return prepared;
+  const direct = auth.directConnection;
+  const target = prepared.target;
+  if (
+    target._tag !== "BearerConnectionTarget" ||
+    target.connectionId !== direct.connectionId ||
+    target.environmentId !== prepared.environmentId ||
+    direct.httpBaseUrl !== prepared.httpBaseUrl
+  ) {
+    return yield* credentialMissingError(direct.connectionId);
+  }
+  const descriptor = yield* fetchDescriptor(direct.httpBaseUrl, "direct", 3000);
+  if (descriptor.environmentId !== prepared.environmentId) {
+    return yield* environmentMismatchError({
+      expected: prepared.environmentId,
+      actual: descriptor.environmentId,
+    });
+  }
+  const signer = yield* ManagedRelay.ManagedRelayDpopSigner;
+  const renewed = yield* renewDirectCredential(direct, auth, signer, 4000).pipe(
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+  );
+  return {
+    ...prepared,
+    httpAuthorization: {
+      ...auth,
+      accessToken: renewed.accessToken,
+      expiresAtEpochMs: renewed.expiresAtEpochMs,
+    },
+  };
 });
 
 const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(function* (
@@ -868,30 +950,9 @@ const makeWithOptions = Effect.fn("RemoteEnvironmentAuthorization.make")(functio
         ) {
           return current;
         }
-        const proof = yield* signer
-          .createProof({
-            method: "POST",
-            url: environmentEndpointUrl(connection.httpBaseUrl, "/oauth/token"),
-          })
-          .pipe(
-            Effect.mapError(
-              proofError(msg("Could not create the environment authorization proof.")),
-            ),
-          );
-        const access = yield* exchangeRemoteDpopAccessToken({
-          httpBaseUrl: connection.httpBaseUrl,
-          credential: current.accessToken,
-          credentialType: AuthAccessTokenType,
-          dpopProof: proof,
-        }).pipe(
-          Effect.mapError((error) => mapRemoteDpopEnvironmentError(error, "direct")),
+        const renewed = yield* renewDirectCredential(connection, current, signer).pipe(
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.withSpan("environment.authorization.directRenewal"),
         );
-        const renewed = new DpopConnectionCredential({
-          accessToken: access.access_token,
-          expiresAtEpochMs: (yield* Clock.currentTimeMillis) + access.expires_in * 1_000,
-        });
         yield* credentials.put(connection.connectionId, renewed);
         return renewed;
       }),
