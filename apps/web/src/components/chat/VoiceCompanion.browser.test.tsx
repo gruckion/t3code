@@ -84,18 +84,7 @@ it("announces thinking to screen readers and keeps the ended call until dismisse
   });
   await expect.element(question).toBeVisible();
   const separator = screen.getByRole("separator", { name: "Live voice" });
-  const grip = separator.element().getBoundingClientRect();
-  const minimize = screen
-    .getByRole("button", { name: "Show less" })
-    .element()
-    .getBoundingClientRect();
-  const expand = screen
-    .getByRole("button", { name: "Show more" })
-    .element()
-    .getBoundingClientRect();
-  expect(minimize.right).toBeLessThanOrEqual(expand.left);
-  expect(expand.right).toBeLessThan(grip.left);
-  expect(Math.abs(minimize.top + minimize.height / 2 - grip.top - grip.height / 2)).toBeLessThan(1);
+  await expect.element(card.getByRole("button")).not.toBeInTheDocument();
   expect(card.element().textContent).not.toMatch(/live voice|astra/i);
   await expect.element(status).toBeEmptyDOMElement();
   await expect.element(dismiss).not.toBeInTheDocument();
@@ -124,17 +113,32 @@ it("announces thinking to screen readers and keeps the ended call until dismisse
   expect(asked.left).toBeGreaterThan(replied.left);
   expect(asked.bottom).toBeLessThanOrEqual(replied.top);
 
-  // Minimize keeps the card without its words. Show more restores them, then fills the space above.
-  const showMore = screen.getByRole("button", { name: "Show more" });
-  await screen.getByRole("button", { name: "Show less" }).click();
+  // Double-clicking the grip keeps the card without its words, then restores them.
+  const normalHeight = card.element().getBoundingClientRect().height;
+  await separator.dblClick();
   await expect.element(question).not.toBeInTheDocument();
   await expect.element(answer).not.toBeInTheDocument();
   await expect.element(card).toBeVisible();
-  await showMore.click();
+  await separator.dblClick();
   await expect.element(question).toBeVisible();
   await expect.element(answer).toBeVisible();
-  const normalHeight = card.element().getBoundingClientRect().height;
-  await showMore.click();
+  await vi.waitFor(() =>
+    expect(card.element().getBoundingClientRect().height).toBeGreaterThan(normalHeight + 100),
+  );
+
+  // The focused grip does the same from the keyboard, and End fills the space above.
+  const press = (key: string) =>
+    act(
+      () =>
+        void separator
+          .element()
+          .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })),
+    );
+  await press("Enter");
+  await expect.element(answer).not.toBeInTheDocument();
+  await press("Enter");
+  await expect.element(answer).toBeVisible();
+  await press("End");
   await vi.waitFor(() =>
     expect(card.element().getBoundingClientRect().height).toBeGreaterThan(normalHeight + 100),
   );
@@ -153,10 +157,65 @@ it("restores a minimized transcript during a call", async () => {
     type: "turn.done",
     turn: { id: "question", role: "user", transcript: "What broke the build?" },
   });
-  await screen.getByRole("button", { name: "Show less" }).click();
+  await screen.getByRole("separator", { name: "Live voice" }).dblClick();
   await expect.element(question).not.toBeInTheDocument();
   await act(() => handle.current?.expand());
   await expect.element(question).toBeVisible();
+});
+
+it.each(["active", "ended"])("drags an %s call down to its header and back open", async (state) => {
+  const threadKey = `env:voice-companion-drag-${state}`;
+  using call = startCall(threadKey);
+  await using screen = await render(<Companion threadKey={threadKey} {...call} />);
+  const text = screen.getByText(/Sorry about that/);
+  call.receive({
+    type: "turn.done",
+    turn: {
+      id: "answer",
+      role: "assistant",
+      transcript: "You are right.\nIt was sent.\nMy message was wrong.\nSorry about that.",
+    },
+  });
+  if (state === "ended") call.session.stop();
+  await expect.element(text).toBeVisible();
+
+  const card = screen.getByRole("complementary", { name: "Live voice" }).element();
+  const separator = screen.getByRole("separator", { name: "Live voice" });
+  const grip = separator.element();
+  const cardHeight = () => card.getBoundingClientRect().height;
+  const compactHeight = cardHeight();
+  const transcriptHeight = Number(grip.getAttribute("aria-valuenow"));
+  // Synthetic pointers cannot be captured by the browser.
+  const capture = vi.spyOn(grip, "setPointerCapture").mockReturnValue();
+  const captured = vi.spyOn(grip, "hasPointerCapture").mockReturnValue(true);
+  const pointer = (type: string, clientY: number) =>
+    act(
+      () =>
+        void grip.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, isPrimary: true, button: 0, clientY }),
+        ),
+    );
+
+  // One gesture closes past the last readable line and reopens without letting go.
+  await pointer("pointerdown", 500);
+  await pointer("pointermove", 500 + transcriptHeight - 20);
+  await expect.element(text).not.toBeInTheDocument();
+  expect(cardHeight()).toBe(28);
+  await expect.element(separator).toHaveAttribute("aria-valuenow", "0");
+  await pointer("pointermove", 500 + transcriptHeight - 60);
+  await expect.element(text).toBeVisible();
+  await expect.element(separator).toHaveAttribute("aria-valuenow", "60");
+  await pointer("lostpointercapture", 500);
+  capture.mockRestore();
+  captured.mockRestore();
+
+  await separator.dblClick();
+  await expect.element(text).not.toBeInTheDocument();
+  expect(cardHeight()).toBe(28);
+  await separator.dblClick();
+  await expect.element(text).toBeVisible();
+  await vi.waitFor(() => expect(cardHeight()).toBeGreaterThan(compactHeight));
+  expect(cardHeight()).toBeLessThanOrEqual(window.innerHeight);
 });
 
 it("animates the resize grip only during audible assistant playback", async () => {
@@ -217,7 +276,9 @@ it("animates the resize grip from the transcript when no playback events arrive"
   await act(() =>
     grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })),
   );
-  await expect.element(separator).toHaveAttribute("aria-valuenow", String(height + 24));
+  await expect
+    .element(separator)
+    .toHaveAttribute("aria-valuenow", String(Math.max(48, height + 24)));
 
   await act(speak);
   await screen.rerender(view(true));
@@ -310,7 +371,7 @@ it("folds the agent's work between the spoken turns and keeps the reader's place
   await expect.element(screen.getByText("Please do.")).toBeInViewport();
 
   // Reopening the transcript preserves the work the user expanded.
-  await screen.getByRole("button", { name: "Show less" }).first().click();
+  await screen.getByRole("separator", { name: "Live voice" }).dblClick();
   await act(() => handle.current?.expand());
   await expect.element(worked).toHaveAttribute("aria-expanded", "true");
   await expect.element(screen.getByText("Finding 29")).toBeVisible();

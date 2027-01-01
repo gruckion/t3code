@@ -3,6 +3,7 @@ import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts/orch
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type { ProjectionStoreV2Shape } from "../orchestration-v2/ProjectionStore.ts";
+import { makeVoiceQuestions } from "./voiceQuestions.ts";
 
 type Message = { id: string; text: string };
 type Reply = Message & { streaming?: boolean; afterMessageIds?: string[] };
@@ -41,6 +42,7 @@ export function makeVoiceThread(
   threadId: ThreadId,
 ) {
   return {
+    questions: makeVoiceQuestions(store, threadId),
     async snapshot() {
       const shell = await Effect.runPromise(store.getThreadShell(threadId));
       if (!shell || shell.id !== threadId || shell.deletedAt)

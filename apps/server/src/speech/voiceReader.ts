@@ -2,9 +2,10 @@
 import { voiceReadout, type VoiceReply } from "./voiceReadout.ts";
 import type { makeVoiceThread, VoiceAnswer } from "./voiceThread.ts";
 import type { voiceHistory, VoiceTurn } from "./voiceHistory.ts";
+import { createQuestionSpeaker } from "./voiceQuestions.ts";
 
 type Source = ReturnType<typeof makeVoiceThread>;
-type History = Pick<ReturnType<typeof voiceHistory>, "record" | "lastHandoff">;
+type History = Pick<ReturnType<typeof voiceHistory>, "record" | "lastHandoff" | "page">;
 type Snapshot = Awaited<ReturnType<Source["snapshot"]>>;
 
 export const readTool = {
@@ -51,6 +52,12 @@ export function createVoiceReader(
   const handoffs = new Map<string, string | undefined>();
   let failures = 0;
   let waiting: VoiceReply | undefined;
+  const questions = createQuestionSpeaker(
+    source.questions,
+    history,
+    speak,
+    () => !busy && !waiting && (!reader.current || reader.paused),
+  );
   const record = (result: string, id?: string) =>
     history?.record({ type: "tool", tool: readTool.name, result, ...(id ? { id } : {}) });
   const stop = (keepHandoffs = false) => {
@@ -89,7 +96,7 @@ export function createVoiceReader(
     schedule();
   }
   function flush() {
-    if (!waiting || busy || reader.paused || closed) return;
+    if (!waiting || busy || questions.speaking || reader.paused || closed) return;
     const chunk = waiting;
     waiting = undefined;
     record("requested", chunk.id);
@@ -130,13 +137,14 @@ export function createVoiceReader(
         return matched;
       });
       const matches = [...progress, ...unread];
-      const next = reader.update(replies, !busy, matches);
+      const ready = !busy && !questions.speaking;
+      const next = reader.update(replies, ready, matches);
       if (next) {
         waiting = next;
         flush();
       } else if (
         watchMode &&
-        !busy &&
+        ready &&
         !reader.paused &&
         !reader.current &&
         snap.awaitingApproval &&
@@ -148,7 +156,7 @@ export function createVoiceReader(
         );
         if (watchMode === "watch_next") stop(true);
       }
-      if (!busy) approval = snap.awaitingApproval;
+      if (ready) approval = snap.awaitingApproval;
       if (onAnswer) for (const answer of answers) onAnswer(answer);
     } catch {
       if (version !== generation || closed) return;
@@ -164,6 +172,7 @@ export function createVoiceReader(
   }
   async function status() {
     const snap = await source.snapshot();
+    const pendingQuestions = questions.pending();
     const last = history?.lastHandoff();
     const message = last?.messageId
       ? await source.lookup(last.messageId).catch(() => undefined)
@@ -176,6 +185,7 @@ export function createVoiceReader(
       }).format(),
       running: snap.running,
       awaitingApproval: snap.awaitingApproval,
+      ...(pendingQuestions.length ? { pendingQuestions } : {}),
       monitoring: monitoring(),
       readout: reader.paused ? "paused" : reader.current ? "reading" : "idle",
       lastUser: snap.lastUser ?? null,
@@ -248,6 +258,10 @@ export function createVoiceReader(
   return {
     status,
     act,
+    /** Call once audio is connected. Open questions are then asked for the rest of the call. */
+    start: questions.start,
+    presentedQuestion: questions.presented,
+    canAnswer: questions.answerable,
     follow(messageId: string) {
       if (closed) return;
       if (!handoffs.has(messageId)) handoffs.set(messageId, undefined);
@@ -255,10 +269,12 @@ export function createVoiceReader(
       schedule();
     },
     speaking() {
+      questions.quiet();
       if (waiting || reader.isWatching || handoffs.size) schedule();
     },
     activity(active: boolean, failed = false) {
       busy = active;
+      questions.quiet();
       // Only recover an explicit read, never infer permission for a send or a watch.
       if (!active && failed && requestedOriginal && !closed) {
         void act("latest").catch(() => {
@@ -273,6 +289,7 @@ export function createVoiceReader(
       if (!active) schedule();
     },
     turn(turn: VoiceTurn) {
+      questions.turn(turn);
       if (turn.role === "user") {
         requestedOriginal =
           /^(?:please\s+)?(?:(?:can|could|would) you\s+)?(?:read|quote) (?:me )?(?:the |your |that |this )?(?:(?:latest|last|original) )?(?:plan|proposal|reply|answer|message)(?: (?:aloud|out loud|to me|word for word|please))?[.!?]*$/i.test(
@@ -293,6 +310,7 @@ export function createVoiceReader(
     },
     close() {
       closed = true;
+      questions.close();
       stop();
     },
   };

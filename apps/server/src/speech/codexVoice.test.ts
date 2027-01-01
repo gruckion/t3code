@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Simulate the Codex child and its JSONL pipes in memory.
 import * as NodeEvents from "node:events";
 import * as NodeStream from "node:stream";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { voicePreparation } from "./voicePreparation.ts";
 import { openVoiceHost } from "./codexVoice.ts";
@@ -17,6 +17,7 @@ function startHost(
   timedCallback = false,
   callbacks?: import("./codexVoice.ts").VoiceCompanion["callbacks"],
   transfer?: import("./codexVoice.ts").VoiceCompanion["transfer"],
+  answerQuestion?: import("./codexVoice.ts").VoiceCompanion["answerQuestion"],
 ) {
   const stdin = new NodeStream.PassThrough();
   const stdout = new NodeStream.PassThrough();
@@ -48,6 +49,7 @@ function startHost(
       initialItems: [],
       tools: { servers: [], disabledSkills: [], fingerprint: "" },
       editQueue,
+      ...(answerQuestion ? { answerQuestion } : {}),
       ...(voiceThread ? { voiceThread } : {}),
       ...(lookupDelivery
         ? {
@@ -56,6 +58,7 @@ function startHost(
               record,
               recordActivity,
               restoreActivity: () => [],
+              page: () => ({ entries: [], before: null }),
               append: vi.fn(),
               restore: vi.fn(),
               lastHandoff: vi.fn(),
@@ -571,6 +574,7 @@ it("reads the original from the bound thread via the realtime bridge without for
       replies: [plan],
     }),
     lookup: async () => undefined,
+    questions: async () => [],
     answers: async () => [],
   });
   expect(tools).toContain("read_thread");
@@ -606,6 +610,7 @@ it("announces a callback update only after the client has answered and is listen
       replies: [reply],
     }),
     lookup: async () => undefined,
+    questions: async () => [],
     answers: async () => [],
   });
   const updates = () => writes.filter((msg) => msg.method === "thread/realtime/appendText");
@@ -659,6 +664,7 @@ it.each([
         replies: [],
       }),
       lookup: async () => undefined,
+      questions: async () => [],
       answers: async () => [],
     });
     if (mode === "watch_each") {
@@ -780,7 +786,7 @@ it("sends the requested milestone and callback instructions in one marked handof
   const { call, emit, result } = startHost(
     true,
     undefined,
-    { snapshot, lookup: vi.fn(), answers: vi.fn() },
+    { snapshot, lookup: vi.fn(), answers: vi.fn(), questions: vi.fn() },
     false,
     {
       activeRun: async () => undefined,
@@ -1089,6 +1095,7 @@ it("keeps partial speech in a read-only worker and binds its results to one voic
   const { stdout, writes, host, call, emit } = startHost(true, async () => undefined, {
     snapshot,
     lookup: async () => undefined,
+    questions: async () => [],
     answers: async () => [],
   });
   const publish = (method: string, params: object) =>
@@ -1210,4 +1217,67 @@ it("isolates an early code draft, rejects side effects and drops it on interrupt
   worker.bind("later");
   expect(worker.context("later")).toBe("No preparation for this request.");
   worker.close();
+});
+
+it("asks an open question over live audio and binds only the user's subsequent answer to the same card", async () => {
+  vi.useFakeTimers();
+  const answer = vi.fn(async () => "answered" as const);
+  const card = {
+    requestId: RuntimeRequestId.make("card"),
+    questions: [{ id: "mic", header: "Test", question: "Did the microphone work?", options: [] }],
+  };
+  const { tools, stdout, host, writes, call } = startHost(
+    true,
+    undefined,
+    {
+      snapshot: async () => ({
+        threadId: ThreadId.make("bound"),
+        running: true,
+        awaitingApproval: false,
+        allReplies: [],
+        replies: [],
+      }),
+      lookup: async () => undefined,
+      questions: async () => [card],
+      answers: async () => [],
+    },
+    false,
+    undefined,
+    undefined,
+    answer,
+  );
+  expect(tools).toContain("answer_question");
+  const input = { requestId: "card", answers: [{ questionId: "mic", answer: "It connects now" }] };
+  stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  await vi.advanceTimersByTimeAsync(1600);
+  expect(
+    writes.filter((w) => w.method === "thread/realtime/appendText").map((w) => w.params),
+  ).toMatchObject([{ text: expect.stringContaining(card.questions[0]!.question) }]);
+  call("answer_question", input);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(answer).not.toHaveBeenCalled();
+  host.receive(
+    JSON.stringify({ type: "turn", id: "voice:reply", role: "user", text: "It connects now" }),
+  );
+  call("current_thread", {}, 11);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(
+    JSON.parse(writes.find((w) => w.id === 11)!.result!.contentItems[0]!.text).pendingQuestions,
+  ).toMatchObject([card]);
+  call("answer_question", { ...input, requestId: "other" }, 12);
+  call("answer_question", { ...input, answers: [null] }, 13);
+  call("answer_question", input, 14);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(answer).toHaveBeenCalledExactlyOnceWith(input);
+  expect(writes.find((w) => w.id === 14)?.result?.success).toBe(true);
+  expect(writes.filter((w) => [10, 12, 13].includes(w.id)).map((w) => w.result?.success)).toEqual([
+    false,
+    false,
+    false,
+  ]);
 });

@@ -8,6 +8,7 @@ import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import { makeVoiceDeliveryLookup } from "./voiceReceipts.ts";
 import { makeVoiceQueueEditor } from "./voiceQueue.ts";
+import { makeVoiceAnswerer } from "./voiceAnswer.ts";
 import { voiceDelegateModel, voiceInstructions } from "./voiceInstructions.ts";
 import { makeVoiceThread } from "./voiceThread.ts";
 import { isDirectLoopbackRequest } from "../auth/utils.ts";
@@ -322,6 +323,12 @@ export const speechStreamRouteLayer = Layer.unwrap(
                   ? {
                       editQueue: makeVoiceQueueEditor(orchestrator, threadId),
                       lookupDelivery: makeVoiceDeliveryLookup(projections, threadId),
+                      answerQuestion: makeVoiceAnswerer(
+                        orchestrator,
+                        projections,
+                        threadId,
+                        source === "iphone" ? "mobile" : "web",
+                      ),
                     }
                   : {}),
                 ...(sourceRoot ? { sourceRoot } : {}),

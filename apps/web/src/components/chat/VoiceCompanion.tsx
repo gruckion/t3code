@@ -6,7 +6,7 @@ import {
   type LiveVoiceSnapshot,
 } from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react";
-import { AudioLinesIcon, MinusIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react";
+import { AudioLinesIcon, XIcon } from "lucide-react";
 import {
   useId,
   useImperativeHandle,
@@ -22,6 +22,9 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { Button } from "../ui/button";
 import { ScrollToEndButton } from "./TimelineOverlays";
 import { VoiceWorkBlock } from "./VoiceWorkBlock";
+
+/** Two lines. Dragging to half of this closes the transcript instead of leaving a clipped line. */
+const MIN_TRANSCRIPT_HEIGHT = 48;
 
 export interface VoiceCompanionHandle {
   /** Restores a minimized transcript. */
@@ -89,17 +92,21 @@ export function VoiceCompanion({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the transcript above the composer controls as the workspace changes size
   useLayoutEffect(() => {
     const card = panel.current;
-    const body = transcript.current;
     const view = card?.ownerDocument.defaultView;
-    if (collapsed || !card || !body || !view) return;
+    if (!card || !view) return;
     const workspace = card.closest("[data-chat-workspace-drop-target]");
     const overlay = card.closest("[data-chat-composer-overlay]");
     const measure = () => {
-      const rect = body.getBoundingClientRect();
+      const bodyHeight = transcript.current?.getBoundingClientRect().height ?? 0;
       const top = Math.max(0, workspace?.getBoundingClientRect().top ?? 0);
       // The composer is bottom anchored. Only the space above the card can be added.
-      const max = Math.max(0, Math.floor(rect.height + card.getBoundingClientRect().top - top - 8));
-      const compact = auto ? Math.round(rect.height) : 0;
+      const max = Math.max(
+        0,
+        Math.floor(
+          Math.min(bodyHeight + card.getBoundingClientRect().top, view.innerHeight) - top - 8,
+        ),
+      );
+      const compact = auto ? Math.round(bodyHeight) : 0;
       setBounds((old) => (old.compact === compact && old.max === max ? old : { compact, max }));
     };
     measure();
@@ -112,12 +119,23 @@ export function VoiceCompanion({
       observer.disconnect();
       view.removeEventListener("resize", measure);
     };
-  }, [auto, collapsed]);
+  }, [auto]);
 
-  const min = Math.min(max, timeline.length ? 28 : 0);
   const requested = typeof size === "number" ? size : size === "large" ? max : compact;
-  const height = Math.max(min, Math.min(requested, max));
-  const resize = (next: number) => setSize(next >= max ? "large" : Math.max(min, next));
+  const height = collapsed ? 0 : Math.min(requested, max);
+  const collapse = () => {
+    setSize("small");
+    setReadingBack(false);
+  };
+  const toggle = () =>
+    collapsed
+      ? resize(Math.round((panel.current?.ownerDocument.defaultView?.innerHeight ?? max) * 0.45))
+      : collapse();
+  const resize = (next: number) => {
+    if (next <= MIN_TRANSCRIPT_HEIGHT / 2) return collapse();
+    const open = Math.max(MIN_TRANSCRIPT_HEIGHT, next);
+    setSize(open >= max ? "large" : open);
+  };
   // Some calls never report audio buffer events, so the transcript also marks speech.
   const speaking = snapshot.assistantPlaying ?? snapshot.state === "speaking";
   const waveform =
@@ -141,75 +159,49 @@ export function VoiceCompanion({
   return (
     <aside ref={panel} aria-label={gt`Live voice`} className="relative text-sm text-foreground">
       <div className="grid min-h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center text-xs font-medium text-muted-foreground">
-        <div className="flex items-center gap-1 -ml-2">
-          {!collapsed && (
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="xs"
-              aria-label={gt`Show less`}
-              onClick={() => {
-                setSize("small");
-                setReadingBack(false);
-              }}
-            >
-              <MinusIcon aria-hidden />
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="xs"
-            aria-label={size === "large" ? gt`Show less` : gt`Show more`}
-            onClick={() => setSize(collapsed || size === "large" ? "normal" : "large")}
-          >
-            {size === "large" ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
-          </Button>
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-label={gt`Live voice`}
+          aria-controls={collapsed ? undefined : transcriptId}
+          aria-orientation="horizontal"
+          aria-valuemin={0}
+          aria-valuemax={max}
+          aria-valuenow={height}
+          className="col-start-2 flex h-7 w-16 cursor-ns-resize touch-none items-center justify-center rounded-full text-muted-foreground/50 select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            dragOrigin.current = height + event.clientY;
+          }}
+          onPointerMove={(event) => {
+            if (
+              dragOrigin.current === null ||
+              !event.currentTarget.hasPointerCapture(event.pointerId)
+            )
+              return;
+            const next = Math.round(dragOrigin.current - event.clientY);
+            if (next !== height) resize(next);
+          }}
+          onLostPointerCapture={() => {
+            dragOrigin.current = null;
+          }}
+          onDoubleClick={toggle}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") toggle();
+            else if (event.key === "ArrowUp") resize(Math.max(MIN_TRANSCRIPT_HEIGHT, height + 24));
+            else if (event.key === "ArrowDown") resize(height - 24);
+            else if (event.key === "Home") collapse();
+            else if (event.key === "End") resize(max);
+            else return;
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
+          <span className="h-0.5 w-3 rounded-full bg-current" />
+          {waveform}
+          <span className="h-0.5 w-3 rounded-full bg-current" />
         </div>
-        {collapsed ? (
-          <span className="text-muted-foreground/70">{waveform}</span>
-        ) : (
-          <div
-            role="separator"
-            tabIndex={0}
-            aria-label={gt`Live voice`}
-            aria-controls={transcriptId}
-            aria-orientation="horizontal"
-            aria-valuemin={min}
-            aria-valuemax={max}
-            aria-valuenow={height}
-            className="flex h-7 w-16 cursor-ns-resize touch-none items-center justify-center rounded-full text-muted-foreground/50 select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            onPointerDown={(event) => {
-              if (!event.isPrimary || event.button !== 0) return;
-              event.currentTarget.setPointerCapture(event.pointerId);
-              dragOrigin.current = height + event.clientY;
-            }}
-            onPointerMove={(event) => {
-              if (
-                dragOrigin.current === null ||
-                !event.currentTarget.hasPointerCapture(event.pointerId)
-              )
-                return;
-              resize(Math.round(dragOrigin.current - event.clientY));
-            }}
-            onLostPointerCapture={() => {
-              dragOrigin.current = null;
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowUp") resize(height + 24);
-              else if (event.key === "ArrowDown") resize(height - 24);
-              else if (event.key === "Home") resize(min);
-              else if (event.key === "End") resize(max);
-              else return;
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-          >
-            <span className="h-0.5 w-3 rounded-full bg-current" />
-            {waveform}
-            <span className="h-0.5 w-3 rounded-full bg-current" />
-          </div>
-        )}
         <div className="flex min-w-0 items-center justify-end -mr-2">
           {onDismiss && (
             <Button

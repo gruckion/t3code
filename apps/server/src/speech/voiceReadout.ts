@@ -18,7 +18,7 @@ function chunkLength(text: string) {
 
 // Generated transcripts can change punctuation and casing. A paraphrase, skipped word or
 // acknowledgement must never advance the cursor past the first unverified source word.
-function confirmedPrefix(original: string, spoken: string) {
+export function confirmedPrefix(original: string, spoken: string) {
   if (spoken === original) return original.length;
   const words = /[\p{L}\p{M}\p{N}]+/gu;
   const heard = spoken.matchAll(words);

@@ -316,8 +316,14 @@ it.effect("opens a call with saved work when its thread cannot be read", () =>
     const unreadable = () => Promise.reject(new Error("Voice thread unavailable."));
     const frame = yield* callHistory({
       initialItems: [],
-      voiceThread: { snapshot: unreadable, answers: unreadable, lookup: unreadable },
+      voiceThread: {
+        snapshot: unreadable,
+        answers: unreadable,
+        lookup: unreadable,
+        questions: unreadable,
+      },
       history: {
+        page: () => ({ entries: [], before: null }),
         append: () => {},
         record: () => {},
         recordActivity: () => {},

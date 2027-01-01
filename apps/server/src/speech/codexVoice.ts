@@ -13,6 +13,12 @@ import {
   voiceDeliveryResult,
   type makeVoiceDeliveryLookup,
 } from "./voiceReceipts.ts";
+import {
+  answerQuestionTool,
+  isVoiceAnswer,
+  answerReceipt,
+  type makeVoiceAnswerer,
+} from "./voiceAnswer.ts";
 import type { makeVoiceQueueEditor } from "./voiceQueue.ts";
 import { voiceTransferTarget } from "./voiceTransferTarget.ts";
 import { isVoiceTurn, type voiceHistory, type VoiceTurn } from "./voiceHistory.ts";
@@ -108,6 +114,7 @@ export interface VoiceCompanion {
   instructions: string;
   inspector?: string;
   sourceRoot?: string;
+  answerQuestion?: ReturnType<typeof makeVoiceAnswerer>;
   editQueue?: ReturnType<typeof makeVoiceQueueEditor>;
   lookupDelivery?: ReturnType<typeof makeVoiceDeliveryLookup>;
   tools?: McpProviderSessionTools;
@@ -115,7 +122,7 @@ export interface VoiceCompanion {
   voiceThread?: ReturnType<typeof makeVoiceThread>;
   history?: Pick<
     ReturnType<typeof voiceHistory>,
-    "append" | "record" | "restore" | "lastHandoff" | "recordActivity" | "restoreActivity"
+    "page" | "append" | "record" | "restore" | "lastHandoff" | "recordActivity" | "restoreActivity"
   >;
   pendingFindings?: ReadonlyArray<{ id: string; text: string }>;
   initialItems: ReadonlyArray<{ role: "user" | "assistant"; text: string }>;
@@ -159,6 +166,7 @@ export function openVoiceHost(
   const callbacks =
     canEnd && companion?.callbacks ? voiceCallbacks(companion.callbacks) : undefined;
   const source = !companion?.inspector ? companion?.voiceThread : undefined;
+  const answerQuestion = source && companion?.tools && companion.answerQuestion;
   const prepare = Boolean(companion?.tools && source);
   const defaults = defaultTools(Boolean(callbacks), prepare);
   const available = companion?.inspector
@@ -174,10 +182,14 @@ export function openVoiceHost(
     ...(canEnd ? [endTool] : []),
     ...(canCallBack ? [callbackTool] : []),
     ...(callbacks ? [voiceCallbackTool] : []),
+    ...(answerQuestion ? [answerQuestionTool] : []),
     ...(source ? [readTool] : []),
   ];
   const instructions = [
     companion?.instructions ?? defaultInstructions,
+    answerQuestion
+      ? "When the user explicitly answers a spoken main-thread question, silently have your assistant check current_thread.pendingQuestions and use answer_question for the matching open card. Never use send_to_agent for a card answer. Do not guess, approve anything or collect secrets."
+      : "",
     source
       ? readerInstructions
       : "This call has NO automatic reply monitoring. When a future reply is requested, even together with a handoff, never promise to read it when it arrives. Say only after the tool returns: 'Tell me when to check for the reply.'",
@@ -567,6 +579,32 @@ export function openVoiceHost(
             });
             return;
           }
+          if (params.tool === answerQuestionTool.name && answerQuestion) {
+            findings?.control(params.turnId, params.tool);
+            const input: unknown = params.arguments;
+            const task = !isVoiceAnswer(input)
+              ? Promise.resolve("invalid" as const)
+              : !reader?.canAnswer(input.requestId)
+                ? Promise.resolve("denied" as const)
+                : answerQuestion(input).catch(() => "unconfirmed" as const);
+            void task.then((outcome) => {
+              if (closed) return;
+              history?.record({
+                type: "tool",
+                tool: params.tool,
+                id: params.callId,
+                result: outcome,
+              });
+              write({
+                id,
+                result: {
+                  success: outcome === "answered",
+                  contentItems: [{ type: "inputText", text: answerReceipt[outcome] }],
+                },
+              });
+            });
+            return;
+          }
           if (preparation && params.tool === preparationTool.name) {
             write({
               id,
@@ -947,6 +985,7 @@ export function openVoiceHost(
         }
         if (method === "thread/realtime/sdp" && !answered) {
           answered = true;
+          reader?.start();
           history?.record({ type: "session", result: "negotiated" });
           emit({ type: "answer", sdp: params.sdp });
         }

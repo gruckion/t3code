@@ -239,9 +239,8 @@ export function VoiceCompanion({
     : size === "large"
       ? Math.min(height * 0.45, available)
       : normalHeight;
-  const expanded = size === "large" || (dragged && transcriptHeight > normalHeight);
   const showsTranscript =
-    size !== "small" && (expanded || dragged || timeline.length > 0 || onClose !== null);
+    size === "large" || dragged || (size === "normal" && (timeline.length > 0 || onClose !== null));
 
   const shownHeight = useRef(0);
   const dragStart = useRef({ y: 0, height: 0 });
@@ -251,6 +250,8 @@ export function VoiceCompanion({
     setSize((current) =>
       typeof current === "number" && current < MIN_TRANSCRIPT_HEIGHT ? "small" : current,
     );
+  const toggle = () => setSize(showsTranscript ? "small" : "large");
+  const handleDoubleTap = useEffectEvent(toggle);
   const handleDragStart = useEffectEvent((y: number) => {
     dragStart.current = { y, height: currentHeight() };
   });
@@ -259,53 +260,35 @@ export function VoiceCompanion({
   });
   const handleDragEnd = useEffectEvent(settle);
   // Window coordinates, because the handle itself moves as the card grows.
-  const [resizeGesture] = useState(() =>
-    Gesture.Pan()
-      .activeOffsetY([-4, 4])
-      .failOffsetX([-24, 24])
-      .onStart((event) => {
-        runOnJS(handleDragStart)(event.absoluteY);
-      })
-      .onUpdate((event) => {
-        runOnJS(handleDrag)(event.absoluteY);
-      })
-      .onEnd(() => {
-        runOnJS(handleDragEnd)();
-      }),
+  const [handleGesture] = useState(() =>
+    Gesture.Race(
+      Gesture.Pan()
+        // The usual touch slop, so an unsteady double tap does not start a resize.
+        .activeOffsetY([-8, 8])
+        .failOffsetX([-24, 24])
+        .onStart((event) => {
+          runOnJS(handleDragStart)(event.absoluteY);
+        })
+        .onUpdate((event) => {
+          runOnJS(handleDrag)(event.absoluteY);
+        })
+        .onEnd(() => {
+          runOnJS(handleDragEnd)();
+        }),
+      Gesture.Tap()
+        .numberOfTaps(2)
+        .maxDelay(300)
+        .onEnd(() => {
+          runOnJS(handleDoubleTap)();
+        }),
+    ),
   );
 
   return (
     <View className="mx-1 mb-2 rounded-2xl border border-border bg-sheet-solid px-3 py-1">
       <View className="h-11 flex-row items-center">
-        <View className="flex-1 flex-row items-center -ml-2">
-          {size !== "small" && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Show less`}
-              className="size-11 items-center justify-center active:opacity-60"
-              onPress={() => setSize("small")}
-            >
-              <SymbolView name="minus" size={17} tintColorClassName="accent-foreground-muted" />
-            </Pressable>
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={expanded ? gt`Show less` : gt`Show more`}
-            className="size-11 items-center justify-center active:opacity-60"
-            onPress={() => setSize(expanded || size === "small" ? "normal" : "large")}
-          >
-            <SymbolView
-              name={
-                expanded
-                  ? "arrow.down.right.and.arrow.up.left"
-                  : "arrow.up.left.and.arrow.down.right"
-              }
-              size={16}
-              tintColorClassName="accent-foreground-muted"
-            />
-          </Pressable>
-        </View>
-        <GestureDetector gesture={resizeGesture}>
+        <View className="flex-1" />
+        <GestureDetector gesture={handleGesture}>
           <View
             accessible
             accessibilityRole="adjustable"
@@ -315,8 +298,18 @@ export function VoiceCompanion({
               max: available,
               now: showsTranscript ? Math.round(transcriptHeight) : 0,
             }}
-            accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+            accessibilityActions={[
+              { name: "activate", label: showsTranscript ? gt`Show less` : gt`Show more` },
+              { name: "increment" },
+              { name: "decrement" },
+            ]}
+            // VoiceOver's double tap. TalkBack sends the activate action instead.
+            onAccessibilityTap={toggle}
             onAccessibilityAction={({ nativeEvent }) => {
+              if (nativeEvent.actionName === "activate") {
+                toggle();
+                return;
+              }
               const step =
                 nativeEvent.actionName === "increment"
                   ? ACCESSIBILITY_RESIZE_STEP

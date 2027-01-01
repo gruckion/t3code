@@ -98,7 +98,7 @@ function liveReader() {
   const answers = vi.fn<Source["answers"]>().mockResolvedValue([]);
   const onAnswer = vi.fn();
   const reader = createVoiceReader(
-    { snapshot, answers, lookup: vi.fn() },
+    { snapshot, answers, lookup: vi.fn(), questions: async () => [] },
     undefined,
     speak,
     onAnswer,
