@@ -386,10 +386,10 @@ it("reconciles consecutive legacy handoffs against the issued IDs without replay
   expect(lookup).toHaveBeenCalledTimes(2);
 });
 
-it("forwards only visible tool names, statuses and delegate replies from this call", () => {
+it("forwards only visible outcomes and delegate replies from this call, grouped by turn", () => {
   const { stdout, emit } = startHost();
-  const publish = (method: string, item: object, threadId = "thread") =>
-    stdout.write(JSON.stringify({ method, params: { threadId, item } }) + "\n");
+  const publish = (method: string, item: object, threadId = "thread", turnId?: string) =>
+    stdout.write(JSON.stringify({ method, params: { threadId, turnId, item } }) + "\n");
   const tool = {
     type: "mcpToolCall",
     tool: "inspect_thread",
@@ -398,14 +398,139 @@ it("forwards only visible tool names, statuses and delegate replies from this ca
     result: "raw",
   };
   publish("item/started", tool);
-  publish("item/completed", { ...tool, status: "completed" });
+  publish("item/completed", { ...tool, status: "completed" }, "thread", "turn");
   publish("item/completed", { type: "reasoning", id: "private", text: "hidden" });
   publish("item/completed", { type: "agentMessage", id: "another", text: "unrelated" }, "other");
-  publish("item/completed", { type: "agentMessage", id: "result", text: "Test the build." });
+  publish(
+    "item/completed",
+    { type: "agentMessage", id: "result", text: "Test the build." },
+    "thread",
+    "turn",
+  );
+  const event = { type: "delegate", kind: "tool", id: "tool", text: "inspect_thread" };
   expect(emit.mock.calls).toEqual([
-    [{ type: "delegate", kind: "tool", id: "tool", text: "inspect_thread", status: "running" }],
-    [{ type: "delegate", kind: "tool", id: "tool", text: "inspect_thread", status: "completed" }],
-    [{ type: "delegate", kind: "response", id: "result", text: "Test the build." }],
+    [{ ...event, status: "running" }],
+    [{ ...event, status: "completed", groupId: "turn", detail: "Completed" }],
+    [
+      {
+        type: "delegate",
+        kind: "response",
+        id: "result",
+        text: "Test the build.",
+        groupId: "turn",
+      },
+    ],
+  ]);
+});
+
+it.each([
+  [
+    "a handoff receipt",
+    {
+      type: "dynamicToolCall",
+      tool: "send_to_agent",
+      success: true,
+      arguments: { message: "secret" },
+      contentItems: [{ type: "inputText", text: '{"delivery":"queued","queuedRunId":"secret"}' }],
+    },
+    "completed",
+    "Message queued for the main thread",
+  ],
+  [
+    "a rejected handoff",
+    {
+      type: "dynamicToolCall",
+      tool: "send_to_agent",
+      success: false,
+      contentItems: [{ type: "inputText", text: "secret" }],
+    },
+    "failed",
+    "Message not sent",
+  ],
+  [
+    "a T3 list",
+    {
+      type: "mcpToolCall",
+      server: "t3-code",
+      tool: "t3_thread_list",
+      result: { content: [], structuredContent: { threads: [{ title: "secret" }] } },
+    },
+    "completed",
+    "Found 1 thread",
+  ],
+  [
+    "the same tool name on another server",
+    {
+      type: "mcpToolCall",
+      server: "other",
+      tool: "t3_thread_list",
+      result: { content: [], structuredContent: { threads: ["secret"] } },
+    },
+    "completed",
+    "Completed",
+  ],
+  [
+    "a tool error",
+    {
+      type: "mcpToolCall",
+      server: "t3-code",
+      tool: "t3_thread_read",
+      status: "failed",
+      error: { message: "secret" },
+    },
+    "failed",
+    "Could not complete",
+  ],
+  [
+    "a web search",
+    {
+      type: "webSearch",
+      query: "secret",
+      action: { type: "search", query: "secret" },
+    },
+    "completed",
+    "Searched the public web",
+  ],
+  [
+    "an opened page",
+    {
+      type: "webSearch",
+      query: "",
+      action: { type: "openPage", url: "https://user:secret@example.com/secret?token=secret" },
+    },
+    "completed",
+    "Read a page on example.com",
+  ],
+])("summarizes %s without exposing its data", (_, item, status, detail) => {
+  const { stdout, emit } = startHost();
+  const params = {
+    threadId: "thread",
+    turnId: "turn",
+    item: { id: "item", status: "completed", ...item },
+  };
+  stdout.write(JSON.stringify({ method: "item/completed", params }) + "\n");
+  expect(emit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "delegate", groupId: "turn", status, detail }),
+  );
+  expect(JSON.stringify(emit.mock.calls)).not.toContain("secret");
+});
+
+it("joins each investigation to its provider turn and only its own handoff request", () => {
+  const { stdout, emit } = startHost(true, async () => undefined);
+  const publish = (method: string, params: object) =>
+    stdout.write(JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n");
+  publish("thread/realtime/itemAdded", {
+    item: { type: "handoff_request", handoff_id: "handoff" },
+  });
+  for (const id of ["first", "second"]) {
+    publish("turn/started", { turn: { id } });
+    publish("turn/completed", { turn: { id, status: "completed" } });
+  }
+  expect(emit.mock.calls).toEqual([
+    [{ type: "investigating", active: true, groupId: "first", handoffId: "handoff" }],
+    [{ type: "investigating", active: false, groupId: "first" }],
+    [{ type: "investigating", active: true, groupId: "second" }],
+    [{ type: "investigating", active: false, groupId: "second" }],
   ]);
 });
 

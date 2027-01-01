@@ -1,7 +1,9 @@
 import {
+  buildVoiceTimeline,
   subscribeVoiceMessages,
   voiceMessages,
   type LiveVoiceSnapshot,
+  type VoiceTimelineEntry,
 } from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react-native";
 import {
@@ -10,6 +12,7 @@ import {
   type Ref,
   useEffectEvent,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -23,12 +26,11 @@ import {
   useComposerChrome,
 } from "../../components/ComposerSurface";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { SheetHeader } from "../../components/ui/SheetHeader";
-import { WorkspaceInspectorSheet } from "../layout/workspace-inspector-sheet";
+import { ControlPill } from "../../components/ui/ControlPill";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { usePageKeyboardHeight } from "../keyboard/usePageKeyboardHeight";
 import { AppText as Text } from "../../components/ui/AppText";
-import { VoiceWorkFeed } from "./VoiceWorkFeed";
+import { VoiceWorkBlock } from "./VoiceWorkBlock";
 
 /** Releasing the handle below this height collapses the transcript. */
 const MIN_TRANSCRIPT_HEIGHT = 56;
@@ -65,31 +67,174 @@ const PlaybackWaveform = memo(function PlaybackWaveform() {
   );
 });
 
+/** Show work opens every block. A block the user taps afterwards keeps their choice. */
+type WorkDisclosure = {
+  readonly expanded: boolean;
+  readonly chosen: Readonly<Record<string, boolean>>;
+};
+
+// Mounted only while shown, so reopening it starts at the latest line.
+function VoiceTranscript({
+  threadKey,
+  timeline,
+  style,
+  work,
+  onWorkChange,
+  onHeight,
+}: {
+  threadKey: string;
+  timeline: readonly VoiceTimelineEntry[];
+  style: { height: number } | { maxHeight: number };
+  work: WorkDisclosure;
+  onWorkChange: (next: WorkDisclosure) => void;
+  onHeight: (height: number) => void;
+}) {
+  const gt = useGT();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const metrics = useRef({ offset: 0, viewport: 0, content: 0 });
+  const atEnd = useRef(true);
+  const disclosing = useRef(false);
+  const [showsJump, setShowsJump] = useState(false);
+  const follow = (next: boolean) => {
+    atEnd.current = next;
+    setShowsJump(!next);
+  };
+  const measureEnd = () => {
+    const { offset, viewport, content } = metrics.current;
+    const end = Math.max(0, content - viewport);
+    follow(end - Math.min(offset, end) < 40);
+  };
+  const scrollToEnd = () => scroll.current?.scrollToEnd({ animated: false });
+  // Opening work grows the content under the finger. Keep the tapped row in place.
+  const holdPosition = () => {
+    disclosing.current = true;
+  };
+  return (
+    <View>
+      <ScrollView
+        ref={scroll}
+        style={style}
+        scrollEventThrottle={16}
+        onScroll={({ nativeEvent: e }) => {
+          metrics.current = {
+            offset: e.contentOffset.y,
+            viewport: e.layoutMeasurement.height,
+            content: e.contentSize.height,
+          };
+          measureEnd();
+        }}
+        onLayout={({ nativeEvent }) => {
+          metrics.current.viewport = nativeEvent.layout.height;
+          onHeight(nativeEvent.layout.height);
+          if (atEnd.current) scrollToEnd();
+          else measureEnd();
+        }}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={(_width, content) => {
+          metrics.current.content = content;
+          if (disclosing.current || !atEnd.current) measureEnd();
+          else scrollToEnd();
+          disclosing.current = false;
+        }}
+      >
+        {timeline.length === 0 && (
+          <Text className="py-2 text-sm text-foreground-muted">{gt`No transcript yet.`}</Text>
+        )}
+        {timeline.map((entry) => {
+          if (entry.kind === "work") {
+            const expanded = work.chosen[entry.id] ?? work.expanded;
+            return (
+              <VoiceWorkBlock
+                key={entry.id}
+                threadKey={threadKey}
+                items={entry.items}
+                running={entry.running}
+                durationMs={entry.durationMs}
+                expanded={expanded}
+                onToggle={() => {
+                  holdPosition();
+                  onWorkChange({
+                    ...work,
+                    chosen: { ...work.chosen, [entry.id]: !expanded },
+                  });
+                }}
+                onToggleResult={holdPosition}
+              />
+            );
+          }
+          return entry.message.role === "user" ? (
+            <View
+              key={entry.id}
+              className="mt-2 max-w-[85%] self-end rounded-[20px] bg-user-bubble px-3.5 py-2.5"
+            >
+              <Text className="text-sm text-user-bubble-foreground">{entry.message.text}</Text>
+            </View>
+          ) : (
+            <Text key={entry.id} className="mt-2 max-w-[95%] self-start text-sm text-foreground">
+              {entry.message.text}
+            </Text>
+          );
+        })}
+      </ScrollView>
+      {showsJump && (
+        <View className="absolute bottom-1 self-center">
+          <ControlPill
+            accessibilityLabel={gt`Scroll to end`}
+            className="size-11 border border-border bg-glass-fallback shadow-md shadow-black/10"
+            icon={{ ios: "chevron.down", android: "keyboard_arrow_down" }}
+            onPress={() => {
+              follow(true);
+              scrollToEnd();
+            }}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+export type VoiceCompanionHandle = {
+  readonly toggleTranscript: () => void;
+  readonly showWork: () => void;
+};
+
 export function VoiceCompanion({
   ref,
   threadKey,
   snapshot,
+  showWorkOnOpen,
   onClose,
 }: {
-  ref: Ref<{ toggleTranscript: () => void }>;
+  ref: Ref<VoiceCompanionHandle>;
   threadKey: string;
   snapshot: LiveVoiceSnapshot;
+  /** Opened by Show work, so its work blocks start expanded. */
+  showWorkOnOpen: boolean;
   onClose: (() => void) | null;
 }) {
   const gt = useGT();
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [size, setSize] = useState<"small" | "normal" | "large" | number>(
     onClose ? "large" : "normal",
   );
+  const [work, setWork] = useState<WorkDisclosure>({ expanded: showWorkOnOpen, chosen: {} });
   useImperativeHandle(
     ref,
     () => ({
+      showWork: () => {
+        setSize((current) => (typeof current === "number" ? current : "large"));
+        setWork({ expanded: true, chosen: {} });
+      },
       toggleTranscript: () => setSize((current) => (current === "small" ? "large" : "small")),
     }),
     [],
   );
   const { height } = useWindowDimensions();
   const messages = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
+  const { delegateActivity, investigating } = snapshot;
+  const timeline = useMemo(
+    () => buildVoiceTimeline(messages, delegateActivity, investigating),
+    [messages, delegateActivity, investigating],
+  );
 
   // The keyboard covers the bottom inset, so only the taller of the two takes room.
   const covered = Math.max(usePageKeyboardHeight(), useComposerBottomInset());
@@ -109,10 +254,9 @@ export function VoiceCompanion({
       : normalHeight;
   const expanded = size === "large" || (dragged && transcriptHeight > normalHeight);
   const showsTranscript =
-    size !== "small" && (expanded || dragged || messages.length > 0 || onClose !== null);
+    size !== "small" && (expanded || dragged || timeline.length > 0 || onClose !== null);
 
   const shownHeight = useRef(0);
-  const atEnd = useRef(true);
   const dragStart = useRef({ y: 0, height: 0 });
   const currentHeight = () => (showsTranscript ? shownHeight.current : 0);
   const resizeTo = (next: number) => setSize(Math.min(Math.max(next, 0), available));
@@ -226,75 +370,17 @@ export function VoiceCompanion({
         </View>
       </View>
       {showsTranscript && (
-        <ScrollView
-          ref={scroll}
+        <VoiceTranscript
+          threadKey={threadKey}
+          timeline={timeline}
           style={dragged ? { height: transcriptHeight } : { maxHeight: transcriptHeight }}
-          scrollEventThrottle={16}
-          onScroll={({ nativeEvent: e }) => {
-            atEnd.current =
-              e.contentSize.height - e.layoutMeasurement.height - e.contentOffset.y < 40;
+          work={work}
+          onWorkChange={setWork}
+          onHeight={(next) => {
+            shownHeight.current = next;
           }}
-          onLayout={({ nativeEvent }) => {
-            shownHeight.current = nativeEvent.layout.height;
-            if (atEnd.current) scroll.current?.scrollToEnd({ animated: false });
-          }}
-          keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
-        >
-          {messages.length === 0 && (
-            <Text className="py-2 text-sm text-foreground-muted">{gt`No transcript yet.`}</Text>
-          )}
-          {messages.map((message) =>
-            message.role === "user" ? (
-              <View
-                key={message.id}
-                className="mt-2 max-w-[85%] self-end rounded-[20px] bg-user-bubble px-3.5 py-2.5"
-              >
-                <Text className="text-sm text-user-bubble-foreground">{message.text}</Text>
-              </View>
-            ) : (
-              <Text
-                key={message.id}
-                className="mt-2 max-w-[95%] self-start text-sm text-foreground"
-              >
-                {message.text}
-              </Text>
-            ),
-          )}
-        </ScrollView>
+        />
       )}
     </View>
-  );
-}
-
-export function VoiceWorkSheet({
-  threadKey,
-  snapshot,
-  onClose,
-}: {
-  threadKey: string;
-  snapshot: LiveVoiceSnapshot;
-  onClose: () => void;
-}) {
-  const gt = useGT();
-  return (
-    <WorkspaceInspectorSheet
-      open
-      onClose={onClose}
-      content={{
-        active: "work",
-        panes: [
-          {
-            key: "work",
-            render: () => (
-              <View className="flex-1 bg-background">
-                <SheetHeader title={gt`Work`} presentation="inline" onClose={onClose} />
-                <VoiceWorkFeed threadKey={threadKey} snapshot={snapshot} />
-              </View>
-            ),
-          },
-        ],
-      }}
-    />
   );
 }

@@ -18,6 +18,7 @@ import { voiceTransferTarget } from "./voiceTransferTarget.ts";
 import { isVoiceTurn, type voiceHistory, type VoiceTurn } from "./voiceHistory.ts";
 import { createVoiceReader, readTool, readerInstructions } from "./voiceReader.ts";
 import { inspectVoiceSource, voiceSourceTool } from "./voiceSource.ts";
+import { voiceToolDetail } from "./voiceToolDetail.ts";
 import { voiceFindings } from "./voiceFindings.ts";
 import { investigatorInstructions } from "./voiceInstructions.ts";
 import {
@@ -134,6 +135,10 @@ const callbackTool = {
   description:
     "Arm one incoming call five seconds after the user hangs up, only on explicit request for this delay. Does not hang up or wait for work.",
 };
+
+// Lets clients group activity by provider turn. Older app-servers may omit the id.
+const turnGroup = (turnId: unknown) =>
+  typeof turnId === "string" && turnId ? { groupId: turnId } : {};
 
 export function openVoiceHost(
   sendEvent: (message: object) => void,
@@ -445,7 +450,15 @@ export function openVoiceHost(
       ) {
         const status = method === "item/started" ? "running" : "completed";
         history?.record({ type: "tool", id: params.item.id, tool: "web_search", result: status });
-        emit({ type: "delegate", kind: "tool", id: params.item.id, text: "web_search", status });
+        emit({
+          type: "delegate",
+          kind: "tool",
+          id: params.item.id,
+          text: "web_search",
+          status,
+          ...turnGroup(params.turnId),
+          ...(status === "completed" ? { detail: voiceToolDetail(params.item, true) } : {}),
+        });
       }
       if (disconnected) {
         // The peer is gone. Only the private turn's outstanding callback can still be delivered.
@@ -788,8 +801,10 @@ export function openVoiceHost(
           typeof item.handoff_id === "string"
         )
           findings?.request(item.handoff_id);
-        if (method === "turn/started" && typeof params.turn?.id === "string")
-          findings?.start(params.turn.id);
+        const handoffId =
+          method === "turn/started" && typeof params.turn?.id === "string"
+            ? findings?.start(params.turn.id)
+            : undefined;
         if (
           method === "item/completed" &&
           item?.type === "agentMessage" &&
@@ -807,24 +822,32 @@ export function openVoiceHost(
             typeof item.text === "string" &&
             item.text.trim()
           ) {
-            emit({ type: "delegate", kind: "response", id: item.id, text: item.text });
+            emit({
+              type: "delegate",
+              kind: "response",
+              id: item.id,
+              text: item.text,
+              ...turnGroup(params.turnId),
+            });
           }
           if (
             (method === "item/started" || method === "item/completed") &&
             (item.type === "mcpToolCall" || item.type === "dynamicToolCall") &&
             typeof item.tool === "string"
           ) {
+            const succeeded = item.status === "completed" && item.success !== false;
             emit({
               type: "delegate",
               kind: "tool",
               id: item.id,
               text: item.tool,
-              status:
-                method === "item/started"
-                  ? "running"
-                  : item.status === "completed" && item.success !== false
-                    ? "completed"
-                    : "failed",
+              ...turnGroup(params.turnId),
+              ...(method === "item/started"
+                ? { status: "running" }
+                : {
+                    status: succeeded ? "completed" : "failed",
+                    detail: voiceToolDetail(item, succeeded),
+                  }),
             });
           }
         }
@@ -845,9 +868,14 @@ export function openVoiceHost(
             result: method === "item/started" ? "started" : params.item.status,
           });
         if (companion?.history && method === "turn/started")
-          emit({ type: "investigating", active: true });
+          emit({
+            type: "investigating",
+            active: true,
+            ...turnGroup(params.turn?.id),
+            ...(handoffId ? { handoffId } : {}),
+          });
         if (companion?.history && method === "turn/completed")
-          emit({ type: "investigating", active: false });
+          emit({ type: "investigating", active: false, ...turnGroup(params.turn?.id) });
         if (params.item?.type === "mcpToolCall" && params.item.tool === "inspect_thread") {
           if (method === "item/started") companion?.onInspection?.("started");
           if (method === "item/completed" && params.item.status === "completed")

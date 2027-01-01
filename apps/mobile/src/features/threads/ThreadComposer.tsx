@@ -168,7 +168,7 @@ import { attachVoiceRecording } from "../voice-input/rawAudio";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
 import { usePublishThreadVoiceButton } from "./ThreadVoiceButton";
 import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
-import { VoiceCompanion, VoiceWorkSheet } from "../live-voice/VoiceCompanion";
+import { VoiceCompanion, type VoiceCompanionHandle } from "../live-voice/VoiceCompanion";
 import { LiveVoiceThreadSync } from "../live-voice/LiveVoiceThreadSync";
 import { setLiveVoiceMuted } from "../live-voice/liveVoice";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
@@ -685,7 +685,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     threadId: props.selectedThread.id,
   };
   const liveVoiceKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const companionRef = useRef<{ toggleTranscript: () => void }>(null);
+  const companionRef = useRef<VoiceCompanionHandle>(null);
+  /** The thread whose saved transcript was opened by Show work. */
   const [workKey, setWorkKey] = useState<string | null>(null);
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const showAttachmentStrip =
@@ -967,10 +968,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   usePublishThreadVoiceButton(voiceAction, (view) => {
     Keyboard.dismiss();
     leaveComposer(() => {
-      if (view === "work") setWorkKey(liveVoiceKey);
+      if (!live.active && !live.transcriptOpen) {
+        setWorkKey(view === "work" ? liveVoiceKey : null);
+        live.openTranscript();
+      } else if (view === "work") companionRef.current?.showWork();
       else if (live.active) companionRef.current?.toggleTranscript();
-      else if (live.transcriptOpen) live.closeTranscript();
-      else live.openTranscript();
+      else live.closeTranscript();
     });
   });
   const draftEditorRef = expandedSheet.mounted ? sheetEditorRef : inputRef;
@@ -1439,19 +1442,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
-        {workKey === liveVoiceKey && live.available && (
-          <VoiceWorkSheet
-            threadKey={liveVoiceKey}
-            snapshot={live.snapshot}
-            onClose={() => setWorkKey(null)}
-          />
-        )}
         {(live.active || live.transcriptOpen) && (
           <VoiceCompanion
             ref={companionRef}
             key={liveVoiceKey}
             threadKey={liveVoiceKey}
             snapshot={live.snapshot}
+            showWorkOnOpen={live.transcriptOpen && workKey === liveVoiceKey}
             onClose={live.transcriptOpen ? live.closeTranscript : null}
           />
         )}

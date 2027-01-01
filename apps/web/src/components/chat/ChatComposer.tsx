@@ -2640,9 +2640,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setVoiceTranscriptKey(voiceThreadKey);
     liveVoice.loadTranscript();
   });
-  const openVoiceDelegate = useStableCallback(() =>
-    useRightPanelStore.getState().open(routeThreadRef, "astra"),
-  );
+  const showVoiceWork = useStableCallback(() => voiceCompanionRef.current?.showWork());
   const startConversation =
     !hasMessageToSend &&
     !isEditingQueuedMessage &&
@@ -5792,7 +5790,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     compact={isComposerPrimaryActionsCompact}
                     onStartVoice={startConversation}
                     onShowVoiceTranscript={showVoiceTranscript}
-                    onOpenVoiceDelegate={openVoiceDelegate}
+                    onOpenVoiceDelegate={showVoiceWork}
                     onStopVoice={liveVoice.stopLiveVoice}
                     liveVoiceState={liveSnapshot.state}
                     liveVoiceThinking={liveSnapshot.investigating === true}

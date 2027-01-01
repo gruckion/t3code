@@ -1,8 +1,9 @@
 // oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
+import * as DateTime from "effect/DateTime";
 import { parseScopedThreadKey } from "../environment/scoped.ts";
 import { createOutputGate } from "./outputGate.ts";
 import { readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
-import { createVoiceTranscript } from "./transcript.ts";
+import { createVoiceTranscript, voiceMessages } from "./transcript.ts";
 import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
 
 type Peer = {
@@ -81,14 +82,40 @@ export function createRealtimeSession(input: {
     for (const listener of listeners) listener();
   };
   type Activity = NonNullable<LiveVoiceSnapshot["delegateActivity"]>[number];
-  const record = (item: Activity) => {
+  // WebRTC uses handoff IDs while provider activity travels on the host socket with turn IDs.
+  const handoffs = new Map<string, string>();
+  const pending = new Set<string>();
+  let latest: string | undefined;
+  const groupFor = (turn: unknown) =>
+    typeof turn === "string" ? (handoffs.get(turn) ?? turn) : latest;
+  const begin = (id: string) => {
+    latest = id;
+    pending.add(id);
+    if (pending.size > 200) pending.delete(pending.values().next().value!);
+  };
+  const finish = (id?: string) => {
+    const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
+    if (id) pending.delete(id);
+    else pending.clear();
+    if (!id || latest === id) latest = Array.from(pending).at(-1);
+    const delegateActivity = snapshot.delegateActivity?.map((item) =>
+      !item.completedAt && (!id || item.groupId === id) ? { ...item, completedAt } : item,
+    );
+    publish({ investigating: pending.size > 0, ...(delegateActivity && { delegateActivity }) });
+  };
+  const record = (item: Activity, group = latest ?? item.id) => {
     if (!item.text.trim()) return;
     const items = snapshot.delegateActivity?.slice() ?? [];
     const index = items.findIndex(
       (previous) => previous.id === item.id && previous.kind === item.kind,
     );
-    if (index === -1) items.push(item);
-    else items[index] = item;
+    const previous = items[index];
+    if (previous) items[index] = { ...previous, ...item };
+    else {
+      const createdAt = DateTime.formatIso(DateTime.nowUnsafe());
+      const afterMessageId = voiceMessages(input.threadKey).at(-1)?.id ?? null;
+      items.push({ ...item, groupId: group, createdAt, afterMessageId });
+    }
     publish({ delegateActivity: items.slice(-200) });
   };
   const save = (turn: NonNullable<ReturnType<typeof transcript.receive>>) => {
@@ -118,6 +145,7 @@ export function createRealtimeSession(input: {
         error = "Could not confirm that voice stopped.";
       }
       input.level?.(0);
+      if (snapshot.investigating) finish();
       publish({ state: "off", muted: false, assistantPlaying: false, error });
       try {
         if (callId && socket?.readyState === 1)
@@ -241,6 +269,7 @@ export function createRealtimeSession(input: {
         publish({ investigating: true });
         const item = event.item;
         if (typeof item?.id === "string" && Array.isArray(item.content)) {
+          begin(item.id);
           if (reportDelegation) {
             // The app-server handoff_id is the WebRTC item ID, not its local handoff counter.
             delegations.add(item.id);
@@ -261,7 +290,7 @@ export function createRealtimeSession(input: {
           if (cancelled) delegations.delete(event.delegation_item_id);
         }
         // Context also arrives for intermediate tool updates. The host owns completion.
-        if (cancelled || !reportDelegation) publish({ investigating: false });
+        if (cancelled || !reportDelegation) finish(typeof id === "string" ? id : latest);
       }
       if (event?.type === "session.started") {
         started = true;
@@ -310,12 +339,23 @@ export function createRealtimeSession(input: {
       return transcript.restore(msg.items);
     }
     if (msg.type === "delegate" && typeof msg.id === "string" && typeof msg.text === "string") {
-      if (msg.kind === "response") record({ kind: "response", id: msg.id, text: msg.text });
+      const group = groupFor(msg.groupId);
+      if (msg.kind === "response") record({ kind: "response", id: msg.id, text: msg.text }, group);
       if (
         msg.kind === "tool" &&
         (msg.status === "running" || msg.status === "completed" || msg.status === "failed")
       )
-        record({ kind: "tool", id: msg.id, text: msg.text, status: msg.status });
+        record(
+          {
+            kind: "tool",
+            id: msg.id,
+            text: msg.text,
+            status: msg.status,
+            ...(typeof msg.detail === "string" &&
+              msg.status !== "running" && { detail: msg.detail }),
+          },
+          group,
+        );
       return;
     }
     if (
@@ -324,7 +364,16 @@ export function createRealtimeSession(input: {
       typeof msg.id === "string"
     )
       return input.onCallbackScheduled?.();
-    if (msg.type === "investigating") return publish({ investigating: msg.active === true });
+    if (msg.type === "investigating") {
+      if (msg.active !== true) return finish(groupFor(msg.groupId));
+      if (typeof msg.groupId === "string") {
+        const id = typeof msg.handoffId === "string" ? msg.handoffId : (latest ?? msg.groupId);
+        handoffs.set(msg.groupId, id);
+        if (handoffs.size > 200) handoffs.delete(handoffs.keys().next().value!);
+        begin(id);
+      }
+      return publish({ investigating: true });
+    }
     if (msg.type === "answer") return peer?.answer(msg.sdp);
     if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
     received.add(msg.callId);

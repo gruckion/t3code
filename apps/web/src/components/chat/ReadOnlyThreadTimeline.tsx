@@ -105,7 +105,7 @@ export function ReadOnlyThreadTimeline(props: {
 }
 
 /** The read-only timeline over entries the caller holds, for a conversation that is no thread. */
-export function ReadOnlyTimeline({
+function ReadOnlyTimeline({
   threadKey,
   children,
   ...timeline

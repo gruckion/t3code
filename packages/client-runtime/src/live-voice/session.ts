@@ -87,6 +87,18 @@ export type LiveVoiceDependencies = {
   readonly send: (text: string) => Promise<void>;
 };
 
+export type VoiceActivity = {
+  readonly id: string;
+  readonly kind: "request" | "tool" | "response";
+  readonly text: string;
+  readonly status?: string;
+  readonly detail?: string;
+  readonly groupId?: string;
+  readonly afterMessageId?: string | null;
+  readonly createdAt?: string;
+  readonly completedAt?: string;
+};
+
 export type LiveVoiceSnapshot = {
   readonly state: LiveVoiceState;
   /** What the user is saying now. */
@@ -95,12 +107,7 @@ export type LiveVoiceSnapshot = {
   readonly investigating?: boolean;
   /** Remote speech in the output buffer, independent of local microphone activity. */
   readonly assistantPlaying?: boolean;
-  readonly delegateActivity?: readonly {
-    id: string;
-    kind: "request" | "tool" | "response";
-    text: string;
-    status?: string;
-  }[];
+  readonly delegateActivity?: readonly VoiceActivity[];
   readonly error: string | null;
   /** Replies the user talked over: reply id to the markdown offset where the unspoken rest starts. */
   readonly interrupted: ReadonlyMap<string, number>;

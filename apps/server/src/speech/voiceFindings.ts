@@ -65,13 +65,16 @@ export function voiceFindings(
       request = id;
       record(id, "requested");
     },
+    // Returns the handoff request this turn answers, if any.
     start(turn: string) {
       if (active.has(turn)) return;
-      const id = request ?? turn;
+      const handoffId = request;
+      const id = handoffId ?? turn;
       request = undefined;
       active.set(turn, { id });
       record(id, "accepted", turn);
       clearTimeout(timer);
+      return handoffId;
     },
     control(turn: string, tool: string) {
       const job = active.get(turn);

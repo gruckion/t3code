@@ -1,4 +1,5 @@
 import {
+  buildVoiceTimeline,
   subscribeVoiceMessages,
   voiceMessages,
   type LiveVoiceSnapshot,
@@ -14,13 +15,18 @@ import {
   useSyncExternalStore,
   type Ref,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { Button } from "../ui/button";
+import { ScrollToEndButton } from "./TimelineOverlays";
+import { VoiceWorkBlock } from "./VoiceWorkBlock";
 
 export interface VoiceCompanionHandle {
   /** Restores a minimized transcript. */
   expand: () => void;
+  /** Opens every work block, with as much room as the workspace has. */
+  showWork: () => void;
 }
 
 export function VoiceCompanion({
@@ -40,16 +46,54 @@ export function VoiceCompanion({
   const gt = useGT();
   const [size, setSize] = useState<"small" | "normal" | "large" | number>("normal");
   const collapsed = size === "small";
+  // Work blocks start folded, or open after Show work. `toggled` holds the ones that differ.
+  const [work, setWork] = useState<{ open: boolean; toggled: ReadonlySet<string> }>({
+    open: false,
+    toggled: new Set(),
+  });
+  const [readingBack, setReadingBack] = useState(false);
+  const transcript = useRef<HTMLDivElement>(null);
+  const scrollToEnd = () => {
+    transcript.current?.scrollTo({ top: 0 });
+    setReadingBack(false);
+  };
   useImperativeHandle(ref, () => ({
     expand: () => setSize((current) => (current === "small" ? "normal" : current)),
+    showWork: () => {
+      setSize("large");
+      setWork({ open: true, toggled: new Set() });
+      scrollToEnd();
+    },
   }));
   const panel = useRef<HTMLElement>(null);
-  const transcript = useRef<HTMLDivElement>(null);
   const transcriptId = useId();
   const dragOrigin = useRef<number | null>(null);
   const [{ compact, max }, setBounds] = useState({ compact: 0, max: 0 });
   const auto = size === "normal";
   const messages = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
+  const timeline = buildVoiceTimeline(
+    messages,
+    snapshot.delegateActivity,
+    snapshot.investigating === true && snapshot.state !== "off",
+  );
+  const isOpen = (id: string) => work.open !== work.toggled.has(id);
+  const readingWork = timeline.some((row) => row.kind === "work" && isOpen(row.id));
+
+  /** The transcript is pinned to its end, so a row that grows would push its own header away. */
+  const toggleInPlace = (header: HTMLElement, toggle: () => void) => {
+    const body = transcript.current;
+    if (!body) return toggle();
+    const offset = () => header.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    const before = offset();
+    flushSync(toggle);
+    body.scrollTop += offset() - before;
+  };
+  const toggleWork = (id: string) =>
+    setWork(({ open, toggled }) => {
+      const next = new Set(toggled);
+      if (!next.delete(id)) next.add(id);
+      return { open, toggled: next };
+    });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the transcript above the composer controls as the workspace changes size
   useLayoutEffect(() => {
@@ -79,7 +123,7 @@ export function VoiceCompanion({
     };
   }, [auto, collapsed]);
 
-  const min = Math.min(max, messages.length ? 28 : 0);
+  const min = Math.min(max, timeline.length ? 28 : 0);
   const requested = typeof size === "number" ? size : size === "large" ? max : compact;
   const height = Math.max(min, Math.min(requested, max));
   const resize = (next: number) => setSize(next >= max ? "large" : Math.max(min, next));
@@ -113,7 +157,10 @@ export function VoiceCompanion({
               variant="ghost-muted"
               size="xs"
               aria-label={gt`Show less`}
-              onClick={() => setSize("small")}
+              onClick={() => {
+                setSize("small");
+                setReadingBack(false);
+              }}
             >
               <MinusIcon aria-hidden />
             </Button>
@@ -190,33 +237,51 @@ export function VoiceCompanion({
         {snapshot.investigating && gt`Thinking…`}
       </span>
       {!collapsed && (
-        <div
-          ref={transcript}
-          id={transcriptId}
-          style={{
-            height: auto ? undefined : height,
-            maxHeight: auto ? `min(5rem, 20dvh, ${max}px)` : max,
-          }}
-          className="flex flex-col-reverse gap-1 overflow-y-auto overscroll-contain select-text"
-        >
-          {messages.length === 0 && onDismiss ? (
-            <p className="text-muted-foreground">{gt`No messages yet`}</p>
+        <div className="relative">
+          <div
+            ref={transcript}
+            id={transcriptId}
+            style={{
+              height: auto ? undefined : height,
+              maxHeight: auto
+                ? `min(${readingWork ? "20rem, 40dvh" : "5rem, 20dvh"}, ${max}px)`
+                : max,
+            }}
+            // Reversed, so the browser keeps the end in view until the reader scrolls up.
+            className="flex flex-col-reverse overflow-y-auto overscroll-contain select-text"
+            onScroll={(event) => setReadingBack(event.currentTarget.scrollTop < -32)}
+          >
+            <div className="flex shrink-0 flex-col gap-1">
+              {timeline.length === 0 && onDismiss ? (
+                <p className="text-muted-foreground">{gt`No messages yet`}</p>
+              ) : null}
+              {timeline.map((row) =>
+                row.kind === "work" ? (
+                  <VoiceWorkBlock
+                    key={row.id}
+                    work={row}
+                    expanded={isOpen(row.id)}
+                    onToggle={() => toggleWork(row.id)}
+                    toggleInPlace={toggleInPlace}
+                  />
+                ) : (
+                  <div
+                    key={row.id}
+                    className={
+                      row.message.role === "user"
+                        ? "min-w-0 max-w-[80%] shrink-0 self-end rounded-xl bg-message px-2.5 py-1 wrap-anywhere text-message-foreground"
+                        : "max-w-[95%] shrink-0 self-start py-0.5 whitespace-pre-line wrap-anywhere"
+                    }
+                  >
+                    {row.message.text}
+                  </div>
+                ),
+              )}
+            </div>
+          </div>
+          {readingBack && height >= 120 ? (
+            <ScrollToEndButton summary={null} bottom={0} onScrollToEnd={scrollToEnd} />
           ) : null}
-          {messages
-            .slice()
-            .reverse()
-            .map((message) => (
-              <div
-                key={message.id}
-                className={
-                  message.role === "user"
-                    ? "min-w-0 max-w-[80%] shrink-0 self-end rounded-xl bg-message px-2.5 py-1 wrap-anywhere text-message-foreground"
-                    : "max-w-[95%] shrink-0 self-start py-0.5 whitespace-pre-line wrap-anywhere"
-                }
-              >
-                {message.text}
-              </div>
-            ))}
         </div>
       )}
     </aside>

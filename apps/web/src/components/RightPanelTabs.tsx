@@ -80,7 +80,7 @@ import {
 import { readLocalApi } from "~/localApi";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { Button } from "~/components/ui/button";
-import { AndroidIcon, AppleIcon, MessageBrainIcon } from "~/components/Icons";
+import { AndroidIcon, AppleIcon } from "~/components/Icons";
 import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
@@ -683,8 +683,6 @@ function surfaceTitle(
       return `#${surface.number}`;
     case "pull-requests":
       return resolve(msg("Linked items"));
-    case "astra":
-      return resolve(msg("Work"));
     case "subagents":
       return resolve(msg("Subagents"));
     case "issue":
@@ -809,8 +807,6 @@ function SurfaceIcon({
       return <IssueSurfaceIcon surface={surface} environmentId={environmentId} />;
     case "thread":
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
-    case "astra":
-      return <MessageBrainIcon className="size-3 shrink-0" />;
     case "linked-thread":
       return <MessagesSquare className="size-3 shrink-0" />;
     case "mod-pane":

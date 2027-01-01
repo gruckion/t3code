@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRealtimeSession, type VoiceEvents } from "./realtime.ts";
+import { buildVoiceTimeline } from "./timeline.ts";
 import { voiceMessages } from "./transcript.ts";
 
 async function start(
@@ -432,6 +433,62 @@ describe("createRealtimeSession", () => {
     expect(live.sent.at(-1)).toEqual({ type: "delegation", id: "one", cancelled: true });
   });
 
+  it("keeps overlapping work anchored to speech across late results, cancellation and hang-up", async () => {
+    const key = "env:inline";
+    const live = await start(key);
+    live.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const rows = () => {
+      const { delegateActivity, investigating } = live.session.getSnapshot();
+      return buildVoiceTimeline(voiceMessages(key), delegateActivity, investigating);
+    };
+    for (const id of ["a", "b"]) {
+      data({ type: "turn.done", turn: { role: "user", id, transcript: "Check " + id } });
+      data({
+        type: "delegation.created",
+        item: { id, content: [{ type: "input_text", text: "Look up " + id }] },
+      });
+      live.receive({ type: "investigating", active: true, groupId: "turn-" + id, handoffId: id });
+      live.receive({
+        type: "delegate",
+        kind: "tool",
+        groupId: "turn-" + id,
+        id: "tool-" + id,
+        text: "search",
+        status: "running",
+      });
+    }
+    expect(rows().map((row) => row.kind)).toEqual(["message", "work", "message", "work"]);
+    live.receive({
+      type: "delegate",
+      kind: "tool",
+      groupId: "turn-a",
+      id: "tool-a",
+      text: "search",
+      status: "completed",
+      detail: "Found a",
+      arguments: "secret",
+    });
+    live.receive({ type: "delegate", kind: "response", groupId: "turn-a", id: "reply", text: "A" });
+    live.receive({ type: "investigating", active: false, groupId: "turn-a" });
+    expect(rows()[1]).toMatchObject({
+      id: "work:a",
+      running: false,
+      durationMs: expect.any(Number),
+      items: [
+        { kind: "request" },
+        { kind: "tool", detail: "Found a" },
+        { kind: "response", text: "A" },
+      ],
+    });
+    expect(rows()[3]).toMatchObject({ id: "work:b", running: true });
+    data({ type: "delegation.cancelled", delegation_item_id: "b" });
+    expect(rows()[3]).toMatchObject({ running: false });
+    live.session.stop();
+    expect(rows()).toHaveLength(4);
+    expect(JSON.stringify(rows())).not.toContain("secret");
+  });
+
   it("keeps delegate requests, tool updates and responses separate from regular turns", async () => {
     const live = await start("env:chat");
     const request = {
@@ -461,7 +518,10 @@ describe("createRealtimeSession", () => {
     live.receive({ type: "delegate", kind: "response", id: "reply", text: "Done" });
     live.events.data(JSON.stringify({ type: "delegation.context.appended" }));
     expect(live.session.getSnapshot().investigating).toBe(false);
-    expect(live.session.getSnapshot().delegateActivity).toEqual([
+    expect(JSON.stringify(live.session.getSnapshot().delegateActivity)).not.toMatch(
+      /secret|private|hidden/,
+    );
+    expect(live.session.getSnapshot().delegateActivity).toMatchObject([
       { id: "item", kind: "request", text: "Check progress" },
       { id: "lookup", kind: "tool", text: "current_thread", status: "completed" },
       { id: "reply", kind: "response", text: "Done" },

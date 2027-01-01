@@ -1,4 +1,4 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -46,29 +46,6 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
-  it("keeps one live Astra tab scoped to the caller even in a hosted side chat", async () => {
-    const store = useRightPanelStore.getState();
-    const unhost = hostRightPanel(refB, refA);
-    try {
-      store.open(refA, "files");
-      store.open(refA, "astra");
-      store.open(refB, "astra");
-      store.open(refB, "astra");
-      const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-      expect(panel.surfaces.map((surface) => surface.id)).toEqual(["files", "astra"]);
-      expect(
-        selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA),
-      ).toMatchObject({
-        kind: "astra",
-        threadKey: scopedThreadKey(refB),
-      });
-      await reloadRightPanelStore();
-      expect(selectActiveRightPanel(useRightPanelStore.getState().byThreadKey, refA)).toBe("files");
-    } finally {
-      unhost();
-    }
-  });
-
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

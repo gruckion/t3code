@@ -7,6 +7,7 @@ export {
   type LiveVoiceReply,
   type LiveVoiceSession,
   type LiveVoiceSnapshot,
+  type VoiceActivity,
   type LiveVoiceState,
   type LiveVoiceStream,
   type LiveVoiceStreamHandlers,
@@ -25,5 +26,11 @@ export {
   type SendVoiceMessage,
   type VoiceDelivery,
 } from "./realtime.ts";
-export { fetchVoiceTranscript, subscribeVoiceMessages, voiceMessages } from "./transcript.ts";
+export {
+  type VoiceMessage,
+  fetchVoiceTranscript,
+  subscribeVoiceMessages,
+  voiceMessages,
+} from "./transcript.ts";
 export { createVoiceAudioStats } from "./audioStats.ts";
+export { buildVoiceTimeline, type VoiceTimelineEntry } from "./timeline.ts";

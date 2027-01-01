@@ -23,7 +23,7 @@ const decodeHistory = Schema.decodeUnknownOption(
   ),
 );
 
-type VoiceMessage = {
+export type VoiceMessage = {
   readonly id: MessageId;
   readonly role: "user" | "assistant";
   readonly text: string;

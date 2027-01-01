@@ -1,8 +1,13 @@
 import "~/index.css";
 
-import { createRealtimeSession, type VoiceEvents } from "@t3tools/client-runtime/live-voice";
+import {
+  createRealtimeSession,
+  type LiveVoiceSnapshot,
+  type VoiceActivity,
+  type VoiceEvents,
+} from "@t3tools/client-runtime/live-voice";
 import { createRef, useState, type Ref, useSyncExternalStore } from "react";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
 import { VoiceCompanion, type VoiceCompanionHandle } from "./VoiceCompanion";
@@ -225,4 +230,92 @@ it("animates the resize grip from the transcript when no playback events arrive"
   expect(animations()).toEqual([]);
   await act(() => call.session.stop());
   expect(animations()).toEqual([]);
+});
+
+it("folds the agent's work between the spoken turns and keeps the reader's place", async () => {
+  const threadKey = "env:voice-companion-work";
+  using call = startCall(threadKey);
+  const say = (id: string, role: "user" | "assistant", transcript: string) =>
+    call.receive({ type: "turn.done", turn: { id, role, transcript } });
+  const handle = createRef<VoiceCompanionHandle>();
+  const view = (delegateActivity: readonly VoiceActivity[], investigating = false) => {
+    const snapshot: LiveVoiceSnapshot = {
+      ...call.session.getSnapshot(),
+      delegateActivity,
+      investigating,
+    };
+    return (
+      // Bottom anchored, as the composer is.
+      <div style={{ position: "fixed", bottom: 0, width: 380 }}>
+        <VoiceCompanion
+          ref={handle}
+          threadKey={threadKey}
+          snapshot={snapshot}
+          speakerMuted={false}
+          onDismiss={undefined}
+        />
+      </div>
+    );
+  };
+
+  const at = (second: number) => `2026-01-01T00:00:0${second}.000Z`;
+  onTestFinished(() => void vi.useRealTimers());
+  vi.setSystemTime(at(0));
+  say("question", "user", "What broke the build?");
+  const createdAt = at(1);
+  const shared = { groupId: "job", createdAt };
+  const request = { ...shared, id: "ask", kind: "request", text: "what broke the build" } as const;
+  const tool = { ...shared, id: "look", kind: "tool", text: "lookup_build" } as const;
+  await using screen = await render(view([request, { ...tool, status: "running" }], true));
+  const working = screen.getByRole("button", { name: "Working…" });
+  await expect.element(working).toHaveAttribute("aria-expanded", "false");
+  await working.click();
+  await expect.element(screen.getByRole("button", { name: /lookup.build/i })).toBeDisabled();
+  expect(screen.container.textContent?.match(/what broke the build/gi)).toHaveLength(1);
+  await working.click();
+
+  const completedAt = at(4);
+  const detail = Array.from({ length: 30 }, (_, line) => `output ${line}`).join("\n");
+  const note = Array.from({ length: 30 }, (_, line) => `Finding ${line}`).join("\n\n");
+  const settled: readonly VoiceActivity[] = [
+    { ...request, completedAt },
+    { ...tool, status: "completed", detail },
+    { ...shared, id: "note", kind: "response", text: note },
+  ];
+  vi.setSystemTime(at(5));
+  say("answer", "assistant", "A missing import.");
+  await screen.rerender(view(settled));
+  const worked = screen.getByRole("button", { name: "Worked for 3s" });
+  const answer = screen.getByText("A missing import.");
+  await expect.element(answer).toBeInViewport();
+  const order = worked.element().compareDocumentPosition(answer.element());
+  expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  // Opening a long block keeps its header on screen instead of jumping to the end.
+  await worked.click();
+  await expect.element(screen.getByText("Finding 29")).toBeInTheDocument();
+  await expect.element(worked).toBeInViewport();
+  await screen.getByRole("button", { name: /lookup.build/i }).click();
+  await expect.element(screen.getByText(/output 0/)).toBeInViewport();
+
+  // New speech leaves a reader who scrolled up alone, and follows again from the end.
+  const top = () => worked.element().getBoundingClientRect().top;
+  const before = top();
+  await act(() => say("more", "assistant", "I can fix it."));
+  await expect.element(screen.getByText("I can fix it.")).toBeInTheDocument();
+  await vi.waitFor(() => expect(Math.abs(top() - before)).toBeLessThan(2));
+  await screen.getByRole("button", { name: "Scroll to end" }).click();
+  await expect.element(screen.getByText("I can fix it.")).toBeInViewport();
+  await act(() => say("last", "user", "Please do."));
+  await expect.element(screen.getByText("Please do.")).toBeInViewport();
+
+  // Show work opens every block, even from a minimized transcript.
+  await worked.click();
+  await screen.getByRole("button", { name: "Show less" }).first().click();
+  await act(() => handle.current?.showWork());
+  await expect.element(worked).toHaveAttribute("aria-expanded", "true");
+  await expect.element(screen.getByText("Finding 29")).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Scroll to end" }))
+    .not.toBeInTheDocument();
 });
