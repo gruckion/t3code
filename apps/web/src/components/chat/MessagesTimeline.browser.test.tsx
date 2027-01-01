@@ -1517,6 +1517,39 @@ describe("MessagesTimeline messages", () => {
         messageId: "reply-0",
         text: "Checking the first result.",
       });
+
+      // Holding a reply's button reads on through the later replies; the click that ends it is ignored.
+      const finishSpeech = () => {
+        const spoken = speak.mock.lastCall![0];
+        return act(() => {
+          spoken.dispatchEvent(new SpeechSynthesisEvent("end", { utterance: spoken }));
+        });
+      };
+      speak.mockClear();
+      await page.getByRole("button", { name: "Read aloud" }).nth(1).click({ delay: 700 });
+      await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+      expect(speak.mock.lastCall![0].text).toContain("Checking the first result");
+      await finishSpeech();
+      await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(2));
+      expect(speak.mock.lastCall![0].text).toContain("Everything passed");
+      await finishSpeech();
+      await vi.waitFor(() => expect(readAloudController.getSnapshot().status).toBe("idle"));
+
+      speak.mockClear();
+      screen.buttons("Read aloud")[1]!.focus();
+      await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+      await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+      await finishSpeech();
+      await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(2));
+      readAloudController.stop();
+
+      // A tap still reads one reply.
+      speak.mockClear();
+      await click(screen.buttons("Read aloud")[1]!);
+      await vi.waitFor(() => expect(speak).toHaveBeenCalledTimes(1));
+      await finishSpeech();
+      await vi.waitFor(() => expect(readAloudController.getSnapshot().status).toBe("idle"));
+      expect(speak).toHaveBeenCalledTimes(1);
     } finally {
       readAloudController.stop();
       speak.mockRestore();

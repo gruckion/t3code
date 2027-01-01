@@ -1,10 +1,15 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useGT } from "gt-react-native";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
-import { Pressable } from "react-native";
+import { Pressable, type AccessibilityActionEvent } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
-import { readAloudButtonAction, type ReadAloudHighlight } from "@t3tools/client-runtime/read-aloud";
+import {
+  readAloudButtonAction,
+  type ReadAloudHighlight,
+  type ReadAloudNext,
+} from "@t3tools/client-runtime/read-aloud";
+import { isHeldPress } from "../../lib/heldPress";
 import { readAloudController, warmReadAloud } from "./playback";
 import { useReadAloudSettings } from "./useReadAloudSettings";
 
@@ -30,10 +35,14 @@ export function useReadAloudHighlight(
   });
 }
 
-/** Shows `title` and the error when reading message `id` failed. */
-export function alertReadAloudError(id: string, title: string) {
+/**
+ * Shows `title` and the error when reading message `id` failed. With null it is for whichever
+ * message failed, as a reading that continues can fail on a later reply.
+ */
+export function alertReadAloudError(id: string | null, title: string) {
   const result = readAloudController.getSnapshot();
-  if (result.id === id && result.status === "error") Dialog.alert(title, result.error);
+  if ((id === null || result.id === id) && result.status === "error")
+    Dialog.alert(title, result.error);
 }
 
 type ReadAloudButtonProps = {
@@ -43,6 +52,8 @@ type ReadAloudButtonProps = {
   iconSize: number;
   /** The reply's host's `windowsDrivePaths` capability. */
   windowsDrivePaths: boolean | undefined;
+  /** Finds the reply after the one read; with it, holding the button reads on from this reply. */
+  next?: ReadAloudNext | undefined;
 };
 
 export function ReadAloudButton(props: ReadAloudButtonProps) {
@@ -57,6 +68,7 @@ function EnabledReadAloudButton({
   buttonSize,
   iconSize,
   windowsDrivePaths,
+  next,
   settings,
 }: ReadAloudButtonProps & { settings: ReadAloudSettings }) {
   const action = useSyncExternalStore(readAloudController.subscribe, () =>
@@ -74,6 +86,12 @@ function EnabledReadAloudButton({
         : action === "resume"
           ? gt`Resume reading`
           : gt`Read aloud`;
+  const readFromHere = next
+    ? async () => {
+        await readAloudController.startFrom(id, text, settings, { windowsDrivePaths }, next);
+        alertReadAloudError(null, gt`Could not read aloud`);
+      }
+    : undefined;
   return (
     <Pressable
       accessibilityRole="button"
@@ -81,7 +99,17 @@ function EnabledReadAloudButton({
       accessibilityState={{ selected: reading }}
       className="items-center justify-center"
       style={{ width: buttonSize, height: buttonSize }}
-      onPress={async () => {
+      {...(readFromHere
+        ? {
+            accessibilityActions: [{ name: "longpress", label: gt`Read aloud from here` }],
+            onAccessibilityAction: (event: AccessibilityActionEvent) => {
+              if (event.nativeEvent.actionName === "longpress") void readFromHere();
+            },
+            onLongPress: () => void readFromHere(),
+          }
+        : {})}
+      onPress={async (event) => {
+        if (readFromHere && isHeldPress(event)) return readFromHere();
         await readAloudController.toggle(id, text, settings, { windowsDrivePaths });
         alertReadAloudError(id, gt`Could not read aloud`);
       }}

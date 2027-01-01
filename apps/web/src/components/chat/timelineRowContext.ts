@@ -1,6 +1,7 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
 import type { ToolCallDiffTarget } from "../../diffPanelStore";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
+import type { ReadAloudNext } from "@t3tools/client-runtime/read-aloud";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import {
   type RuntimeRequestId,
@@ -66,6 +67,8 @@ export interface TimelineRowSharedState {
   routeThreadKey: string;
   threadRef: ScopedThreadRef | null;
   readAloudEnabled: boolean;
+  /** The reply to read after a finished one, when reading on from a reply. */
+  nextReadAloud: ReadAloudNext;
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;

@@ -17,6 +17,8 @@ import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import { readAloudController } from "../read-aloud/playback";
+import type { ReadAloudNext } from "@t3tools/client-runtime/read-aloud";
+import { nextReadAloudReply } from "../read-aloud/nextReply";
 import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { ReadAloudMarkdownText } from "../read-aloud/ReadAloudMarkdownText";
 import {
@@ -2363,6 +2365,7 @@ type AssistantMessageRowProps = {
   readonly formatMessageTime: (input: string) => string;
   readonly iconSubtleColor: string | ColorValue;
   readonly replyActionSize: { readonly button: number; readonly icon: number };
+  readonly nextReadAloud: ReadAloudNext;
 };
 
 /**
@@ -2397,6 +2400,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow(props: AssistantMe
       buttonSize={props.replyActionSize.button}
       iconSize={props.replyActionSize.icon}
       windowsDrivePaths={props.markdownLinkHandlers.windowsDrivePaths}
+      next={props.nextReadAloud}
     />
   ) : null;
   const enterAnimated = isFreshTimestamp(message.createdAt);
@@ -2558,6 +2562,7 @@ function renderFeedEntry(
     readonly onPressPreview: (source: FilePreviewSource) => void;
     readonly onPlaybackStart: () => void;
     readonly markdownLinkHandlers: MarkdownLinkHandlers;
+    readonly nextReadAloud: ReadAloudNext;
     readonly renderMarkdownImage: MarkdownImageRenderer;
     readonly renderViewedImage: ViewedImageRenderer;
     readonly renderReasoning: RenderReasoning;
@@ -3464,6 +3469,7 @@ function renderFeedEntry(
         formatMessageTime={props.formatMessageTime}
         iconSubtleColor={iconSubtleColor}
         replyActionSize={props.replyActionSize}
+        nextReadAloud={props.nextReadAloud}
       />
     );
   }
@@ -4951,6 +4957,32 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       ),
     [appendPendingTurn, basePresentedFeed, props.toolCallVisibility, m, guestShare],
   );
+  // Asked when a reply ends, so it finds replies that arrived while that one was read.
+  const readAloudFeed = useRef({ feed: props.feed, presentedFeed, windowsDrivePaths });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the feed for read aloud's callback, which outlives the render that passed it
+  useLayoutEffect(() => {
+    readAloudFeed.current = { feed: props.feed, presentedFeed, windowsDrivePaths };
+  }, [props.feed, presentedFeed, windowsDrivePaths]);
+  const nextReadAloud = useCallback<ReadAloudNext>(
+    (finishedId) => {
+      const prefix = `${props.environmentId}:${props.threadId}:`;
+      if (!finishedId.startsWith(prefix)) return null;
+      const current = readAloudFeed.current;
+      const message = nextReadAloudReply(
+        current.feed,
+        current.presentedFeed,
+        finishedId.slice(prefix.length),
+      );
+      return message
+        ? {
+            id: `${prefix}${message.id}`,
+            markdown: message.text,
+            host: { windowsDrivePaths: current.windowsDrivePaths },
+          }
+        : null;
+    },
+    [props.environmentId, props.threadId],
+  );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
   const jumpRunId =
@@ -5755,6 +5787,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             onPressPreview,
             onPlaybackStart: onInlinePlaybackStart,
             markdownLinkHandlers,
+            nextReadAloud,
             renderMarkdownImage,
             renderViewedImage,
             renderReasoning,

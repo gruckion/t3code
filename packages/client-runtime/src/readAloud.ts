@@ -481,13 +481,13 @@ function spokenWordStart(speech: ReadAloudSpeech, from: number, resumeAt?: numbe
   return at === -1 ? undefined : spokenWordAt(speech.text, at).start;
 }
 
-/** What a reply's host does that changes how the reply shows, and so how it is read. */
 export type ReadAloudNext = (finishedId: string) => {
   readonly id: string;
   readonly markdown: string;
   readonly host?: ReadAloudHost | undefined;
 } | null;
 
+/** What a reply's host does that changes how the reply shows, and so how it is read. */
 export interface ReadAloudHost {
   /** The host's `windowsDrivePaths` capability; on `false` a `C:\x` in prose is read as written. */
   readonly windowsDrivePaths?: boolean | undefined;

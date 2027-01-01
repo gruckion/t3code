@@ -4,17 +4,21 @@ import { Volume2Icon } from "lucide-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 import { useClientSettings } from "../../hooks/useSettings";
-import { readAloudButtonAction } from "@t3tools/client-runtime/read-aloud";
+import { readAloudButtonAction, type ReadAloudNext } from "@t3tools/client-runtime/read-aloud";
 import { readAloudController, warmReadAloud } from "../../speech/readAloud";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { toastManager } from "../ui/toast";
+import { HoldAction } from "./HoldAction";
 import { threadLinkOrigins } from "./MarkdownThreadLink";
 
-/** Shows `title` and the error when reading message `id` failed. */
-export function toastReadAloudError(id: string, title: string) {
+/**
+ * Shows `title` and the error when reading message `id` failed. With null it is for whichever
+ * message failed, as a reading that continues can fail on a later reply.
+ */
+export function toastReadAloudError(id: string | null, title: string) {
   const result = readAloudController.getSnapshot();
-  if (result.id === id && result.status === "error")
+  if ((id === null || result.id === id) && result.status === "error")
     toastManager.add({ type: "error", title, description: result.error });
 }
 
@@ -24,6 +28,8 @@ type ReadAloudButtonProps = {
   environmentId: EnvironmentId;
   /** The reply's host's `windowsDrivePaths` capability. */
   windowsDrivePaths: boolean | undefined;
+  /** Finds the reply after the one read; with it, holding the button reads on from this reply. */
+  next?: ReadAloudNext | undefined;
 };
 
 export function ReadAloudButton(props: ReadAloudButtonProps) {
@@ -38,6 +44,7 @@ function EnabledReadAloudButton({
   settings,
   environmentId,
   windowsDrivePaths,
+  next,
 }: ReadAloudButtonProps & { settings: ReadAloudSettings }) {
   const action = useSyncExternalStore(readAloudController.subscribe, () =>
     readAloudButtonAction(readAloudController.getSnapshot(), id),
@@ -56,31 +63,45 @@ function EnabledReadAloudButton({
       : action === "resume"
         ? gt`Resume reading`
         : gt`Read aloud`;
+  const host = () => ({ windowsDrivePaths, appOrigins: threadLinkOrigins(environmentId) });
+  const readFromHere = next
+    ? async () => {
+        await readAloudController.startFrom(id, text, settings, host(), next);
+        toastReadAloudError(null, gt`Could not read aloud`);
+      }
+    : undefined;
   return (
     <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            size="xs"
-            // The player above the composer shows what is being read; this only marks which reply.
-            variant={reading ? "ghost" : "ghost-muted"}
-            aria-label={label}
-            aria-pressed={reading}
-            onClick={async () => {
-              await readAloudController.toggle(id, text, settings, {
-                windowsDrivePaths,
-                appOrigins: threadLinkOrigins(environmentId),
-              });
-              toastReadAloudError(id, gt`Could not read aloud`);
-            }}
-          >
-            <Volume2Icon className="size-3" />
-          </Button>
-        }
-      />
+      <HoldAction onHold={readFromHere && (() => void readFromHere())}>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              size="xs"
+              // The player above the composer shows what is being read; this only marks which reply.
+              variant={reading ? "ghost" : "ghost-muted"}
+              aria-label={label}
+              aria-pressed={reading}
+              aria-keyshortcuts={readFromHere ? "Shift+Enter" : undefined}
+              onKeyDown={(event) => {
+                if (!readFromHere || event.key !== "Enter" || !event.shiftKey) return;
+                // Keeps the browser from also clicking the button.
+                event.preventDefault();
+                if (!event.repeat) void readFromHere();
+              }}
+              onClick={async () => {
+                await readAloudController.toggle(id, text, settings, host());
+                toastReadAloudError(id, gt`Could not read aloud`);
+              }}
+            >
+              <Volume2Icon className="size-3" />
+            </Button>
+          }
+        />
+      </HoldAction>
       <TooltipPopup>
         {action === "cancel" ? gt`Cancel speech generation` : (error ?? label)}
+        {readFromHere && action === "read" ? <div>{gt`Hold to read aloud from here`}</div> : null}
       </TooltipPopup>
     </Tooltip>
   );

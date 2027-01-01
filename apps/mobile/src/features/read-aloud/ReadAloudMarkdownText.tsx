@@ -113,7 +113,7 @@ export function ReadAloudMarkdownText(
                   : place.word
                     ? readAloudController.seek(readAloud.id, (readAloud.offset ?? 0) + place.from)
                     : readAloudController.jump(readAloud.id, (readAloud.offset ?? 0) + place.from);
-                void moved?.then(() => alertReadAloudError(readAloud.id, gt`Could not read aloud`));
+                void moved?.then(() => alertReadAloudError(null, gt`Could not read aloud`));
               }
             : undefined
         }

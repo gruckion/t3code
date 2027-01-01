@@ -67,7 +67,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           onClick={(event) => {
             const reading = jumpReadAloudOnClick(readAloudId, text, event.nativeEvent);
             if (reading)
-              void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
+              void reading.then(() => toastReadAloudError(null, gt`Could not read aloud`));
           }}
         >
           <AssistantCitationSource
@@ -153,6 +153,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
               text={text}
               environmentId={ctx.activeThreadEnvironmentId}
               windowsDrivePaths={ctx.windowsDrivePaths}
+              next={ctx.nextReadAloud}
             />
           </div>
         ) : null}
@@ -360,6 +361,7 @@ function AssistantMessageMeta({
           text={message.text}
           environmentId={ctx.activeThreadEnvironmentId}
           windowsDrivePaths={ctx.windowsDrivePaths}
+          next={ctx.nextReadAloud}
         />
       )}
       {!message.streaming && (

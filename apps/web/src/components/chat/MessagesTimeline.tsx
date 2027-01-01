@@ -879,6 +879,25 @@ const ConversationTimeline = memo(function ConversationTimeline({
               .then(() => toastReadAloudError(id, gt`Could not read aloud`));
           },
         };
+  // Called when a reply ends, so it also finds replies that finished while that one was read.
+  const nextReadAloud = useStableCallback((finishedId: string) => {
+    // Looked up in all entries: the reply just read can have been folded away meanwhile.
+    const index = timelineEntries.findIndex(
+      (entry) => entry.kind === "message" && `${routeThreadKey}:${entry.message.id}` === finishedId,
+    );
+    if (index === -1) return null;
+    for (const entry of timelineEntries.slice(index + 1)) {
+      // Text folded away in a run has no row, so it is not read.
+      const markdown = entry.kind === "message" ? readableText(entry.message.id) : null;
+      if (entry.kind === "message" && markdown !== null)
+        return {
+          id: `${routeThreadKey}:${entry.message.id}`,
+          markdown,
+          host: { windowsDrivePaths, appOrigins: threadLinkOrigins(activeThreadEnvironmentId) },
+        };
+    }
+    return null;
+  });
   const matchedApprovalRequestIds = new Set<string>();
   for (const row of pendingApprovalRequestIds.size > 0 ? rows : []) {
     const entries =
@@ -1566,6 +1585,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     routeThreadKey,
     threadRef: citationThreadRef,
     readAloudEnabled: readAloudSettings.provider !== "off",
+    nextReadAloud,
     markdownCwd,
     resolvedTheme,
     workspaceRoot,

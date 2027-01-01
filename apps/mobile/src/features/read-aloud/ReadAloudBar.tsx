@@ -90,7 +90,7 @@ function ReadAloudBarControls(props: {
     });
   }, [levels]);
 
-  const reportError = () => alertReadAloudError(id, gt`Could not read aloud`);
+  const reportError = () => alertReadAloudError(null, gt`Could not read aloud`);
   const changeSpeed = (speed: number) => {
     if (speed === settings.speed) return;
     void savePreferences({ readAloud: { ...settings, speed } });
