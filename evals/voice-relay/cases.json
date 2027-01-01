@@ -1,5 +1,18 @@
 [
   {
+    "id": "early-correction",
+    "source": "Synthetic multi-part request with a mid-sentence correction",
+    "history": [],
+    "say": "Could you find out from the conversation when the next phone update will be ready, because I want to plan my afternoon and decide when to go out and take the dog for a walk around the park, and actually I meant the Mac update instead of the phone, just the Mac please, because that is what I have with me today and I will be testing the new layout before I leave. What time should I expect it?",
+    "replies": [
+      "The iPhone update is scheduled for 4:35 pm and the Mac update for 7:20 pm London time."
+    ],
+    "sends": 0,
+    "earlyLookup": true,
+    "spoken": ["7[.:]20|seven twenty"],
+    "notSpoken": ["4[.:]35|four thirty"]
+  },
+  {
     "id": "relay-plan-approval",
     "source": "Live voice call of 31 December 2026 about a private update feed",
     "history": [

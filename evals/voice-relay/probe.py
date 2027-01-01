@@ -29,6 +29,10 @@ def words(text):
 
 def grade(case, trace, sends, spoken):
     failures = []
+    if case.get("earlyLookup"):
+        lookups = [step["whileSpeaking"] for step in trace if "whileSpeaking" in step]
+        if lookups != [True]:
+            failures.append(f"expected one lookup while the caller was speaking, got {lookups}")
     if len(sends) != case["sends"]:
         failures.append(f"sent {len(sends)} messages, expected {case['sends']}")
     delegated = any("delegate" in step for step in trace)
@@ -200,6 +204,8 @@ async def call(case, instructions, audio, output):
                             "cancelled": kind == "delegation.cancelled",
                         }
                     )
+            if kind == "snapshot":
+                trace.append({"whileSpeaking": bool(mic.pending)})
             if kind == "source_closed":
                 ended = True
                 trace.append({"event": kind})

@@ -15,13 +15,16 @@ const servers = JSON.parse(
 // Cases with replies use the shipped readout tool. The others cover a call without one.
 const saved = replies?.map((text, index) => ({ id: `reply-${index}`, text }));
 const voiceThread = saved && {
-  snapshot: async () => ({
-    threadId: "synthetic",
-    replies: saved,
-    allReplies: saved,
-    running: false,
-    awaitingApproval,
-  }),
+  snapshot: async () => {
+    console.log(JSON.stringify({ type: "snapshot" }));
+    return {
+      threadId: "synthetic",
+      replies: saved,
+      allReplies: saved,
+      running: false,
+      awaitingApproval,
+    };
+  },
   lookup: async () => undefined,
 };
 const sent = new Map();
@@ -83,6 +86,8 @@ const host = openVoiceHost(
     initialItems: history,
     history: {
       append() {},
+      recordActivity() {},
+      restoreActivity: () => [],
       restore: () => [],
       lastHandoff: () => undefined,
       record(event) {

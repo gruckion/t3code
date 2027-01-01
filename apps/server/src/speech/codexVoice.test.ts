@@ -3,6 +3,7 @@ import * as NodeEvents from "node:events";
 import * as NodeStream from "node:stream";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { voicePreparation } from "./voicePreparation.ts";
 import { openVoiceHost } from "./codexVoice.ts";
 
 const spawn = vi.hoisted(() => vi.fn());
@@ -1075,4 +1076,138 @@ it("keeps the handoff request and its visible result attached across a later utt
     expect.objectContaining({ id: "job", kind: "request", completedAt: expect.any(String) }),
   );
   expect(JSON.stringify(recordActivity.mock.calls)).not.toContain('"private"');
+});
+
+it("keeps partial speech in a read-only worker and binds its results to one voice handoff", async () => {
+  const snapshot = vi.fn(async () => ({
+    threadId: ThreadId.make("synthetic"),
+    running: false,
+    awaitingApproval: false,
+    allReplies: [{ id: "reply", text: "Build at 4:35" }],
+    replies: [],
+  }));
+  const { stdout, writes, host, call, emit } = startHost(true, async () => undefined, {
+    snapshot,
+    lookup: async () => undefined,
+    answers: async () => [],
+  });
+  const publish = (method: string, params: object) =>
+    stdout.write(JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n");
+  const say = (delta: string) =>
+    publish("thread/realtime/transcript/delta", { role: "user", delta });
+  const reply = (method: string, result: object) => {
+    const i = writes.findIndex((w) => w.method === method);
+    expect(i, method).toBeGreaterThanOrEqual(0);
+    const [w] = writes.splice(i, 1);
+    stdout.write(JSON.stringify({ id: w!.id, result }) + "\n");
+    return w?.params;
+  };
+  say("Check the build estimate");
+  expect(writes.some((w) => w.method === "thread/start")).toBe(false);
+  say(" while I keep talking about plans to go out to the park after lunch today.");
+  expect(reply("thread/start", { thread: { id: "classifier" } })).toMatchObject({
+    sandbox: "read-only",
+    ephemeral: true,
+    dynamicTools: [],
+    config: { web_search: "disabled" },
+  });
+  reply("turn/start", { turn: { id: "classification" } });
+  publish("item/completed", {
+    threadId: "classifier",
+    item: {
+      type: "agentMessage",
+      phase: "final_answer",
+      text: JSON.stringify([{ kind: "thread", quote: "Check the build estimate" }]),
+    },
+  });
+  publish("turn/completed", {
+    threadId: "classifier",
+    turn: { id: "classification", status: "completed" },
+  });
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
+  expect(emit.mock.calls.flat().some((e) => "tool" in e)).toBe(false);
+  host.receive(
+    JSON.stringify({
+      type: "turn",
+      role: "user",
+      text: "Check the build estimate while I keep talking about plans to go out to the park after lunch today.",
+    }),
+  );
+  publish("turn/started", { turn: { id: "private-turn" } });
+  call("prepared_context");
+  expect(JSON.stringify(writes.at(-1)?.result)).toContain("Build at 4:35");
+  call("current_thread", {}, 11);
+  await Promise.resolve();
+  expect(snapshot).toHaveBeenCalledTimes(1);
+  publish("turn/completed", { turn: { id: "private-turn", status: "completed" } });
+  call("prepared_context", {}, 12);
+  expect(JSON.stringify(writes.at(-1)?.result)).not.toContain("Build at 4:35");
+});
+
+it("isolates an early code draft, rejects side effects and drops it on interruption", () => {
+  const write = vi.fn<(message: object) => void>();
+  const worker = voicePreparation({
+    write,
+    model: "test",
+    servers: ["t3-code"],
+    sourceRoot: "/fake",
+  });
+  const request = "Change the message layout in this project";
+  worker.delta(request + " and while you do that I have another question about the design");
+  worker.receive({ id: "prepare:1", result: { thread: { id: "plan" } } });
+  worker.receive({ id: "prepare:2:turn", result: { turn: { id: "p" } } });
+  const complete = (threadId: string, text: string) => {
+    worker.receive({
+      method: "item/completed",
+      params: { threadId, item: { type: "agentMessage", text } },
+    });
+    worker.receive({
+      method: "turn/completed",
+      params: { threadId, turn: { status: "completed" } },
+    });
+  };
+  complete(
+    "plan",
+    JSON.stringify([
+      { kind: "code", quote: request },
+      { kind: "web", quote: "an invented search" },
+      { kind: "send_to_agent", quote: request },
+    ]),
+  );
+  expect(write).toHaveBeenCalledTimes(4);
+  expect(write).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      method: "thread/start",
+      params: expect.objectContaining({
+        sandbox: "read-only",
+        config: expect.objectContaining({
+          mcp_servers: { "t3-code": { enabled: false } },
+          web_search: "disabled",
+        }),
+        dynamicTools: [expect.objectContaining({ name: "inspect_source" })],
+      }),
+    }),
+  );
+  worker.receive({ id: "prepare:4", result: { thread: { id: "draft" } } });
+  worker.receive({ id: "prepare:5:turn", result: { turn: { id: "d" } } });
+  worker.receive({
+    method: "item/tool/call",
+    id: 90,
+    params: { threadId: "draft", tool: "send_to_agent" },
+  });
+  expect(write).toHaveBeenLastCalledWith({
+    id: 90,
+    error: expect.objectContaining({ code: -32601 }),
+  });
+  worker.end(request, true);
+  expect(write).toHaveBeenCalledWith(
+    expect.objectContaining({
+      method: "turn/interrupt",
+      params: { threadId: "draft", turnId: "d" },
+    }),
+  );
+  complete("draft", "obsolete patch");
+  worker.bind("later");
+  expect(worker.context("later")).toBe("No preparation for this request.");
+  worker.close();
 });
