@@ -28,6 +28,7 @@
         "voice-overlap/host.mjs",
         "voice-overlap/inspect.mjs",
         "voice-relay/host.mjs",
+        "voice-relay/disconnect-host.mjs",
       ],
     },
     "scripts": {
@@ -155,6 +156,7 @@
         "plugins/*.cjs",
         "scripts/generate-device-stream.mts",
         "src/features/devices/device-stream.browser.ts!",
+        "src/features/mods/modshader-stream.browser.ts!",
         "src/features/browser/preview-stream.browser.ts!",
       ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
@@ -200,6 +202,15 @@
     "packages/*": {
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
+    },
+    "packages/client-runtime": {
+      "includeEntryExports": true,
+      // Imports resolve to the .js modules. Check their runtime exports once, not again
+      // on the matching type declarations, which TypeScript resolves instead.
+      "ignoreIssues": {
+        "src/modPalette/desktopPalette.d.ts": ["exports"],
+        "src/modShader/desktopShaderEngine.d.ts": ["exports"],
+      },
     },
     "packages/shared": {
       "includeEntryExports": true,

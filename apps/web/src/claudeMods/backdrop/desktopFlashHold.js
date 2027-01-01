@@ -104,10 +104,13 @@ function Yb(e = -1 / 0, t = 240, n = 150, r = !1, i = -1, a = 0) {
       a = Math.min(t, r, i),
       o = Math.max(t, r, i),
       s = t - a > o - t;
-    ((_[e] += (s ? a : o) - r), (y[e >> 1] += (s ? o : a) - i));
+    _[e] += (s ? a : o) - r;
+    y[e >> 1] += (s ? o : a) - i;
   }
   function z(e, t, n, i, a = m) {
-    v[e] === 0 && (t ^ _[e]) & n && R(e, t & n, n);
+    if (v[e] === 0 && (t ^ _[e]) & n) {
+      R(e, t & n, n);
+    }
     let o = (t & n) > (_[e] & n) ? 1 : -1,
       s = o !== v[e] && i(_[e], t),
       c = Math.floor(e / 4) * Pb,
@@ -137,12 +140,19 @@ function Yb(e = -1 / 0, t = 240, n = 150, r = !1, i = -1, a = 0) {
       [i, a] = [f[e], p[e]],
       [o, s] = [m[r], h[r]],
       c = 0;
-    for (let e = n * 2; e <= 20; e++)
-      B(i, t, e) && B(o, t, n + e) && B(s, t, n + e, h) && B(a, t, e, h) && (c |= 1 << e);
+    for (let e = n * 2; e <= 20; e++) {
+      if (B(i, t, e) && B(o, t, n + e) && B(s, t, n + e, h) && B(a, t, e, h)) {
+        c |= 1 << e;
+      }
+    }
     T[e] = c;
   }
   function V(e, t, n) {
-    (O[n * l + t]++, (k[n] = 1), D[e] && O[(Bb + n) * l + t]++);
+    O[n * l + t]++;
+    k[n] = 1;
+    if (D[e]) {
+      O[(Bb + n) * l + t]++;
+    }
   }
   function H(e, t, n) {
     let r = e * Pb,
@@ -153,15 +163,21 @@ function Yb(e = -1 / 0, t = 240, n = 150, r = !1, i = -1, a = 0) {
       let n = o >> 1,
         c = m[r + ((j - n) & Fb)],
         l = h[r + ((j - n) & Fb)];
-      (c !== i || l !== a) &&
+      if (
+        (c !== i || l !== a) &&
         B(i, r, o) &&
         B(c, r, n + o) &&
-        (Hb(c, i) || Ub(c, i) || (qb(l, a) && B(a, r, o, h) && B(l, r, n + o, h))) &&
-        (V(e, t, o), (s &= ~(1 << o)));
+        (Hb(c, i) || Ub(c, i) || (qb(l, a) && B(a, r, o, h) && B(l, r, n + o, h)))
+      ) {
+        V(e, t, o);
+        s &= ~(1 << o);
+      }
     }
     for (; s; s &= s - 1) {
       let o = 31 - Math.clz32(s & -s);
-      o < n * 2 + 2 && B(i, r, o) && B(a, r, o, h) && V(e, t, o);
+      if (o < n * 2 + 2 && B(i, r, o) && B(a, r, o, h)) {
+        V(e, t, o);
+      }
     }
   }
   function U(e, t, n, i) {
@@ -177,18 +193,25 @@ function Yb(e = -1 / 0, t = 240, n = 150, r = !1, i = -1, a = 0) {
       )
         w[e]++;
     for (let e = o + 6 - 1; e > o; e--) b[e] = b[e - 1];
-    ((b[o] = P), O[(21 + t) * l + n]++, (k[21 + t] = 1));
+    b[o] = P;
+    O[(21 + t) * l + n]++;
+    k[21 + t] = 1;
   }
   function te(e, t, n) {
     let i = (e * 2 + +n) * 7,
       a = 1;
-    ((!n || x[i] <= N) && x.copyWithin(i + 1, i, i + 6), (x[i] = P));
+    if (!n || x[i] <= N) {
+      x.copyWithin(i + 1, i, i + 6);
+    }
+    x[i] = P;
     let o = n && t - I < Mb * 3 ? 995 : 975;
     for (; a <= 6 && t - x[i + a] < o;) a++;
-    ((u.beats = Math.max(u.beats, a)),
-      (F = Math.max(F, r ? kb(x[i + 6 - 2], x[i + 6]) : x[i + 6] + o)));
+    u.beats = Math.max(u.beats, a);
+    F = Math.max(F, r ? kb(x[i + 6 - 2], x[i + 6]) : x[i + 6] + o);
     let s = x[i + 1];
-    !n && t - s < 75 && s !== L && (I = t + 75);
+    if (!n && t - s < 75 && s !== L) {
+      I = t + 75;
+    }
   }
   return {
     last: u,
@@ -200,7 +223,9 @@ function Yb(e = -1 / 0, t = 240, n = 150, r = !1, i = -1, a = 0) {
         j === 0 &&
           ((L = a + e),
           b.forEach((e, t) => {
-            t % 6 == 0 && (i >> ((t / 6) % 4)) & 1 && (b[t] = L);
+            if (t % 6 == 0 && (i >> ((t / 6) % 4)) & 1) {
+              b[t] = L;
+            }
           }),
           x.forEach((e, t) => r || t % 14 || (x[t] = L))),
           P = r && j > 0 ? g[j & Fb] : a,
@@ -219,24 +244,41 @@ function Yb(e = -1 / 0, t = 240, n = 150, r = !1, i = -1, a = 0) {
               t = Wb(T[i]),
               n = t ^ p[i],
               r = i * 4;
-            (d[i] === 0 &&
-              ((_[r] = _[r + 1] = y[i * 2] = e), (_[r + 2] = _[r + 3] = t), (y[i * 2 + 1] = t)),
-              (d[i] = T[i]),
-              (p[i] = t),
-              z(r, e, 255, Hb) && U(i, 0, o, a),
-              z(r + 1, e, -512, Ub) && U(i, 1, o, a),
-              n & 255 && z(r + 2, t, 255, Gb, h) && U(i, 2, o, a),
-              n & -512 && z(r + 3, t, -512, Kb, h) && U(i, 3, o, a));
+            if (d[i] === 0) {
+              _[r] = _[r + 1] = y[i * 2] = e;
+              _[r + 2] = _[r + 3] = t;
+              y[i * 2 + 1] = t;
+            }
+            d[i] = T[i];
+            p[i] = t;
+            if (z(r, e, 255, Hb)) {
+              U(i, 0, o, a);
+            }
+            if (z(r + 1, e, -512, Ub)) {
+              U(i, 1, o, a);
+            }
+            if (n & 255 && z(r + 2, t, 255, Gb, h)) {
+              U(i, 2, o, a);
+            }
+            if (n & -512 && z(r + 3, t, -512, Kb, h)) {
+              U(i, 3, o, a);
+            }
           }
           for (let e = 0; D && e < 4; e++) {
             let t = b[(i * 4 + e) * 6];
             O[(Rb + e) * l + o] += +(t > N && t !== L);
           }
-          (r && a < C[i] && O[zb * l + o]++,
-            (m[i * Pb + (j & Fb)] = f[i]),
-            (h[i * Pb + (j & Fb)] = p[i]),
-            S[i] === j && ee(i),
-            j - S[i] < R && H(i, o, R));
+          if (r && a < C[i]) {
+            O[zb * l + o]++;
+          }
+          m[i * Pb + (j & Fb)] = f[i];
+          h[i * Pb + (j & Fb)] = p[i];
+          if (S[i] === j) {
+            ee(i);
+          }
+          if (j - S[i] < R) {
+            H(i, o, R);
+          }
         }
       let [B, V] = [Math.ceil(c / 3), Math.ceil(v / 3)],
         W = Math.min(B, Math.round(341 / w / 3)),
@@ -255,25 +297,34 @@ function Yb(e = -1 / 0, t = 240, n = 150, r = !1, i = -1, a = 0) {
                     (A[u] - A[u - W] - A[i] + A[i - W]) /
                     (Math.min(c, o * 3) - (o - W) * 3) /
                     (Math.min(v, r * 3) - (r - G) * 3);
-                ((n = Math.max(n, s)), t !== void 0 && s > Ib && te(d * 4 + ((e - 21) % 4), a, t));
+                n = Math.max(n, s);
+                if (t !== void 0 && s > Ib) {
+                  te(d * 4 + ((e - 21) % 4), a, t);
+                }
               }
             }
           }
           return n;
         };
-      ((u.back = u.lag = u.backSix = u.beats = u.share = 0), (u.past = r ? ne(zb) : 0));
+      u.back = u.lag = u.backSix = u.beats = u.share = 0;
+      u.past = r ? ne(zb) : 0;
       for (let e = 21; e < Rb; e++) u.share = Math.max(u.share, k[e] ? ne(e, !1) : 0);
       for (let e = 2; e < 21; e++) {
         let t = k[e] ? ne(e) : 0;
-        (t > u.back && ([u.back, u.lag] = [t, e / 2]),
-          E && t > 0.21 && (u.backSix = Math.max(u.backSix, ne(Bb + e))));
+        if (t > u.back) {
+          [u.back, u.lag] = [t, e / 2];
+        }
+        if (E && t > 0.21) {
+          u.backSix = Math.max(u.backSix, ne(Bb + e));
+        }
       }
       if ((u.back > 0.25 && (F = a + Mb), !r && a >= Math.max(F, I) && (D || u.share > Ib)))
         for (let e = 0; e < 4; e++) ne((D ? Rb : 21) + e, !0);
       return ((u.isQuick = a >= F && a < I), a < F || u.isQuick);
     },
     show: () => {
-      ((M = j), (N = g[j & Fb]));
+      M = j;
+      N = g[j & Fb];
     },
   };
 }
@@ -333,7 +384,8 @@ function Sx({ cols: e, rows: t }, n, r, i) {
         u = e - r * a;
       if (((yx[e] = yx[e - a] + (l += i[c])), o >= r && t >= n)) {
         let t = yx[e] - yx[e - n] - yx[u] + yx[u - n];
-        ((bx = t > s ? e : bx), (s = Math.max(s, t)));
+        bx = t > s ? e : bx;
+        s = Math.max(s, t);
       }
     }
   return s;
@@ -366,26 +418,29 @@ function Cx(e, t, n, { isOfPoints: r, isExact: i, isSmall: a }) {
   function N(e) {
     if (!S[e]) {
       for (let t = 0; r && t < 4; t++) C[e + t * c] = b[e + t * c];
-      ((S[e] = 1), (v[y++] = e));
+      S[e] = 1;
+      v[y++] = e;
     }
   }
   function P(e, t) {
-    (N(e),
-      (b[e] = b[t]),
-      (b[e + c] = b[t + c]),
-      (b[e + c * 2] = b[t + c * 2]),
-      (b[e + c * 3] = b[t + c * 3]),
-      (x[e] = m ? x[t] : x[e]),
-      (x[e + c] = x[t + c]));
+    N(e);
+    b[e] = b[t];
+    b[e + c] = b[t + c];
+    b[e + c * 2] = b[t + c * 2];
+    b[e + c * 3] = b[t + c * 3];
+    x[e] = m ? x[t] : x[e];
+    x[e + c] = x[t + c];
   }
   function F(e, t, n, r) {
-    (N(e),
-      (b[e] = 0.2126 * t + 0.7152 * n + 0.0722 * r),
-      (b[e + c] = Math.max(0, (t - n - r) * 320)));
+    N(e);
+    b[e] = 0.2126 * t + 0.7152 * n + 0.0722 * r;
+    b[e + c] = Math.max(0, (t - n - r) * 320);
     let a = t + n + r,
       o = e < 4 * c ? 2e-4 : 0.01 * a + 6e-4,
       s = t > 0 && t + (i ? 0 : o) >= 0.795 * a;
-    ((x[e + c] = s ? (t >= 0.805 * a ? 3 : 1) : 0), (b[e + c * 2] = t), (b[e + c * 3] = r));
+    x[e + c] = s ? (t >= 0.805 * a ? 3 : 1) : 0;
+    b[e + c * 2] = t;
+    b[e + c * 3] = r;
   }
   let I,
     [L, R] = [[], 0];
@@ -410,11 +465,12 @@ function Cx(e, t, n, { isOfPoints: r, isExact: i, isSmall: a }) {
     [L, R] = e ? [L, R] : [[d, p], r];
     for (let e = 0, c = 0, u = 0; e < o; e++, c += 4, u += 12) {
       let o = i || (!g(e) && (l(c, u, 0) || l(c, u, 1) || l(c, u, 2)));
-      for (let e = 0; o && e < 3; e++)
-        ((a[u + e] = t[c + e] * r),
-          (a[u + e + 3] = n[c + e] * r),
-          (a[u + e + 6] = n === t ? 0 : _x(a[u + e]) - _x(a[u + e + 3])),
-          (a[u + e + 9] = s(c, e)));
+      for (let e = 0; o && e < 3; e++) {
+        a[u + e] = t[c + e] * r;
+        a[u + e + 3] = n[c + e] * r;
+        a[u + e + 6] = n === t ? 0 : _x(a[u + e]) - _x(a[u + e + 3]);
+        a[u + e + 9] = s(c, e);
+      }
       f[e] = +o;
     }
   }
@@ -422,13 +478,17 @@ function Cx(e, t, n, { isOfPoints: r, isExact: i, isSmall: a }) {
     let t = u[e],
       r = Math.min(Math.ceil(o.height) * s, c),
       i = 0;
-    for (let t = 0; t < c; t++)
-      (e > 0 ? f[n[t]] : f[t] && t < r && t % s < o.width) && (d[i++] = t);
+    for (let t = 0; t < c; t++) {
+      if (e > 0 ? f[n[t]] : f[t] && t < r && t % s < o.width) {
+        d[i++] = t;
+      }
+    }
     for (let r = 0, a = -1; r < i; r++) {
       let i = (e > 0 ? n[d[r]] : d[r]) * 12,
         o = a < 0 ? 0 : i === a ? 12 : 3;
       for (; o > 0 && o < 12 && t[i + o] === t[a + o];) o++;
-      ((p[r] = +(o === 12)), (a = i));
+      p[r] = +(o === 12);
+      a = i;
     }
     let a = (m = e === 0 && k.length > 1);
     D.forEach(([r, o, s, l], u) => {
@@ -443,37 +503,44 @@ function Cx(e, t, n, { isOfPoints: r, isExact: i, isSmall: a }) {
           P(C, S + d[u - 1]);
           continue;
         }
-        (F(
+        F(
           C,
           _x(t[f + 3] * l + r) + t[f + 6] * m + t[f + 9] * h,
           _x(t[f + 4] * l + o) + t[f + 7] * g + t[f + 10] * _,
           _x(t[f + 5] * l + s) + t[f + 8] * v + t[f + 11] * y,
-        ),
-          a &&
-            ((x[C] = +(b[C] < 0.834)),
-            (A[i] |= (b[C + c] > 0 ? 1 : 2) | (x[C + c] ? 4 : 8) | (x[C] ? 16 : 32))));
+        );
+        if (a) {
+          x[C] = +(b[C] < 0.834);
+          A[i] |= (b[C + c] > 0 ? 1 : 2) | (x[C + c] ? 4 : 8) | (x[C] ? 16 : 32);
+        }
       }
     });
-    for (let e = 0, t = 0; a && e < i; e++)
-      ((t = p[e] ? t : A[d[e]]), (A[d[e]] = 0), ee(d[e], t & (t >> 1)));
+    for (let e = 0, t = 0; a && e < i; e++) {
+      t = p[e] ? t : A[d[e]];
+      A[d[e]] = 0;
+      ee(d[e], t & (t >> 1));
+    }
   }
   function ee(e, t) {
     let n = k.length - 1;
     for (let r = 0, i = 0; t & 16 && r <= n; r++) {
       let t = k[r] + e,
         a = x[t];
-      ((x[t] |= i | x[k[Math.min(r + 1, n)] + e]), (i = a));
+      x[t] |= i | x[k[Math.min(r + 1, n)] + e];
+      i = a;
     }
     for (let r = 0; t & 5 && r <= n; r++) {
       let t = k[r] + e,
         [n, i] = [b[t + c * 2], b[t + c * 3]],
         a = (b[t] - 0.2126 * n - 0.0722 * i) / 0.7152;
-      ((j[r] = (n - a - i) * 320), (M[r] = x[t + c] & 1));
+      j[r] = (n - a - i) * 320;
+      M[r] = x[t + c] & 1;
     }
     for (let r = 0; t & 5 && r <= n; r++) {
       let t = k[r] + e + c,
         [i, a] = [Math.max(r - 1, 0), Math.min(r + 1, n)];
-      ((b[t] = Math.max(j[r], -4 * Math.max(0, j[i], j[a]))), (x[t] ||= (M[i] | M[a]) * 3));
+      b[t] = Math.max(j[r], -4 * Math.max(0, j[i], j[a]));
+      x[t] ||= (M[i] | M[a]) * 3;
     }
   }
   function V(e, t, n, r) {
@@ -513,37 +580,45 @@ function Cx(e, t, n, { isOfPoints: r, isExact: i, isSmall: a }) {
           Math.abs(a - i[n]) > 0.25 ||
           Math.abs(o - i[n + 1]) > 0.25 ||
           Math.abs(s - i[n + 2]) > 0.25;
-      (c && ((i[n] = i[n + 3] = a), (i[n + 1] = i[n + 4] = o), (i[n + 2] = i[n + 5] = s)),
-        (f[e] = +c));
+      if (c) {
+        i[n] = i[n + 3] = a;
+        i[n + 1] = i[n + 4] = o;
+        i[n + 2] = i[n + 5] = s;
+      }
+      f[e] = +c;
     }
     B(t);
   }
   function H(e, t, n) {
     let { veils: r } = e;
-    ((o = t),
-      (T = new Int32Array()),
-      (E = e),
-      (D = dx.slice(0, n / 4).map((t, n) => {
-        let i = t === 2 || t === 3 ? e.ground : gn,
-          [a, o] = [r[t] ?? i, fx[n]],
-          s = 1 - (1 - (a[1020] - a[0]) / 255) * o;
-        return [a[0] * o, a[1] * o, a[2] * o, s];
-      })),
-      (k = D.flatMap((e, t) => (i || ux[t] || t === px ? [] : [t]))
-        .sort((e, t) => D[t][3] - D[e][3])
-        .map((e) => e * 4 * c)),
-      (O = D.map(([e, t, n, r], i) => [e, t, n].flatMap((e) => (i < px ? vx(e, r) : [0, 0])))));
+    o = t;
+    T = new Int32Array();
+    E = e;
+    D = dx.slice(0, n / 4).map((t, n) => {
+      let i = t === 2 || t === 3 ? e.ground : gn,
+        [a, o] = [r[t] ?? i, fx[n]],
+        s = 1 - (1 - (a[1020] - a[0]) / 255) * o;
+      return [a[0] * o, a[1] * o, a[2] * o, s];
+    });
+    k = D.flatMap((e, t) => (i || ux[t] || t === px ? [] : [t]))
+      .sort((e, t) => D[t][3] - D[e][3])
+      .map((e) => e * 4 * c);
+    O = D.map(([e, t, n, r], i) => [e, t, n].flatMap((e) => (i < px ? vx(e, r) : [0, 0])));
   }
   function U(e, t, n) {
     let o = t.veils.length > 0 && !r && !i ? 3 : 1;
     if (((w = e === "ground" ? void 0 : e[3]), e === "ground")) {
       I = void 0;
       let e = new Uint8Array(c * 4).map((e, n) => t.ground[n % 4]);
-      for (let t = 0; t < o; t++) (z(t, [e, e, 1], n), B(t));
+      for (let t = 0; t < o; t++) {
+        z(t, [e, e, 1], n);
+        B(t);
+      }
       return;
     }
     let [s, ...l] = e.slice(0, 3).map(({ buffer: e }) => new Uint16Array(e));
-    (z(0, r || a ? [e[3], e[3], 1] : [l[0], l[1], 1 / 256], n), B(0));
+    z(0, r || a ? [e[3], e[3], 1] : [l[0], l[1], 1 / 256], n);
+    B(0);
     let u = I,
       d = (I = new Int32Array(s.buffer)),
       f = n || !u || d.some((e, t) => e !== u[t]);
@@ -565,12 +640,14 @@ function Cx(e, t, n, { isOfPoints: r, isExact: i, isSmall: a }) {
           l = _x(w[i] * a[3] + a[0]),
           u = _x(w[i + 1] * a[3] + a[1]),
           d = _x(w[i + 2] * a[3] + a[2]);
-        ((e[s] = 0.2126 * l + 0.7152 * u + 0.0722 * d),
-          (e[s + c] = Math.max(0, (l - u - d) * 320)),
-          (e[s + c * 2] = l),
-          (e[s + c * 3] = d));
-        for (let r = s; r < s + 4 * c; r += c)
-          ((t[r] = Math.min(t[r], e[r])), (n[r] = Math.max(n[r], e[r])));
+        e[s] = 0.2126 * l + 0.7152 * u + 0.0722 * d;
+        e[s + c] = Math.max(0, (l - u - d) * 320);
+        e[s + c * 2] = l;
+        e[s + c * 3] = d;
+        for (let r = s; r < s + 4 * c; r += c) {
+          t[r] = Math.min(t[r], e[r]);
+          n[r] = Math.max(n[r], e[r]);
+        }
       }
     }
     T = a;
@@ -669,32 +746,39 @@ function wx(
   }
   function he(e, t) {
     let n = e - (t >> 2) * se.length;
-    k[e] > ce[n] && ((se[n] = Math.max(se[n], k[e])), (ce[n] = mx.includes(t >> 2) ? ce[n] : k[e]));
+    if (k[e] > ce[n]) {
+      se[n] = Math.max(se[n], k[e]);
+      ce[n] = mx.includes(t >> 2) ? ce[n] : k[e];
+    }
   }
   function ge(e) {
     let t = (e / o) | 0;
-    ((Y[t] = Math.max(Y[t], (k[e] = A[e]))),
-      he(e, t),
-      (oe = Math.max(oe, (A[e] = j[e]))),
-      (j[e] = M[e]),
-      (q = Math.max(q, (M[e] = N[e]))),
-      (N[e] = P[e]),
-      (P[e] = F[e]));
+    Y[t] = Math.max(Y[t], (k[e] = A[e]));
+    he(e, t);
+    oe = Math.max(oe, (A[e] = j[e]));
+    j[e] = M[e];
+    q = Math.max(q, (M[e] = N[e]));
+    N[e] = P[e];
+    P[e] = F[e];
   }
   function _e(e, t, n) {
-    if (c)
-      ((V[le(e) ? e % o : o] = n),
-        (v[e] = G ? v[e] : me(e, t)),
-        (_[e] = m[e]),
-        (b[e] = x[e] = S[e]),
-        !l && !G && e >= 4 * o && be(e, n));
-    else {
+    if (c) {
+      V[le(e) ? e % o : o] = n;
+      v[e] = G ? v[e] : me(e, t);
+      _[e] = m[e];
+      b[e] = x[e] = S[e];
+      if (!l && !G && e >= 4 * o) {
+        be(e, n);
+      }
+    } else {
       let t = e % ee.length;
       ee[t] = Math.max(ee[t], L[e]);
     }
   }
   function ve(e, t) {
-    (ge(e), (B[e] <<= 8), (F[e] = t));
+    ge(e);
+    B[e] <<= 8;
+    F[e] = t;
   }
   function ye() {
     for (let e = 0; e < z; e++) ve(R[e], re);
@@ -711,8 +795,16 @@ function wx(
         Math.max(Math.abs(a - s), Math.abs(c - s)) < [0.11, 22, 0.22, 0.22][t] ||
         (t === ex && Math.min(a, s) > 0.79);
     }
-    (i && (!H[n] || L[e] > te[n] + 6) && (H[n] = r),
-      H[n] === r && ((te[n] = Math.max(te[n], L[e])), t - F[e] <= 10 && ((U[n] = t), W++)));
+    if (i && (!H[n] || L[e] > te[n] + 6)) {
+      H[n] = r;
+    }
+    if (H[n] === r) {
+      te[n] = Math.max(te[n], L[e]);
+      if (t - F[e] <= 10) {
+        U[n] = t;
+        W++;
+      }
+    }
   }
   function xe(n, r, i) {
     let a = e[n] - T[n];
@@ -723,13 +815,21 @@ function wx(
   }
   function Ce(t, n, r) {
     let i = r - D[t];
-    (e[t] - p[t]) * C[t] > 0
-      ? i > Zb && ((E[t] = D[t] > 0 ? p[t] : E[t]), (D[t] = r))
-      : i > Xb
-        ? ((E[t] = p[t]), (D[t] = 0))
-        : ((E[t] = (e[t] - E[t]) * C[t] > 0 ? e[t] : E[t]),
-          (D[t] = 0),
-          (g[t] |= r - F[t] <= Xb ? Se(t, n) : 0));
+    if ((e[t] - p[t]) * C[t] > 0) {
+      if (i > Zb) {
+        E[t] = D[t] > 0 ? p[t] : E[t];
+        D[t] = r;
+      }
+    } else {
+      if (i > Xb) {
+        E[t] = p[t];
+        D[t] = 0;
+      } else {
+        E[t] = (e[t] - E[t]) * C[t] > 0 ? e[t] : E[t];
+        D[t] = 0;
+        g[t] |= r - F[t] <= Xb ? Se(t, n) : 0;
+      }
+    }
   }
   function we(t, n) {
     let r = e[t],
@@ -738,9 +838,9 @@ function wx(
       o = n - D[t] * a;
     if (a !== i || o > Zb) {
       let e = a === i || o > Xb;
-      ((E[t] = a < 1 ? E[t] : e ? m[t] : Math.max(E[t], r)),
-        (T[t] = a > -1 ? T[t] : e ? p[t] : Math.min(T[t], r)),
-        (D[t] = i * n));
+      E[t] = a < 1 ? E[t] : e ? m[t] : Math.max(E[t], r);
+      T[t] = a > -1 ? T[t] : e ? p[t] : Math.min(T[t], r);
+      D[t] = i * n;
     }
   }
   function Te(n, r, i) {
@@ -751,7 +851,10 @@ function wx(
       l = (g[n] & Qb) > 0,
       u = (g[n] & $b) > 0,
       d = c || (l && C[n] !== 0);
-    c && (_e(n, r, i), ge(n));
+    if (c) {
+      _e(n, r, i);
+      ge(n);
+    }
     let f =
       (l && (C[n] === 0 || r === tx || fe(n, r, m[n], 1 - de(n, r)))) ||
       (u && i - F[n] > Zb && xe(n, r, 1 - de(n, r)));
@@ -785,29 +888,36 @@ function wx(
       let n = new Int32Array(o),
         r = new Int32Array(256),
         i = 0;
-      (t.forEach((e, t) => {
+      t.forEach((e, t) => {
         n[t % o] = Math.max(n[t % o], e);
-      }),
-        n.forEach((e) => r[Math.min(re - e, 255)]++));
+      });
+      n.forEach((e) => r[Math.min(re - e, 255)]++);
       for (let t = r[0]; t <= e; t += r[i]) i++;
       t.forEach((e, n) => {
         t[n] = l ? 0 : Math.max(e, i < 255 ? re - i : 0);
       });
     }
-    (ee.fill(re), (K ||= l));
+    ee.fill(re);
+    K ||= l;
   }
   function De(e) {
     [p, m, T, E, D, h, g, C, B, ...O].forEach((t) => t.copyWithin(e * o, 0, o * 4));
   }
   function Oe(e, t) {
-    ((J = e), Y.fill(Math.max(re, ...d)), [se, ce].forEach((e) => e.fill(0)));
+    J = e;
+    Y.fill(Math.max(re, ...d));
+    [se, ce].forEach((e) => e.fill(0));
     for (let e = 0; !c && e < t * o; e++) he(e, (e / o) | 0);
   }
   function ke(n, s, l, u, d) {
     let f = ux.indexOf(1) * 4 * o,
       [_, v] = [0, 0],
       y = a();
-    (([ie, G, ne] = [s, u, !1]), ye(), S.length > 0 && r(S, b, x));
+    [ie, G, ne] = [s, u, !1];
+    ye();
+    if (S.length > 0) {
+      r(S, b, x);
+    }
     for (let e = 0; G && e < l * o; e++) _ += +Te(e, Math.floor(e / o) % 4, n);
     for (let r = 0; !G && r < 4; r++) {
       let a = K ? -1 : [0.087, 13.4, 0.17, 0.17][r],
@@ -818,23 +928,48 @@ function wx(
         if (l && ue(i[u]) <= r) continue;
         let y = e[d],
           b = (y - p[d]) * C[d];
-        (w && C[d] === 0 ? we(d, n) : w && (b > 0 || D[d] > 0) && Ce(d, r, n),
-          C[d] === 0 && y - p[d] < a && m[d] - y < a && (!g[d] || (y === p[d] && y === m[d]))
-            ? ((p[d] = Math.min(p[d], y)), (m[d] = Math.max(m[d], y)), (h[d] |= t[d]))
-            : C[d] && !g[d] && !K && -b < a
-              ? ((p[d] = b > 0 ? y : p[d]), (h[d] = t[d] | (b > 0 && C[d] < 0 ? 0 : h[d])))
-              : (w ? (E[d] - y) * C[d] : -b) >= s && (r > ex || Math.min(y, p[d]) < 0.75)
-                ? (_e(d, r, n),
-                  c && d < 4 * o ? ve(d, n) : (R[z++] = d),
-                  w && ((T[d] = E[d]), (D[d] = n)),
-                  (m[d] = (p[d] - m[d]) * C[d] > 0 ? p[d] : m[d]),
-                  (p[d] = y),
-                  (h[d] = t[d]),
-                  (g[d] = 0),
-                  (C[d] = -C[d]),
-                  _++,
-                  (v += +(d >= f)))
-                : Te(d, r, n) && (_++, (v += +(d >= f))));
+        if (w && C[d] === 0) {
+          we(d, n);
+        } else {
+          if (w && (b > 0 || D[d] > 0)) {
+            Ce(d, r, n);
+          }
+        }
+        if (C[d] === 0 && y - p[d] < a && m[d] - y < a && (!g[d] || (y === p[d] && y === m[d]))) {
+          p[d] = Math.min(p[d], y);
+          m[d] = Math.max(m[d], y);
+          h[d] |= t[d];
+        } else {
+          if (C[d] && !g[d] && !K && -b < a) {
+            p[d] = b > 0 ? y : p[d];
+            h[d] = t[d] | (b > 0 && C[d] < 0 ? 0 : h[d]);
+          } else {
+            if ((w ? (E[d] - y) * C[d] : -b) >= s && (r > ex || Math.min(y, p[d]) < 0.75)) {
+              _e(d, r, n);
+              if (c && d < 4 * o) {
+                ve(d, n);
+              } else {
+                R[z++] = d;
+              }
+              if (w) {
+                T[d] = E[d];
+                D[d] = n;
+              }
+              m[d] = (p[d] - m[d]) * C[d] > 0 ? p[d] : m[d];
+              p[d] = y;
+              h[d] = t[d];
+              g[d] = 0;
+              C[d] = -C[d];
+              _++;
+              v += +(d >= f);
+            } else {
+              if (Te(d, r, n)) {
+                _++;
+                v += +(d >= f);
+              }
+            }
+          }
+        }
       }
     }
     return ((re = n), (ae = ie), (K = d), (W *= 0.9), [_, v, ne, W]);
@@ -917,18 +1052,22 @@ function Tx({ grids: e }, t, n) {
     fe = new WeakMap(),
     pe = new Int32Array(d * 4 * u);
   function me({ width: e, height: t }, n = 1) {
-    ((q = n < Math.min(1, 341 / e, 256 / t)),
-      (te = Math.round(Math.min(n, 341 / e) * s.width)),
-      (W = Math.round(Math.min(n, 256 / t) * s.height)));
+    q = n < Math.min(1, 341 / e, 256 / t);
+    te = Math.round(Math.min(n, 341 / e) * s.width);
+    W = Math.round(Math.min(n, 256 / t) * s.height);
     let r = te * W;
-    ((U = Math.max(r / 40, Math.sqrt(r) * 0.93)), (H = r / 4 - Math.min(r / 8, U) * +!i));
+    U = Math.max(r / 40, Math.sqrt(r) * 0.93);
+    H = r / 4 - Math.min(r / 8, U) * +!i;
   }
   function he(e) {
     let { width: t, height: n, veils: r } = e,
       a = H;
-    ((s = e.grids[o]),
-      me(e),
-      Y && (Y.width !== t || Y.height !== n) && (L(Math.min(a, H) / 2), (J = j())));
+    s = e.grids[o];
+    me(e);
+    if (Y && (Y.width !== t || Y.height !== n)) {
+      L(Math.min(a, H) / 2);
+      J = j();
+    }
     let c = Math.max(t / Sn.cols, n / Sn.rows),
       l =
         (!i && e.blur > 0 && (e.blur < Math.max(c * 1.25, 7) || e.blur > 24)
@@ -938,21 +1077,34 @@ function Tx({ grids: e }, t, n) {
       G = r.length > 0 ? Math.min(G, l) : G, re ||= !!Y && !i && !Y.veils.length != !r.length;
       r.length > 0 && G < l;
       G += 4
-    )
-      ((re ||= Y !== void 0 && !i), R(G));
-    ((Y = e), g(e, s, G), z(e, G));
+    ) {
+      re ||= Y !== void 0 && !i;
+      R(G);
+    }
+    Y = e;
+    g(e, s, G);
+    z(e, G);
   }
   function ge(e, t, n, r, a = !1) {
-    (I(), (le = -1), ([ie, oe] = [r, a]));
+    I();
+    le = -1;
+    [ie, oe] = [r, a];
     let o = Y !== t || ne;
-    ((ne = e === null),
-      Y !== t && he(t),
-      (K = re || (!i && (n || e === null))),
-      e !== null && _(e, t, o));
+    ne = e === null;
+    if (Y !== t) {
+      he(t);
+    }
+    K = re || (!i && (n || e === null));
+    if (e !== null) {
+      _(e, t, o);
+    }
   }
   function _e(t, n, a = !1, c = t <= 0) {
     let [l, d] = [1, 0];
-    for (let e = 1; e < u; e++) ((l += n[e]), (d += n[e - 1] & ~n[e]));
+    for (let e = 1; e < u; e++) {
+      l += n[e];
+      d += n[e - 1] & ~n[e];
+    }
     let [f, p] = [(U * d * 1.3) / l, (te * W) / (s.width * s.height)],
       m = c && l * p + U * Math.sqrt(p) <= (te * W) / 4,
       h = Math.min((te * W - U) / 4, l * p + f),
@@ -975,7 +1127,11 @@ function Tx({ grids: e }, t, n) {
     let n = new Uint8Array(u),
       i = 0;
     for (let a = e; a < G; a += r ? G : 4)
-      for (let e = 0, r = a * u; se[a] && e < u; e++, r++) pe[r] >= t && !n[e] && (i += n[e] = 1);
+      for (let e = 0, r = a * u; se[a] && e < u; e++, r++) {
+        if (pe[r] >= t && !n[e]) {
+          i += n[e] = 1;
+        }
+      }
     return [n, i];
   }
   function xe(e, t, n = !1) {
@@ -985,7 +1141,11 @@ function Tx({ grids: e }, t, n) {
     if (a) {
       let t = new Uint8Array(u),
         r = 0;
-      for (let n = 0; n < S.length; n++) S[n] >= e && !t[n % u] && (r += t[n % u] = 1);
+      for (let n = 0; n < S.length; n++) {
+        if (S[n] >= e && !t[n % u]) {
+          r += t[n % u] = 1;
+        }
+      }
       if (r <= H || !_e(0, t)) return !0;
       if (J < e && !n)
         return !(
@@ -1001,7 +1161,11 @@ function Tx({ grids: e }, t, n) {
     if (!K && o && o < 3 && N() < e) return !0;
     let s = j() + 1,
       c = n && le === e && t === void 0;
-    ((le = n || t ? -1 : e), c || (([ue, de] = [[], []]), ce.fill(0)));
+    le = n || t ? -1 : e;
+    if (!c) {
+      [ue, de] = [[], []];
+      ce.fill(0);
+    }
     let l = K || (t !== void 0 && !o),
       d = y[1 + o],
       p = h();
@@ -1009,27 +1173,37 @@ function Tx({ grids: e }, t, n) {
       for (let n = 0, r = P(m[t]); n < r; n++) {
         let r = m[t] + n * u,
           i = o === 2 ? (x[r] >>> 24) - 4 : 0;
-        d[r] - Math.max(0, i) >= e && F(r, n) !== 0 && (ue.push(r), (ce[(r / u) | 0] = 1));
+        if (d[r] - Math.max(0, i) >= e && F(r, n) !== 0) {
+          ue.push(r);
+          ce[(r / u) | 0] = 1;
+        }
       }
     if (ue.length === 0 && !l) return !0;
     let g = !r || oe === !0;
     if (l && !g && !K) return !0;
     let _ = a ? b : l ? (K ? d : V) : ee,
       v = _ === ee && !r;
-    (v &&
-      (pe.set(n ? T : w),
-      se.fill(0).fill(1, 0, 4),
+    if (v) {
+      pe.set(n ? T : w);
+      se.fill(0).fill(1, 0, 4);
       ue.forEach((e) => {
         let t = (e / w.length) | 0;
-        (!n || !mx.includes(t)) && (pe[e - t * w.length] = s);
-      })),
-      (c || v ? [] : se).forEach((t, n) => {
-        ((se[n] = +(_ !== ee || ce[n] > 0 || C[n] >= e)),
-          se[n] && pe.set(_.subarray(n * u, (n + 1) * u), n * u));
-      }),
-      (v ? [] : ue).forEach((e) => (pe[e] = s)));
-    for (let e of n ? mx : [])
-      (se.fill(0, e * 4, (e + 1) * 4), (de = de.map((e, t) => (r && se[t] ? e : void 0))));
+        if (!n || !mx.includes(t)) {
+          pe[e - t * w.length] = s;
+        }
+      });
+    }
+    (c || v ? [] : se).forEach((t, n) => {
+      se[n] = +(_ !== ee || ce[n] > 0 || C[n] >= e);
+      if (se[n]) {
+        pe.set(_.subarray(n * u, (n + 1) * u), n * u);
+      }
+    });
+    (v ? [] : ue).forEach((e) => (pe[e] = s));
+    for (let e of n ? mx : []) {
+      se.fill(0, e * 4, (e + 1) * 4);
+      de = de.map((e, t) => (r && se[t] ? e : void 0));
+    }
     let E = r ? G : 4,
       k = new Set();
     ce.forEach((e, t) => e && k.add(t % E));
@@ -1071,7 +1245,8 @@ function Tx({ grids: e }, t, n) {
           (n.forEach(([n], i) =>
             n.forEach((n, a) => {
               let o = (e + i) * u + a;
-              ((t[a] |= n & +(D[o] >= ix)), (r[a] |= n & +((i === tx ? D : O)[o] >= ix)));
+              t[a] |= n & +(D[o] >= ix);
+              r[a] |= n & +((i === tx ? D : O)[o] >= ix);
             }),
           ),
           _e(-ie, r, !1, !1) || _e(-ie / (U < 25 ? 2 : 1), t, !1, !1))
@@ -1090,7 +1265,9 @@ function Tx({ grids: e }, t, n) {
   function Se(e) {
     le = -1;
     let [t, n, a, o] = B(e, ie, G, K, ne);
-    (v(), (K = re = ne && !i), (ae = ae * 0.9 + t));
+    v();
+    K = re = ne && !i;
+    ae = ae * 0.9 + t;
     let s =
         r &&
         !i &&
@@ -1139,16 +1316,18 @@ function zx() {
       f = n === (n = `${i.width} ${i.height}`),
       p = new Uint8ClampedArray(u * d * 4 * o),
       m = 0;
-    (e.splice(0, f ? e.length - 15 : 1 / 0), e.push([r[3], a]), (t = o && f ? t : void 0));
+    e.splice(0, f ? e.length - 15 : 1 / 0);
+    e.push([r[3], a]);
+    t = o && f ? t : void 0;
     for (let [n, r] of e.splice(0, o ? 3 : 0)) {
       p.set(n.subarray(0, p.length));
       for (let e = 0; s && e < p.length; e += 4) {
         let t = i.veils[s[e >> 2] - 1];
         for (let n = 0; t && n < 3; n++) p[e + n] = t[p[e + n] * 4 + n];
       }
-      ((t ??= Yb(0, u, d, !0, -1, 1333)),
-        t.count(p, r, Math.floor(c), Math.floor(l), i.width / c),
-        t.show());
+      t ??= Yb(0, u, d, !0, -1, 1333);
+      t.count(p, r, Math.floor(c), Math.floor(l), i.width / c);
+      t.show();
       let { back: e, backSix: a } = t.last;
       m = Math.max(m, a > 1 / 4 ? 6 : e > 1 / 4 || (!s && a > 0.21) ? 5 : 0);
     }
@@ -1167,7 +1346,9 @@ function Bx(e) {
       n++
     )
       t.shift();
-    (r?.weigh([a, a, a, a], i, !1, s), r?.commit(n + t.length), t.push(s));
+    r?.weigh([a, a, a, a], i, !1, s);
+    r?.commit(n + t.length);
+    t.push(s);
     let u = r?.allows(n, "soon") === !1;
     return (r && !u && e?.(r.soonIn(n), s), u);
   };
@@ -1188,10 +1369,13 @@ function Vx(e, t) {
     return (
       [o, o + _].forEach((e, t) => {
         let n = (t) => !r.every((n) => n.allows(e, void 0, t));
-        (a.at(-1 - t) !== g && n(!1) && (a = [...a.slice(-1), g]),
-          i.at(-1 - t) !== g &&
-            n(!0) &&
-            ((c = i.at(-1) > g - Mx ? c : g), (i = [...i.slice(1 - Nx), g])));
+        if (a.at(-1 - t) !== g && n(!1)) {
+          a = [...a.slice(-1), g];
+        }
+        if (i.at(-1 - t) !== g && n(!0)) {
+          c = i.at(-1) > g - Mx ? c : g;
+          i = [...i.slice(1 - Nx), g];
+        }
       }),
       a.at(-2) > g - Mx / 3 && e(),
       r.forEach((e) => e.commit(h)),
@@ -1207,7 +1391,8 @@ function Hx(e) {
     a = (n, r) => e(t.length - 1 - i(n), r);
   return {
     counts: () => {
-      (t.push(n), t.splice(0, i(n - 990 - Dx)));
+      t.push(n);
+      t.splice(0, i(n - 990 - Dx));
     },
     weighs: () => a(n - 990) || a(n - 657, "two spare") || (r < 1 / 0 && !a(r, "spare")),
     holds: (e, t) => {
@@ -1215,7 +1400,8 @@ function Hx(e) {
       r = a(n, "spare") ? n : 1 / 0;
     },
     shows: (e, i) => {
-      ((t[t.length - 1] -= i ? 1 / 0 : 0), ([n, r] = [e, 1 / 0]));
+      t[t.length - 1] -= i ? 1 / 0 : 0;
+      [n, r] = [e, 1 / 0];
     },
   };
 }
@@ -1239,7 +1425,9 @@ function Kx() {
     move: () => void (i = !0),
     flip: (e) => void (n = e),
     back: (n, a) => {
-      (([e, t] = [Math.max(t, a), n]), (r = i && n - e < Px ? n + Fx : r), (i = !1));
+      [e, t] = [Math.max(t, a), n];
+      r = i && n - e < Px ? n + Fx : r;
+      i = !1;
     },
     isPassing: (e) => e < r,
     isPaging: (r, i, a) => r - Math.max(a ? e : -1 / 0, Math.min(n, i ? r : t)) < 999,
@@ -1313,48 +1501,49 @@ function Jx(e) {
     if (t?.parentNode === r && i && c) {
       Te = Math.min(Te, i - o - 4);
       let e = c[0] < i ? ee + 1 : a;
-      (C.slice(Math.max(0, e - V), a - V + 1).forEach((e) => (e[0] = 1 / 0)),
-        (ee = a),
-        (c[1] = Math.min(c[1], s)),
-        Oe(a, i));
+      C.slice(Math.max(0, e - V), a - V + 1).forEach((e) => (e[0] = 1 / 0));
+      ee = a;
+      c[1] = Math.min(c[1], s);
+      Oe(a, i);
     }
   }
   function je(e) {
     let i = Math.max(0, H + 1 - V),
       a = (e) => Math.max(...C.slice(i).map((t) => t[e]));
-    if (
-      (C.fill([a(0), a(1)], i),
-      (H = V + C.length - 1),
-      ([te, ie] = [0, n.performance.now()]),
-      De && !he)
-    )
-      return;
+    const first = a(0);
+    const last = a(1);
+    for (let index = i; index < C.length; index++) C[index] = [first, last];
+    H = V + C.length - 1;
+    [te, ie] = [0, n.performance.now()];
+    if (De && !he) return;
     let o = t.ownerDocument.createElement("div"),
       s = e ? ie : 1 / 0;
-    (o.setAttribute("elementtiming", `${H} ${ke()} ${s}`),
-      (o.style.position = "absolute"),
-      (o.textContent = "."),
-      r.append(o),
-      r.childElementCount > 8 && r.firstChild?.remove(),
-      !De &&
-        t.isConnected &&
-        n.PerformanceObserver &&
-        ((r.style.cssText =
-          "position:absolute;inset:50%;width:4px;height:4px;z-index:-1;font-size:2px;line-height:1;color:var(--cds-surface-1);contain:strict"),
-        t.append(r),
-        (De = new n.PerformanceObserver((e) => {
-          e.getEntries().forEach(Ae);
-        })),
-        De.observe({ type: "element" })));
+    o.setAttribute("elementtiming", `${H} ${ke()} ${s}`);
+    o.style.position = "absolute";
+    o.textContent = ".";
+    r.append(o);
+    if (r.childElementCount > 8) {
+      r.firstChild?.remove();
+    }
+    if (!De && t.isConnected && n.PerformanceObserver) {
+      r.style.cssText =
+        "position:absolute;inset:50%;width:4px;height:4px;z-index:-1;font-size:2px;line-height:1;color:var(--cds-surface-1);contain:strict";
+      t.append(r);
+      De = new n.PerformanceObserver((e) => {
+        e.getEntries().forEach(Ae);
+      });
+      De.observe({ type: "element" });
+    }
   }
   function Me(e, t, i = K, a = -1 / 0) {
     if (t === 0) Oe(e, n.performance.now());
     else {
       let o = K;
-      ((r.style.translate = `${(G += +(i === o)) % 8}px`),
-        n.requestAnimationFrame((n) => {
-          ((Ee = Math.min(Ee, n - a)), Me(e, t - 1, o, n));
-        }));
+      r.style.translate = `${(G += +(i === o)) % 8}px`;
+      n.requestAnimationFrame((n) => {
+        Ee = Math.min(Ee, n - a);
+        Me(e, t - 1, o, n);
+      });
     }
   }
   function Ne() {
@@ -1370,7 +1559,10 @@ function Jx(e) {
         (((q || a - oe < 400) && Te < 1 / 0 && !k.some(([, e]) => e === "ground")) || a - re > Dx
           ? Ox
           : 0);
-    for (; C[0]?.[0] <= a - o; V++) (C.shift(), w.shift());
+    for (; C[0]?.[0] <= a - o; V++) {
+      C.shift();
+      w.shift();
+    }
     for (let n of e === void 0 ? [] : T) {
       let r = b() || Ne();
       n.weigh(e, i, t, E, r || (_() && v));
@@ -1412,7 +1604,10 @@ function Jx(e) {
     return we > 0 || n.performance.now() - F < 1998;
   }
   function ze() {
-    we > 0 && ((we = 0), (F = Math.max(F, n.performance.now() - 999)));
+    if (we > 0) {
+      we = 0;
+      F = Math.max(F, n.performance.now() - 999);
+    }
   }
   function Be() {
     return !t.parentElement?.querySelector("[data-engine-still-ground]");
@@ -1424,16 +1619,19 @@ function Jx(e) {
   function He() {
     let e = V + C.length;
     n.setTimeout(() => {
-      e === V + C.length &&
+      if (
+        e === V + C.length &&
         !Array.isArray(A) &&
-        C.every(([e]) => e < n.performance.now() - 999) &&
-        (([T, S] = [[], Vx(i, y)]),
-        ([c, l] = [zx(), Bx(s)]),
-        (u = Bx()),
-        ([d, p] = [zx(), void 0]),
-        a.fill(-1 / 0),
-        (m = h = g = o = -1 / 0),
-        (j = N = void 0));
+        C.every(([e]) => e < n.performance.now() - 999)
+      ) {
+        [T, S] = [[], Vx(i, y)];
+        [c, l] = [zx(), Bx(s)];
+        u = Bx();
+        [d, p] = [zx(), void 0];
+        a.fill(-1 / 0);
+        m = h = g = o = -1 / 0;
+        j = N = void 0;
+      }
     }, jx * Mx);
   }
   function Ue() {
@@ -1449,7 +1647,9 @@ function Jx(e) {
       (_e && k.some(([, e]) => !e) && r - P < 50)
     )
       return !1;
-    I > 0 && A !== "ground" && Ke();
+    if (I > 0 && A !== "ground") {
+      Ke();
+    }
     let o = e("look") && (Re() ? Pe(null, !0, "spare") : Pe(void 0, !1, "everywhere"));
     if (((I = o ? r : -1 / 0), e("look"))) return (Gx(n, () => (R = r)), o);
     N ??= j && { ...j, veils: [] };
@@ -1475,22 +1675,31 @@ function Jx(e) {
         !0);
   }
   function We() {
-    k.length > 0 && Ue()
-      ? k.splice(0).forEach(([e]) => e())
-      : k.length > 0 &&
-        !xe &&
-        ((xe = !0),
+    if (k.length > 0 && Ue()) {
+      k.splice(0).forEach(([e]) => e());
+    } else {
+      if (k.length > 0 && !xe) {
+        xe = !0;
         n.requestAnimationFrame(() => {
-          ((xe = !1), We());
-        }));
+          xe = !1;
+          We();
+        });
+      }
+    }
   }
   function Ge() {
-    be && ((be = !1), Ke());
+    if (be) {
+      be = !1;
+      Ke();
+    }
   }
   function Ke(e) {
     if (((fe = fe.filter((e) => n.performance.now() - e < Dx * 2)), e === "look" && fe.shift())) {
       let e = C[pe[0] - V];
-      e?.[0] > 0 && (([e[0], e[1]] = [1 / 0, n.performance.now() + 50]), Me(pe[0], 3));
+      if (e?.[0] > 0) {
+        [e[0], e[1]] = [1 / 0, n.performance.now() + 50];
+        Me(pe[0], 3);
+      }
       return;
     }
     if (
@@ -1504,15 +1713,15 @@ function Jx(e) {
     ) {
       let n = (A || e === "ground") && I < 0 && Be(),
         r = !A || !n || e !== "ground";
-      ((A = n && e ? "ground" : null),
-        (j &&= { ...j, ground: (A && Ux(t)) ?? j.ground }),
-        Pe(A, r),
-        (we = e ? we : V + C.length),
-        (Ce = r && e === "ground"),
-        queueMicrotask(() => queueMicrotask(() => (Ce = !1))),
-        Fe(r, !0),
-        je(!1),
-        Me((U = H), 3));
+      A = n && e ? "ground" : null;
+      j &&= { ...j, ground: (A && Ux(t)) ?? j.ground };
+      Pe(A, r);
+      we = e ? we : V + C.length;
+      Ce = r && e === "ground";
+      queueMicrotask(() => queueMicrotask(() => (Ce = !1)));
+      Fe(r, !0);
+      je(!1);
+      Me((U = H), 3);
     }
   }
   function qe(e) {
@@ -1523,10 +1732,19 @@ function Jx(e) {
     if (((O = i ? [] : O), (T = j ? T : Rx(e, !1, O)), !j && A && (i || e.veils.length > 0))) {
       let t = { ...e, veils: e.veils.map(() => gn) },
         r = (e) => T.map((t) => (t.weigh(A, e, !1, 0), t.commit(n))).some(([e]) => e > 0);
-      (i && (r({ ...t, ground: i }), (fe = i.some((t, n) => t !== e.ground[n % 4]) ? fe : [])),
-        !r(t) && i && (C[n - V] = [-1 / 0, 0]));
+      if (i) {
+        r({ ...t, ground: i });
+        fe = i.some((t, n) => t !== e.ground[n % 4]) ? fe : [];
+      }
+      if (!r(t) && i) {
+        C[n - V] = [-1 / 0, 0];
+      }
     }
-    ((j = e), t && A !== null && (Pe(A, !1), Fe(!1, !0)));
+    j = e;
+    if (t && A !== null) {
+      Pe(A, !1);
+      Fe(!1, !0);
+    }
   }
   let Je = {
     admitsUnread: (e) => (
@@ -1543,7 +1761,9 @@ function Jx(e) {
       be
     ),
     expects: (e) => {
-      j || qe(e);
+      if (!j) {
+        qe(e);
+      }
     },
     isOver: (e, t, n, r, i = r) => {
       [q, Y] = [q && Y === i, i];
@@ -1557,13 +1777,20 @@ function Jx(e) {
       let _ = Math.max(m - 60, s - 4),
         v = o - (m < i ? m : a),
         y = n.performance.now() + Ee;
-      for (let e of v > 60 ? C : []) e[0] > 0 && e[1] >= _ && (e[0] = Math.max(e[0], (e[2] = y)));
-      ((g = l(e[5], t, i) ? i : g), (g = u(e[6], t, i) ? i : g));
+      for (let e of v > 60 ? C : []) {
+        if (e[0] > 0 && e[1] >= _) {
+          e[0] = Math.max(e[0], (e[2] = y));
+        }
+      }
+      g = l(e[5], t, i) ? i : g;
+      g = u(e[6], t, i) ? i : g;
       let S = i - f < 999 || b(),
         O = Math.max(c(e, t, i, x()), d(e, t, i, !!p && S, p));
-      ((g = O > 0 ? i : g), (h = O > 5 ? i : h));
+      g = O > 0 ? i : g;
+      h = O > 5 ? i : h;
       let [j, N] = [K, I > 0];
-      (qe(t), (I = -1 / 0));
+      qe(t);
+      I = -1 / 0;
       let P =
           A === null || (r && A !== "ground" && (M?.width !== t.width || M.height !== t.height)),
         L = k.some(([, e]) => e === "back");
@@ -1590,18 +1817,18 @@ function Jx(e) {
       ) {
         let a = !Array.isArray(A) && !(C[0]?.[0] > 0),
           o = Fe(P, r || P || L);
-        (se.shows(i, a),
-          (le += Array.isArray(A) && !P && !L ? o / (1 + t.veils.length * 2) : 0),
-          (ae = Array.isArray(A) ? ae : n.performance.now()),
-          ([A, M] = [e, r ? t : M]),
-          k.splice(0, R).forEach(([e]) => e()),
-          ze());
+        se.shows(i, a);
+        le += Array.isArray(A) && !P && !L ? o / (1 + t.veils.length * 2) : 0;
+        ae = Array.isArray(A) ? ae : n.performance.now();
+        [A, M] = [e, r ? t : M];
+        k.splice(0, R).forEach(([e]) => e());
+        ze();
       } else if (!_e && !de) {
         ne = n.performance.now();
         let e = w.findIndex((e) => e > i - 999);
-        ((oe = e >= 0 && T.some((t) => !t.allows(V + e)) ? ne : oe),
-          se.holds(i, !(ne - re > Dx)),
-          (me = V + C.length + 1));
+        oe = e >= 0 && T.some((t) => !t.allows(V + e)) ? ne : oe;
+        se.holds(i, !(ne - re > Dx));
+        me = V + C.length + 1;
       }
       return (
         (re = fe ? 1 / 0 : Math.min(re, ne)),
@@ -1611,11 +1838,14 @@ function Jx(e) {
           let e = n.performance.now() - ie >= Ax,
             t = C.findLastIndex((e) => e[1] <= i),
             r = Math.min(H, V + t);
-          (U < r && Me((U = r), 3, j),
-            (e ? te > 0 : he && te > kx) &&
-              !ye &&
-              ((he = Ie() || n.performance.now() - ae < 999 || !Pe(void 0, !1, "soon")), je(!0)),
-            (ye = !1));
+          if (U < r) {
+            Me((U = r), 3, j);
+          }
+          if ((e ? te > 0 : he && te > kx) && !ye) {
+            he = Ie() || n.performance.now() - ae < 999 || !Pe(void 0, !1, "soon");
+            je(!0);
+          }
+          ye = !1;
         }),
         fe
       );
@@ -1632,47 +1862,65 @@ function Jx(e) {
     },
     isClose: () => he,
     leave: (e, r) => {
-      r !== "theme" && Ge();
+      if (r !== "theme") {
+        Ge();
+      }
       let i = r === "theme" && (be || Array.isArray(A)) ? "look" : r;
       if (i === "covered" && (A === "ground" || !t.hasAttribute("data-engine-backdrop")))
         return (Array.isArray(A) && Ke(), e(), () => void 0);
-      ((_e &&= i !== "back"),
-        (P = n.performance.now()),
-        (L = i === "covered" ? P : L),
-        i === "back" && z.back(P, ae),
-        (N = j && { ...j, veils: [] }),
-        Oe(1 / 0, n.performance.now() + Ex));
+      _e &&= i !== "back";
+      P = n.performance.now();
+      L = i === "covered" ? P : L;
+      if (i === "back") {
+        z.back(P, ae);
+      }
+      N = j && { ...j, veils: [] };
+      Oe(1 / 0, n.performance.now() + Ex);
       let a = () => {
-        (r === "theme" &&
-          (I < 0 || Array.isArray(A)) &&
-          ((de = Math.max(ie, I)), (fe = [...new Set(fe).add(de)])),
-          e());
+        if (r === "theme" && (I < 0 || Array.isArray(A))) {
+          de = Math.max(ie, I);
+          fe = [...new Set(fe).add(de)];
+        }
+        e();
       };
       return (
         k.push([a, i]) === 1 && ((ue = P), queueMicrotask(We)),
         () => {
           let e = k.findIndex(([e]) => e === a);
-          (k.splice(e, +(e >= 0)),
-            (_e ||= e >= 0 && i === "back" && !k.some(([, e]) => e === "back")));
+          k.splice(e, +(e >= 0));
+          _e ||= e >= 0 && i === "back" && !k.some(([, e]) => e === "back");
         }
       );
     },
     charge: Ke,
     admitsKept: (e, t) => {
-      I > 0 && I === R && Array.isArray(A) && ((I = -1 / 0), Ke());
+      if (I > 0 && I === R && Array.isArray(A)) {
+        I = -1 / 0;
+        Ke();
+      }
       let n = k.splice(0),
         r = n.filter(([, e]) => e === "back" || e === "covered");
       k.push(...r);
       let i = j;
-      ((j = Array.isArray(A) ? t : j), (B = !0));
+      j = Array.isArray(A) ? t : j;
+      B = !0;
       let a = Je.admits(e, t, !0);
       return ((B = !1), (j = a ? j : (i ?? j)), k.push(...n.filter((e) => !r.includes(e))), a);
     },
     close: () => {
-      (De?.disconnect(), (De = void 0), He());
+      De?.disconnect();
+      De = void 0;
+      He();
     },
     moveTo: (e) => {
-      (e !== t && (z.move(), De?.disconnect(), (De = void 0)), (t = e), (n = J(t)), (xe = !1));
+      if (e !== t) {
+        z.move();
+        De?.disconnect();
+        De = void 0;
+      }
+      t = e;
+      n = J(t);
+      xe = !1;
     },
   };
   return Je;
@@ -1703,9 +1951,19 @@ function nS(e, t, n) {
     n.charge(Xx.get(e) === t ? "ground" : void 0);
   }
   function s(e) {
-    !t.isConnected ||
-      !a() ||
-      (t.style.opacity === "" ? ((t.style.opacity = "0"), e || o()) : r && ((r = !1), i?.()));
+    if (!(!t.isConnected || !a())) {
+      if (t.style.opacity === "") {
+        t.style.opacity = "0";
+        if (!e) {
+          o();
+        }
+      } else {
+        if (r) {
+          r = !1;
+          i?.();
+        }
+      }
+    }
   }
   function c(o) {
     let c = t.isConnected && t.style.opacity !== "" && !r && (!o || wn.has(t)) && !a(),
@@ -1718,36 +1976,44 @@ function nS(e, t, n) {
       Xx.set(e, t),
       n.moveTo(t),
       (i = n.leave(() => {
-        ((r = !1), (t.style.opacity = ""), s(!1));
+        r = !1;
+        t.style.opacity = "";
+        s(!1);
       }, "back")),
       l && !n.admitsKept?.(...l) && ((r = !1), i(), Xx.set(e, u)),
       t.style.opacity === ""
     );
   }
   function l() {
-    (eS(e), p.forEach(([e]) => e(!1)));
+    eS(e);
+    p.forEach(([e]) => e(!1));
   }
   function u({ propertyName: e, target: r }) {
     if (r !== t) return;
     let i = t.getAnimations().filter((e) => e.transitionProperty === "visibility");
-    (i.forEach((e) => e.cancel()),
-      (e === "outline-color" || i.length > 0) && n.charge("look"),
-      l());
+    i.forEach((e) => e.cancel());
+    if (e === "outline-color" || i.length > 0) {
+      n.charge("look");
+    }
+    l();
   }
-  ((t.style.opacity = Yx.has(e) ? "0" : ""),
-    (t.style.outlineColor = "var(--cds-surface-1)"),
-    (t.style.transition = "visibility 1ms, outline-color 1ms"),
-    (t.style.transitionTimingFunction = "linear(0.1, 0.9), ease"),
-    Xx.set(e, Xx.get(e) ?? t),
-    Yx.set(e, n),
-    n.moveTo(t));
+  t.style.opacity = Yx.has(e) ? "0" : "";
+  t.style.outlineColor = "var(--cds-surface-1)";
+  t.style.transition = "visibility 1ms, outline-color 1ms";
+  t.style.transitionTimingFunction = "linear(0.1, 0.9), ease";
+  Xx.set(e, Xx.get(e) ?? t);
+  Yx.set(e, n);
+  n.moveTo(t);
   let d = new (V(t))(l),
     f = [
       c,
       s,
       () => r,
       () => {
-        t.style.opacity !== "" && !r && (d.disconnect(), d.observe(t));
+        if (t.style.opacity !== "" && !r) {
+          d.disconnect();
+          d.observe(t);
+        }
       },
       () => t.style.opacity !== "" && !a() && !!wn.get(t)?.(!0),
     ],
@@ -1757,12 +2023,14 @@ function nS(e, t, n) {
     d.observe(t),
     t.addEventListener("transitionend", u),
     () => {
-      (p.delete(f),
-        d.disconnect(),
-        i?.(),
-        t.removeEventListener("transitionend", u),
-        t.style.opacity === "" && o(),
-        n.close());
+      p.delete(f);
+      d.disconnect();
+      i?.();
+      t.removeEventListener("transitionend", u);
+      if (t.style.opacity === "") {
+        o();
+      }
+      n.close();
     }
   );
 }

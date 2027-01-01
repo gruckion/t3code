@@ -68,7 +68,11 @@ function ke(e) {
     let t = R(e, "sound", ["ambience", "cues"]),
       n = t.cues === void 0 ? {} : R(t.cues, "sound.cues", ye),
       r = {};
-    for (let e of ye) n[e] !== void 0 && (r[e] = Ie(n[e], `sound.cues.${e}`, e));
+    for (let e of ye) {
+      if (n[e] !== void 0) {
+        r[e] = Ie(n[e], `sound.cues.${e}`, e);
+      }
+    }
     if (t.ambience === void 0 && Object.keys(r).length === 0)
       throw new I("sound needs an ambience or at least one cue");
     return {
@@ -193,14 +197,20 @@ function Ie(e, t, n) {
   for (let e of i.layers) {
     let t = e.attack + e.release,
       r = a === 0 ? 0 : L(e) + a;
-    n === "click"
-      ? (c += o * t)
-      : n === "ambience"
-        ? e.scatter === 0
-          ? (c += e.notes.length * 16)
-          : ((c += e.notes.length * t + (e.step === 0 ? e.notes.length : 1) * r),
-            (l += e.scatter * (L(e) + a)))
-        : (c += e.notes.length * t);
+    if (n === "click") {
+      c += o * t;
+    } else {
+      if (n === "ambience") {
+        if (e.scatter === 0) {
+          c += e.notes.length * 16;
+        } else {
+          c += e.notes.length * t + (e.step === 0 ? e.notes.length : 1) * r;
+          l += e.scatter * (L(e) + a);
+        }
+      } else {
+        c += e.notes.length * t;
+      }
+    }
   }
   if ((a > 0 && (c += n === "ambience" ? 16 : o * (Math.max(...i.layers.map(L)) + a)), c > s))
     throw new I(
@@ -254,7 +264,12 @@ function Ke(e, t) {
     };
   B.set(e, { sound: i, bytes: n });
   let a = 0;
-  for (let [e, t] of [...B].reverse()) ((a += t.bytes), a > ze && B.delete(e));
+  for (let [e, t] of [...B].reverse()) {
+    a += t.bytes;
+    if (a > ze) {
+      B.delete(e);
+    }
+  }
 }
 async function qe(e) {
   Be ??= Promise.resolve(
@@ -262,11 +277,15 @@ async function qe(e) {
   );
   let t = await Be;
   return new Promise((n, r) => {
-    ((t.onmessage = (e) => n(e.data)), (t.onerror = r), (t.onmessageerror = r), t.postMessage(e));
+    t.onmessage = (e) => n(e.data);
+    t.onerror = r;
+    t.onmessageerror = r;
+    t.postMessage(e, []);
   });
 }
 function Je() {
-  (Be?.then((e) => e.terminate(), m), (Be = null));
+  Be?.then((e) => e.terminate(), m);
+  Be = null;
 }
 function Ye(e) {
   return e.failures >= 3;
@@ -279,31 +298,40 @@ async function Xe(t, n, r) {
   U = !0;
   try {
     let e = await b(qe(r), 2e4, "render");
-    i === H && (Ke(n, e), t.asks.delete(n), (o = !0));
+    if (i === H) {
+      Ke(n, e);
+      t.asks.delete(n);
+      o = !0;
+    }
   } catch (e) {
     s = e instanceof DOMException && e.name === "TimeoutError";
   }
   if (i !== H) return;
-  ((U = !1), (t.failures = o ? 0 : t.failures + 1));
+  U = !1;
+  t.failures = o ? 0 : t.failures + 1;
   let c = o ? (Date.now() - a) * 2 : 5e3;
-  ((t.dueAt = Math.max(t.dueAt, Date.now() + c)),
-    o || (Je(), (t.isStarted = !1)),
-    Ye(t) &&
-      E(
-        "theme_sound_render_failed",
-        e(
-          Error("a theme's sound could not be rendered"),
-          "a theme's sound could not be rendered",
-          "literal",
-        ),
-        {
-          recovered: !1,
-          attemptCount: 3,
-          extra: { last_timed_out: s, has_any_render: B.size > 0 },
-        },
+  t.dueAt = Math.max(t.dueAt, Date.now() + c);
+  if (!o) {
+    Je();
+    t.isStarted = !1;
+  }
+  if (Ye(t)) {
+    E(
+      "theme_sound_render_failed",
+      e(
+        Error("a theme's sound could not be rendered"),
+        "a theme's sound could not be rendered",
+        "literal",
       ),
-    He(),
-    Ze());
+      {
+        recovered: !1,
+        attemptCount: 3,
+        extra: { last_timed_out: s, has_any_render: B.size > 0 },
+      },
+    );
+  }
+  He();
+  Ze();
 }
 function Ze() {
   clearTimeout(Ve);
@@ -315,24 +343,28 @@ function Ze() {
         e = Math.min(e, t.dueAt);
         continue;
       }
-      (!t.isStarted && t !== H.now && (t.dueAt = Date.now() + 2e3),
-        (t.isStarted = !0),
-        Xe(t, ...n));
+      if (!t.isStarted && t !== H.now) {
+        t.dueAt = Date.now() + 2e3;
+      }
+      t.isStarted = !0;
+      Xe(t, ...n);
     }
   }
-  !U && e < 1 / 0 && (Ve = setTimeout(Ze, e - Date.now()));
+  if (!U && e < 1 / 0) {
+    Ve = setTimeout(Ze, e - Date.now());
+  }
 }
 function Qe(e, t) {
   let n = H[e],
     r = new Map(t.map((e) => [We(e), e])),
     i = [...r.keys()],
     a = i.join() === n.asked.join();
-  (r.forEach((e, t) => Ge(t)),
-    (n.isStarted &&= a),
-    (n.failures = a ? n.failures : n.failures % 3),
-    (n.asks = r),
-    (n.asked = i),
-    Ze());
+  r.forEach((e, t) => Ge(t));
+  n.isStarted &&= a;
+  n.failures = a ? n.failures : n.failures % 3;
+  n.asks = r;
+  n.asked = i;
+  Ze();
 }
 function $e(e) {
   He = e;
@@ -341,15 +373,20 @@ function et(e) {
   let t = [H.cues, H.ambience],
     n = t.some(({ asked: e }) => e.some((e) => B.has(e))),
     r = V.read();
-  (V.set(!e && (r || (!n && t.some(Ye)))), r && e && Ze());
+  V.set(!e && (r || (!n && t.some(Ye))));
+  if (r && e) {
+    Ze();
+  }
 }
 function tt() {
-  V.read() &&
-    (V.set(!1),
+  if (V.read()) {
+    V.set(!1);
     Object.values(H).forEach((e) => {
-      ((e.failures = 0), (e.dueAt = 0));
-    }),
-    Ze());
+      e.failures = 0;
+      e.dueAt = 0;
+    });
+    Ze();
+  }
 }
 function nt() {
   return V.read();
@@ -358,7 +395,12 @@ function rt(e) {
   return V.subscribe(e);
 }
 function it() {
-  (clearTimeout(Ve), Je(), B.clear(), (H = Ue()), (U = !1), V.set(!1));
+  clearTimeout(Ve);
+  Je();
+  B.clear();
+  H = Ue();
+  U = !1;
+  V.set(!1);
 }
 var W = { cue: 0.015, volume: 0.03, out: 0.08, across: 0.45 },
   at = 1e3,
@@ -389,18 +431,23 @@ function _t(e, t) {
   return { kind: e === "click" ? "click" : "cue", patch: t };
 }
 function vt() {
-  (clearTimeout(ht),
-    (ht = setTimeout(() => {
-      G.length === 0 && J === null && ((mt = !0), q?.context.suspend().catch(m));
-    }, 3e4)));
+  clearTimeout(ht);
+  ht = setTimeout(() => {
+    if (G.length === 0 && J === null) {
+      mt = !0;
+      q?.context.suspend().catch(m);
+    }
+  }, 3e4);
 }
 function yt(e) {
   let t = q?.context;
-  (Mt(),
-    Tt(e),
-    clearTimeout(ht),
-    (q = null),
-    t !== void 0 && setTimeout(() => t.close().catch(m), e * 7 * 1e3));
+  Mt();
+  Tt(e);
+  clearTimeout(ht);
+  q = null;
+  if (t !== void 0) {
+    setTimeout(() => t.close().catch(m), e * 7 * 1e3);
+  }
 }
 function bt() {
   if (q !== null) return q;
@@ -415,17 +462,28 @@ function bt() {
       }),
       n = new GainNode(e, { gain: ct * st }),
       r = () => {
-        q?.context === e && (yt(0), (pt += 1), pt <= 3 && setTimeout(Y, 2e3));
+        if (q?.context === e) {
+          yt(0);
+          pt += 1;
+          if (pt <= 3) {
+            setTimeout(Y, 2e3);
+          }
+        }
       };
-    (t.connect(n).connect(e.destination),
-      e.addEventListener("error", r),
-      e.addEventListener("statechange", () => {
-        e.state === "closed"
-          ? r()
-          : q?.context === e &&
-            ((pt = e.state === "running" ? 0 : pt), K.set(K.read() && e.state !== "running"), Y());
-      }),
-      (q = { context: e, input: t, volume: n }));
+    t.connect(n).connect(e.destination);
+    e.addEventListener("error", r);
+    e.addEventListener("statechange", () => {
+      if (e.state === "closed") {
+        r();
+      } else {
+        if (q?.context === e) {
+          pt = e.state === "running" ? 0 : pt;
+          K.set(K.read() && e.state !== "running");
+          Y();
+        }
+      }
+    });
+    q = { context: e, input: t, volume: n };
   } catch {}
   return q;
 }
@@ -453,19 +511,27 @@ function Ct({ fader: e, sources: t }, n, r, i, a) {
     u.connect(e),
     t.add(l),
     (l.onended = () => {
-      (u.disconnect(), t.delete(l), a?.());
+      u.disconnect();
+      t.delete(l);
+      a?.();
     }),
     l
   );
 }
 function wt({ fader: e, sources: t }, n) {
   let { currentTime: r, state: i } = e.context;
-  (e.gain.setTargetAtTime(0, r, n),
-    t.forEach((e) => e.stop(r + n * 7)),
-    setTimeout(() => e.disconnect(), i === "running" ? n * 8 * 1e3 : 0));
+  e.gain.setTargetAtTime(0, r, n);
+  t.forEach((e) => e.stop(r + n * 7));
+  setTimeout(() => e.disconnect(), i === "running" ? n * 8 * 1e3 : 0);
 }
 function Tt(e) {
-  J !== null && (clearInterval(J.planId), wt(J, e), (J = null), et(!1), vt());
+  if (J !== null) {
+    clearInterval(J.planId);
+    wt(J, e);
+    J = null;
+    et(!1);
+    vt();
+  }
 }
 function Et() {
   let e = J;
@@ -496,11 +562,13 @@ function Y() {
       Tt(W.across);
       let { currentTime: n } = q.context,
         r = setInterval(Et, 1e3);
-      ((J = { ...St(q, 0), key: e, sound: t, nextHits: [], planId: r }),
-        J.fader.gain.setTargetAtTime(1, n, W.across),
-        Et(),
-        et(!0),
-        t.loop !== null && Ct(J, { buffer: t.loop, loop: !0 }, 0, 1).start(n, Math.random() * 16));
+      J = { ...St(q, 0), key: e, sound: t, nextHits: [], planId: r };
+      J.fader.gain.setTargetAtTime(1, n, W.across);
+      Et();
+      et(!0);
+      if (t.loop !== null) {
+        Ct(J, { buffer: t.loop, loop: !0 }, 0, 1).start(n, Math.random() * 16);
+      }
     }
   }
 }
@@ -514,19 +582,23 @@ async function Dt(e, t, n) {
     c = e.takes[Math.floor(s * e.takes.length)],
     l = t === "click" ? (s * 2 - 1) * 0.7 : 0,
     u = St(a, 1);
-  (G.push(u),
-    G.splice(0, Math.max(0, G.length - 4)).forEach((e) => wt(e, W.cue)),
-    Ct(u, { buffer: c }, l, 1, () => {
-      (u.fader.disconnect(), G.splice(0, G.length, ...G.filter((e) => e !== u)), vt());
-    }).start(0.1));
+  G.push(u);
+  G.splice(0, Math.max(0, G.length - 4)).forEach((e) => wt(e, W.cue));
+  Ct(u, { buffer: c }, l, 1, () => {
+    u.fader.disconnect();
+    G.splice(0, G.length, ...G.filter((e) => e !== u));
+    vt();
+  }).start(0.1);
 }
 $e(() => {
-  (ut?.(), Y(), et(J !== null));
+  ut?.();
+  Y();
+  et(J !== null);
 });
 function Ot(e) {
-  ((ct = Math.max(0, Math.min(1, e || 0)) ** 2),
-    q?.volume.gain.setTargetAtTime(ct * st, q.context.currentTime, W.volume),
-    Y());
+  ct = Math.max(0, Math.min(1, e || 0)) ** 2;
+  q?.volume.gain.setTargetAtTime(ct * st, q.context.currentTime, W.volume);
+  Y();
 }
 function kt(e) {
   Qe(
@@ -553,8 +625,12 @@ function X(e, t, n = 0.5) {
   return (
     (ut = () => {
       let e = Ge(s);
-      (e !== void 0 && Date.now() <= u && Dt(e, t, n),
-        (e !== void 0 || Date.now() > u) && (ut = null));
+      if (e !== void 0 && Date.now() <= u) {
+        Dt(e, t, n);
+      }
+      if (e !== void 0 || Date.now() > u) {
+        ut = null;
+      }
     }),
     Qe("now", [o]),
     !0
@@ -563,19 +639,28 @@ function X(e, t, n = 0.5) {
 function At(e) {
   let t = e && { kind: "ambience", patch: e },
     n = t && We(t);
-  (n !== lt && (clearTimeout(gt), (gt = setTimeout(Tt, 5e3, W.across))),
-    (lt = n),
-    Qe("ambience", t === null || J?.key === n ? [] : [t]),
-    Y());
+  if (n !== lt) {
+    clearTimeout(gt);
+    gt = setTimeout(Tt, 5e3, W.across);
+  }
+  lt = n;
+  Qe("ambience", t === null || J?.key === n ? [] : [t]);
+  Y();
 }
 function jt() {
   ut = null;
 }
 function Mt() {
-  ((dt += 1), jt(), G.splice(0).forEach((e) => wt(e, W.cue)));
+  dt += 1;
+  jt();
+  G.splice(0).forEach((e) => wt(e, W.cue));
 }
 function Nt() {
-  ((lt = null), clearTimeout(gt), yt(W.out), it(), K.set(!1));
+  lt = null;
+  clearTimeout(gt);
+  yt(W.out);
+  it();
+  K.set(!1);
 }
 function Pt() {
   xt().then((e) => e && Y());
@@ -614,7 +699,9 @@ var Z = (() => {
       } catch {}
       const before = store.read();
       store.set(next);
-      before.isOn && !next.isOn && Nt();
+      if (before.isOn && !next.isOn) {
+        Nt();
+      }
     },
     subscribe: store.subscribe,
   };
@@ -634,7 +721,8 @@ function Ut(e) {
     Rt.set(t, e),
     Ht(),
     () => {
-      (Rt.delete(t), Ht());
+      Rt.delete(t);
+      Ht();
     }
   );
 }
@@ -645,7 +733,10 @@ function Wt(e, t) {
       return;
     }
     navigator.locks.request("theme-sound-moment", { ifAvailable: !0 }, async (n) => {
-      n !== null && (X(e, t), await _(Lt));
+      if (n !== null) {
+        X(e, t);
+        await _(Lt);
+      }
     });
   }
 }
@@ -658,7 +749,6 @@ export {
   kt as loadCues,
   Ot as setSoundVolume,
   Mt as hushCues,
-  Nt as stopSound,
   Pt as resumeSound,
   tt as retrySound,
   Ft as isSoundBlocked,

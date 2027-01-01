@@ -233,7 +233,7 @@ export const besidePromptShape = (tree: ModUiNode): ModUiNode => ({
 });
 
 /** A tree that is only the engine's slot keeps the stock row, with the mod's props. */
-export const isLoneEngine = (tree: ModUiNode): boolean =>
+const isLoneEngine = (tree: ModUiNode): boolean =>
   typeof tree !== "string" &&
   (tree.type === "engine" ||
     (tree.type === "fragment" &&

@@ -31,7 +31,8 @@ function w(t) {
 }
 var zi = new WeakMap();
 function Bi(e, t) {
-  ((e.style.cssText = t), zi.set(e, { text: t, written: e.getAttribute("style") ?? "" }));
+  e.style.cssText = t;
+  zi.set(e, { text: t, written: e.getAttribute("style") ?? "" });
 }
 function Ui(e) {
   let t;
@@ -124,7 +125,6 @@ function ta(e) {
 var na = new WeakMap();
 export {
   J as windowOf,
-  v as windowOrNull,
   V as resizeObserverOf,
   w as isSoftwareGl,
   uie as engineOf,

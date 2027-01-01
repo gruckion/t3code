@@ -1,3 +1,4 @@
+import { offlineGeneration } from "../../speechTestLayers.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -5,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { HttpClient } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
 import { vi } from "vite-plus/test";
 
 import * as TextGeneration from "../../../textGeneration/TextGeneration.ts";
@@ -52,7 +53,8 @@ it.effect("tables are narrated through the provider sign-in when no API key is s
     }).pipe(
       Effect.provide(
         Layer.merge(
-          Layer.mock(TextGeneration.TextGeneration)({
+          Layer.succeed(TextGeneration.TextGeneration, {
+            ...offlineGeneration,
             generateTranscriptionPostProcessing: generate,
           }),
           NodeServices.layer,

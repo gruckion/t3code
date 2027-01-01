@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/global-date --Date groups and the heatmap are calendar days in the viewer's zone.
+// oxlint-disable effecttsgo/global-date -- Date groups and the heatmap are calendar days in the viewer's zone.
 import { resolveThreadActivityTimestamp } from "./state/threadSort.ts";
 
 /** Weekday index as `Date.getDay()` counts it: 0 is Sunday. */

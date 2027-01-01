@@ -86,9 +86,13 @@ function Le(e) {
     for (let e of me) {
       let r = t[e],
         i = `style.${e}`;
-      Array.isArray(r) && e.endsWith("Message")
-        ? (n[e] = z(r, i, [1, 4]).map((t, n) => Ze(t, `${i}[${n}]`, e)))
-        : r !== void 0 && (n[e] = [Ze(r, i, e)]);
+      if (Array.isArray(r) && e.endsWith("Message")) {
+        n[e] = z(r, i, [1, 4]).map((t, n) => Ze(t, `${i}[${n}]`, e));
+      } else {
+        if (r !== void 0) {
+          n[e] = [Ze(r, i, e)];
+        }
+      }
     }
     if (Object.keys(n).length === 0) throw new I(`style needs at least one of ${me.join(", ")}`);
     return n;
@@ -246,7 +250,8 @@ function Ke(e, t) {
       s.lastIndex = e;
       let c = Number(s.exec(i)?.[1]);
       if (!(Math.abs(c) <= Te)) throw n;
-      (o.push(c), (e = s.lastIndex));
+      o.push(c);
+      e = s.lastIndex;
     }
     if (a === 0 ? o.length > 0 : o.length === 0 || o.length % a !== 0) throw n;
     return e + o.join(" ");
@@ -314,16 +319,26 @@ function Xe(e, t) {
 function Ze(e, t, n) {
   let r = L(e, t, pe[n]),
     i = {};
-  for (let e of ["color", "backgroundColor", "borderColor"])
-    r[e] !== void 0 && (i[e] = B(r[e], `${t}.${e}`));
+  for (let e of ["color", "backgroundColor", "borderColor"]) {
+    if (r[e] !== void 0) {
+      i[e] = B(r[e], `${t}.${e}`);
+    }
+  }
   if (typeof r.lineHeight == "number" && r.lineHeight < 4)
     throw new I(`${t}.lineHeight is points, not a multiple of the font size: 24, not 1.5`);
-  for (let e of ["fontSize", "letterSpacing", "lineHeight", "borderWidth", "rotate"])
-    r[e] !== void 0 && (i[e] = R(r[e], `${t}.${e}`, ve[e], e === "rotate" ? "degrees" : "points"));
+  for (let e of ["fontSize", "letterSpacing", "lineHeight", "borderWidth", "rotate"]) {
+    if (r[e] !== void 0) {
+      i[e] = R(r[e], `${t}.${e}`, ve[e], e === "rotate" ? "degrees" : "points");
+    }
+  }
   if ((i.lineHeight ?? 1 / 0) < (i.fontSize ?? 0))
     throw new I(`${t}.lineHeight is less than its fontSize, so lines would overlap`);
   for (let [e, n] of _e)
-    for (let a of ["padding", n, e]) r[a] !== void 0 && (i[e] = R(r[a], `${t}.${a}`, ye));
+    for (let a of ["padding", n, e]) {
+      if (r[a] !== void 0) {
+        i[e] = R(r[a], `${t}.${a}`, ye);
+      }
+    }
   if (r.fontWeight !== void 0) {
     let e = ge.findIndex((e) => e === r.fontWeight);
     if (e < 0) throw new I(`${t}.fontWeight is one of ${ge.join(", ")}`);
@@ -569,7 +584,11 @@ function rn(e, t) {
   let n = new Map(),
     r = [],
     i = (e, t) => {
-      for (let [r, i] of Object.entries(t)) i !== void 0 && n.set(`--engine-${e}-${r}`, i);
+      for (let [r, i] of Object.entries(t)) {
+        if (i !== void 0) {
+          n.set(`--engine-${e}-${r}`, i);
+        }
+      }
     },
     a = (e, n) => (t.isForOtherMode && !n ? { ...e, color: void 0 } : e),
     [o] = e.Text ?? [],
@@ -601,7 +620,7 @@ function rn(e, t) {
       l = s.some((e) => e.color !== void 0),
       u = e === "tool" ? [N.pad.xs.cssVar, N.pad.sm.cssVar] : [N.pad.md.cssVar, N.pad.lg.cssVar],
       d = 10.5 - (e === "tool" ? 6 : 0);
-    (s.forEach((n, r) => {
+    s.forEach((n, r) => {
       let a = Qt(n, d, t),
         o = (n) => {
           let r = Nt(a, n, _, y[e], p),
@@ -644,27 +663,27 @@ function rn(e, t) {
           i("tool", {
             [e]: q([m(`text-${e}`)], f) ? void 0 : J({ rgba: O }, t),
           });
-    }),
-      r.push(
-        `${e}-${s.length}`,
-        ...(c ? [`${e}-box`] : []),
-        ...(s.some((t, r) => n.has(`--engine-${e}-${r}-ink`)) ? [`${e}-ink`] : []),
-      ));
+    });
+    r.push(
+      `${e}-${s.length}`,
+      ...(c ? [`${e}-box`] : []),
+      ...(s.some((t, r) => n.has(`--engine-${e}-${r}-ink`)) ? [`${e}-ink`] : []),
+    );
   }
-  (i(
+  i(
     "text",
     Xt(
       C(a(o ?? {}, !1), (e) => q([e, p(Ft)], g(b, [_]))),
       t,
     ),
-  ),
-    i(
-      "heading",
-      Xt(
-        C(a(s ?? {}, u.every(X)), (e) => w.every(([t, n]) => q([e, t], n))),
-        t,
-      ),
-    ));
+  );
+  i(
+    "heading",
+    Xt(
+      C(a(s ?? {}, u.every(X)), (e) => w.every(([t, n]) => q([e, t], n))),
+      t,
+    ),
+  );
   let [T] = l;
   if (T?.backgroundColor !== void 0) {
     let e = { ...T, color: T.color ?? Ft },
@@ -673,7 +692,8 @@ function rn(e, t) {
         C(e, (e) => n.has("--engine-user-0-ground") && q([e], [a])),
         t,
       );
-    (i("pinned", { ground: o && J(T.backgroundColor, t), ink: o, family: s }), r.push("pinned"));
+    i("pinned", { ground: o && J(T.backgroundColor, t), ink: o, family: s });
+    r.push("pinned");
   }
   let E = f.flatMap(([, e]) => e),
     D = Math.max(...E.map(tn));
@@ -723,11 +743,22 @@ function dn(e) {
       }
     },
     r = () => {
-      for (let [e, n] of t) e.isConnected || (n(), t.delete(e));
-      for (let r of e.querySelectorAll(ln)) t.has(r) || t.set(r, observeResize(r, n));
+      for (let [e, n] of t) {
+        if (!e.isConnected) {
+          n();
+          t.delete(e);
+        }
+      }
+      for (let r of e.querySelectorAll(ln)) {
+        if (!t.has(r)) {
+          t.set(r, observeResize(r, n));
+        }
+      }
     },
     i = new MutationObserver((e) => {
-      e.some(un) && r();
+      if (e.some(un)) {
+        r();
+      }
     });
   return (
     r(),
@@ -737,10 +768,11 @@ function dn(e) {
       attributeFilter: ["data-engine-styled"],
     }),
     () => {
-      (i.disconnect(),
-        t.forEach((n, e) => {
-          (n(), e.style.removeProperty("rotate"));
-        }));
+      i.disconnect();
+      t.forEach((n, e) => {
+        n();
+        e.style.removeProperty("rotate");
+      });
     }
   );
 }

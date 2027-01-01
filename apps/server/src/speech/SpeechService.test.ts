@@ -187,6 +187,7 @@ it.effect("sends the chosen language in the spelling the loaded model advertises
       { timestamps: "none", language: "fr-FR" },
       true,
       "test.gguf",
+      false,
     );
     expect(
       yield* speech.transcribe(pcm(), {

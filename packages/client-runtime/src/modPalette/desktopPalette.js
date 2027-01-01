@@ -804,7 +804,12 @@ function W(e, t) {
     r = e?.inputs?.[t] ?? {};
   for (let i of Object.keys(n)) {
     let a = d(r, i);
-    a !== void 0 && (_(a) || te(a, `${i} (${t}) in the theme ${y(e?.id)}`), (n[i] = a));
+    if (a !== void 0) {
+      if (!_(a)) {
+        te(a, `${i} (${t}) in the theme ${y(e?.id)}`);
+      }
+      n[i] = a;
+    }
   }
   return n;
 }
@@ -912,12 +917,13 @@ var q = "mod-palette",
   J = "mod-palette-more-contrast",
   Y = !1;
 function _e() {
-  Y ||
-    ((Y = !0),
+  if (!Y) {
+    Y = !0;
     n.warn(
       t.LOCAL_SESSION,
       "color palettes: a mod's theme was refused (not a theme, a version or label that parseTheme does not take, or text under 3:1 on its background), so the person's own colors show",
-    ));
+    );
+  }
 }
 function ve(e) {
   let t = r(e) ? e : {},

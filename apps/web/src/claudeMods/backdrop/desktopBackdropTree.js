@@ -17,7 +17,9 @@ function ti() {
     r = -1 / 0,
     i = (e) => e - r >= 60;
   function a() {
-    (n?.close(), (n = void 0), (r = -1 / 0));
+    n?.close();
+    n = void 0;
+    r = -1 / 0;
   }
   return {
     paint: (o, s, c, l) => {
@@ -27,11 +29,13 @@ function ti() {
       else if (s === null) r = -1 / 0;
       else
         try {
-          ((r = c),
-            e.width !== s.width && ([e.width, e.height] = [s.width, s.height]),
-            t.putImageData(s, 0, 0),
-            (n ??= Nr(u, o)),
-            n.paint(e, o.naturalWidth, o.naturalHeight));
+          r = c;
+          if (e.width !== s.width) {
+            [e.width, e.height] = [s.width, s.height];
+          }
+          t.putImageData(s, 0, 0);
+          n ??= Nr(u, o);
+          n.paint(e, o.naturalWidth, o.naturalHeight);
         } catch {
           a();
         }
@@ -84,17 +88,29 @@ var Ki = new Set(["Box", "Text", "Svg"]),
   ]),
   Yi = /^(?:-[a-z]+-)?(?:animation|transition)(?:-|$)/;
 function Xi(e) {
-  (e.removeProperty("color-scheme"),
-    e.getPropertyValue("color-scheme") !== "" &&
-      e.setProperty("--stand-in-color-scheme", "light dark", "important"));
-  for (let t of Array.from(e)) Yi.test(t.toLowerCase()) && e.removeProperty(t);
+  e.removeProperty("color-scheme");
+  if (e.getPropertyValue("color-scheme") !== "") {
+    e.setProperty("--stand-in-color-scheme", "light dark", "important");
+  }
+  for (let t of Array.from(e)) {
+    if (Yi.test(t.toLowerCase())) {
+      e.removeProperty(t);
+    }
+  }
 }
 function Zi(e) {
   for (let t = e.cssRules.length - 1; t >= 0; t--) {
     let n = e.cssRules[t];
-    n === void 0 || !Ji.has(n.constructor.name)
-      ? e.deleteRule(t)
-      : ("style" in n && Xi(n.style), "cssRules" in n && Zi(n));
+    if (n === void 0 || !Ji.has(n.constructor.name)) {
+      e.deleteRule(t);
+    } else {
+      if ("style" in n) {
+        Xi(n.style);
+      }
+      if ("cssRules" in n) {
+        Zi(n);
+      }
+    }
   }
 }
 function Qi(e) {
@@ -103,14 +119,23 @@ function Qi(e) {
 }
 function $i(e) {
   let t = e.getAttribute("style");
-  t !== null && (Ft(e, t), Xi(e.style), e.style.length === 0 && e.removeAttribute("style"));
+  if (t !== null) {
+    Ft(e, t);
+    Xi(e.style);
+    if (e.style.length === 0) {
+      e.removeAttribute("style");
+    }
+  }
 }
 function ea(e) {
   if (!(e instanceof SVGElement && !qi.has(e.localName.toLowerCase()))) {
     e.remove();
     return;
   }
-  (e.localName === "style" && (e.textContent = Qi(e.textContent ?? "")), $i(e));
+  if (e.localName === "style") {
+    e.textContent = Qi(e.textContent ?? "");
+  }
+  $i(e);
 }
 function ta(e) {
   if (e.length > 131072) return null;
@@ -190,7 +215,6 @@ function Oa(e) {
 export {
   ti as createImageFrost,
   Wi as loneSvgSource,
-  Gi as isKnownMovingSvg,
   ia as stillTree,
   oa as movingTree,
   sa as movingMarkup,

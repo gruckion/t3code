@@ -1,8 +1,8 @@
+import { offlineGeneration, emptySecretResolver } from "./speechTestLayers.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, it } from "@effect/vitest";
 import type { SpeechSynthesisRequest } from "@t3tools/contracts/readAloud";
 import { readAloudSpeech } from "@t3tools/shared/read-aloud";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -95,8 +95,8 @@ describe("read aloud speech text", () => {
             ReadAloudSpeechText.layer.pipe(
               Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest()),
               Layer.provide(cacheIn(directory)),
-              Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
-              Layer.provide(Layer.mock(TextGeneration.TextGeneration)({})),
+              Layer.provide(emptySecretResolver),
+              Layer.provide(Layer.succeed(TextGeneration.TextGeneration, offlineGeneration)),
               Layer.provide(NodeServices.layer),
               Layer.provide(FetchHttpClient.layer),
               Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
@@ -203,7 +203,7 @@ describe("read aloud speech text", () => {
             Layer.provide(NodeServices.layer),
             Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
             Layer.provide(FetchHttpClient.layer),
-            Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+            Layer.provide(emptySecretResolver),
           ),
         ),
         Effect.provideService(FetchHttpClient.Fetch, upstream),

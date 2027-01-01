@@ -2,8 +2,6 @@ import type { ModUiClientModule } from "@t3tools/contracts/modUi";
 
 import { CLIENT_BOOT_SCRIPT } from "./bootScript.ts";
 
-export { CLIENT_BOOT_SCRIPT };
-
 const BOOT_SCRIPT_HASH = "sha256-oBzrAXE6RbGcim/dQH3ia2W71ahLrKmaGQJSKMSJYxw=";
 const cspOf = (scripts: string) =>
   `default-src 'none'; script-src ${scripts}; connect-src 'none'; img-src 'none'; style-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; webrtc 'block'`;

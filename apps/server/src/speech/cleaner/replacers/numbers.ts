@@ -309,7 +309,7 @@ export const numbers = defineReplacer({
   id: "numbers",
   description:
     "Use context to read decimals, versions, times, ratios, dates, money and units aloud",
-  matches: (text) => /\d[.,:\-]\d|\d[  ]?\p{L}|\d\/\p{L}|[$£€]\d/u.test(text),
+  matches: (text) => /\d[.,:-]\d|\d[  ]?\p{L}|\d\/\p{L}|[$£€]\d/u.test(text),
   replace: Effect.fn("numbers.replace")(function* (source: string) {
     const text = speakPlainNumbers(speakMoneyIn(speakReleasesIn(source)));
     const code = codeRanges(text);

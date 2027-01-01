@@ -173,18 +173,20 @@ const make = Effect.gen(function* () {
     if (Option.isNone(settings)) return null;
     const saved = settings.value.readAloudCleaner;
     const env = yield* Config.all({
-      jevApiKey: Config.String("TYPESAFE_API_KEY").pipe(Config.option),
-      llmApiKey: Config.String("READ_ALOUD_LLM_API_KEY").pipe(Config.option),
-      openAiApiKey: Config.String("OPENAI_API_KEY").pipe(Config.option),
+      jevApiKey: Config.Redacted("TYPESAFE_API_KEY").pipe(Config.option),
+      llmApiKey: Config.Redacted("READ_ALOUD_LLM_API_KEY").pipe(Config.option),
+      openAiApiKey: Config.Redacted("OPENAI_API_KEY").pipe(Config.option),
       llmModel: Config.String("READ_ALOUD_LLM_MODEL").pipe(Config.option),
       llmBaseUrl: Config.String("READ_ALOUD_LLM_BASE_URL").pipe(Config.option),
     }).pipe(Effect.orDie);
     const jevApiKey = Option.orElse(setting(yield* secret(saved.jevApiKey)), () =>
-      setting(env.jevApiKey),
+      setting(Option.map(env.jevApiKey, Redacted.value)),
     );
     if (Option.isNone(jevApiKey)) return null;
     const llmApiKey = Option.orElse(setting(yield* secret(saved.narrationApiKey)), () =>
-      Option.orElse(setting(env.llmApiKey), () => setting(env.openAiApiKey)),
+      Option.orElse(setting(Option.map(env.llmApiKey, Redacted.value)), () =>
+        setting(Option.map(env.openAiApiKey, Redacted.value)),
+      ),
     );
     const llmModel = Option.orElse(setting(Option.some(saved.narrationModel)), () =>
       setting(env.llmModel),

@@ -6,7 +6,6 @@ import type {
   SpeechSynthesisRequest,
 } from "@t3tools/contracts/readAloud";
 import { readAloudSpeech } from "@t3tools/shared/read-aloud";
-import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -18,7 +17,7 @@ import { expect, vi } from "vite-plus/test";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as CloudSpeech from "./CloudSpeech.ts";
-import * as LocalSpeechSynthesis from "./LocalSpeechSynthesis.ts";
+import { emptyLocalSpeech, emptySecretResolver } from "./speechTestLayers.ts";
 import * as ReadAloudCache from "./readAloudCache.ts";
 import * as ReadAloudSpeechText from "./readAloudSpeechText.ts";
 import * as SpeechAligner from "./SpeechAligner.ts";
@@ -85,7 +84,7 @@ const withCache = (directory: string) =>
     Layer.provide(NodeServices.layer),
     Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
     Layer.provide(FetchHttpClient.layer),
-    Layer.provide(Layer.mock(SecretResolver.SecretResolver)({})),
+    Layer.provide(emptySecretResolver),
   );
 
 /** Reads a request through a fresh service on `directory`, as after a server restart. */
@@ -134,8 +133,8 @@ const levels = (
     Effect.provide(
       SpeechSynthesisStreams.layer.pipe(
         Layer.provideMerge(withCache(directory)),
-        Layer.provide(Layer.mock(LocalSpeechSynthesis.LocalSpeechSynthesis)({})),
-        Layer.provide(Layer.mock(SpeechAligner.SpeechAligner)({ session: () => Effect.undefined })),
+        Layer.provide(SpeechAligner.layer),
+        Layer.provide(emptyLocalSpeech),
         Layer.provide(SecureRandom.layerWebCrypto),
       ),
     ),

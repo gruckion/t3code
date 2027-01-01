@@ -8,11 +8,8 @@ import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
-import * as IssueService from "../issue/IssueService.ts";
-import * as Orchestrator from "./Orchestrator.ts";
 import * as ThreadIssueService from "./ThreadIssueService.ts";
 import * as ThreadTitleIssueLinkReactor from "./ThreadTitleIssueLinkReactor.ts";
 
@@ -62,45 +59,36 @@ describe("ThreadTitleIssueLinkReactor", () => {
   it.effect("links a title's leading issue key once and skips projects without a tracker", () =>
     Effect.gen(function* () {
       const links = yield* Ref.make<ReadonlyArray<ThreadIssueService.LinkThreadIssueInput>>([]);
-      const reactor = yield* ThreadTitleIssueLinkReactor.ThreadTitleIssueLinkReactor.pipe(
-        Effect.provide(
-          ThreadTitleIssueLinkReactor.layer.pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                Layer.mock(Orchestrator.OrchestratorV2)({}),
-                Layer.mock(IssueService.IssueService)({
-                  projectScope: (projectId) =>
-                    projectId === TRACKED
-                      ? Effect.succeed({
-                          projectId,
-                          tracker: LINEAR,
-                          host: "linear.app",
-                          scope: "ENG",
-                        })
-                      : Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
-                  linkMetadata: (ref) =>
-                    Effect.succeed({
-                      title: `Issue ${ref.key}`,
-                      url: `https://linear.app/t3/issue/${ref.key}`,
-                      displayKey: ref.key,
-                    }),
-                }),
-                Layer.mock(ThreadIssueService.ThreadIssueService)({
-                  link: (input) =>
-                    Ref.update(links, (recorded) => [...recorded, input]).pipe(
-                      Effect.as({ alreadyLinked: false }),
-                    ),
-                }),
-              ),
+      const handle = ThreadTitleIssueLinkReactor.makeHandler(
+        {
+          projectScope: (projectId) =>
+            projectId === TRACKED
+              ? Effect.succeed({
+                  projectId,
+                  tracker: LINEAR,
+                  host: "linear.app",
+                  scope: "ENG",
+                })
+              : Effect.fail(new IssueUnavailableError({ reason: "tracker-unsupported" })),
+          linkMetadata: (ref) =>
+            Effect.succeed({
+              title: `Issue ${ref.key}`,
+              url: `https://linear.app/t3/issue/${ref.key}`,
+              displayKey: ref.key,
+            }),
+        },
+        {
+          link: (input) =>
+            Ref.update(links, (recorded) => [...recorded, input]).pipe(
+              Effect.as({ alreadyLinked: false }),
             ),
-          ),
-        ),
+        },
       );
 
-      yield* reactor.handle(event("thread.created", "a", "ENG-12 Fix login"));
-      yield* reactor.handle(event("thread.metadata-updated", "a", "ENG-12 Fix login flow"));
-      yield* reactor.handle(event("thread.created", "b", "child: ENG-34 Follow up"));
-      yield* reactor.handle(
+      yield* handle(event("thread.created", "a", "ENG-12 Fix login"));
+      yield* handle(event("thread.metadata-updated", "a", "ENG-12 Fix login flow"));
+      yield* handle(event("thread.created", "b", "child: ENG-34 Follow up"));
+      yield* handle(
         event("thread.metadata-updated", "c", "ENG-56 Already linked", {
           issues: [
             {
@@ -118,10 +106,8 @@ describe("ThreadTitleIssueLinkReactor", () => {
           ],
         }),
       );
-      yield* reactor.handle(
-        event("thread.created", "d", "ENG-78 Untracked", { projectId: UNTRACKED }),
-      );
-      yield* reactor.handle(event("thread.created", "e", "Fix ENG-90 later"));
+      yield* handle(event("thread.created", "d", "ENG-78 Untracked", { projectId: UNTRACKED }));
+      yield* handle(event("thread.created", "e", "Fix ENG-90 later"));
 
       const recorded = yield* Ref.get(links);
       assert.deepStrictEqual(

@@ -109,6 +109,7 @@ function openClientFrame(win: Window, module: ModUiClientModule, onGone: () => v
   const holder = doc.createElement("div");
   holder.setAttribute("data-client-frame-host", module.plugin);
   holder.setAttribute("style", HIDDEN);
+  // oxlint-disable-next-line react/iframe-missing-sandbox -- DOM creation takes no React props. Set the sandbox before assigning src or mounting.
   const frame = doc.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.setAttribute("referrerpolicy", "no-referrer");

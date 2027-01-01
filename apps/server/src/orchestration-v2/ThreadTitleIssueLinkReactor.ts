@@ -37,10 +37,10 @@ export class ThreadTitleIssueLinkReactor extends Context.Service<
   }
 >()("t3/orchestration-v2/ThreadTitleIssueLinkReactor") {}
 
-const make = Effect.gen(function* () {
-  const engine = yield* Orchestrator.OrchestratorV2;
-  const issues = yield* IssueService.IssueService;
-  const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+export function makeHandler(
+  issues: Pick<IssueService.IssueService["Service"], "projectScope" | "linkMetadata">,
+  threadIssues: Pick<ThreadIssueService.ThreadIssueService["Service"], "link">,
+) {
   // Metadata events are frequent, so each thread reads the tracker once per title key.
   const handledKeys = new Map<ThreadId, string>();
 
@@ -96,6 +96,15 @@ const make = Effect.gen(function* () {
       yield* linkTitleKey(thread, key);
     },
   );
+
+  return handle;
+}
+
+const make = Effect.gen(function* () {
+  const engine = yield* Orchestrator.OrchestratorV2;
+  const issues = yield* IssueService.IssueService;
+  const threadIssues = yield* ThreadIssueService.ThreadIssueService;
+  const handle = makeHandler(issues, threadIssues);
 
   const start: ThreadTitleIssueLinkReactor["Service"]["start"] = Effect.fn(
     "ThreadTitleIssueLinkReactor.start",

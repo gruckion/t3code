@@ -24,7 +24,7 @@ function a(e) {
   if (o === null || t(o))
     throw (o?.getExtension("WEBGL_lose_context")?.loseContext(), Error("no GPU to read"));
   let s = o.createProgram();
-  ([
+  [
     `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID % 2 * 4 - 1, gl_VertexID / 2 * 4 - 1, 0, 1); }`,
     `#version 300 es
@@ -73,15 +73,17 @@ void main() {
 }`,
   ].forEach((e, t) => {
     let n = o.createShader(t ? o.FRAGMENT_SHADER : o.VERTEX_SHADER);
-    (o.shaderSource(n, e), o.compileShader(n), o.attachShader(s, n));
-  }),
-    o.linkProgram(s),
-    o.useProgram(s));
+    o.shaderSource(n, e);
+    o.compileShader(n);
+    o.attachShader(s, n);
+  });
+  o.linkProgram(s);
+  o.useProgram(s);
   let c = o.createRenderbuffer();
-  (o.bindRenderbuffer(o.RENDERBUFFER, c),
-    o.renderbufferStorage(o.RENDERBUFFER, o.RGBA8, n, r),
-    o.bindFramebuffer(o.FRAMEBUFFER, o.createFramebuffer()),
-    o.framebufferRenderbuffer(o.FRAMEBUFFER, o.COLOR_ATTACHMENT0, o.RENDERBUFFER, c));
+  o.bindRenderbuffer(o.RENDERBUFFER, c);
+  o.renderbufferStorage(o.RENDERBUFFER, o.RGBA8, n, r);
+  o.bindFramebuffer(o.FRAMEBUFFER, o.createFramebuffer());
+  o.framebufferRenderbuffer(o.FRAMEBUFFER, o.COLOR_ATTACHMENT0, o.RENDERBUFFER, c);
   let l = ["size", "reads"].map((e) => o.getUniformLocation(s, e)),
     { TEXTURE_2D: u, PIXEL_PACK_BUFFER: d, RGBA: f, UNSIGNED_BYTE: p } = o,
     m = [],
@@ -89,7 +91,9 @@ void main() {
     [g, _] = [null, ""];
   return (
     a.addEventListener("webglcontextlost", (t) => {
-      (t.preventDefault(), (h.length = 0), e("lost"));
+      t.preventDefault();
+      h.length = 0;
+      e("lost");
     }),
     a.addEventListener("webglcontextrestored", () => e("back")),
     {
@@ -97,40 +101,53 @@ void main() {
         let { width: a, height: s } = e,
           { level: c, reads: v, bytes: y } = t;
         if (_ !== (_ = `${a} ${s}`)) {
-          (o.deleteTexture(g), o.bindTexture(u, (g = o.createTexture())));
+          o.deleteTexture(g);
+          o.bindTexture(u, (g = o.createTexture()));
           let e = (e) => ((e - 1) | (2 ** c - 1)) + 1;
           o.texStorage2D(u, c + 1, o.RGBA8, e(a), e(s));
         }
-        (o.texSubImage2D(u, 0, 0, 0, f, p, e), o.generateMipmap(u));
+        o.texSubImage2D(u, 0, 0, 0, f, p, e);
+        o.generateMipmap(u);
         let b = Math.ceil(y / 4 / n);
-        (o.uniform4f(l[0], a, s, n, 0),
-          o.uniform4fv(l[1], v),
-          o.viewport(0, 0, n, b),
-          o.drawArrays(o.TRIANGLES, 0, 3));
+        o.uniform4f(l[0], a, s, n, 0);
+        o.uniform4fv(l[1], v);
+        o.viewport(0, 0, n, b);
+        o.drawArrays(o.TRIANGLES, 0, 3);
         let x = m.pop(),
           S = x ?? o.createBuffer();
-        (o.bindBuffer(d, S),
-          x || o.bufferData(d, i, o.STREAM_COPY),
-          o.readPixels(0, 0, n, b, f, p, 0));
+        o.bindBuffer(d, S);
+        if (!x) {
+          o.bufferData(d, i, o.STREAM_COPY);
+        }
+        o.readPixels(0, 0, n, b, f, p, 0);
         let C = o.fenceSync(o.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        (o.flush(), C && !o.isContextLost() && h.push([t, C, S, r]));
+        o.flush();
+        if (C && !o.isContextLost()) {
+          h.push([t, C, S, r]);
+        }
       },
       poll: () => {
         for (; h[0] && o.getSyncParameter(h[0][1], o.SYNC_STATUS) === o.SIGNALED;) {
           let [{ id: t, bytes: n }, r, i, a] = h.shift();
-          (o.bindBuffer(d, i),
-            o.getBufferSubData(d, 0, a, 0, n),
-            o.deleteSync(r),
-            _ ? m.push(i) : o.deleteBuffer(i),
-            o.isContextLost() || e(o.getError() === o.NO_ERROR ? { id: t, read: a } : "broken"));
+          o.bindBuffer(d, i);
+          o.getBufferSubData(d, 0, a, 0, n);
+          o.deleteSync(r);
+          if (_) {
+            m.push(i);
+          } else {
+            o.deleteBuffer(i);
+          }
+          if (!o.isContextLost()) {
+            e(o.getError() === o.NO_ERROR ? { id: t, read: a } : "broken");
+          }
         }
         return h.length > 0;
       },
       free: () => {
-        (o.deleteTexture(g),
-          o.clear(o.COLOR_BUFFER_BIT),
-          m.splice(0).forEach((e) => o.deleteBuffer(e)),
-          (_ = ""));
+        o.deleteTexture(g);
+        o.clear(o.COLOR_BUFFER_BIT);
+        m.splice(0).forEach((e) => o.deleteBuffer(e));
+        _ = "";
       },
       end: () => o.getExtension("WEBGL_lose_context")?.loseContext(),
     }
@@ -139,13 +156,17 @@ void main() {
 let o = 0,
   s = !1;
 const c = a((e) => {
-    (o--,
-      (s ||= e === "lost"),
-      typeof e == "object"
-        ? e.id === 0
-          ? self.postMessage(e.read[0] === 255 ? "ready" : "broken")
-          : self.postMessage(e, [e.read.buffer])
-        : self.postMessage(e));
+    o--;
+    s ||= e === "lost";
+    if (typeof e == "object") {
+      if (e.id === 0) {
+        self.postMessage(e.read[0] === 255 ? "ready" : "broken", []);
+      } else {
+        self.postMessage(e, [e.read.buffer]);
+      }
+    } else {
+      self.postMessage(e, []);
+    }
   }),
   l = new MessageChannel(),
   u = [];
@@ -156,7 +177,8 @@ function f() {
   else if (s) e?.[0].close();
   else if (e)
     try {
-      (c.send(...e), o++);
+      c.send(...e);
+      o++;
     } catch (e) {
       throw (u.splice(0).forEach((e) => e?.[0].close()), e);
     } finally {
@@ -169,17 +191,26 @@ function p() {
   return ((o = e ? Math.max(o, 1) : 0), (o < 2 && f()) || e);
 }
 function m() {
-  ((d = !1), (d = p()), d && setTimeout(() => l.port2.postMessage(0), 1));
+  d = !1;
+  d = p();
+  if (d) {
+    setTimeout(() => l.port2.postMessage(0), 1);
+  }
 }
-((l.port1.onmessage = m),
-  (self.onmessage = ({ data: e }) => {
-    (u.push(e), d ? p() : m());
-  }),
-  (self.onmessageerror = () => self.postMessage("broken")));
+l.port1.onmessage = m;
+self.onmessage = ({ data: e }) => {
+  u.push(e);
+  if (d) {
+    p();
+  } else {
+    m();
+  }
+};
+self.onmessageerror = () => self.postMessage("broken", []);
 const h = new Uint8ClampedArray(4).fill(255);
-(c.send(
+c.send(
   new ImageData(h, 1),
   { id: 0, level: 0, reads: [1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0], bytes: 4 },
   new Uint8ClampedArray(4),
-),
-  m());
+);
+m();

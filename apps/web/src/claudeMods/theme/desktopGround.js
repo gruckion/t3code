@@ -17,7 +17,11 @@ function oi(e) {
         t += 1;
     },
     r = () => {
-      (n(), e.charAt(t) === "," && ((t += 1), n()));
+      n();
+      if (e.charAt(t) === ",") {
+        t += 1;
+        n();
+      }
     },
     i = () => {
       ii.lastIndex = t;
@@ -116,7 +120,8 @@ function gi(e) {
       o = li(r.color),
       s = r.at ?? e / (t.length - 1);
     if (o === void 0 || typeof s != "number" || !(s >= i && s <= 1)) return null;
-    ((i = s), a.push(`${o} ${s * 100}%`));
+    i = s;
+    a.push(`${o} ${s * 100}%`);
   }
   let { angle: o } = e;
   if (o !== void 0 && !(typeof o == "number" && Math.abs(o) <= 360)) return null;

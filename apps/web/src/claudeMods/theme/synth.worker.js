@@ -69,7 +69,12 @@ function _(e, t, r, a, o, s, c, l) {
     let t = o * i,
       r = t | 0,
       s = a[r];
-    ((e[n] += c * (s + (a[r + 1] - s) * (t - r))), (c += d), (o += u), o >= 1 && --o);
+    e[n] += c * (s + (a[r + 1] - s) * (t - r));
+    c += d;
+    o += u;
+    if (o >= 1) {
+      --o;
+    }
   }
   return o;
 }
@@ -95,9 +100,14 @@ function y(e, t, r, i) {
       let r = e[n],
         i = h * d + g * (r - p),
         a = p + g * d + _ * (r - p);
-      ((d = 2 * i - d), (p = 2 * a - p), t >= 0 && (e[n] = c * r + l * i + u * a));
+      d = 2 * i - d;
+      p = 2 * a - p;
+      if (t >= 0) {
+        e[n] = c * r + l * i + u * a;
+      }
     }
-    ((d = f(d)), (p = f(p)));
+    d = f(d);
+    p = f(p);
   }
 }
 function b(e, t, n, r) {
@@ -110,12 +120,16 @@ function b(e, t, n, r) {
   for (let t = v(u, r); t < u; t++) {
     let n = o[t < 0 ? t + u : t],
       r = 0;
-    if (e === "brown") ((d[0] = d[0] * c + n), (r = d[0] * l));
-    else if (e === "crackle") {
+    if (e === "brown") {
+      d[0] = d[0] * c + n;
+      r = d[0] * l;
+    } else if (e === "crackle") {
       let e = (Math.abs(n) / s - 1) * 100 + 1;
-      ((d[0] = Math.max(d[0] * 0.96, e > 0 ? 9 * e ** 4 : 0)), (r = d[1] * d[0]), (d[1] = n));
-    } else
-      ((r =
+      d[0] = Math.max(d[0] * 0.96, e > 0 ? 9 * e ** 4 : 0);
+      r = d[1] * d[0];
+      d[1] = n;
+    } else {
+      r =
         ((d[0] = 0.99886 * d[0] + n * 0.0555179) +
           (d[1] = 0.99332 * d[1] + n * 0.0750759) +
           (d[2] = 0.969 * d[2] + n * 0.153852) +
@@ -124,9 +138,12 @@ function b(e, t, n, r) {
           (d[5] = -0.7616 * d[5] - n * 0.016898) +
           d[6] +
           n * 0.5362) *
-        0.33),
-        (d[6] = n * 0.115926));
-    t >= 0 && (o[t] = r);
+        0.33;
+      d[6] = n * 0.115926;
+    }
+    if (t >= 0) {
+      o[t] = r;
+    }
   }
   return o.subarray(i);
 }
@@ -143,15 +160,19 @@ function C(e) {
     for (let n = 0; n < a.length; n += x) {
       let i = Math.min(n + x, a.length);
       for (let e = n; e < i; e++) {
-        Number.isFinite(a[e]) || (a[e] = 0);
+        if (!Number.isFinite(a[e])) {
+          a[e] = 0;
+        }
         let n = a[e];
         o = n + S * (o - n);
         let r = n + 0.6 * (n - o);
-        ((s += r * r), (t = Math.max(t, Math.abs(n))));
+        s += r * r;
+        t = Math.max(t, Math.abs(n));
       }
       o = f(o);
       let c = s - (e[e.length - 10] ?? 0);
-      ((r = Math.max(r, c / (x * 10))), e.push(s));
+      r = Math.max(r, c / (x * 10));
+      e.push(s);
     }
     i = Math.max(i, s / n);
   }
@@ -190,7 +211,8 @@ function O(e, t, r) {
     for (let n = 0; n < r; n++) {
       let r = t + n < 0 ? t + n + i : t + n,
         a = (e[0][r] + e[1][r]) / 2;
-      ((k = a + 0.96 * (k - a)), (S[(o + n + g) & D] = a - k + 1e-15));
+      k = a + 0.96 * (k - a);
+      S[(o + n + g) & D] = a - k + 1e-15;
     }
     k = f(k);
     for (let e = 0; e < h.length; e++) {
@@ -199,7 +221,8 @@ function O(e, t, r) {
       for (let e = o; e < o + r; e++) {
         let r = y[t + ((e - n) & D)],
           i = S[e & D] + T * r;
-        ((y[t + (e & D)] = i), (S[e & D] = r - T * i));
+        y[t + (e & D)] = i;
+        S[e & D] = r - T * i;
       }
     }
     for (let e = 0; e < a; e++) {
@@ -215,7 +238,10 @@ function O(e, t, r) {
         let t = p | 0,
           n = _[d + ((o + e - t) & D)],
           r = _[d + ((o + e - t - 1) & D)];
-        ((m += 0.8 * (n + (r - n) * (p - t) - m)), (i[e] = m * f), (O[e] += i[e]), (p += u));
+        m += 0.8 * (n + (r - n) * (p - t) - m);
+        i[e] = m * f;
+        O[e] += i[e];
+        p += u;
       }
       b[e] = m;
     }
@@ -310,7 +336,8 @@ function W(e, t, n, r, i) {
     [c, l] = [Math.cos(s), Math.sin(s)];
   for (let e = 0; e < t; e++) {
     let t = a[e];
-    ((a[e] = c * t + l * o[e]), (o[e] = c * o[e] + l * t));
+    a[e] = c * t + l * o[e];
+    o[e] = c * o[e] + l * t;
   }
   return [a, o];
 }
@@ -337,11 +364,16 @@ function K(e, t, r, i, a) {
   for (let n = 0; n < l; n++) {
     let i = n / c,
       a = i * i * (3 - 2 * i);
-    (n >= c && ((a = Math.max(0, (x - f) / (1 - f))), (x *= m)),
-      (a *= r.gain),
-      _ > 0 && (a *= G(r, n * _)),
-      (e[0][t + n] += v[n] * a * h),
-      (e[1][t + n] += b[n] * a * g));
+    if (n >= c) {
+      a = Math.max(0, (x - f) / (1 - f));
+      x *= m;
+    }
+    a *= r.gain;
+    if (_ > 0) {
+      a *= G(r, n * _);
+    }
+    e[0][t + n] += v[n] * a * h;
+    e[1][t + n] += b[n] * a * g;
   }
 }
 function q(e, t, n) {
@@ -361,7 +393,8 @@ function J(t, r, i) {
   q(s, r, !1);
   for (let e = 0; e < o / 2; e++) {
     let t = Math.sin((Math.PI * e) / o) ** 2;
-    ((s[0][a + o - 1 - e] *= t), (s[1][a + o - 1 - e] *= t));
+    s[0][a + o - 1 - e] *= t;
+    s[1][a + o - 1 - e] *= t;
   }
   return s;
 }
@@ -383,10 +416,17 @@ function X(e, t, n) {
           [r, e - f(), p],
           [i, e + f(), p],
         ];
-      for (let [e, r, i] of m) i > 0 && _(e, 0, t, s, n(), r, i, i);
+      for (let [e, r, i] of m) {
+        if (i > 0) {
+          _(e, 0, t, s, n(), r, i, i);
+        }
+      }
     }
   }
-  for (let e = 0; e < t; e++) ((r[e] += a[e]), (i[e] += a[e]));
+  for (let e = 0; e < t; e++) {
+    r[e] += a[e];
+    i[e] += a[e];
+  }
   return [r, i];
 }
 function Z(e, t, n) {

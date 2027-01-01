@@ -26,7 +26,7 @@ const frame = Uint8Array.from({ length: 208 }, (_, index) =>
 );
 
 /** A model that speaks each text as two MP3 frames and a tenth of a second of PCM. */
-const worker = vi.hoisted(() => {
+const worker = (() => {
   const spoken: Array<string> = [];
   const model: LocalSynthesisModel = {
     backend: "cpu",
@@ -47,8 +47,7 @@ const worker = vi.hoisted(() => {
     dispose: async () => {},
   };
   return { spoken, load: vi.fn(async () => model) };
-});
-vi.mock("./localSynthesisWorker.ts", () => ({ loadLocalSynthesisModel: worker.load }));
+})();
 
 /** Runs `body` against the service, with an extracted runtime unless `runtime` is false. */
 const withService = <A, E>(
@@ -81,6 +80,7 @@ const withService = <A, E>(
   }).pipe(
     Effect.provide(
       LocalSpeechSynthesis.layer.pipe(
+        Layer.provide(Layer.succeed(LocalSpeechSynthesis.SynthesisModelLoader, worker.load)),
         Layer.provide(
           Layer.succeed(
             SpeechModelStore.SpeechModelStore,

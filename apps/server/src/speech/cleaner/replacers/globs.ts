@@ -17,7 +17,7 @@ const namePart = (stem: string) => {
 };
 
 /** A glob as words, or `undefined` for a shape this does not know, which then stays as typed. */
-export const speakGlob = (glob: string): string | undefined => {
+const speakGlob = (glob: string): string | undefined => {
   const segments = glob.split("/").filter(Boolean);
   const last = segments.at(-1);
   if (last === undefined || /[{}?,]/.test(glob)) return undefined;
@@ -26,8 +26,7 @@ export const speakGlob = (glob: string): string | undefined => {
   const between = segments
     .slice(base.length, -1)
     .filter((segment) => segment !== "**" && !segment.includes("*"));
-  if (segments.slice(base.length, -1).some((s) => s !== "**" && s.includes("*")))
-    return undefined;
+  if (segments.slice(base.length, -1).some((s) => s !== "**" && s.includes("*"))) return undefined;
   const where = [
     ...between.map((folder) => ` in a ${folder} folder`),
     ...(base.length ? [` in ${base.join(" ")}`] : []),
@@ -45,7 +44,10 @@ export const speakGlob = (glob: string): string | undefined => {
   if (!stem.includes("*") || extension.includes("*")) return undefined;
   // The last extension in capitals, "JSONL" split so it is not heard as "JSON": "test dot TS file".
   const parts = extension.split(".");
-  const ending = parts.at(-1)?.toUpperCase().replace(/^JSONL$/, "JSON L");
+  const ending = parts
+    .at(-1)
+    ?.toUpperCase()
+    .replace(/^JSONL$/, "JSON L");
   const kind = extension ? `${[...parts.slice(0, -1), ending].join(" dot ")} file` : "file";
   return `any ${kind}${namePart(stem)}${where}`;
 };

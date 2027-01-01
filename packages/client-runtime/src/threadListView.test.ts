@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/global-date --Fixed local instants keep the day and week boundary assertions deterministic.
+// oxlint-disable effecttsgo/global-date -- Fixed local instants keep the day and week boundary assertions deterministic.
 import { describe, expect, it } from "vite-plus/test";
 import {
   activityDaysByMonth,

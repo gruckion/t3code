@@ -1379,7 +1379,13 @@ export function localSynthesisRuntime(host: {
   return { runtime };
 }
 
+export const SynthesisModelLoader = Context.Reference<typeof loadLocalSynthesisModel>(
+  "t3/speech/SynthesisModelLoader",
+  { defaultValue: () => loadLocalSynthesisModel },
+);
+
 const make = Effect.gen(function* () {
+  const loadModel = yield* SynthesisModelLoader;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const random = yield* SecureRandom.SecureRandom;
@@ -1894,7 +1900,7 @@ const make = Effect.gen(function* () {
     // Uninterruptible, so a stream stopped mid-load still records the process it started.
     const loaded = yield* Effect.tryPromise({
       try: () =>
-        loadLocalSynthesisModel({
+        loadModel({
           libraryPath,
           backend: definition.cpuOnly ? "cpu" : runtime.backend,
           modelPath: paths.modelPath,

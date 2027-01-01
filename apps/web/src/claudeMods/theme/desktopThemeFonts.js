@@ -69,7 +69,11 @@ function lt(e) {
     for (let t = o ? 2 : 1; t > 0; --t) {
       let t = 0,
         r = 128;
-      for (; r >= 128;) ((r = e.getUint8(n)), (t = t * 128 + (r % 128)), (n += 1));
+      for (; r >= 128;) {
+        r = e.getUint8(n);
+        t = t * 128 + (r % 128);
+        n += 1;
+      }
       s = Math.max(s, t);
     }
     t.push({ tag: a, size: s });
@@ -90,7 +94,8 @@ async function ft(e, t, n) {
     let t = (e === 0 ? i : await r(e))?.data;
     if (n() || typeof t != "string" || t.length > 65536) return null;
     let a = k(t);
-    (s.set(a, c), (c += a.length));
+    s.set(a, c);
+    c += a.length;
   }
   return c === a && st(s) === void 0 ? s : null;
 }
