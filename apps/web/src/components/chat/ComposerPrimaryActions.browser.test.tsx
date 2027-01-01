@@ -379,6 +379,7 @@ it("keeps one Live voice button in place from start to cancel to end, beside Sen
     state: LiveVoiceState,
     overrides: Partial<ComponentProps<typeof ComposerPrimaryActions>> = {},
     muted = false,
+    mutedSpeechAt?: number,
   ) => (
     <div className="flex items-center justify-end gap-2" style={{ width: 400 }}>
       <ComposerPrimaryActions {...props} {...overrides} liveVoiceState={state}>
@@ -387,6 +388,7 @@ it("keeps one Live voice button in place from start to cancel to end, beside Sen
             snapshot={{
               state,
               muted,
+              mutedSpeechAt,
               error: null,
               interrupted: new Map(),
               transcript: { committed: "", tentative: "" },
@@ -438,6 +440,14 @@ it("keeps one Live voice button in place from start to cancel to end, beside Sen
   expect(setLiveVoiceMuted).toHaveBeenCalledWith(true);
 
   await screen.rerender(view("listening", { hasSendableContent: true }, true));
+  const mutedIcon = action("Unmute microphone").element().querySelector("svg")!;
+  expect(mutedIcon.getAnimations()).toHaveLength(0);
+  {
+    using _timers = fakeTimers();
+    vi.setSystemTime(1_000);
+    await screen.rerender(view("listening", { hasSendableContent: true }, true, 1_000));
+    expect(mutedIcon.getAnimations()).toHaveLength(1);
+  }
   expectLive("End live voice");
   await action("Submit message").click();
   expect(props.onSubmitMessage).toHaveBeenCalledOnce();

@@ -1,7 +1,11 @@
-import type { LiveVoiceSnapshot, LiveVoiceState } from "@t3tools/client-runtime/live-voice";
+import {
+  micNudge,
+  type LiveVoiceSnapshot,
+  type LiveVoiceState,
+} from "@t3tools/client-runtime/live-voice";
 import { useGT } from "gt-react";
 import { BrainIcon, MicIcon, MicOffIcon, PhoneIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
-import { useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { MessageBrainIcon } from "../Icons";
@@ -159,7 +163,26 @@ export function ComposerVoiceControls(props: {
   setLiveVoiceMuted(muted: boolean): void;
 }) {
   const gt = useGT();
-  const { state, muted } = props.snapshot;
+  const { state, muted, mutedSpeechAt } = props.snapshot;
+  const mutedIcon = useRef<SVGSVGElement>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Play and cancel the DOM animation when the local microphone detects speech.
+  useEffect(() => {
+    if (
+      !mutedSpeechAt ||
+      Date.now() - mutedSpeechAt > micNudge.duration ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const motion = mutedIcon.current?.animate(
+      micNudge.frames.map(({ offset, rotation }) => ({
+        offset,
+        transform: "rotate(" + rotation + ")",
+        easing: "ease-in-out",
+      })),
+      micNudge.duration,
+    );
+    return () => motion?.cancel();
+  }, [mutedSpeechAt]);
   const speaker = props.speakerMuted ? gt`Unmute speaker` : gt`Mute speaker`;
   const microphone = muted ? gt`Unmute microphone` : gt`Mute microphone`;
   const status =
@@ -205,7 +228,7 @@ export function ComposerVoiceControls(props: {
           />
         }
       >
-        {muted ? <MicOffIcon /> : <MicIcon />}
+        {muted ? <MicOffIcon ref={mutedIcon} className="origin-[50%_67%]" /> : <MicIcon />}
       </SharedTooltipTrigger>
     </div>
   );

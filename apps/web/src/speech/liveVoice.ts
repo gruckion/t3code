@@ -13,6 +13,7 @@ import { useSyncExternalStore } from "react";
 import { isElectron } from "../env";
 import { isMacPlatform } from "../lib/utils";
 import { chooseRecordingMicrophone } from "./browserMicrophones";
+import { watchMutedSpeech } from "./mutedSpeech";
 import { readAloudController } from "./readAloud";
 import { requestMicrophone } from "./requestMicrophone";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
@@ -141,7 +142,29 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         },
         options,
       );
+      let stopMutedSpeech: (() => void) | undefined;
+      const listenWhileMuted = (muted: boolean) => {
+        stopMutedSpeech?.();
+        stopMutedSpeech = undefined;
+        const track = stream.getAudioTracks()[0];
+        const { onMutedSpeech } = events;
+        if (!muted || !track || !onMutedSpeech) return;
+        try {
+          stopMutedSpeech = watchMutedSpeech({
+            track,
+            speaker: () =>
+              !player.muted && !player.paused && player.srcObject instanceof MediaStream
+                ? player.srcObject
+                : null,
+            cuePlaying: () => cue?.paused === false,
+            onSpeech: onMutedSpeech,
+          });
+        } catch {
+          // The hint is optional. Mute must work in a browser that cannot open another audio context.
+        }
+      };
       const close = () => {
+        listenWhileMuted(false);
         if (cue) {
           cue.pause();
           URL.revokeObjectURL(cue.src);
@@ -184,6 +207,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
           mute: (muted) => {
             for (const t of stream.getAudioTracks()) t.enabled = !muted;
+            listenWhileMuted(muted);
           },
           silenceOutput: (silent) => {
             outputSilent = silent;

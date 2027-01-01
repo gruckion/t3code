@@ -24,6 +24,7 @@ type Peer = {
 };
 
 export type VoiceEvents = {
+  onMutedSpeech?: () => void;
   connected: () => void;
   disconnected: () => void;
   data: (data: unknown) => void;
@@ -100,13 +101,15 @@ export function createRealtimeSession(input: {
     pending.add(id);
     if (pending.size > 200) pending.delete(pending.values().next().value!);
   };
-  const finish = (id?: string) => {
+  const finish = (id?: string, joined: readonly string[] = []) => {
     const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
-    if (id) pending.delete(id);
-    else pending.clear();
-    if (!id || latest === id) latest = Array.from(pending).at(-1);
+    const done = new Set(id ? [id, ...joined] : pending);
+    for (const group of done) pending.delete(group);
+    if (!id || (latest && done.has(latest))) latest = Array.from(pending).at(-1);
     const delegateActivity = snapshot.delegateActivity?.map((item) =>
-      !item.completedAt && (!id || item.groupId === id) ? { ...item, completedAt } : item,
+      !item.completedAt && (!id || (item.groupId && done.has(item.groupId)))
+        ? { ...item, completedAt }
+        : item,
     );
     if (delegateActivity) transcript.recordActivity(delegateActivity);
     publish({ investigating: pending.size > 0, ...(delegateActivity && { delegateActivity }) });
@@ -161,7 +164,13 @@ export function createRealtimeSession(input: {
       input.level?.(0);
       if (snapshot.investigating || snapshot.delegateActivity?.some((item) => !item.completedAt))
         finish();
-      publish({ state: "off", muted: false, assistantPlaying: false, error });
+      publish({
+        state: "off",
+        muted: false,
+        mutedSpeechAt: undefined,
+        assistantPlaying: false,
+        error,
+      });
       try {
         if (callId && socket?.readyState === 1)
           socket.send(JSON.stringify({ type: "result", callId, ok: ended, ended }));
@@ -240,6 +249,13 @@ export function createRealtimeSession(input: {
       ready();
     },
     disconnected: disconnect,
+    onMutedSpeech() {
+      if (signal.aborted || !connected || !snapshot.muted) return;
+      const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
+      if (snapshot.mutedSpeechAt === undefined || now - snapshot.mutedSpeechAt >= 2500) {
+        publish({ mutedSpeechAt: now });
+      }
+    },
     audio(metrics) {
       if (!signal.aborted && companion && socket?.readyState === 1)
         socket.send(JSON.stringify({ type: "audio", metrics }));
@@ -413,12 +429,28 @@ export function createRealtimeSession(input: {
     )
       return input.onCallbackScheduled?.();
     if (msg.type === "investigating") {
-      if (msg.active !== true) return finish(groupFor(msg.groupId));
+      if (msg.active !== true) {
+        // A request made during a turn can join it. The host reports no turn for that request, so
+        // it ends with this one. If it gets its own turn after all, that turn reopens it below.
+        const own = new Set(handoffs.values());
+        const joined =
+          typeof msg.groupId === "string" ? Array.from(pending).filter((id) => !own.has(id)) : [];
+        return finish(groupFor(msg.groupId), joined);
+      }
       if (typeof msg.groupId === "string") {
         const id = typeof msg.handoffId === "string" ? msg.handoffId : (latest ?? msg.groupId);
         handoffs.set(msg.groupId, id);
         if (handoffs.size > 200) handoffs.delete(handoffs.keys().next().value!);
         begin(id);
+        const delegateActivity = snapshot.delegateActivity?.map((item) => {
+          if (item.groupId !== id || !item.completedAt) return item;
+          const { completedAt: _, ...open } = item;
+          return open;
+        });
+        if (delegateActivity) {
+          transcript.recordActivity(delegateActivity);
+          return publish({ investigating: true, delegateActivity });
+        }
       }
       return publish({ investigating: true });
     }
@@ -540,7 +572,11 @@ export function createRealtimeSession(input: {
     stop: () => stop(),
     setMuted(muted) {
       peer?.mute(muted);
-      publish({ muted, state: snapshot.state === "preparing" ? "preparing" : "listening" });
+      publish({
+        muted,
+        mutedSpeechAt: undefined,
+        state: snapshot.state === "preparing" ? "preparing" : "listening",
+      });
       if (!muted) ready();
     },
     updateThread(next) {

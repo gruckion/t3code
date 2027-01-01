@@ -35,3 +35,4 @@ export {
 } from "./transcript.ts";
 export { createVoiceAudioStats } from "./audioStats.ts";
 export { buildVoiceTimeline, type VoiceTimelineEntry } from "./timeline.ts";
+export { micNudge } from "./micNudge.ts";

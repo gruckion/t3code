@@ -104,6 +104,7 @@ export type LiveVoiceSnapshot = {
   /** What the user is saying now. */
   readonly transcript: SpeechStreamText;
   readonly muted: boolean;
+  readonly mutedSpeechAt?: number | undefined;
   readonly investigating?: boolean;
   /** Remote speech in the output buffer, independent of local microphone activity. */
   readonly assistantPlaying?: boolean;

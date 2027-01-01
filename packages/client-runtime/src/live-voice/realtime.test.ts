@@ -210,6 +210,24 @@ describe("createRealtimeSession", () => {
     expect(live.sent.slice(1)).toMatchObject(expected);
   });
 
+  it("nudges the mic only on muted speech and clears the nudge on unmute", async () => {
+    const live = await start("env:muted-speech");
+    live.events.connected();
+    live.events.data(JSON.stringify({ type: "session.started" }));
+    const nudge = () => live.session.getSnapshot().mutedSpeechAt;
+    live.events.onMutedSpeech?.();
+    expect(nudge()).toBeUndefined();
+    live.session.setMuted(true);
+    expect(nudge()).toBeUndefined();
+    live.events.onMutedSpeech?.();
+    const first = nudge();
+    expect(first).toBeTypeOf("number");
+    live.events.onMutedSpeech?.();
+    expect(nudge()).toBe(first);
+    live.session.setMuted(false);
+    expect(nudge()).toBeUndefined();
+  });
+
   it.each([true, false])(
     "signals listening once after both startup signals (transport first %s)",
     async (transportFirst) => {
@@ -414,6 +432,57 @@ describe("createRealtimeSession", () => {
     live.session.stop();
     vi.advanceTimersByTime(8000);
     expect(live.peer.playThinkingCue).toHaveBeenCalledTimes(2);
+  });
+
+  it("settles a request that joined the running turn when that turn ends, and reopens one that gets its own", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const live = await start("env:joined");
+    const data = (event: object) => live.events.data(JSON.stringify(event));
+    const ask = (id: string) =>
+      data({
+        type: "delegation.created",
+        item: { id, content: [{ type: "input_text", text: id }] },
+      });
+    const turn = (active: boolean, id: string) =>
+      live.receive({
+        type: "investigating",
+        active,
+        groupId: "turn-" + id,
+        ...(active && { handoffId: id }),
+      });
+    const running = () => {
+      const { delegateActivity, investigating } = live.session.getSnapshot();
+      return buildVoiceTimeline([], delegateActivity, investigating).flatMap((row) =>
+        row.kind === "work" && row.running ? [row.id] : [],
+      );
+    };
+    live.events.connected();
+    data({ type: "session.started" });
+    live.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+    ask("task");
+    turn(true, "task");
+    // The provider adds this to the running turn, so the host never reports a turn for it.
+    ask("send it");
+    data({ type: "delegation.context.appended", delegation_item_id: "send it" });
+    vi.advanceTimersByTime(1500);
+    expect(running()).toEqual(["work:task", "work:send it"]);
+    expect(live.peer.playThinkingCue).toHaveBeenCalledOnce();
+    turn(false, "task");
+    expect(running()).toEqual([]);
+    expect(live.session.getSnapshot().investigating).toBe(false);
+    expect(live.peer.stopThinkingCue).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(60_000);
+    expect(live.peer.playThinkingCue).toHaveBeenCalledOnce();
+
+    turn(true, "send it");
+    expect(running()).toEqual(["work:send it"]);
+    vi.advanceTimersByTime(1500);
+    expect(live.peer.playThinkingCue).toHaveBeenCalledTimes(2);
+    turn(false, "send it");
+    expect(running()).toEqual([]);
   });
 
   it("reports only correlated voice receipts to a supporting host", async () => {

@@ -41,6 +41,7 @@ export async function restoreVoiceWork(
 export function voiceWork(history: History | undefined, emit: (event: object) => void) {
   const groups = new Map<string, string>();
   const requests = new Set<string>();
+  const open = new Set<string>();
   const sent = new Map<string, string>();
   const groupFor = (turn: string) => groups.get(turn) ?? turn;
   return {
@@ -48,20 +49,26 @@ export function voiceWork(history: History | undefined, emit: (event: object) =>
       if (handoff) groups.set(turn, handoff);
     },
     finish(turn: string) {
-      const id = groupFor(turn);
-      history?.recordActivity({
-        kind: "request",
-        id,
-        groupId: id,
-        completedAt: DateTime.formatIso(DateTime.nowUnsafe()),
-      });
+      const own = groupFor(turn);
       groups.delete(turn);
-      requests.delete(id);
+      requests.delete(own);
+      open.delete(own);
+      // A request made during a turn can join it and never get a turn, so it ends with this one.
+      // If it gets its own turn after all, that turn's finish saves the later time.
+      const running = new Set(groups.values());
+      const joined = Array.from(open).filter((id) => !running.has(id));
+      const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
+      for (const id of [own, ...joined]) {
+        open.delete(id);
+        history?.recordActivity({ kind: "request", id, groupId: id, completedAt });
+      }
     },
     request(id: string, text: string, afterMessageId: unknown, createdAt: unknown) {
       if (!id || id.length > 160 || !text.trim() || text.length > 6000 || requests.has(id)) return;
       requests.add(id);
       if (requests.size > 200) requests.delete(requests.values().next().value!);
+      open.add(id);
+      if (open.size > 200) open.delete(open.values().next().value!);
       history?.recordActivity({
         kind: "request",
         id,

@@ -16,6 +16,7 @@ import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
 import { createVoiceCuePlayer } from "./livePlayer";
 import { showLiveVoiceCall, syncCallMute } from "./liveVoiceCall";
+import { readMicrophoneEnergy, watchMutedSpeech } from "./mutedSpeech";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
@@ -241,7 +242,26 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       const thinking = createVoiceCuePlayer();
       const releaseHold = Platform.OS === "ios" ? holdAudioSessionForCall() : undefined;
       let route: ReturnType<typeof holdVoiceAudioRoute> | undefined;
+      let cueUntil = 0;
+      let stopMutedSpeech: (() => void) | undefined;
+      const listenWhileMuted = (muted: boolean) => {
+        stopMutedSpeech?.();
+        stopMutedSpeech = undefined;
+        const sender = pc.getSenders().find(({ track }) => track?.kind === "audio");
+        const { onMutedSpeech } = events;
+        if (!muted || !sender || !onMutedSpeech) return;
+        stopMutedSpeech = watchMutedSpeech({
+          measure: async () => readMicrophoneEnergy(await sender.getStats()),
+          ignore: () =>
+            AppState.currentState !== "active" ||
+            Date.now() < cueUntil ||
+            session.getSnapshot().assistantPlaying === true ||
+            session.getSnapshot().state === "speaking",
+          onSpeech: onMutedSpeech,
+        });
+      };
       const close = () => {
+        listenWhileMuted(false);
         route?.release();
         try {
           pc.close();
@@ -282,11 +302,16 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         return {
           offer: offer.sdp,
           playReadyCue: ready.play,
-          playThinkingCue: thinking.play,
+          playThinkingCue(wav) {
+            // The cue lasts 560 ms and can start late.
+            cueUntil = Date.now() + 1000;
+            void thinking.play(wav);
+          },
           stopThinkingCue: thinking.stop,
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
           mute: (muted) => {
             for (const t of stream.getAudioTracks()) t.enabled = !muted;
+            listenWhileMuted(muted);
           },
           silenceOutput: (silent) => {
             outputSilent = silent;

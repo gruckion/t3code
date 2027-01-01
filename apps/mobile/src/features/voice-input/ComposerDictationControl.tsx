@@ -1,3 +1,4 @@
+import { micNudge } from "@t3tools/client-runtime/live-voice";
 import type { VoiceInputErrorCode, VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
@@ -15,6 +16,7 @@ import Animated, {
   Easing,
   ReduceMotion,
   useAnimatedStyle,
+  useReducedMotion,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
@@ -159,7 +161,20 @@ export function ComposerDictationLevelPill(props: {
   );
 }
 
+const micAnimation = {
+  animationName: Object.fromEntries(
+    micNudge.frames.map(({ offset, rotation }) => [
+      offset * 100 + "%",
+      { transform: [{ rotate: rotation }] },
+    ]),
+  ),
+  animationDuration: micNudge.duration,
+  animationTimingFunction: "ease-in-out",
+  transformOrigin: "50% 67%",
+} as const;
+
 export function VoiceActionButton(props: {
+  readonly mutedSpeechAt?: number | undefined;
   readonly size?: "regular" | "large";
   readonly accessibilityLabel: string;
   readonly disabled?: boolean;
@@ -173,6 +188,8 @@ export function VoiceActionButton(props: {
   const gt = useGT();
   const loading = props.loading === true;
   const touchIcon = useRef<AppSymbolName | null>(null);
+  const reduceMotion = useReducedMotion();
+  const nudge = props.mutedSpeechAt && !reduceMotion ? props.mutedSpeechAt : undefined;
   const secondary = props.variant === "secondary";
   const iconSize = Math.round(
     (props.size === "large" ? (secondary ? 20 : 24) : secondary ? 16 : 20) * scale,
@@ -217,12 +234,14 @@ export function VoiceActionButton(props: {
             secondary && "border border-secondary-border bg-secondary",
           )}
         >
-          <SymbolView
-            name={props.icon}
-            size={iconSize}
-            tintColorClassName={secondary ? "accent-secondary-foreground" : "accent-icon"}
-            type="monochrome"
-          />
+          <Animated.View key={nudge} style={nudge ? micAnimation : undefined} pointerEvents="none">
+            <SymbolView
+              name={props.icon}
+              size={iconSize}
+              tintColorClassName={secondary ? "accent-secondary-foreground" : "accent-icon"}
+              type="monochrome"
+            />
+          </Animated.View>
         </View>
       )}
     </Pressable>

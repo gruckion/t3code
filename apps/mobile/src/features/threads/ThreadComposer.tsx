@@ -1328,6 +1328,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       size={usesLargeControls ? "large" : "regular"}
       accessibilityLabel={live.snapshot.muted ? gt`Unmute microphone` : gt`Mute microphone`}
       icon={live.snapshot.muted ? "mic.slash" : "mic"}
+      mutedSpeechAt={live.snapshot.mutedSpeechAt}
       onPress={() => setLiveVoiceMuted(!live.snapshot.muted)}
     />
   ) : (

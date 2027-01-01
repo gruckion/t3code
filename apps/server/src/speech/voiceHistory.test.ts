@@ -305,6 +305,26 @@ it("keeps the newest work within limits without losing a job's first row or any 
   }
 });
 
+it("saves a joined request as ending with the turn it joined, and leaves another turn's request open", () => {
+  const recordActivity = vi.fn();
+  const work = voiceWork({ recordActivity, restoreActivity: () => [] }, vi.fn());
+  const ended = () => {
+    const ids = recordActivity.mock.calls.flatMap(([item]) => (item.completedAt ? [item.id] : []));
+    recordActivity.mockClear();
+    return ids;
+  };
+  work.request("task", "Task", null, undefined);
+  work.start("turn-task", "task");
+  work.request("other", "Other", null, undefined);
+  work.start("turn-other", "other");
+  // The provider adds this to a running turn, so no turn ever starts for it.
+  work.request("joined", "Send it", null, undefined);
+  work.finish("turn-task");
+  expect(ended()).toEqual(["task", "joined"]);
+  work.finish("turn-other");
+  expect(ended()).toEqual(["other"]);
+});
+
 it("joins a reply after hang-up to the saved request, never the next spoken question", async () => {
   const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-"));
   try {
