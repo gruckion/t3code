@@ -27,9 +27,12 @@ export const voiceCallbackTool = {
       id: { type: "string" },
       when: {
         type: "string",
+        description:
+          "For an explicit request to hang up now and call back, use hang_up_and_call_back. It ends this call after scheduling and counts seconds from disconnect (default one). Use after_hangup if the user will hang up themselves. Delay counts from now.",
         enum: [
           "delay",
           "after_hangup",
+          "hang_up_and_call_back",
           "at",
           "done",
           "blocked",
@@ -41,7 +44,7 @@ export const voiceCallbackTool = {
       seconds: {
         type: "integer",
         minimum: 1,
-        description: "For delay, after_hangup or still_running.",
+        description: "For delay, after_hangup, hang_up_and_call_back or still_running.",
       },
       at: { type: "string", description: "ISO 8601 date and time with offset." },
       reason: { type: "string", description: "Short reason for the call." },

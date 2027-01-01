@@ -1441,3 +1441,32 @@ it("allows one research callback when the caller disconnects before the first to
   expect(command.mock.calls.filter(([input]) => input.action === "schedule")).toHaveLength(1);
   expect(sendMessage).not.toHaveBeenCalled();
 });
+
+it.each([1, 3])("arms one %i-second timer before ending the current call", async (seconds) => {
+  const { call, command, hangUps, host } = callbackHost();
+  call("t3_callback", {
+    action: "schedule",
+    when: "hang_up_and_call_back",
+    ...(seconds === 1 ? {} : { seconds }),
+  });
+  expect(hangUps()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(command).toHaveBeenCalledExactlyOnceWith(
+    { action: "schedule", when: "after_hangup", seconds, requestId: "call-10" },
+    "main",
+  );
+  expect(hangUps()).toHaveLength(1);
+  host.close();
+  expect(command).toHaveBeenLastCalledWith({ action: "hangup", id: "owned" });
+});
+
+it("keeps preparing a transfer when the caller asks if it is happening", async () => {
+  const ring = vi.fn(() => true);
+  const { say, result, emit } = transferHost(async () => ring, "iphone");
+  say({ text: "Right, can you transfer this call to the desktop, please?" });
+  say({ id: "next", text: "Are you doing it?" });
+  await Promise.resolve();
+  expect(emit).toHaveBeenCalledOnce();
+  result({ callId: emit.mock.calls[0]![0].callId, ok: true, ended: true });
+  expect(ring).toHaveBeenCalledOnce();
+});
