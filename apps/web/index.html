@@ -108,6 +108,34 @@
               chrome: "oklch(0.245899 0.019144 42.044)",
             },
           },
+          "mine-glass": {
+            light: {
+              background: "#fcfcfc",
+              foreground: "#27272a",
+              accent: "#1b4ed8",
+              chrome: "#fcfcfc",
+            },
+            dark: {
+              background: "#33312e",
+              foreground: "#f1efec",
+              accent: "#68a9ee",
+              chrome: "#33312e",
+            },
+          },
+          "mine-dark": {
+            light: {
+              background: "#fcfcfc",
+              foreground: "#27272a",
+              accent: "#1b4ed8",
+              chrome: "#fcfcfc",
+            },
+            dark: {
+              background: "#191919",
+              foreground: "#efefef",
+              accent: "#68a9ee",
+              chrome: "#191919",
+            },
+          },
           iris: {
             light: {
               background: "oklch(0.976531 0.003855 303.226)",
@@ -138,6 +166,8 @@
           "ocean",
           "ember",
           "iris",
+          "mine-glass",
+          "mine-dark",
           "t3-chat-dark",
           "t3-grove",
           "t3-ocean",
@@ -220,6 +250,19 @@
 
         try {
           const storedTheme = window.localStorage.getItem("t3code:theme");
+          // Seed only the standard dark palette once. A later switch back to T3 must stick.
+          if (window.localStorage.getItem("mine:palette:v1") === null) {
+            if (
+              (storedTheme === null || storedTheme === "system" || storedTheme === "dark") &&
+              window.localStorage.getItem(THEME_HALVES_STORAGE_KEY) === null
+            ) {
+              window.localStorage.setItem(
+                THEME_HALVES_STORAGE_KEY,
+                JSON.stringify({ dark: "mine-glass" }),
+              );
+            }
+            window.localStorage.setItem("mine:palette:v1", "1");
+          }
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const LEGACY_THEME_IDS = {
             "t3-chat-dark": "t3-chat",
@@ -248,7 +291,9 @@
             themeModes !== null;
           const theme = isKnownTheme && storedTheme ? storedTheme : "system";
           const isThemed = isKnownTheme && themeModes !== null;
-          const baseAppearance = customTheme ? customTheme.appearance : "light";
+          const baseAppearance =
+            customTheme?.appearance ??
+            (themeId === "mine-glass" || themeId === "mine-dark" ? "dark" : "light");
           const systemMode = prefersDark ? "dark" : "light";
           const storedAppearanceMode = window.localStorage.getItem(
             THEME_APPEARANCE_MODE_STORAGE_KEY,

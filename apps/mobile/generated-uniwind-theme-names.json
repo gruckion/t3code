@@ -8,5 +8,9 @@
   "ember-light",
   "ember-dark",
   "iris-light",
-  "iris-dark"
+  "iris-dark",
+  "mine-glass-light",
+  "mine-glass-dark",
+  "mine-dark-light",
+  "mine-dark-dark"
 ]

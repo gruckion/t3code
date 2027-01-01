@@ -48,6 +48,7 @@ import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as WslImagePaste from "../../window/WslImagePaste.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as Electron from "electron";
+import { setWindowVibrancy } from "../../window/windowVibrancy.ts";
 import { msg } from "gt-i18n";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
@@ -403,9 +404,18 @@ export const pickProjectFavicon = DesktopIpc.makeIpcMethod({
 
 export const setTheme = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.SET_THEME_CHANNEL,
-  payload: DesktopThemeSchema,
+  payload: Schema.Union([DesktopThemeSchema, Schema.Struct({ vibrancy: Schema.Boolean })]),
   result: Schema.Void,
-  handler: Effect.fn("desktop.ipc.window.setTheme")(function* (theme) {
+  handler: Effect.fn("desktop.ipc.window.setTheme")(function* (theme, event) {
+    if (typeof theme === "object") {
+      if (!event || (yield* DesktopEnvironment.DesktopEnvironment).platform !== "darwin") return;
+      const sender = Electron.webContents.fromId(event.sender.id);
+      const window = sender && Electron.BrowserWindow.fromWebContents(sender);
+      if (window && !window.isDestroyed() && window.webContents === sender) {
+        setWindowVibrancy(window, theme.vibrancy, Electron.nativeTheme.shouldUseDarkColors);
+      }
+      return;
+    }
     const electronTheme = yield* ElectronTheme.ElectronTheme;
     yield* electronTheme.setSource(theme);
   }),
