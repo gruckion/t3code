@@ -54,7 +54,6 @@ interface ComposerPrimaryActionsProps {
   onStartVoice?: (() => void) | undefined;
   onStopVoice?: (() => void) | undefined;
   onShowVoiceTranscript?: (() => void) | undefined;
-  onOpenVoiceDelegate?: (() => void) | undefined;
   /** Footer controls (dictation) that always sit right before the primary button. */
   children?: ReactNode;
   compact: boolean;
@@ -326,7 +325,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   onStartVoice,
   onStopVoice,
   onShowVoiceTranscript,
-  onOpenVoiceDelegate,
   voiceInputActive = false,
   isSendBusy,
   isSendHeld = false,
@@ -431,7 +429,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       state={liveVoiceState}
       thinking={liveVoiceThinking}
       onShowTranscript={onShowVoiceTranscript}
-      onOpenDelegate={onOpenVoiceDelegate}
       {...pointerFocusProps}
       onClick={(event) => {
         // It slides into the place of a Stop or Send that goes away.

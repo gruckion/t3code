@@ -2640,7 +2640,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setVoiceTranscriptKey(voiceThreadKey);
     liveVoice.loadTranscript();
   });
-  const showVoiceWork = useStableCallback(() => voiceCompanionRef.current?.showWork());
   const startConversation =
     !hasMessageToSend &&
     !isEditingQueuedMessage &&
@@ -5790,7 +5789,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     compact={isComposerPrimaryActionsCompact}
                     onStartVoice={startConversation}
                     onShowVoiceTranscript={showVoiceTranscript}
-                    onOpenVoiceDelegate={showVoiceWork}
                     onStopVoice={liveVoice.stopLiveVoice}
                     liveVoiceState={liveSnapshot.state}
                     liveVoiceThinking={liveSnapshot.investigating === true}

@@ -67,11 +67,7 @@ const PlaybackWaveform = memo(function PlaybackWaveform() {
   );
 });
 
-/** Show work opens every block. A block the user taps afterwards keeps their choice. */
-type WorkDisclosure = {
-  readonly expanded: boolean;
-  readonly chosen: Readonly<Record<string, boolean>>;
-};
+type WorkDisclosure = Readonly<Record<string, boolean>>;
 
 // Mounted only while shown, so reopening it starts at the latest line.
 function VoiceTranscript({
@@ -142,7 +138,7 @@ function VoiceTranscript({
         )}
         {timeline.map((entry) => {
           if (entry.kind === "work") {
-            const expanded = work.chosen[entry.id] ?? work.expanded;
+            const expanded = work[entry.id] ?? false;
             return (
               <VoiceWorkBlock
                 key={entry.id}
@@ -153,10 +149,7 @@ function VoiceTranscript({
                 expanded={expanded}
                 onToggle={() => {
                   holdPosition();
-                  onWorkChange({
-                    ...work,
-                    chosen: { ...work.chosen, [entry.id]: !expanded },
-                  });
+                  onWorkChange({ ...work, [entry.id]: !expanded });
                 }}
                 onToggleResult={holdPosition}
               />
@@ -194,37 +187,29 @@ function VoiceTranscript({
 }
 
 export type VoiceCompanionHandle = {
-  readonly toggleTranscript: () => void;
-  readonly showWork: () => void;
+  readonly showTranscript: () => void;
 };
 
 export function VoiceCompanion({
   ref,
   threadKey,
   snapshot,
-  showWorkOnOpen,
   onClose,
 }: {
   ref: Ref<VoiceCompanionHandle>;
   threadKey: string;
   snapshot: LiveVoiceSnapshot;
-  /** Opened by Show work, so its work blocks start expanded. */
-  showWorkOnOpen: boolean;
   onClose: (() => void) | null;
 }) {
   const gt = useGT();
   const [size, setSize] = useState<"small" | "normal" | "large" | number>(
     onClose ? "large" : "normal",
   );
-  const [work, setWork] = useState<WorkDisclosure>({ expanded: showWorkOnOpen, chosen: {} });
+  const [work, setWork] = useState<WorkDisclosure>({});
   useImperativeHandle(
     ref,
     () => ({
-      showWork: () => {
-        setSize((current) => (typeof current === "number" ? current : "large"));
-        setWork({ expanded: true, chosen: {} });
-      },
-      toggleTranscript: () => setSize((current) => (current === "small" ? "large" : "small")),
+      showTranscript: () => setSize("large"),
     }),
     [],
   );

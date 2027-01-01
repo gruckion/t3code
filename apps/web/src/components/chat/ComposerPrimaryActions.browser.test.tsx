@@ -426,8 +426,10 @@ it("keeps one Live voice button in place from start to cancel to end, beside Sen
     expect(live.getBoundingClientRect()).toMatchObject({ x, y });
   }
   await action("End live voice").click({ delay: 700 });
+  await screen.getByRole("menuitem", { name: "Transcript" }).click();
   expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
   await action("End live voice").click({ button: "right" });
+  await screen.getByRole("menuitem", { name: "Transcript" }).click();
   expect(onShowVoiceTranscript).toHaveBeenCalledTimes(2);
   expect(onStopVoice).toHaveBeenCalledOnce();
   await action("Mute speaker").click();
@@ -518,6 +520,7 @@ it("ends the call while thinking, mid animation, without moving the Live voice b
   await end.click();
   expect(onStopVoice).toHaveBeenCalledOnce();
   await end.click({ delay: 700 });
+  await screen.getByRole("menuitem", { name: "Transcript" }).click();
   expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
   expect(onStopVoice).toHaveBeenCalledOnce();
 
@@ -538,10 +541,9 @@ it("ends the call while thinking, mid animation, without moving the Live voice b
   expect(button.getAnimations({ subtree: true })).toEqual([]);
 });
 
-it("opens the delegate conversation from a hold or right click on End, and a tap still ends", async () => {
+it("opens the unified transcript from a hold or right click on End, and a tap still ends", async () => {
   const onStopVoice = vi.fn();
   const onShowVoiceTranscript = vi.fn();
-  const onOpenVoiceDelegate = vi.fn();
   const escape = vi.fn();
   const props = {
     ...setup(),
@@ -550,7 +552,6 @@ it("opens the delegate conversation from a hold or right click on End, and a tap
     onStartVoice: vi.fn(),
     onStopVoice,
     onShowVoiceTranscript,
-    onOpenVoiceDelegate,
   };
   const view = (liveVoiceState: LiveVoiceState) => (
     <div style={{ padding: 200 }}>
@@ -559,15 +560,16 @@ it("opens the delegate conversation from a hold or right click on End, and a tap
   );
   await using screen = await render(view("listening"));
   const end = screen.getByRole("button", { name: "End live voice", exact: true });
-  const item = screen.getByRole("menuitem", { name: "Show work" });
+  const item = screen.getByRole("menuitem", { name: "Transcript" });
 
   await end.click({ delay: 700 });
+  await expect.element(screen.getByRole("menuitem", { name: "Show work" })).not.toBeInTheDocument();
   await item.click();
-  expect(onOpenVoiceDelegate).toHaveBeenCalledOnce();
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
   await expect.element(item).not.toBeInTheDocument();
   await end.click({ button: "right" });
   await item.click();
-  expect(onOpenVoiceDelegate).toHaveBeenCalledTimes(2);
+  expect(onShowVoiceTranscript).toHaveBeenCalledTimes(2);
   await expect.element(item).not.toBeInTheDocument();
   expect(onStopVoice).not.toHaveBeenCalled();
 
@@ -590,7 +592,6 @@ it("opens the delegate conversation from a hold or right click on End, and a tap
   await screen.rerender(view("off"));
   await expect.element(item).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Start live voice" }).click({ delay: 700 });
-  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+  expect(onShowVoiceTranscript).toHaveBeenCalledTimes(3);
   await expect.element(item).not.toBeInTheDocument();
-  expect(onOpenVoiceDelegate).toHaveBeenCalledTimes(2);
 });

@@ -309,10 +309,9 @@ it("folds the agent's work between the spoken turns and keeps the reader's place
   await act(() => say("last", "user", "Please do."));
   await expect.element(screen.getByText("Please do.")).toBeInViewport();
 
-  // Show work opens every block, even from a minimized transcript.
-  await worked.click();
+  // Reopening the transcript preserves the work the user expanded.
   await screen.getByRole("button", { name: "Show less" }).first().click();
-  await act(() => handle.current?.showWork());
+  await act(() => handle.current?.expand());
   await expect.element(worked).toHaveAttribute("aria-expanded", "true");
   await expect.element(screen.getByText("Finding 29")).toBeVisible();
   await expect

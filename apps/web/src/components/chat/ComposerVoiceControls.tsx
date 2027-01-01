@@ -16,7 +16,6 @@ export function LiveVoiceButton({
   state,
   thinking = false,
   onShowTranscript,
-  onOpenDelegate,
   className,
   ...props
 }: Omit<ComponentProps<"button">, "children"> & {
@@ -24,14 +23,12 @@ export function LiveVoiceButton({
   /** The call is looking something up. Only shown while the call is ready. */
   thinking?: boolean;
   onShowTranscript: (() => void) | undefined;
-  /** Offered in a menu on a long press or right click while the call is ready. */
-  onOpenDelegate?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const phase = state === "off" ? "idle" : state === "preparing" ? "connecting" : "ready";
   const button = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const hasMenu = phase === "ready" && onOpenDelegate !== undefined;
+  const hasMenu = phase === "ready" && onShowTranscript !== undefined;
   // A call that ends under its open menu must not reopen it on the next call.
   if (menuOpen && !hasMenu) setMenuOpen(false);
   return (
@@ -144,9 +141,9 @@ export function LiveVoiceButton({
             align="end"
             {...composerFloatingLayerProps}
           >
-            <MenuItem onClick={onOpenDelegate}>
+            <MenuItem onClick={onShowTranscript}>
               <MessageBrainIcon />
-              {gt`Show work`}
+              {gt`Transcript`}
             </MenuItem>
           </MenuPopup>
         </Menu>

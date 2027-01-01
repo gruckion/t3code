@@ -25,8 +25,6 @@ import { VoiceWorkBlock } from "./VoiceWorkBlock";
 export interface VoiceCompanionHandle {
   /** Restores a minimized transcript. */
   expand: () => void;
-  /** Opens every work block, with as much room as the workspace has. */
-  showWork: () => void;
 }
 
 export function VoiceCompanion({
@@ -46,11 +44,7 @@ export function VoiceCompanion({
   const gt = useGT();
   const [size, setSize] = useState<"small" | "normal" | "large" | number>("normal");
   const collapsed = size === "small";
-  // Work blocks start folded, or open after Show work. `toggled` holds the ones that differ.
-  const [work, setWork] = useState<{ open: boolean; toggled: ReadonlySet<string> }>({
-    open: false,
-    toggled: new Set(),
-  });
+  const [work, setWork] = useState<ReadonlySet<string>>(() => new Set());
   const [readingBack, setReadingBack] = useState(false);
   const transcript = useRef<HTMLDivElement>(null);
   const scrollToEnd = () => {
@@ -59,11 +53,6 @@ export function VoiceCompanion({
   };
   useImperativeHandle(ref, () => ({
     expand: () => setSize((current) => (current === "small" ? "normal" : current)),
-    showWork: () => {
-      setSize("large");
-      setWork({ open: true, toggled: new Set() });
-      scrollToEnd();
-    },
   }));
   const panel = useRef<HTMLElement>(null);
   const transcriptId = useId();
@@ -76,7 +65,7 @@ export function VoiceCompanion({
     snapshot.delegateActivity,
     snapshot.investigating === true && snapshot.state !== "off",
   );
-  const isOpen = (id: string) => work.open !== work.toggled.has(id);
+  const isOpen = (id: string) => work.has(id);
   const readingWork = timeline.some((row) => row.kind === "work" && isOpen(row.id));
 
   /** The transcript is pinned to its end, so a row that grows would push its own header away. */
@@ -89,10 +78,10 @@ export function VoiceCompanion({
     body.scrollTop += offset() - before;
   };
   const toggleWork = (id: string) =>
-    setWork(({ open, toggled }) => {
-      const next = new Set(toggled);
+    setWork((previous) => {
+      const next = new Set(previous);
       if (!next.delete(id)) next.add(id);
-      return { open, toggled: next };
+      return next;
     });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep the transcript above the composer controls as the workspace changes size

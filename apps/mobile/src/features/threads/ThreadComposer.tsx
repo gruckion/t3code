@@ -686,8 +686,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   };
   const liveVoiceKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
   const companionRef = useRef<VoiceCompanionHandle>(null);
-  /** The thread whose saved transcript was opened by Show work. */
-  const [workKey, setWorkKey] = useState<string | null>(null);
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
   const showAttachmentStrip =
     isExpanded ||
@@ -965,15 +963,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       onPress={live.toggle}
     />
   ) : null;
-  usePublishThreadVoiceButton(voiceAction, (view) => {
+  usePublishThreadVoiceButton(voiceAction, () => {
     Keyboard.dismiss();
     leaveComposer(() => {
-      if (!live.active && !live.transcriptOpen) {
-        setWorkKey(view === "work" ? liveVoiceKey : null);
-        live.openTranscript();
-      } else if (view === "work") companionRef.current?.showWork();
-      else if (live.active) companionRef.current?.toggleTranscript();
-      else live.closeTranscript();
+      if (live.active || live.transcriptOpen) companionRef.current?.showTranscript();
+      else live.openTranscript();
     });
   });
   const draftEditorRef = expandedSheet.mounted ? sheetEditorRef : inputRef;
@@ -1448,7 +1442,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             key={liveVoiceKey}
             threadKey={liveVoiceKey}
             snapshot={live.snapshot}
-            showWorkOnOpen={live.transcriptOpen && workKey === liveVoiceKey}
             onClose={live.transcriptOpen ? live.closeTranscript : null}
           />
         )}

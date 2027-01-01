@@ -65,7 +65,7 @@ export function ThreadHeader(props: {
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const voiceButton = useThreadVoiceButton();
-  const showVoiceView = useThreadVoiceMenu();
+  const showTranscript = useThreadVoiceMenu();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
@@ -217,13 +217,7 @@ export function ThreadHeader(props: {
           id: "voice-transcript",
           title: gt`Transcript`,
           icon: "text.bubble",
-          onPress: () => showVoiceView("transcript"),
-        },
-        {
-          id: "voice-work",
-          title: gt`Show work`,
-          icon: "brain",
-          onPress: () => showVoiceView("work"),
+          onPress: showTranscript,
         },
       ],
     });

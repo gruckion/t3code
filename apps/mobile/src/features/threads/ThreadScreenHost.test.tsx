@@ -97,7 +97,7 @@ describe("ThreadScreenHost", () => {
       return useThreadVoiceButton();
     }
     function Composer({ label }: { readonly label: string }) {
-      usePublishThreadVoiceButton(<button>{label}</button>, (view) => selected(label, view));
+      usePublishThreadVoiceButton(<button>{label}</button>, () => selected(label));
       return null;
     }
     const header = <Header />;
@@ -114,17 +114,17 @@ describe("ThreadScreenHost", () => {
 
     render("Start");
     const [show] = headerRendered.mock.calls[0]!;
-    show("transcript");
-    expect(selected).toHaveBeenCalledWith("Start", "transcript");
+    show();
+    expect(selected).toHaveBeenCalledWith("Start");
     expect(container.textContent).toBe("Start");
     headerRendered.mockClear();
     render("End");
     expect(container.textContent).toBe("End");
     expect(headerRendered).not.toHaveBeenCalled();
-    show("work");
-    expect(selected).toHaveBeenLastCalledWith("End", "work");
+    show();
+    expect(selected).toHaveBeenLastCalledWith("End");
     render(null);
-    show("work");
+    show();
     expect(selected).toHaveBeenCalledTimes(2);
     expect(container.textContent).toBe("");
   });

@@ -6,12 +6,10 @@ import {
   type ReactElement,
 } from "react";
 
-type VoiceView = "transcript" | "work";
-
 // The native toolbar renders outside the screen tree and retains elements whose
 // props look unchanged. Keep the current composer handlers in a per-screen slot.
 export function createThreadVoiceSlot() {
-  let select: ((view: VoiceView) => void) | undefined;
+  let select: (() => void) | undefined;
   let button: ReactElement | null = null;
   const listeners = new Set<() => void>();
   return {
@@ -23,8 +21,8 @@ export function createThreadVoiceSlot() {
     },
     visible: () => button !== null,
     read: () => button,
-    show: (view: VoiceView) => select?.(view),
-    publish(next: ReactElement | null, onSelect?: (view: VoiceView) => void) {
+    show: () => select?.(),
+    publish(next: ReactElement | null, onSelect?: () => void) {
       select = next ? onSelect : undefined;
       if (button === next) return;
       button = next;
@@ -36,10 +34,7 @@ export function createThreadVoiceSlot() {
 type VoiceSlot = ReturnType<typeof createThreadVoiceSlot>;
 export const ThreadVoiceSlot = createContext<VoiceSlot | null>(null);
 
-export function usePublishThreadVoiceButton(
-  button: ReactElement | null,
-  onSelect: (view: VoiceView) => void,
-) {
+export function usePublishThreadVoiceButton(button: ReactElement | null, onSelect: () => void) {
   const slot = use(ThreadVoiceSlot);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publish committed controls to the native header
   useLayoutEffect(() => {
