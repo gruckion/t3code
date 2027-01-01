@@ -8,6 +8,7 @@ import {
 import { useGT } from "gt-react";
 import { AudioLinesIcon, XIcon } from "lucide-react";
 import {
+  useEffect,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -18,7 +19,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { observeVisibleAnimation } from "~/lib/visibleAnimation";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { liveVoicePlayback } from "~/speech/liveVoice";
+import { followPlayback } from "~/speech/playbackBars";
 import { Button } from "../ui/button";
 import { ScrollToEndButton } from "./TimelineOverlays";
 import { VoiceWorkBlock } from "./VoiceWorkBlock";
@@ -36,12 +39,15 @@ export function VoiceCompanion({
   threadKey,
   snapshot,
   speakerMuted,
+  playback = liveVoicePlayback,
   onDismiss,
 }: {
   ref?: Ref<VoiceCompanionHandle | null>;
   threadKey: string;
   snapshot: LiveVoiceSnapshot;
   speakerMuted: boolean;
+  /** The assistant's audio that the grip follows. */
+  playback?: (threadKey: string) => MediaStream | null;
   /** Closes the saved transcript. Absent during a call. */
   onDismiss: (() => void) | undefined;
 }) {
@@ -136,9 +142,14 @@ export function VoiceCompanion({
     const open = Math.max(MIN_TRANSCRIPT_HEIGHT, next);
     setSize(open >= max ? "large" : open);
   };
-  // Some calls never report audio buffer events, so the transcript also marks speech.
-  const speaking = snapshot.assistantPlaying ?? snapshot.state === "speaking";
-  const animateGrip = speaking && !speakerMuted;
+  const grip = useRef<SVGSVGElement>(null);
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const followVoice = snapshot.state !== "off" && !speakerMuted && !reducedMotion;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the grip with the call's audio, without a React render
+  useEffect(() => {
+    if (!followVoice || !grip.current) return;
+    return followPlayback(grip.current, () => playback(threadKey));
+  }, [followVoice, playback, threadKey]);
   return (
     <aside ref={panel} aria-label={gt`Live voice`} className="relative text-sm text-foreground">
       <div className="grid min-h-7 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center text-xs font-medium text-muted-foreground">
@@ -184,9 +195,8 @@ export function VoiceCompanion({
           <span className="h-0.5 w-3 rounded-full bg-current" />
           <AudioLinesIcon
             aria-hidden
-            ref={animateGrip ? observeVisibleAnimation : undefined}
+            ref={grip}
             className="voice-grip pointer-events-none mx-1 size-4"
-            data-playing={animateGrip || undefined}
           />
           <span className="h-0.5 w-3 rounded-full bg-current" />
         </div>

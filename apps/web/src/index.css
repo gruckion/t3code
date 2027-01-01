@@ -758,21 +758,10 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   animation-play-state: var(--visible-animation-state, paused);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .voice-grip[data-playing] > path {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: voice-connect 620ms ease-in-out infinite;
-    animation-play-state: var(--visible-animation-state, paused);
-  }
-
-  .voice-grip[data-playing] > path:nth-child(even) {
-    animation-delay: 150ms;
-  }
-
-  .voice-grip[data-playing] > path:nth-child(3n) {
-    animation-delay: 250ms;
-  }
+/* Each stroke of the live voice grip grows from its own center. */
+.voice-grip > path {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 @utility visible-animate-spin {

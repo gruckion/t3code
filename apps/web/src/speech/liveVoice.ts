@@ -45,6 +45,15 @@ const notify = () => {
   for (const listener of listeners) listener();
 };
 
+const audiblePlayback = (player: HTMLAudioElement) =>
+  !player.muted && !player.paused && player.srcObject instanceof MediaStream
+    ? player.srcObject
+    : null;
+
+/** The assistant's audio in the thread's call, without cues, or null while the speaker is off. */
+export const liveVoicePlayback = (threadKey: string) =>
+  active?.threadKey === threadKey ? audiblePlayback(active.player) : null;
+
 /** Keeps a live session told about its thread's replies and run state. */
 export function syncLiveVoiceThread(threadKey: string, thread: LiveVoiceThread) {
   latestThreads.set(threadKey, thread);
@@ -152,10 +161,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         try {
           stopMutedSpeech = watchMutedSpeech({
             track,
-            speaker: () =>
-              !player.muted && !player.paused && player.srcObject instanceof MediaStream
-                ? player.srcObject
-                : null,
+            speaker: () => audiblePlayback(player),
             cuePlaying: () => cue?.paused === false,
             onSpeech: onMutedSpeech,
           });

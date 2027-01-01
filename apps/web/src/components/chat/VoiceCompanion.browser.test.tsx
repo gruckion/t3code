@@ -9,7 +9,7 @@ import {
 import { createRef, useState, type Ref, useSyncExternalStore } from "react";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
 import { VoiceCompanion, type VoiceCompanionHandle } from "./VoiceCompanion";
 
 /** A real voice session over a peer that carries no audio and a host that never answers. */
@@ -47,9 +47,13 @@ function Companion({
   session,
   handle,
   speakerMuted = false,
-}: { threadKey: string; handle?: Ref<VoiceCompanionHandle>; speakerMuted?: boolean } & ReturnType<
-  typeof startCall
->) {
+  playback,
+}: {
+  threadKey: string;
+  handle?: Ref<VoiceCompanionHandle>;
+  speakerMuted?: boolean;
+  playback?: () => MediaStream | null;
+} & ReturnType<typeof startCall>) {
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
   const [open, setOpen] = useState(true);
   return (
@@ -61,6 +65,7 @@ function Companion({
           threadKey={threadKey}
           snapshot={snapshot}
           speakerMuted={speakerMuted}
+          {...(playback && { playback })}
           onDismiss={snapshot.state === "off" ? () => setOpen(false) : undefined}
         />
       )}
@@ -218,64 +223,74 @@ it.each(["active", "ended"])("drags an %s call down to its header and back open"
   expect(cardHeight()).toBeLessThanOrEqual(window.innerHeight);
 });
 
-it("animates the resize grip only during audible assistant playback", async () => {
+it("moves each grip stroke with the assistant's own audio and nothing else", async () => {
   const threadKey = "env:voice-companion-playback";
+  await using resources = new AsyncDisposableStack();
   using call = startCall(threadKey);
+  let stream: MediaStream | null = null;
+  const playback = () => stream;
+  using reads = vi.spyOn(AnalyserNode.prototype, "getFloatTimeDomainData");
   const view = (speakerMuted: boolean) => (
-    <Companion threadKey={threadKey} {...call} speakerMuted={speakerMuted} />
-  );
-  await using screen = await render(view(false));
-  const grip = screen.getByRole("separator", { name: "Live voice" }).element();
-  const animations = () => grip.getAnimations({ subtree: true });
-  const waveform = grip.querySelector("svg");
-  expect(waveform).not.toBeNull();
-  const playing = () => animations().some((animation) => animation.playState === "running");
-
-  call.receive({ type: "delegation.created" });
-  await expect.element(screen.getByRole("status")).toHaveTextContent("Thinking…");
-  expect(animations()).toEqual([]);
-  call.receive({ type: "turn.created", turn: { id: "reply", role: "assistant" } });
-  call.receive({ type: "output_audio_buffer.started" });
-  await expect.poll(playing).toBe(true);
-  expect(grip.querySelector("svg")).toBe(waveform);
-  await screen.rerender(view(true));
-  expect(animations()).toEqual([]);
-  await screen.rerender(view(false));
-  await expect.poll(playing).toBe(true);
-  call.receive({ type: "output_audio_buffer.stopped" });
-  await expect.poll(animations).toEqual([]);
-  expect(grip.querySelector("svg")).toBe(waveform);
-});
-
-it("animates the resize grip from the transcript when no playback events arrive", async () => {
-  const threadKey = "env:voice-companion-transcript-only";
-  using call = startCall(threadKey);
-  const view = (speakerMuted: boolean) => (
-    <Companion threadKey={threadKey} {...call} speakerMuted={speakerMuted} />
+    <Companion threadKey={threadKey} {...call} speakerMuted={speakerMuted} playback={playback} />
   );
   await using screen = await render(view(false));
   const separator = screen.getByRole("separator", { name: "Live voice" });
   const grip = separator.element();
-  const animations = () => grip.getAnimations({ subtree: true });
-  // Each word holds the speaking state for under a second, so keep talking while polling.
-  const speak = () => call.receive({ type: "output_transcript.added" });
+  const waveform = grip.querySelector("svg")!;
+  const strokes = Array.from(waveform.querySelectorAll("path"));
+  const heights = () => strokes.map((stroke) => stroke.getBoundingClientRect().height);
+  const rest = heights();
+  const moved = () => heights().map((height, index) => Math.round((height / rest[index]!) * 10));
+  const still = Array.from(strokes, () => 10);
 
+  // A click lets the page run audio.
+  await separator.click();
+  const context = new AudioContext();
+  resources.defer(() => context.close());
+  await context.resume();
+  const output = context.createMediaStreamDestination();
+  const tone = (frequency: number) => {
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    const oscillator = context.createOscillator();
+    oscillator.frequency.value = frequency;
+    oscillator.connect(gain).connect(output);
+    oscillator.start();
+    return gain.gain;
+  };
+  const low = tone(170);
+  const high = tone(3_000);
+  stream = output.stream;
+
+  // The call reports speech, a transcript and work, but its audio is silent.
   call.connected();
   call.receive({ type: "session.started" });
-  expect(animations()).toEqual([]);
+  call.receive({ type: "delegation.created" });
+  call.receive({ type: "turn.created", turn: { id: "reply", role: "assistant" } });
+  call.receive({ type: "output_audio_buffer.started" });
+  await act(() => call.receive({ type: "output_transcript.added" }));
+  const styled = vi.fn();
+  const observer = new MutationObserver(styled);
+  resources.defer(() => observer.disconnect());
+  observer.observe(waveform, { attributes: true, subtree: true });
+  const silentReads = reads.mock.calls.length;
+  await vi.waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(silentReads + 5));
+  expect(styled).not.toHaveBeenCalled();
+  expect(moved()).toEqual(still);
 
-  const seen = new Set<number>();
-  await expect
-    .poll(() => {
-      speak();
-      // The central stroke has the largest range of motion.
-      const bar = animations()[2]?.effect;
-      if (bar instanceof KeyframeEffect && bar.target)
-        seen.add(Math.round(bar.target.getBoundingClientRect().height));
-      return seen.size;
-    })
-    .toBeGreaterThan(2);
-  expect(call.session.getSnapshot().assistantPlaying).toBeFalsy();
+  // A low voice raises a center stroke, and a high one raises the outer stroke instead.
+  low.value = 0.3;
+  await vi.waitFor(() => {
+    expect(moved()[3]).toBeGreaterThan(12);
+    expect(moved()[0]).toBeLessThan(8);
+  });
+  low.value = 0;
+  high.value = 0.3;
+  await vi.waitFor(() => {
+    expect(moved()[3]).toBeLessThan(8);
+    expect(moved()[0]).toBeGreaterThan(12);
+  });
+  expect(waveform.getAnimations({ subtree: true })).toEqual([]);
 
   const height = Number(grip.getAttribute("aria-valuenow"));
   await act(() =>
@@ -284,18 +299,36 @@ it("animates the resize grip from the transcript when no playback events arrive"
   await expect
     .element(separator)
     .toHaveAttribute("aria-valuenow", String(Math.max(48, height + 24)));
+  expect(moved()).not.toEqual(still);
 
-  await act(speak);
   await screen.rerender(view(true));
-  expect(animations()).toEqual([]);
-  await act(speak);
+  expect(moved()).toEqual(still);
   await screen.rerender(view(false));
-  expect(animations()).not.toEqual([]);
-  await act(() => call.receive({ type: "output_audio_buffer.started" }));
-  await act(() => call.receive({ type: "output_audio_buffer.stopped" }));
-  expect(animations()).toEqual([]);
+  await vi.waitFor(() => expect(moved()).not.toEqual(still));
+  high.value = 0;
+  await vi.waitFor(() => expect(strokes.map((stroke) => stroke.style.transform).join("")).toBe(""));
+  high.value = 0.3;
+  await vi.waitFor(() => expect(moved()).not.toEqual(still));
   await act(() => call.session.stop());
-  expect(animations()).toEqual([]);
+  expect(moved()).toEqual(still);
+  expect(grip.querySelector("svg")).toBe(waveform);
+});
+
+it("keeps the grip still under reduced motion", async () => {
+  const matchMedia = window.matchMedia.bind(window);
+  using _motion = vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    // A query that always matches stands in for the system setting.
+    matchMedia(query === "(prefers-reduced-motion: reduce)" ? "all" : query),
+  );
+  using _clock = fakeTimers();
+  const playback = vi.fn(() => new MediaStream());
+  const threadKey = "env:voice-companion-reduced-motion";
+  using call = startCall(threadKey);
+  await using _screen = await render(
+    <Companion threadKey={threadKey} {...call} playback={playback} />,
+  );
+  vi.advanceTimersByTime(1_000);
+  expect(playback).not.toHaveBeenCalled();
 });
 
 it("folds the agent's work between the spoken turns and keeps the reader's place", async () => {
