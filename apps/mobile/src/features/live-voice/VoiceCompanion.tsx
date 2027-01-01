@@ -11,6 +11,7 @@ import {
   memo,
   type ComponentRef,
   type Ref,
+  useEffect,
   useEffectEvent,
   useImperativeHandle,
   useMemo,
@@ -20,7 +21,14 @@ import {
 } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { runOnJS, useReducedMotion } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import {
   COMPOSER_BOTTOM_GUTTER,
   useComposerBottomInset,
@@ -31,6 +39,8 @@ import { ControlPill } from "../../components/ui/ControlPill";
 import { useBarInset } from "../../components/ui/useBarInset";
 import { usePageKeyboardHeight } from "../keyboard/usePageKeyboardHeight";
 import { AppText as Text } from "../../components/ui/AppText";
+import { liveVoicePlaybackLevel } from "./liveVoice";
+import { watchPlaybackLevel } from "./playbackLevel";
 import { VoiceWorkBlock } from "./VoiceWorkBlock";
 
 /** Releasing the handle below this height collapses the transcript. */
@@ -41,28 +51,36 @@ const CARD_CHROME = 54;
 /** The compact composer row 44, the composer's top padding 6, this card's bottom margin 8, a gap 8. */
 const COMPOSER_CHROME = 66;
 
-const PlaybackWaveform = memo(function PlaybackWaveform({ playing }: { playing: boolean }) {
+/** Louder speech stretches the symbol up to this much beyond its resting height. */
+const PLAYBACK_STRETCH = 0.5;
+const PLAYBACK_TIMING = { duration: 120, easing: Easing.out(Easing.quad) };
+
+const PlaybackWaveform = memo(function PlaybackWaveform({
+  threadKey,
+  live,
+}: {
+  threadKey: string;
+  live: boolean;
+}) {
   const reducedMotion = useReducedMotion();
+  const level = useSharedValue(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Samples the native WebRTC playback level while this symbol is on screen.
+  useEffect(() => {
+    if (!live || reducedMotion) return;
+    const stop = watchPlaybackLevel(
+      () => liveVoicePlaybackLevel(threadKey),
+      (next) => level.set(withTiming(next, PLAYBACK_TIMING)),
+    );
+    return () => {
+      stop();
+      level.set(withTiming(0, PLAYBACK_TIMING));
+    };
+  }, [level, live, reducedMotion, threadKey]);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scaleY: 1 + level.get() * PLAYBACK_STRETCH }],
+  }));
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={
-        playing && !reducedMotion
-          ? {
-              animationName: {
-                from: { transform: [{ scaleY: 1 }] },
-                "28%": { transform: [{ scaleY: 0.68 }] },
-                "52%": { transform: [{ scaleY: 1.08 }] },
-                "74%": { transform: [{ scaleY: 0.82 }] },
-                to: { transform: [{ scaleY: 1 }] },
-              },
-              animationTimingFunction: "ease-in-out",
-              animationDuration: 720,
-              animationIterationCount: "infinite",
-            }
-          : undefined
-      }
-    >
+    <Animated.View pointerEvents="none" style={style}>
       <SymbolView name="waveform" size={15} tintColorClassName="accent-foreground-muted" />
     </Animated.View>
   );
@@ -321,7 +339,7 @@ export function VoiceCompanion({
             className="h-11 w-16 flex-row items-center justify-center gap-1"
           >
             <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
-            <PlaybackWaveform playing={!onClose && !!snapshot.assistantPlaying} />
+            <PlaybackWaveform threadKey={threadKey} live={!onClose} />
             <View className="h-0.5 w-3 rounded-full bg-foreground-muted opacity-40" />
           </View>
         </GestureDetector>

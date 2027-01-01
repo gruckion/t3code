@@ -17,6 +17,7 @@ import { File, Paths } from "expo-file-system";
 import { createVoiceCuePlayer } from "./livePlayer";
 import { showLiveVoiceCall, syncCallMute } from "./liveVoiceCall";
 import { readMicrophoneEnergy, watchMutedSpeech } from "./mutedSpeech";
+import { readPlaybackLevel } from "./playbackLevel";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
@@ -55,6 +56,7 @@ type ActiveLiveVoice = {
   readonly threadKey: string;
   readonly session: ReturnType<typeof createRealtimeSession>;
   readonly release: () => void;
+  readonly playbackLevel: () => Promise<number>;
   /** Mute from the app, or from the system call UI. */
   readonly mute: (muted: boolean, system: boolean) => void;
 };
@@ -175,6 +177,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   let leave: (() => void) | undefined;
   let systemCall: ReturnType<typeof showLiveVoiceCall>;
   let callMute: ReturnType<typeof syncCallMute> | undefined;
+  let peer: RTCPeerConnection | undefined;
   const connectMute = (id: string, ready?: Promise<void>) => {
     callMute = syncCallMute({
       native: callAudio,
@@ -238,6 +241,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       }
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       const pc = new RTCPeerConnection({});
+      peer = pc;
       const ready = createVoiceCuePlayer();
       const thinking = createVoiceCuePlayer();
       const releaseHold = Platform.OS === "ios" ? holdAudioSessionForCall() : undefined;
@@ -262,6 +266,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       };
       const close = () => {
         listenWhileMuted(false);
+        peer = undefined;
         route?.release();
         try {
           pc.close();
@@ -365,6 +370,10 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   const entry: ActiveLiveVoice = {
     threadKey: input.threadKey,
     session,
+    async playbackLevel() {
+      const receiver = peer?.getReceivers().find(({ track }) => track?.kind === "audio");
+      return receiver ? readPlaybackLevel(await receiver.getStats()) : 0;
+    },
     mute(muted, system) {
       if (!callMute) session.setMuted(muted);
       else if (system) callMute.fromSystem(muted);
@@ -422,6 +431,12 @@ export function stopLiveVoice() {
 
 export function liveVoiceThreadKey() {
   return active?.threadKey ?? null;
+}
+
+/** How loud the assistant's voice plays now, in [0, 1]. Zero while nobody can see it. */
+export async function liveVoicePlaybackLevel(threadKey: string) {
+  if (active?.threadKey !== threadKey || AppState.currentState !== "active") return 0;
+  return active.playbackLevel();
 }
 
 export function setLiveVoiceMuted(muted: boolean) {
