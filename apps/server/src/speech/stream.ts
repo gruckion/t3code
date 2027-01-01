@@ -8,6 +8,7 @@ import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
 import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
 import { makeVoiceDeliveryLookup } from "./voiceReceipts.ts";
 import { makeVoiceQueueEditor } from "./voiceQueue.ts";
+import { makeVoiceSender } from "./voiceSender.ts";
 import { makeVoiceAnswerer } from "./voiceAnswer.ts";
 import { voiceDelegateModel, voiceInstructions } from "./voiceInstructions.ts";
 import { makeVoiceThread } from "./voiceThread.ts";
@@ -170,6 +171,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
     const projections = yield* ProjectionStoreV2;
     const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
     const orchestrator = yield* OrchestratorV2;
+    const routeScope = yield* Scope.Scope;
     return HttpRouter.add(
       "GET",
       SPEECH_STREAM_PATH,
@@ -224,6 +226,7 @@ export const speechStreamRouteLayer = Layer.unwrap(
                     shell.toolOverrides,
                   )
                 : undefined;
+            let detached: { finished: Promise<void>; stop: () => void } | undefined;
             const mcp = shell
               ? (yield* Effect.acquireRelease(
                   registry.issue({
@@ -231,7 +234,19 @@ export const speechStreamRouteLayer = Layer.unwrap(
                     providerInstanceId: shell.providerInstanceId,
                     browserToolsAvailable: fullAccess,
                   }),
-                  ({ config }) => registry.revokeProviderSession(config.providerSessionId),
+                  ({ config }) => {
+                    const revoke = registry.revokeProviderSession(config.providerSessionId);
+                    if (!detached) return revoke;
+                    // Work that outlives the socket keeps its read access until it ends.
+                    const { finished, stop } = detached;
+                    return Effect.promise(() => finished).pipe(
+                      Effect.interruptible,
+                      Effect.onInterrupt(() => Effect.sync(stop)),
+                      Effect.ensuring(revoke),
+                      Effect.forkIn(routeScope, { startImmediately: true }),
+                      Effect.asVoid,
+                    );
+                  },
                 )).config
               : undefined;
             const sourceRoot =
@@ -284,6 +299,9 @@ export const speechStreamRouteLayer = Layer.unwrap(
               {
                 model: voiceDelegateModel,
                 timedCallback: query.get("timedCallback") === "1",
+                onDetached: (finished, stop) => {
+                  detached = { finished, stop };
+                },
                 ...(shell && supportsControls && query.get("voiceCallbacks") === "1"
                   ? {
                       ...((source === "iphone" || (source === "mac" && local)) && {
@@ -323,6 +341,22 @@ export const speechStreamRouteLayer = Layer.unwrap(
                   ? {
                       editQueue: makeVoiceQueueEditor(orchestrator, threadId),
                       lookupDelivery: makeVoiceDeliveryLookup(projections, threadId),
+                      sendMessage: makeVoiceSender(
+                        orchestrator,
+                        projections,
+                        threadId,
+                        source === "iphone" ? "mobile" : "web",
+                        auth.listSessions().pipe(
+                          Effect.map((sessions) =>
+                            sessions.some(
+                              ({ sessionId, scopes }) =>
+                                sessionId === session.success.sessionId &&
+                                AuthStandardClientScopes.every((scope) => scopes.includes(scope)),
+                            ),
+                          ),
+                          Effect.orElseSucceed(() => false),
+                        ),
+                      ),
                       answerQuestion: makeVoiceAnswerer(
                         orchestrator,
                         projections,

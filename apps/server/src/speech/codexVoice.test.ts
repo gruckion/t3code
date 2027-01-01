@@ -18,6 +18,8 @@ function startHost(
   callbacks?: import("./codexVoice.ts").VoiceCompanion["callbacks"],
   transfer?: import("./codexVoice.ts").VoiceCompanion["transfer"],
   answerQuestion?: import("./codexVoice.ts").VoiceCompanion["answerQuestion"],
+  sendMessage?: import("./codexVoice.ts").VoiceCompanion["sendMessage"],
+  onDetached?: import("./codexVoice.ts").VoiceCompanion["onDetached"],
 ) {
   const stdin = new NodeStream.PassThrough();
   const stdout = new NodeStream.PassThrough();
@@ -50,6 +52,8 @@ function startHost(
       tools: { servers: [], disabledSkills: [], fingerprint: "" },
       editQueue,
       ...(answerQuestion ? { answerQuestion } : {}),
+      ...(sendMessage ? { sendMessage } : {}),
+      ...(onDetached ? { onDetached } : {}),
       ...(voiceThread ? { voiceThread } : {}),
       ...(lookupDelivery
         ? {
@@ -1281,4 +1285,135 @@ it("asks an open question over live audio and binds only the user's subsequent a
     false,
     false,
   ]);
+});
+
+function workingHost(callbacks?: import("./codexVoice.ts").VoiceCompanion["callbacks"]) {
+  vi.useFakeTimers();
+  const sendMessage = vi.fn(async () => "submitted" as const);
+  const onDetached = vi.fn();
+  const session = startHost(
+    true,
+    async () => undefined,
+    undefined,
+    false,
+    callbacks,
+    undefined,
+    undefined,
+    sendMessage,
+    onDetached,
+  );
+  const notify = (method: string, params: object) =>
+    session.stdout.write(
+      JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n",
+    );
+  notify("thread/realtime/itemAdded", { item: { type: "handoff_request", handoff_id: "asked" } });
+  notify("turn/started", { turn: { id: "private-turn" } });
+  const complete = () =>
+    notify("turn/completed", { turn: { id: "private-turn", status: "completed" } });
+  return { ...session, sendMessage, onDetached, notify, complete };
+}
+const handoff = { mode: "auto", message: "This is a test message" };
+
+it("finishes accepted work after hang-up and sends its handoff exactly once from the host", async () => {
+  const { call, complete, emit, host, onDetached, record, sendMessage, stdin, writes } =
+    workingHost();
+  host.close();
+  expect(stdin.writable).toBe(true);
+  emit.mockClear();
+  call("send_to_agent", handoff);
+  call("send_to_agent", handoff);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
+    messageId: expect.any(String),
+    text: handoff.message,
+    mode: "auto",
+  });
+  expect(writes).toContainEqual({
+    id: 10,
+    result: expect.objectContaining({ success: true }),
+  });
+  expect(record).toHaveBeenCalledWith(
+    expect.objectContaining({ tool: "send_to_agent", result: "submitted" }),
+  );
+  expect(emit).not.toHaveBeenCalled();
+  complete();
+  expect(stdin.writable).toBe(false);
+  await onDetached.mock.calls[0]?.[0];
+  expect(onDetached).toHaveBeenCalledOnce();
+});
+
+it("saves a lookup that finishes after hang-up for the next call", () => {
+  const { complete, host, notify, record } = workingHost();
+  host.close();
+  const item = { type: "agentMessage", id: "a", phase: "final_answer", text: "Version 3.14." };
+  notify("item/completed", { turnId: "private-turn", item });
+  complete();
+  expect(record).toHaveBeenCalledWith({
+    type: "investigation",
+    id: "asked",
+    result: "ready",
+    detail: "Version 3.14.",
+  });
+});
+
+it("stops at hang-up when the user cancelled the work", () => {
+  const { host, onDetached, stdin } = workingHost();
+  host.receive(JSON.stringify({ type: "delegation", id: "asked", cancelled: true }));
+  host.close();
+  expect(stdin.writable).toBe(false);
+  expect(onDetached).not.toHaveBeenCalled();
+});
+
+it("never repeats a send the client already had at hang-up", async () => {
+  const { call, host, record, sendMessage, writes } = workingHost();
+  call("send_to_agent", handoff);
+  host.close();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(record).toHaveBeenCalledWith(
+    expect.objectContaining({ tool: "send_to_agent", result: "unconfirmed" }),
+  );
+  call("send_to_agent", handoff, 11);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writes.find(({ id }) => id === 11)).toMatchObject({ result: { success: false } });
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
+it("refuses other turns, other actions and callback research that turns to the main thread", async () => {
+  const command = vi.fn((input: import("./callbackStore.ts").CallbackCommand, runId?: string) => {
+    const pending = { id: "owned", when: "milestone", runId, status: "scheduled" };
+    return input.action === "list" ? { callbacks: [pending] } : pending;
+  });
+  const { call, host, sendMessage, stdout, writes } = workingHost({
+    command,
+    activeRun: async () => "main",
+  });
+  call("t3_callback", { action: "schedule", when: "milestone", reason: "Research" }, 9);
+  await vi.advanceTimersByTimeAsync(0);
+  host.close();
+  call("send_to_agent", handoff, 11);
+  call("t3_callback", { action: "schedule", when: "delay", seconds: 5 }, 12);
+  call("edit_queued_voice_message", { queuedRunId: "run", message: "Other" }, 13);
+  const params = { threadId: "thread", turnId: "late", callId: "late", tool: "send_to_agent" };
+  stdout.write(
+    JSON.stringify({
+      id: 14,
+      method: "item/tool/call",
+      params: { ...params, arguments: handoff },
+    }) + "\n",
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writes.find(({ id }) => id === 11)).toMatchObject({ result: { success: false } });
+  for (const refused of [12, 13, 14])
+    expect(writes.find(({ id }) => id === refused)).toMatchObject({ error: { code: -32601 } });
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
+it("stops unfinished work five minutes after hang-up and records it", () => {
+  const { host, record, stdin } = workingHost();
+  host.close();
+  vi.advanceTimersByTime(299_999);
+  expect(stdin.writable).toBe(true);
+  vi.advanceTimersByTime(1);
+  expect(stdin.writable).toBe(false);
+  expect(record).toHaveBeenCalledWith({ type: "investigation", id: "asked", result: "stopped" });
 });

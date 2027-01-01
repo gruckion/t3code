@@ -20,6 +20,7 @@ import {
   type makeVoiceAnswerer,
 } from "./voiceAnswer.ts";
 import type { makeVoiceQueueEditor } from "./voiceQueue.ts";
+import type { makeVoiceSender } from "./voiceSender.ts";
 import { voiceTransferTarget } from "./voiceTransferTarget.ts";
 import { isVoiceTurn, type voiceHistory, type VoiceTurn } from "./voiceHistory.ts";
 import { createVoiceReader, readTool, readerInstructions } from "./voiceReader.ts";
@@ -117,6 +118,10 @@ export interface VoiceCompanion {
   answerQuestion?: ReturnType<typeof makeVoiceAnswerer>;
   editQueue?: ReturnType<typeof makeVoiceQueueEditor>;
   lookupDelivery?: ReturnType<typeof makeVoiceDeliveryLookup>;
+  /** Used only after hang-up. During a call the client sends, so a message has one sender. */
+  sendMessage?: ReturnType<typeof makeVoiceSender>;
+  /** The call closed, but the private assistant is still finishing work the user asked for. */
+  onDetached?: (finished: Promise<void>, stop: () => void) => void;
   tools?: McpProviderSessionTools;
   mcp?: { endpoint: string; authorizationHeader: string };
   voiceThread?: ReturnType<typeof makeVoiceThread>;
@@ -143,6 +148,9 @@ const endTool = {
     "End only this live voice call, only on the user's explicit request. Wait for client confirmation.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
+
+// Time for the private assistant to finish after hang-up.
+const MAX_DETACHED_MS = 5 * 60_000;
 
 const callbackTool = {
   ...endTool,
@@ -266,6 +274,11 @@ export function openVoiceHost(
     }
   >();
   const handled = new Set<string>();
+  // Running private turns and the spoken request each one answers. Only these outlive the call.
+  const accepted = new Map<string, string>();
+  // Turns that may not send after hang-up: callback research, or a send with an unknown outcome.
+  const sendBlocked = new Set<string>();
+  const finished = Promise.withResolvers<void>();
   const history = companion?.history;
   const work = voiceWork(history, emit);
   let audioWindow = -Infinity;
@@ -378,6 +391,55 @@ export function openVoiceHost(
       result: { success: confirmed, contentItems: [{ type: "inputText", text }] },
     });
   };
+  const finishSend = (callId: string, msg: Parameters<typeof voiceDeliveryResult>[0]) => {
+    const request = pending.get(callId);
+    if (!request) return;
+    pending.delete(callId);
+    const { id, issued } = request;
+    const respond = (success: boolean, text: string) =>
+      write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
+    voiceDeliveryResult(msg, issued?.messageId, companion?.lookupDelivery, (receipt) => {
+      const { delivery } = receipt;
+      if (issued && delivery !== "failed" && history && typeof issued.turnId === "string")
+        work.handedOff(issued.turnId, issued.messageId, issued.original);
+      if (issued && !issued.callback && delivery !== "failed") reader?.follow(issued.messageId);
+      const editable =
+        receipt.delivery === "queued" &&
+        issued &&
+        receipts?.remember(receipt.queuedRunId, issued.messageId, issued.text)
+          ? { queuedRunId: receipt.queuedRunId }
+          : {};
+      history?.record({
+        type: "tool",
+        tool: "send_to_agent",
+        id: callId,
+        result: delivery,
+        detail: JSON.stringify({ messageId: issued?.messageId, delivery, ...editable }),
+      });
+      const text =
+        delivery === "failed"
+          ? "Delivery failed. Tell the user. Do not resend."
+          : delivery === "unconfirmed" || delivery === "submitted"
+            ? "Internal pending receipt. This is neither failure nor proof of delivery. Do not retry or say it was sent, steered, queued or failed. Finish with the final answer 'Got it.' in the user's language. Never finish empty."
+            : issued?.callback
+              ? !issued.keepCallOpen
+                ? "Request accepted. The host is handling hang-up. Stay silent."
+                : "Only the request was accepted. The callback is not confirmed. Say only 'I passed on your request for a callback' in the user's language."
+              : "Request accepted. Do not resend or claim failure. Finish with the final answer 'Got it.' in the user's language. Never finish empty or add a delivery status unless explicitly requested.";
+      const watch =
+        reader && !disconnected && issued && !issued.callback && delivery !== "failed"
+          ? "The host is watching this handoff and will speak the reply itself. Do not poll current_thread or supply the reply."
+          : undefined;
+      respond(delivery !== "failed", JSON.stringify({ delivery, text, watch, ...editable }));
+      if (
+        issued?.callback &&
+        !issued.keepCallOpen &&
+        (delivery === "started" || delivery === "steered" || delivery === "queued")
+      ) {
+        requestHangup(NodeCrypto.randomUUID());
+      }
+    });
+  };
   const handleTransfer = async (turn: VoiceTurn) => {
     if (!transfer || !answered || closed || turn.role !== "user" || !turn.id) return;
     const time = turn.createdAt ? Date.parse(turn.createdAt) : latestTurnTime;
@@ -459,12 +521,32 @@ export function openVoiceHost(
   child.once("close", () => {
     NodeFS.rmSync(cwd, { recursive: true, force: true });
     if (disconnected) dispose();
-    else fail("Codex voice disconnected.");
+    else {
+      stopAccepted();
+      fail("Codex voice disconnected.");
+    }
   });
   const lines = NodeReadline.createInterface({ input: child.stdout });
+  function stopAccepted() {
+    for (const turn of accepted.keys()) {
+      findings?.finish(turn, "stopped");
+      work.finish(turn);
+    }
+    accepted.clear();
+  }
+  function hasPendingWork() {
+    if (accepted.size) return true;
+    try {
+      return callbacks?.hasPendingResearch() ?? false;
+    } catch {
+      history?.record({ type: "tool", tool: voiceCallbackTool.name, result: "lookup_failed" });
+      return false;
+    }
+  }
   function dispose() {
     if (closed) return;
     preparation?.close();
+    stopAccepted();
     closed = true;
     clearTimeout(deadline);
     lines.close();
@@ -475,6 +557,7 @@ export function openVoiceHost(
     } catch {
       history?.record({ type: "tool", tool: voiceCallbackTool.name, result: "cleanup_failed" });
     }
+    finished.resolve();
   }
   lines.on("line", (line) => {
     if (closed) return;
@@ -500,15 +583,21 @@ export function openVoiceHost(
         });
       }
       if (disconnected) {
-        // The peer is gone. Only the private turn's outstanding callback can still be delivered.
-        if (!method || id == null) return;
-        if (
-          method !== "item/tool/call" ||
-          params?.tool !== voiceCallbackTool.name ||
-          params.arguments?.action !== "trigger"
-        ) {
-          write({ id, error: { code: -32601, message: "Voice call ended" } });
-          return;
+        // The peer is gone. Finish only what the user asked for before hanging up.
+        if (!method) return;
+        const turn = params?.threadId === threadId && (params.turnId ?? params.turn?.id);
+        if (id == null) {
+          if (!accepted.has(turn)) return;
+        } else {
+          const allowed =
+            params?.tool === voiceCallbackTool.name
+              ? params.arguments?.action === "trigger"
+              : accepted.has(turn) &&
+                ["current_thread", voiceSourceTool.name, "send_to_agent"].includes(params?.tool);
+          if (method !== "item/tool/call" || !allowed) {
+            write({ id, error: { code: -32601, message: "Voice call ended" } });
+            return;
+          }
         }
       }
       if (method && id != null) {
@@ -687,6 +776,7 @@ export function openVoiceHost(
               write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
             };
             const { keepCallOpen: stay, ...command } = params.arguments ?? {};
+            if (command.when === "milestone") sendBlocked.add(params.turnId);
             void callbacks.run(command, params.callId, params.turnId).then(
               (result) => {
                 if (closed) return;
@@ -700,7 +790,7 @@ export function openVoiceHost(
                 if (result.event?.action === "schedule" && command.when === "milestone" && !stay) {
                   requestHangup(NodeCrypto.randomUUID());
                 }
-                if (disconnected && !callbacks.hasPendingResearch()) dispose();
+                if (disconnected && !hasPendingWork()) dispose();
               },
               () =>
                 finish(
@@ -776,6 +866,19 @@ export function openVoiceHost(
             id: params.callId,
             result: "started",
           });
+          if (disconnected) {
+            const send = sendBlocked.has(params.turnId) ? undefined : companion?.sendMessage;
+            const sending =
+              send && issued
+                ? send({ messageId: issued.messageId, text: issued.text, mode })
+                : Promise.resolve("failed" as const);
+            void sending
+              .catch(() => "unconfirmed" as const)
+              .then((delivery) =>
+                finishSend(params.callId, { ok: delivery === "submitted", delivery }),
+              );
+            return;
+          }
           emit({
             type: "tool",
             callId: params.callId,
@@ -914,6 +1017,7 @@ export function openVoiceHost(
         if (method === "turn/started" && typeof params.turn?.id === "string") {
           preparation?.bind(params.turn.id);
           work.start(params.turn.id, handoffId);
+          if (handoffId) accepted.set(params.turn.id, handoffId);
         }
         if (method === "turn/completed" && typeof params.turn?.id === "string") {
           preparation?.finish(params.turn.id);
@@ -985,6 +1089,10 @@ export function openVoiceHost(
           if (method === "item/started") companion?.onInspection?.("started");
           if (method === "item/completed" && params.item.status === "completed")
             companion?.onInspection?.("completed");
+        }
+        if (method === "turn/completed") {
+          accepted.delete(params.turn?.id);
+          if (disconnected && !hasPendingWork()) dispose();
         }
         if (method === "thread/realtime/sdp" && !answered) {
           answered = true;
@@ -1060,7 +1168,10 @@ export function openVoiceHost(
         typeof msg.id === "string" &&
         typeof msg.cancelled === "boolean"
       ) {
-        if (msg.cancelled) preparation?.discard();
+        if (msg.cancelled) {
+          preparation?.discard();
+          for (const [turn, request] of accepted) if (request === msg.id) accepted.delete(turn);
+        }
         findings?.receipt(msg.id, msg.cancelled);
         return;
       }
@@ -1098,62 +1209,25 @@ export function openVoiceHost(
       }
       if (msg.type === "result" && handled.has(msg.callId) && !pending.has(msg.callId)) return;
       if (msg.type === "result" && pending.has(msg.callId) && typeof msg.text === "string") {
-        const { id, tool, issued } = pending.get(msg.callId)!;
-        pending.delete(msg.callId);
-        const respond = (success: boolean, text: string) =>
-          write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
+        const { id, tool } = pending.get(msg.callId)!;
         if (tool === "send_to_agent") {
-          voiceDeliveryResult(msg, issued?.messageId, companion?.lookupDelivery, (receipt) => {
-            const { delivery } = receipt;
-            if (issued && delivery !== "failed" && history && typeof issued.turnId === "string")
-              work.handedOff(issued.turnId, issued.messageId, issued.original);
-            if (issued && !issued.callback && delivery !== "failed")
-              reader?.follow(issued.messageId);
-            const editable =
-              receipt.delivery === "queued" &&
-              issued &&
-              receipts?.remember(receipt.queuedRunId, issued.messageId, issued.text)
-                ? { queuedRunId: receipt.queuedRunId }
-                : {};
-            history?.record({
-              type: "tool",
-              tool,
-              id: msg.callId,
-              result: delivery,
-              detail: JSON.stringify({ messageId: issued?.messageId, delivery, ...editable }),
-            });
-            const text =
-              delivery === "failed"
-                ? "Delivery failed. Tell the user. Do not resend."
-                : delivery === "unconfirmed" || delivery === "submitted"
-                  ? "Internal pending receipt. This is neither failure nor proof of delivery. Do not retry or say it was sent, steered, queued or failed. Finish with the final answer 'Got it.' in the user's language. Never finish empty."
-                  : issued?.callback
-                    ? !issued.keepCallOpen
-                      ? "Request accepted. The host is handling hang-up. Stay silent."
-                      : "Only the request was accepted. The callback is not confirmed. Say only 'I passed on your request for a callback' in the user's language."
-                    : "Request accepted. Do not resend or claim failure. Finish with the final answer 'Got it.' in the user's language. Never finish empty or add a delivery status unless explicitly requested.";
-            const watch =
-              reader && issued && !issued.callback && delivery !== "failed"
-                ? "The host is watching this handoff and will speak the reply itself. Do not poll current_thread or supply the reply."
-                : undefined;
-            respond(delivery !== "failed", JSON.stringify({ delivery, text, watch, ...editable }));
-            if (
-              issued?.callback &&
-              !issued.keepCallOpen &&
-              (delivery === "started" || delivery === "steered" || delivery === "queued")
-            ) {
-              requestHangup(NodeCrypto.randomUUID());
-            }
-          });
+          finishSend(msg.callId, msg);
           return;
         }
+        pending.delete(msg.callId);
         history?.record({
           type: "tool",
           tool,
           id: msg.callId,
           result: msg.ok === true ? "success" : "failed",
         });
-        respond(msg.ok === true, msg.text.slice(0, 8000));
+        write({
+          id,
+          result: {
+            success: msg.ok === true,
+            contentItems: [{ type: "inputText", text: msg.text.slice(0, 8000) }],
+          },
+        });
         return;
       }
       fail("Invalid voice session message.");
@@ -1173,16 +1247,20 @@ export function openVoiceHost(
       preparation?.close();
       findings?.close();
       reader?.close();
-      for (const callId of pending.keys()) finishControl(callId, false);
+      for (const [callId, { tool, issued }] of pending) {
+        if (tool !== "send_to_agent") finishControl(callId, false);
+        else {
+          // The client may still deliver this message. Look for it, but never send it again.
+          if (issued) sendBlocked.add(issued.turnId);
+          finishSend(callId, {});
+        }
+      }
       if (threadId) request(6, "thread/realtime/stop", { threadId });
       history?.record({ type: "session", result: "closed" });
-      try {
-        if (callbacks?.hasPendingResearch()) {
-          deadline = setTimeout(dispose, 5 * 60_000);
-          return;
-        }
-      } catch {
-        history?.record({ type: "tool", tool: voiceCallbackTool.name, result: "lookup_failed" });
+      if (hasPendingWork()) {
+        deadline = setTimeout(dispose, MAX_DETACHED_MS);
+        companion?.onDetached?.(finished.promise, dispose);
+        return;
       }
       dispose();
     },
