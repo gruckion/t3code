@@ -30,7 +30,12 @@ import { setThreadComposerError } from "../../state/thread-composer-error";
 import { runSpeech } from "../voice-input/voiceDestination";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
-import { installCallbackReceiver, startLiveVoice } from "./liveVoice";
+import {
+  installCallbackReceiver,
+  startLiveVoice,
+  startSiriCall,
+  type LiveVoiceStartInput,
+} from "./liveVoice";
 import { liveVoiceThread } from "./LiveVoiceThreadSync";
 import { liveMessageSender } from "./sendLiveMessage";
 import type { CallbackAnswer, CallbackRequest } from "./serverCallback";
@@ -99,8 +104,8 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
   let deviceId: string | undefined;
   let background: PreparedConnection | null = null;
   const current = () => appAtomRegistry.get(connection) ?? background;
-  async function restorePush() {
-    if (appAtomRegistry.get(connection)) return;
+  async function restore(unneeded: () => boolean) {
+    if (unneeded()) return null;
     const paired = await Effect.runPromise(
       Effect.gen(function* () {
         const prepared = yield* readCallbackConnection();
@@ -109,18 +114,40 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
         return id ? { prepared, id } : null;
       }).pipe(Effect.provide(MobileSecureStorage.layer)),
     );
-    if (!paired || appAtomRegistry.get(connection) || AppState.currentState === "active") return;
+    if (!paired || unneeded()) return null;
     const prepared = await runPush(
       RemoteEnvironmentAuthorization.prepareCallbackConnection(paired.prepared),
     );
-    if (appAtomRegistry.get(connection) || AppState.currentState === "active") return;
+    if (unneeded()) return null;
     deviceId = paired.id;
-    background = prepared;
+    return prepared;
+  }
+  async function restorePush() {
+    const prepared = await restore(
+      () => appAtomRegistry.get(connection) !== null || AppState.currentState === "active",
+    );
+    if (prepared) background = prepared;
+  }
+  // Siri can start the app cold in front, where the normal connection is not ready yet. Keep this
+  // connection out of `background`, which is cleared as soon as the app becomes active.
+  async function resume() {
+    const restored = await restore(() => appAtomRegistry.get(connection) !== null);
+    const prepared = appAtomRegistry.get(connection) ?? restored;
+    if (!prepared) throw new Error("Disconnected");
+    return prepared;
   }
   // A push can launch the app behind the lock screen without mounting any thread.
   function answer(threadId: string, call?: CallbackAnswer): boolean {
     const prepared = current();
     if (!prepared) return false;
+    start(threadId, prepared, { callback: true, ...(call && { serverCall: call }) });
+    return true;
+  }
+  function start(
+    threadId: string,
+    prepared: PreparedConnection,
+    call: Pick<LiveVoiceStartInput, "callback" | "serverCall" | "systemCall">,
+  ) {
     const thread = { environmentId, threadId: ThreadId.make(threadId) };
     const threadKey = scopedThreadKey(thread);
     const detail = environmentThreadDetails.threadAtom(thread);
@@ -128,10 +155,9 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
     void startLiveVoice({
       environmentId,
       threadKey,
-      callback: true,
-      ...(call && { serverCall: call }),
+      ...call,
       prepared,
-      ...(prepared === background && {
+      ...(prepared !== appAtomRegistry.get(connection) && {
         callbackStreamUrl: () => runPush(getEnvironmentSpeechStreamUrl(prepared)),
       }),
       answer: () => answer(threadId),
@@ -150,13 +176,13 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
       resolve: mSource,
       onError: (message) => setThreadComposerError(threadKey, message),
     });
-    return true;
   }
-  async function post(request: Request) {
+  async function post(request: Request, host?: PreparedConnection) {
     deviceId ??= await loadOrCreateAgentAwarenessDeviceId();
-    const prepared = current();
+    const prepared = host ?? current();
     if (!prepared) throw new Error("Disconnected");
-    return send(prepared, deviceId, request, prepared === background ? runPush : runSpeech);
+    const live = prepared === appAtomRegistry.get(connection);
+    return send(prepared, deviceId, request, live ? runSpeech : runPush);
   }
   const receiver = installCallbackReceiver(environmentId, {
     answer: (call) => answer(call.context.threadId, call),
@@ -177,9 +203,24 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
     void receiver.poll();
   };
   const unsubscribe = appAtomRegistry.subscribe(connection, wake, { immediate: true });
-  const stopSiriCalls = receiveSiriCalls(callAudio, async (threadId) => {
-    await restorePush();
-    return (await post({ action: "request", threadId })).ok;
+  const stopSiriCalls = receiveSiriCalls(callAudio, async (threadId, id, direct) => {
+    const ringBack = async (host: PreparedConnection) =>
+      (await post({ action: "request", threadId }, host)).ok;
+    // An older native build can only ask the server to ring this phone.
+    if (!direct) return ringBack(await resume());
+    return startSiriCall({
+      id,
+      resume: () =>
+        resume().catch((error: unknown) => {
+          setThreadComposerError(
+            scopedThreadKey({ environmentId, threadId: ThreadId.make(threadId) }),
+            mSource(msg("Environment disconnected")),
+          );
+          throw error;
+        }),
+      adopt: (prepared, systemCall) => start(threadId, prepared, { systemCall }),
+      ringBack,
+    });
   });
   const appState = AppState.addEventListener("change", wake);
   return () => {

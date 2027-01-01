@@ -21,7 +21,6 @@ import { useReadAloudSettings } from "../read-aloud/useReadAloudSettings";
 import { runSpeech } from "../voice-input/voiceDestination";
 import type { CallbackAnswer } from "./serverCallback";
 import { liveVoiceThread } from "./LiveVoiceThreadSync";
-import { rememberSiriCallThread } from "./siriCall";
 import {
   bindServerCallback,
   clearVoiceCallback,
@@ -95,7 +94,6 @@ export function useThreadLiveVoice(input: {
       return false;
     }
     if (!callback) setTranscriptKey(null);
-    rememberSiriCallThread(thread);
     void startLiveVoice({
       environmentId: thread.environmentId,
       threadKey: key,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-import { showLiveVoiceCall, syncCallMute } from "./liveVoiceCall";
+import { placeSiriCall, showLiveVoiceCall, syncCallMute } from "./liveVoiceCall";
 import type { CallbackEvent } from "./voiceCallback";
 
 function phone(
@@ -223,4 +223,159 @@ it("mutes again when CallKit refuses an unmute, but not after the call ended", a
     await settle();
     expect(micMuted()).toBe(!ended);
   }
+});
+
+function siri(options: { pending?: string | null; busy?: boolean } = {}) {
+  const listeners = new Set<{ name: string; receive: (event: CallbackEvent) => void }>();
+  const system = Promise.withResolvers<void>();
+  const host = Promise.withResolvers<string>();
+  const state: { pending: string | null; busy: boolean; cancel?: (() => void) | undefined } = {
+    pending: options.pending === undefined ? "abc" : options.pending,
+    busy: options.busy ?? false,
+  };
+  const native = {
+    startLiveVoiceCall: vi.fn((_id: string) => system.promise),
+    endLiveVoiceCall: vi.fn(async (_id: string) => {}),
+    getPendingSiriCall: async () =>
+      state.pending === null ? null : { id: state.pending, threadId: "thread" },
+    addListener(name: string, receive: (event: CallbackEvent) => void) {
+      const entry = { name, receive };
+      listeners.add(entry);
+      return { remove: () => listeners.delete(entry) };
+    },
+  };
+  const adopt = vi.fn();
+  const ringBack = vi.fn(async (_host: string) => true);
+  const stop = vi.fn();
+  const mute = vi.fn();
+  const result = placeSiriCall({
+    native,
+    id: "abc",
+    busy: () => state.busy || !!state.cancel,
+    onOpening(cancel) {
+      state.cancel = cancel;
+    },
+    resume: () => host.promise,
+    adopt,
+    ringBack,
+    stop,
+    mute,
+  });
+  return {
+    result,
+    state,
+    native,
+    system,
+    host,
+    adopt,
+    ringBack,
+    stop,
+    mute,
+    listeners,
+    event(name: string, action: CallbackEvent["action"]) {
+      for (const entry of listeners) if (entry.name === name) entry.receive({ id: "ABC", action });
+    },
+  };
+}
+const denied = () => Object.assign(new Error("Denied"), { code: "ERR_CALL_DENIED" });
+
+it("starts the Siri call before the connection resumes, then hands over that one call", async () => {
+  const call = siri();
+  await settle();
+  expect(call.native.startLiveVoiceCall).toHaveBeenCalledExactlyOnceWith("abc");
+  // Native code answers Siri when iOS accepts the call, before the audio is active.
+  call.state.pending = null;
+  call.event("onVoiceCallback", "mute");
+  call.system.resolve();
+  await settle();
+  expect(call.adopt).not.toHaveBeenCalled();
+  call.host.resolve("mac");
+  expect(await call.result).toBe(true);
+  expect(call.adopt).toHaveBeenCalledExactlyOnceWith("mac", expect.objectContaining({ id: "abc" }));
+  expect(call.mute.mock.calls).toEqual([[true]]);
+  expect(call.state.cancel).toBeUndefined();
+  expect(call.native.startLiveVoiceCall).toHaveBeenCalledOnce();
+  expect(call.native.endLiveVoiceCall).not.toHaveBeenCalled();
+  expect(call.ringBack).not.toHaveBeenCalled();
+  call.event("onVoiceCallback", "unmute");
+  expect(call.mute).toHaveBeenLastCalledWith(false);
+  call.event("onLiveVoiceCallEnded", "end");
+  expect(call.stop).toHaveBeenCalledOnce();
+});
+
+it.each([{ pending: null }, { pending: "newer" }, { busy: true }])(
+  "does not start a stale or second Siri call (%o)",
+  async (options) => {
+    const call = siri(options);
+    expect(await call.result).toBe(false);
+    expect(call.native.startLiveVoiceCall).not.toHaveBeenCalled();
+    expect(call.ringBack).not.toHaveBeenCalled();
+  },
+);
+
+it("asks for one ringback when iOS denies the call and Siri still waits", async () => {
+  const call = siri();
+  await settle();
+  call.system.reject(denied());
+  call.host.resolve("mac");
+  expect(await call.result).toBe(true);
+  expect(call.ringBack).toHaveBeenCalledExactlyOnceWith("mac");
+  expect(call.adopt).not.toHaveBeenCalled();
+  expect(call.listeners.size).toBe(0);
+});
+
+it.each(["timed out", "replaced", "busy"])(
+  "does not ring back after a denial when the request is %s",
+  async (reason) => {
+    const call = siri();
+    await settle();
+    call.system.reject(denied());
+    await settle();
+    if (reason === "busy") call.state.busy = true;
+    else call.state.pending = reason === "replaced" ? "newer" : null;
+    call.host.resolve("mac");
+    expect(await call.result).toBe(false);
+    expect(call.ringBack).not.toHaveBeenCalled();
+  },
+);
+
+it("does not ring back when the call fails for another reason", async () => {
+  const call = siri();
+  await settle();
+  call.system.reject(Object.assign(new Error("Ended"), { code: "ERR_CALL_ENDED" }));
+  call.host.resolve("mac");
+  expect(await call.result).toBe(false);
+  expect(call.ringBack).not.toHaveBeenCalled();
+  expect(call.state.cancel).toBeUndefined();
+});
+
+it.each(["system hang-up", "other call"])(
+  "ends the Siri call for good on a %s before the handover",
+  async (reason) => {
+    for (const phase of ["audio", "connection"]) {
+      const call = siri();
+      await settle();
+      if (phase === "connection") call.system.resolve();
+      await settle();
+      if (reason === "other call") call.state.cancel?.();
+      else call.event("onLiveVoiceCallEnded", "end");
+      if (phase === "audio") call.system.reject(denied());
+      call.host.resolve("mac");
+      expect(await call.result).toBe(false);
+      expect(call.native.endLiveVoiceCall).toHaveBeenCalledExactlyOnceWith("abc");
+      expect(call.adopt).not.toHaveBeenCalled();
+      expect(call.ringBack).not.toHaveBeenCalled();
+      expect(call.listeners.size).toBe(0);
+    }
+  },
+);
+
+it("ends the system call when the paired connection cannot resume", async () => {
+  const call = siri();
+  await settle();
+  call.host.reject(new Error("Disconnected"));
+  call.system.resolve();
+  await expect(call.result).rejects.toThrow("Disconnected");
+  expect(call.native.endLiveVoiceCall).toHaveBeenCalledExactlyOnceWith("abc");
+  expect(call.state.cancel).toBeUndefined();
 });

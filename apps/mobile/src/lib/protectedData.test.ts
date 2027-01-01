@@ -118,4 +118,20 @@ describe("protected storage startup", () => {
       );
     },
   );
+
+  it("loads storage in the background only after a check finds the phone unlocked", async () => {
+    mocks.isProtectedDataAvailable.mockResolvedValue(false);
+    ({ runtime } = await import("./runtime"));
+    const { checkProtectedDataAvailable } = await import("./protectedData");
+    const startup = runtime.runPromise(Effect.succeed("ready"));
+    await mocks.subscribed.promise;
+
+    expect(await checkProtectedDataAvailable()).toBe(false);
+    expect(mocks.readStorage).not.toHaveBeenCalled();
+
+    mocks.isProtectedDataAvailable.mockResolvedValue(true);
+    expect(await checkProtectedDataAvailable()).toBe(true);
+    expect(await startup).toBe("ready");
+    expect(mocks.listeners.size).toBe(0);
+  });
 });

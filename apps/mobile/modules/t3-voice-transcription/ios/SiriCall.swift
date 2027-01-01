@@ -1,18 +1,19 @@
 import Foundation
 
-/// Passes a Siri call request to JavaScript, which holds the signed connection to the server.
-/// The server then rings this iPhone. iOS does not let a locked app start a call itself.
+/// Passes a Siri call request to JavaScript, which starts the system call with the request id.
+/// If iOS refuses that call, JavaScript can ask the server to ring this iPhone instead.
 /// Use the instance on the main queue only.
 public final class SiriCall {
   static let shared = SiriCall()
 
   public enum Failure: Error, CustomLocalizedStringResourceConvertible {
-    case noThread, notRunning, unreachable
+    case notRunning, unreachable, busy, failed
     public var localizedStringResource: LocalizedStringResource {
       switch self {
-      case .noThread: return "Start one Live Voice call in the app first."
       case .notRunning: return "Open the app once, then ask again."
-      case .unreachable: return "Your Mac did not accept the call request."
+      case .unreachable: return "Live Voice could not connect to your Mac."
+      case .busy: return "A Live Voice call is already active."
+      case .failed: return "Live Voice could not start the call."
       }
     }
   }
@@ -28,26 +29,38 @@ public final class SiriCall {
   /// The open request, for JavaScript that loads after Siri started the app.
   private(set) var pending: [String: String]?
   private var completion: ((Failure?) -> Void)?
+  private var claimed = false
+  /// Finished requests. A late start with one of these ids must not open the microphone.
+  private var closed: Set<UUID> = []
 
-  /// Returns when the server accepted the request.
+  /// Returns when the system call started, or when the server accepted the callback request.
   public static func request() async throws {
-    try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, Error>) in
-      DispatchQueue.main.async {
-        shared.start { failure in
-          if let failure { waiting.resume(throwing: failure) } else { waiting.resume() }
+    let id = UUID()
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, Error>) in
+        DispatchQueue.main.async {
+          shared.start(id, busy: VoiceCallback.shared.isBusy) { failure in
+            if let failure { waiting.resume(throwing: failure) } else { waiting.resume() }
+          }
         }
       }
+    } onCancel: {
+      DispatchQueue.main.async { shared.cancel(id) }
     }
   }
 
   // An intent has 30 seconds. Leave Siri time to speak the error.
-  func start(timeout: Double = 15, completion: @escaping (Failure?) -> Void) {
-    guard let threadId else { return completion(.noThread) }
-    // A repeated request replaces the one that is still open.
-    if let previous = pending?["id"] { finish(previous, .unreachable) }
-    let id = UUID().uuidString
-    let request = ["id": id, "threadId": threadId]
+  func start(
+    _ uuid: UUID, busy: Bool = false, timeout: Double = 15,
+    completion: @escaping (Failure?) -> Void
+  ) {
+    guard !closed.contains(uuid) else { return completion(.failed) }
+    guard !busy, pending == nil else { return completion(.busy) }
+    let id = uuid.uuidString
+    // An empty thread lets JavaScript choose one. `direct` tells it that this build starts the call.
+    let request = ["id": id, "threadId": threadId ?? "", "direct": "1"]
     pending = request
+    claimed = false
     self.completion = completion
     onRequest?(request)
     DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
@@ -56,8 +69,29 @@ public final class SiriCall {
     }
   }
 
+  func isOpen(_ id: String) -> Bool {
+    guard let open = pending?["id"] else { return false }
+    return UUID(uuidString: open) == UUID(uuidString: id)
+  }
+
+  func isClosed(_ id: String) -> Bool { UUID(uuidString: id).map(closed.contains) ?? false }
+
+  /// False when this Siri request is over or already tried a call. Other ids are always free.
+  func claim(_ id: String) -> Bool {
+    guard isOpen(id) else { return !isClosed(id) }
+    defer { claimed = true }
+    return !claimed
+  }
+
+  /// The task can be cancelled before its request starts.
+  func cancel(_ uuid: UUID) {
+    closed.insert(uuid)
+    finish(uuid.uuidString, .failed)
+  }
+
   func finish(_ id: String, _ failure: Failure?) {
-    guard pending?["id"] == id else { return }
+    guard isOpen(id), let uuid = UUID(uuidString: id) else { return }
+    closed.insert(uuid)
     let completion = completion
     pending = nil
     self.completion = nil

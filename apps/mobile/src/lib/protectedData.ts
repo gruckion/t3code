@@ -6,6 +6,7 @@ const NativeControls = requireOptionalNativeModule<{
 }>("T3NativeControls");
 
 let protectedDataAvailable: Promise<void> | undefined;
+let release: (() => void) | undefined;
 
 export function isProtectedDataAvailableSync(): boolean {
   return Platform.OS !== "ios" || AppState.currentState === "active";
@@ -27,6 +28,7 @@ export function whenProtectedDataAvailable(): Promise<void> {
       subscription.remove();
       resolve();
     }
+    release = done;
     isAvailable?.().then(
       (available) => {
         if (available) done();
@@ -37,4 +39,16 @@ export function whenProtectedDataAvailable(): Promise<void> {
     );
   });
   return protectedDataAvailable;
+}
+
+/**
+ * Whether startup storage can load now, for work that cannot wait for an unlock. The phone may be
+ * unlocked without opening the app, so a positive check also ends the wait above.
+ */
+export async function checkProtectedDataAvailable(): Promise<boolean> {
+  if (isProtectedDataAvailableSync()) return true;
+  // A missing or failed check does not say the phone is locked.
+  const available = await NativeControls?.isProtectedDataAvailable?.().catch(() => undefined);
+  if (available) release?.();
+  return available !== false;
 }

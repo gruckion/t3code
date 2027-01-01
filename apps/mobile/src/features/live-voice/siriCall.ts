@@ -1,43 +1,45 @@
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-
+import { environmentCatalog } from "../../connection/catalog";
+import { checkProtectedDataAvailable } from "../../lib/protectedData";
+import { appAtomRegistry } from "../../state/atom-registry";
+import {
+  currentWorkspaceSelections,
+  hydrateWorkspaceSelections,
+  workspaceSelectionCheck,
+} from "../layout/workspace/workspace-selection-store";
+import {
+  receiveSiriRequests,
+  savedThreadReader,
+  siriCallTarget,
+  type SiriCallModule,
+} from "./siriCallTarget";
 import { callAudio } from "./voiceAudioRoute";
 
-type SiriCallRequest = { readonly id: string; readonly threadId: string };
+export type { SiriCallModule };
 
-/** iOS only. Older native builds do not have it. */
-export type SiriCallModule = {
-  setSiriCallThread?(threadId: string): Promise<void>;
-  getPendingSiriCall?(): Promise<SiriCallRequest | null>;
-  finishSiriCall?(id: string, accepted: boolean): Promise<void>;
-  addListener(
-    event: "siriCallRequested",
-    listener: (request: SiriCallRequest) => void,
-  ): { remove(): void };
-};
+const target = siriCallTarget({
+  environmentId: process.env.EXPO_PUBLIC_MINE_CALLBACK_ENVIRONMENT_ID,
+  lastThread: () => currentWorkspaceSelections().threads,
+  exists: (thread) => workspaceSelectionCheck.thread(thread),
+  publish: (threadId) => void callAudio?.setSiriCallThread?.(threadId).catch(() => {}),
+});
 
-/** Siri calls the thread of the last Live Voice call. */
-export function rememberSiriCallThread({ environmentId, threadId }: ScopedThreadRef) {
-  if (environmentId !== process.env.EXPO_PUBLIC_MINE_CALLBACK_ENVIRONMENT_ID) return;
-  void callAudio?.setSiriCallThread?.(threadId).catch(() => {});
-}
+/** Call after the workspace selections change. */
+export const syncSiriCallThread = target.sync;
 
-/** Sends each Siri request to the server, which then rings this phone. */
 export function receiveSiriCalls(
   native: SiriCallModule | null,
-  request: (threadId: string) => Promise<boolean>,
+  request: (threadId: string, id: string, direct: boolean) => Promise<boolean>,
 ) {
-  if (!native?.getPendingSiriCall || !native.finishSiriCall) return () => {};
-  const handled = new Set<string>();
-  const handle = async ({ id, threadId }: SiriCallRequest) => {
-    if (handled.has(id)) return;
-    handled.add(id);
-    const accepted = await request(threadId).catch(() => false);
-    await native.finishSiriCall?.(id, accepted).catch(() => {});
+  const readThread = savedThreadReader({
+    hydrated: hydrateWorkspaceSelections().then(target.sync),
+    readable: checkProtectedDataAvailable,
+    current: target.current,
+  });
+  // Forgets the chat when its Mac is unpaired.
+  const unsubscribe = appAtomRegistry.subscribe(environmentCatalog.catalogValueAtom, target.sync);
+  const stop = receiveSiriRequests(native, readThread, request);
+  return () => {
+    stop();
+    unsubscribe();
   };
-  const listener = native.addListener("siriCallRequested", (call) => void handle(call));
-  void native
-    .getPendingSiriCall()
-    .then((call) => (call ? handle(call) : undefined))
-    .catch(() => {});
-  return () => listener.remove();
 }

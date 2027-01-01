@@ -3,7 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { parseScopedThreadKey } from "../environment/scoped.ts";
 import { createOutputGate } from "./outputGate.ts";
-import { pickupCueWav, readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
+import { hangUpCueWav, pickupCueWav, readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
 import {
   createVoiceTranscript,
   decodeVoiceActivity,
@@ -15,13 +15,15 @@ import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./ses
 type Peer = {
   offer: string;
   prepareReadyCue?: (wav: Uint8Array<ArrayBuffer>) => void;
+  prepareHangUpCue?: (wav: Uint8Array<ArrayBuffer>) => void;
   answer: (sdp: string) => Promise<void>;
   mute: (muted: boolean) => void;
   silenceOutput: (silent: boolean) => void;
   playReadyCue: (wav: Uint8Array<ArrayBuffer>) => void;
   playThinkingCue: (wav: Uint8Array<ArrayBuffer>) => void;
   stopThinkingCue: () => void;
-  close: () => void;
+  /** Stops the microphone and speech at once. A cue, if given, may play on while media closes. */
+  close: (hangUpCue?: Uint8Array<ArrayBuffer>) => void;
 };
 
 export type VoiceEvents = {
@@ -73,6 +75,7 @@ export function createRealtimeSession(input: {
   const voiceCallbacks = input.voiceCallbacks || input.onCallbackScheduled || input.callbackContext;
   const callback = !!(input.callback || input.callbackContext);
   const cue = callback ? pickupCueWav() : readyCueWav();
+  const hangUpCue = hangUpCueWav();
   const timing = callback ? (input.callbackTiming ?? {}) : undefined;
   const now = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
   const transcript = createVoiceTranscript(input.threadKey);
@@ -187,7 +190,8 @@ export function createRealtimeSession(input: {
     } finally {
       let ended = false;
       try {
-        peer?.close();
+        // Also for a dropped call, so the caller hears that nobody is there.
+        peer?.close(connected && started ? hangUpCue : undefined);
         ended = !!peer;
       } catch {
         error = "Could not confirm that voice stopped.";
@@ -625,6 +629,7 @@ export function createRealtimeSession(input: {
         peer = connection;
         if (timing) timing.localOfferAt = now();
         peer.prepareReadyCue?.(cue);
+        peer.prepareHangUpCue?.(hangUpCue);
         peer.mute(snapshot.muted);
         const result = await ticket;
         if (result && "error" in result) throw result.error;

@@ -1,3 +1,4 @@
+import type { SiriCallModule } from "./siriCall";
 import type { VoiceCallbackModule } from "./voiceCallback";
 
 export type LiveVoiceCallModule = Pick<VoiceCallbackModule, "addListener"> & {
@@ -123,15 +124,18 @@ export function showLiveVoiceCall(input: {
     requested = true;
     await native?.startLiveVoiceCall?.(id);
   }
-  const started = start().catch(() => {});
+  const started = start();
+  const settled = started.catch(() => {});
 
   return {
     id,
+    /** Rejects with the native error when the system refuses the call. */
+    started,
     /**
      * Settles when the microphone may open. CallKit must own the audio session first. Android can
      * wait on a notification prompt, so its call connects meanwhile.
      */
-    ready: android ? Promise.resolve() : started,
+    ready: android ? Promise.resolve() : settled,
     release() {
       if (released) return;
       released = true;
@@ -140,4 +144,84 @@ export function showLiveVoiceCall(input: {
       if (requested) void native.endLiveVoiceCall?.(id).catch(() => {});
     },
   };
+}
+
+export type LiveVoiceSystemCall = NonNullable<ReturnType<typeof showLiveVoiceCall>>;
+
+function callDenied(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "ERR_CALL_DENIED"
+  );
+}
+
+/**
+ * Starts the call of a Siri request, then hands it to Live voice. Native code answers Siri when
+ * iOS accepts the call. Returns whether the request led to a call.
+ */
+export async function placeSiriCall<Host>(input: {
+  readonly native: (LiveVoiceCallModule & Pick<SiriCallModule, "getPendingSiriCall">) | null;
+  readonly id: string;
+  readonly busy: () => boolean;
+  /** Receives the cancel function while the call starts, and undefined after that. */
+  readonly onOpening: (cancel: (() => void) | undefined) => void;
+  readonly resume: () => Promise<Host>;
+  readonly adopt: (host: Host, call: LiveVoiceSystemCall) => void;
+  readonly ringBack: (host: Host) => Promise<boolean>;
+  readonly stop: () => void;
+  readonly mute: (muted: boolean) => void;
+}) {
+  const { native, id } = input;
+  const isPending = async () => (await native?.getPendingSiriCall?.())?.id === id;
+  if (!(await isPending()) || input.busy()) return false;
+
+  let adopted = false;
+  let cancelled = false;
+  let muted = false;
+  const call = showLiveVoiceCall({
+    native,
+    uuid: () => id,
+    stop: () => (adopted ? input.stop() : cancel()),
+    mute(next) {
+      muted = next;
+      if (adopted) input.mute(next);
+    },
+  });
+  if (!call) return false;
+  function cancel() {
+    if (cancelled || adopted) return;
+    cancelled = true;
+    call?.release();
+    input.onOpening(undefined);
+  }
+  input.onOpening(cancel);
+
+  // Siri waits for the system call only, so the connection resumes beside it.
+  const resuming = input.resume();
+  resuming.catch(() => {});
+  try {
+    await call.started;
+  } catch (error) {
+    if (cancelled) return false;
+    cancel();
+    if (!callDenied(error)) return false;
+    const host = await resuming;
+    // Siri can time out, or the user can start another call, while the connection resumes.
+    if (!(await isPending()) || input.busy()) return false;
+    return input.ringBack(host);
+  }
+  try {
+    const host = await resuming;
+    if (cancelled) return false;
+    adopted = true;
+    input.onOpening(undefined);
+    input.adopt(host, call);
+    if (muted) input.mute(true);
+    return true;
+  } catch (error) {
+    cancel();
+    throw error;
+  }
 }

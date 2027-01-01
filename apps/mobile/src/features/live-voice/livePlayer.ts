@@ -55,3 +55,34 @@ export function createVoiceCuePlayer(
     },
   };
 }
+
+// The 240 ms cue, plus time for it to start on a Bluetooth route.
+const HANG_UP_MS = 300;
+
+/**
+ * Holds a call's teardown while its hang-up cue plays. CallKit and WebRTC own the audio session,
+ * so ending either one sooner cuts the cue off. The caller must silence the call first.
+ */
+export function createHangUp() {
+  let waiting: Array<() => void> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function finish() {
+    clearTimeout(timer);
+    const steps = waiting;
+    waiting = undefined;
+    for (const step of steps ?? []) step();
+  }
+  return {
+    hold() {
+      waiting = [];
+      timer = setTimeout(finish, HANG_UP_MS);
+    },
+    /** Runs `step` after the cue, or now when none plays. */
+    after(step: () => void) {
+      if (waiting) waiting.push(step);
+      else step();
+    },
+    /** Ends the hold now, for example because another call starts. */
+    finish,
+  };
+}

@@ -322,6 +322,152 @@ phone.hangUp(uuid)
 expect(BackgroundTasks.shared.running.count == 1, "a hang-up keeps the app running")
 phone.deactivate()
 
+// Siri starts the system call with its own request id. No thread is remembered yet.
+let siri = SiriCall.shared
+siri.threadId = nil
+var siriEnds: [String] = []
+var siriRequests: [[String: String]] = []
+siri.onRequest = { siriRequests.append($0) }
+/// Siri asks for a call. Returns the id that JavaScript receives.
+func askSiri(timeout: Double = 15) -> UUID {
+  phone = Phone()
+  phone.loadJavaScript()
+  siriEnds = []
+  let request = UUID()
+  siri.start(request, busy: phone.callback.isBusy, timeout: timeout) {
+    siriEnds.append($0.map { "\($0)" } ?? "ok")
+  }
+  expect(siri.pending?["id"] == request.uuidString, "the request is open")
+  return request
+}
+func settle(_ seconds: Double = 0.05) {
+  RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+}
+settle(1.2)
+let idleTasks = BackgroundTasks.shared.running
+
+var asked = askSiri()
+expect(
+  siriRequests == [["id": asked.uuidString, "threadId": "", "direct": "1"]]
+    && siri.pending == siriRequests.last, "JavaScript can choose the thread: \(siriRequests)")
+var repeated: [SiriCall.Failure?] = []
+siri.start(UUID()) { repeated.append($0) }
+expect(repeated == [.busy] && siriRequests.count == 1, "a second request is refused")
+phone.start(asked.uuidString.lowercased())
+expect(siriEnds.isEmpty, "Siri waits until iOS accepts the call")
+phone.accept(asked)
+expect(siriEnds == ["ok"] && phone.starts.isEmpty && !rtc.isAudioEnabled, "Siri yields audio first")
+expect(BackgroundTasks.shared.running.count == idleTasks.count + 1, "the app can wait for audio")
+siri.finish(asked.uuidString, .unreachable)
+phone.activate()
+expect(siriEnds == ["ok"] && phone.starts == ["started"] && rtc.isAudioEnabled, "the call is live")
+expect(BackgroundTasks.shared.running.count == idleTasks.count + 1, "setup continues without a peer")
+var media: [Bool] = []
+phone.callback.mediaConnected(other.uuidString) { media.append($0 == nil) }
+expect(media == [false] && BackgroundTasks.shared.running != idleTasks, "another call's media is ignored")
+phone.callback.mediaConnected(asked.uuidString.lowercased()) { media.append($0 == nil) }
+expect(media == [false, true] && BackgroundTasks.shared.running == idleTasks, "media ends the setup")
+settle(1.2)
+expect(CXProvider.ended.isEmpty && rtc.isAudioEnabled, "a connected call has no setup limit")
+var busy: [SiriCall.Failure?] = []
+siri.start(UUID(), busy: phone.callback.isBusy) { busy.append($0) }
+expect(busy == [.busy] && siri.pending == nil, "Siri does not disturb an active call")
+phone.hangUp(asked)
+phone.deactivate()
+phone.start(asked.uuidString)
+expect(phone.starts.last == "failed" && CXCallController.requested == [asked], "an id starts once")
+
+// iOS never activates audio after Siri finished.
+asked = askSiri()
+phone.start(asked.uuidString)
+phone.accept(asked)
+phone.waitForStart()
+expect(phone.starts == ["failed"] && CXProvider.ended.map(\.id) == [asked], "a stalled call ends")
+settle(1.2)
+expect(BackgroundTasks.shared.running == idleTasks, "a stalled call releases its background task")
+
+// The media never connects: the setup limit, the end of the background time, a hang-up from the
+// system or from the app each end the call once and release the background task.
+for ending in ["limit", "background", "system", "app"] {
+  asked = askSiri()
+  phone.start(asked.uuidString)
+  phone.accept(asked)
+  phone.activate()
+  // A new activation must not remove the limit.
+  phone.deactivate()
+  phone.activate()
+  let task = BackgroundTasks.shared.running.subtracting(idleTasks).first
+  switch ending {
+  case "limit": settle(1.2)
+  case "background": task.flatMap { BackgroundTasks.shared.expirations[$0] }?()
+  case "system": phone.hangUp(asked)
+  default: phone.callback.end(asked.uuidString)
+  }
+  expect(task.map(BackgroundTasks.shared.running.contains) == false, "\(ending) releases the setup")
+  expect(!phone.callback.isBusy && !rtc.isAudioEnabled, "\(ending) closes the microphone")
+  expect(phone.liveEnds == (ending == "app" ? [] : [asked.uuidString]), "\(ending) tells JavaScript")
+  expect(CXProvider.ended.count == (ending == "system" ? 0 : 1), "\(ending) closes the system call")
+  phone.callback.mediaConnected(asked.uuidString) { expect($0 != nil, "late media cannot revive it") }
+  phone.deactivate()
+  settle(1.2)
+  expect(BackgroundTasks.shared.running == idleTasks, "\(ending) leaves no background task")
+}
+
+// iOS refuses the call: the request stays open for one callback, and the call cannot start again.
+asked = askSiri()
+siri.threadId = "thread"
+CXCallController.refusal = CXErrorCodeIncomingCallError(code: .unknown)
+var denial: Error?
+phone.callback.start(asked.uuidString) { denial = $0 }
+settle()
+expect((denial as? VoiceCallback.Failure) == .denied && siriEnds.isEmpty, "a denial allows a callback")
+CXCallController.refusal = nil
+phone.start(asked.uuidString)
+expect(phone.starts == ["failed"] && CXCallController.requested.count == 1, "no second direct start")
+siri.finish(asked.uuidString, nil)
+expect(siriEnds == ["ok"] && siri.pending == nil, "the callback finishes the request")
+
+// Siri gives up before JavaScript starts the call, and then before iOS performs the start.
+asked = askSiri(timeout: 0.1)
+expect(siri.pending?["threadId"] == "thread", "the last thread is remembered")
+settle(0.3)
+expect(siriEnds == ["unreachable"], "the request expires")
+phone.start(asked.uuidString)
+expect(phone.starts == ["failed"] && CXCallController.requested.isEmpty, "a late start is refused")
+asked = askSiri(timeout: 0.1)
+phone.start(asked.uuidString)
+settle(0.3)
+let lateStart = CXStartCallAction(call: asked, handle: CXHandle(type: .generic, value: ""))
+phone.callback.provider(phone.provider, perform: lateStart)
+expect(lateStart.failed && !lateStart.fulfilled && phone.starts == ["failed"], "iOS is too late")
+phone.activate()
+expect(!rtc.isAudioEnabled, "an expired request cannot open the microphone")
+phone.deactivate()
+
+// A callback that is already up keeps its audio. The Siri request ends and does not fall back.
+asked = askSiri()
+phone.callback.show(other.uuidString) { _ in }
+phone.answer(other)
+phone.callback.start(asked.uuidString) { denial = $0 }
+expect((denial as? VoiceCallback.Failure) == .busy && siriEnds == ["busy"], "the callback has priority")
+expect(rtc.isAudioEnabled && CXProvider.ended.isEmpty, "the callback stays up")
+phone.callback.end(other.uuidString)
+phone.deactivate()
+
+// A call from the app does not finish another request. Siri can cancel before its request starts.
+asked = askSiri()
+phone.start(id)
+phone.accept(uuid)
+expect(siriEnds.isEmpty && siri.pending != nil, "only the matching call finishes the request")
+phone.callback.end(id)
+siri.cancel(asked)
+expect(siriEnds == ["failed"] && siri.pending == nil, "a cancelled request ends")
+let cancelled = UUID()
+siri.cancel(cancelled)
+siri.start(cancelled) { siriEnds.append($0.map { "\($0)" } ?? "ok") }
+expect(siriEnds == ["failed", "failed"] && siri.pending == nil, "a cancelled request cannot start")
+siri.threadId = nil
+
 // Push stays off without the entitlement.
 func profile(_ entitlements: String) -> Data {
   Data([0x30, 0x82, 0xff]) + Data("""

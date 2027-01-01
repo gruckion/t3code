@@ -77,7 +77,12 @@ public class T3VoiceTranscriptionModule: Module {
 
     AsyncFunction("startLiveVoiceCall") { (id: String, promise: Promise) in
       self.callback.start(id) { error in
-        if let error { promise.reject(error) } else { promise.resolve() }
+        guard let error else { return promise.resolve() }
+        // JavaScript asks for a callback only after this code.
+        if (error as? VoiceCallback.Failure) == .denied {
+          return promise.reject("ERR_CALL_DENIED", error.localizedDescription)
+        }
+        promise.reject(error)
       }
     }.runOnQueue(.main)
 

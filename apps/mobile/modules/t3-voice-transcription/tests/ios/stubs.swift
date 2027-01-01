@@ -5,12 +5,15 @@ import UIKit
 final class BackgroundTasks {
   static let shared = BackgroundTasks()
   var running: Set<Int> = []
+  /// The system's expiration handlers. Call one to simulate the end of the background time.
+  var expirations: [Int: () -> Void] = [:]
   private var next = 1
   func beginBackgroundTask(
     withName: String, expirationHandler: (() -> Void)?
   ) -> UIBackgroundTaskIdentifier {
     defer { next += 1 }
     running.insert(next)
+    expirations[next] = expirationHandler
     return UIBackgroundTaskIdentifier(rawValue: next)
   }
   func endBackgroundTask(_ task: UIBackgroundTaskIdentifier) { running.remove(task.rawValue) }
@@ -58,9 +61,10 @@ class CXCallAction {
   let uuid = UUID()
   let callUUID: UUID
   var fulfilled = false
+  var failed = false
   init(call: UUID) { callUUID = call }
   func fulfill() { fulfilled = true }
-  func fail() {}
+  func fail() { failed = true }
 }
 final class CXStartCallAction: CXCallAction {
   init(call: UUID, handle: CXHandle) { super.init(call: call) }

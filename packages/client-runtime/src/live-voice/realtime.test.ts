@@ -49,7 +49,7 @@ async function start(
     playReadyCue: vi.fn(),
     playThinkingCue: vi.fn(),
     stopThinkingCue: vi.fn(),
-    close: vi.fn(),
+    close: vi.fn<(hangUpCue?: Uint8Array<ArrayBuffer>) => void>(),
   };
   const send = vi.fn();
   let events!: VoiceEvents;
@@ -830,6 +830,25 @@ describe("createRealtimeSession", () => {
     live.receive({ type: "tool", tool: "end_call", callId: "t", transfer: true });
     expect(onCallbackScheduled).toHaveBeenCalledBefore(live.peer.close);
     expect(live.sent.at(-1)).toMatchObject({ callId: "t", ended: true });
+  });
+
+  it.each([
+    { end: "the End button", connected: true, cues: 1 },
+    { end: "end_call", connected: true, cues: 1 },
+    { end: "the End button", connected: false, cues: 0 },
+    { end: "end_call", connected: false, cues: 0 },
+    { end: "a lost connection", connected: true, cues: 1 },
+    { end: "a host error", connected: true, cues: 1 },
+    { end: "a host error", connected: false, cues: 0 },
+  ])("closes with $cues hang-up cues on $end (connected=$connected)", async (row) => {
+    const live = await start("env:hang-up-cue");
+    live.events.connected();
+    if (row.connected) live.events.data('{"type":"session.started"}');
+    if (row.end === "end_call") live.receive({ type: "tool", tool: "end_call", callId: "end" });
+    else if (row.end === "a lost connection") live.events.disconnected();
+    else if (row.end === "a host error") live.receive({ type: "error", message: "Failed" });
+    live.session.stop();
+    expect(live.peer.close.mock.calls).toEqual([[row.cues ? expect.any(Uint8Array) : undefined]]);
   });
 
   it("does not acknowledge successful hang-up if media teardown fails", async () => {

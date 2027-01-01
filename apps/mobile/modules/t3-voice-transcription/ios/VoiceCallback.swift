@@ -16,13 +16,14 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   /// The `id`, `action` and optional `status` that JavaScript receives.
   typealias Event = [String: String]
 
-  private enum Failure: LocalizedError {
-    case invalidID, busy, ended
+  enum Failure: LocalizedError {
+    case invalidID, busy, ended, denied
     var errorDescription: String? {
       switch self {
       case .invalidID: return "The callback id is not a UUID."
       case .busy: return "Another voice callback is active."
       case .ended: return "The voice callback ended before it could ring."
+      case .denied: return "iOS refused to start the call."
       }
     }
   }
@@ -39,6 +40,8 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     var preparing = false
     var answered = false
     var announced = false
+    /// A Siri call is live in CallKit before JavaScript has a peer connection.
+    var awaitingMedia = false
   }
 
   private weak var audio: LiveVoiceAudio?
@@ -53,6 +56,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   private lazy var rtc = RTCAudioSession.sharedInstance()
   private var provider: CXProvider?
   private var call: Call?
+  var isBusy: Bool { call != nil || scheduled != nil }
   private var timeout: DispatchWorkItem?
   private var audioActive = false
   private var answering: CXAnswerCallAction?
@@ -206,9 +210,14 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   /// Shows a call that the person started. Completes when the system has activated the audio.
   /// After an error, the app can continue the same call without the system UI.
+  /// The id of a Siri request can start one call, and only while Siri still waits for it.
   func start(_ id: String, completion: @escaping (Error?) -> Void) {
     guard let uuid = UUID(uuidString: id) else { return completion(Failure.invalidID) }
-    guard call == nil, scheduled == nil else { return completion(Failure.busy) }
+    guard SiriCall.shared.claim(id) else { return completion(Failure.ended) }
+    guard !isBusy else {
+      SiriCall.shared.finish(id, .busy)
+      return completion(Failure.busy)
+    }
     call = Call(id: id, uuid: uuid, pushed: false, outgoing: true)
     starting = completion
     _ = activeProvider()
@@ -218,7 +227,8 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     controller.request(CXTransaction(action: action)) { [weak self] error in
       DispatchQueue.main.async {
         guard let self, let error, self.call?.uuid == uuid else { return }
-        self.clear(error)
+        NSLog("Live Voice could not start the system call: %@", error.localizedDescription)
+        self.clear(SiriCall.shared.isClosed(id) ? Failure.ended : Failure.denied)
       }
     }
   }
@@ -345,6 +355,8 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     answering = nil
     finishSetup(Failure.ended)
     finishMuting(nil)
+    // After a denial, JavaScript can still ask for a callback for the same Siri request.
+    if (error as? Failure) != .denied { SiriCall.shared.finish(ended.id, .failed) }
     let started = starting
     starting = nil
     defer { started?(error) }
@@ -387,13 +399,28 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
     guard let call, call.uuid == action.callUUID else { return action.fail() }
+    guard !SiriCall.shared.isClosed(call.id) else {
+      action.fail()
+      return clear()
+    }
     do { try prepareAudio() } catch {
       action.fail()
       return clear(error)
     }
+    if SiriCall.shared.isOpen(call.id) {
+      // iOS can suspend the app after the Siri intent returns. Active audio does not prevent that
+      // while no peer uses it, so keep the app running until the media connects.
+      self.call?.awaitingMedia = true
+      expire(call.uuid, after: 10)
+      setupTask = UIApplication.shared.beginBackgroundTask(withName: "Live voice Siri call") {
+        [weak self] in
+        self?.failSetup(call.uuid)
+      }
+    }
     action.fulfill()
     provider.reportCall(with: call.uuid, updated: callUpdate())
     provider.reportOutgoingCall(with: call.uuid, startedConnectingAt: nil)
+    SiriCall.shared.finish(call.id, nil)
   }
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
@@ -412,13 +439,22 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     answering = action
     setupTask = UIApplication.shared.beginBackgroundTask(withName: "Live voice answer") {
       [weak self] in
-      self?.failAnswer(call.uuid)
+      self?.failSetup(call.uuid)
     }
     expire(call.uuid, after: 20)
     if let current = self.call { send(current, .answer) }
   }
 
   func mediaConnected(_ id: String, completion: @escaping (Error?) -> Void) {
+    if let call, call.outgoing, call.announced, call.uuid == UUID(uuidString: id) {
+      if call.awaitingMedia {
+        self.call?.awaitingMedia = false
+        timeout?.cancel()
+        timeout = nil
+        finishSetup(nil)
+      }
+      return completion(nil)
+    }
     guard let action = answering, action.callUUID == UUID(uuidString: id),
           let call, call.uuid == action.callUUID else { return completion(Failure.ended) }
     activation = completion
@@ -438,17 +474,19 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     completion?(error)
   }
 
-  private func failAnswer(_ uuid: UUID) {
-    guard let call, call.uuid == uuid, !call.announced else { return }
+  private func failSetup(_ uuid: UUID) {
+    guard let call, call.uuid == uuid, !call.announced || call.awaitingMedia else { return }
     provider?.reportCall(with: uuid, endedAt: nil, reason: .failed)
+    let failedStart = starting != nil
     clear()
-    send(call, .end, .failed)
+    // The rejected start already tells JavaScript.
+    if !failedStart { send(call, .end, .failed) }
   }
 
   func provider(_ provider: CXProvider, timedOutPerforming action: CXAction) {
     guard let pending = answering, pending.uuid == action.uuid else { return }
     answering = nil
-    failAnswer(pending.callUUID)
+    failSetup(pending.callUUID)
   }
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
@@ -477,8 +515,12 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   private func enableAudio() {
     guard let call, call.answered, answering == nil else { return }
-    timeout?.cancel()
-    timeout = nil
+    if call.awaitingMedia {
+      expire(call.uuid, after: 20)
+    } else {
+      timeout?.cancel()
+      timeout = nil
+    }
     rtc.isAudioEnabled = true
     guard !call.announced else { return }
     self.call?.announced = true

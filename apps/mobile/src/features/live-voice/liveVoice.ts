@@ -16,8 +16,13 @@ import { callAudio, holdVoiceAudioRoute } from "./voiceAudioRoute";
 import { createAudioPlayer } from "expo-audio";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
-import { createVoiceCuePlayer } from "./livePlayer";
-import { showLiveVoiceCall, syncCallMute } from "./liveVoiceCall";
+import { createHangUp, createVoiceCuePlayer } from "./livePlayer";
+import {
+  placeSiriCall,
+  showLiveVoiceCall,
+  syncCallMute,
+  type LiveVoiceSystemCall,
+} from "./liveVoiceCall";
 import { readMicrophoneEnergy, watchMutedSpeech } from "./mutedSpeech";
 import { readPlaybackLevel, watchPlaybackLevel } from "./playbackLevel";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
@@ -57,13 +62,17 @@ const androidCall = {
 type ActiveLiveVoice = {
   readonly threadKey: string;
   readonly session: ReturnType<typeof createRealtimeSession>;
-  readonly release: () => void;
+  readonly stop: (cue: boolean) => void;
   readonly playbackLevel: () => Promise<number>;
   /** Mute from the app, or from the system call UI. */
   readonly mute: (muted: boolean, system: boolean) => void;
 };
 
 let active: ActiveLiveVoice | null = null;
+// The call that plays its hang-up cue. It holds the system call and audio until the cue ends.
+let ending: ReturnType<typeof createHangUp> | undefined;
+// Cancels the Siri call that waits for CallKit or the paired connection.
+let cancelOpening: (() => void) | undefined;
 let callback: { threadKey: string; watch: ReturnType<typeof watchVoiceCallback> } | null = null;
 
 let receiver: ReturnType<typeof receiveServerCallbacks> | undefined;
@@ -92,10 +101,10 @@ export function installCallbackReceiver(
       const ref = parseScopedThreadKey(active.threadKey);
       return ref?.environmentId === environmentId ? ref.threadId : "";
     },
-    busy: () => callback?.watch.pending ?? false,
+    busy: () => !!ending || !!cancelOpening || !!callback?.watch.pending,
     clearPassiveWatch: () => clearVoiceCallback(),
     speak: (context) => active?.session.notifyCallback(context) ?? false,
-    stop: stopLiveVoice,
+    stop: stopFromSystem,
     mute: muteFromSystem,
   });
   receiver = service;
@@ -104,6 +113,7 @@ export function installCallbackReceiver(
     dispose() {
       receiver = undefined;
       callbackHost = undefined;
+      cancelOpening?.();
       service.dispose();
     },
   };
@@ -117,10 +127,12 @@ export function bindServerCallback(threadKey: string, answer: (answer: CallbackA
 }
 
 export function hasPendingVoiceCallback() {
-  return !!receiver?.pending || !!callback?.watch.pending;
+  return !!ending || !!cancelOpening || !!receiver?.pending || !!callback?.watch.pending;
 }
 
 export function clearVoiceCallback(threadKey?: string, disconnect = false) {
+  // The ending call may still add a callback, which this must clear too.
+  ending?.finish();
   if (!callback || (threadKey && callback.threadKey !== threadKey)) return;
   callback.watch.clear(threadKey ? (disconnect ? "disconnect" : "leave") : undefined);
 }
@@ -160,6 +172,8 @@ export type LiveVoiceStartInput = VoiceCallbackWatch & {
   readonly environmentId: string;
   readonly callback?: true;
   readonly serverCall?: CallbackAnswer;
+  /** A system call that already started, so this session must not start another one. */
+  readonly systemCall?: LiveVoiceSystemCall;
   readonly threadKey: string;
   readonly prepared: PreparedConnection;
   readonly callbackStreamUrl?: () => Promise<string>;
@@ -171,14 +185,18 @@ export type LiveVoiceStartInput = VoiceCallbackWatch & {
 };
 
 export async function startLiveVoice(input: LiveVoiceStartInput) {
-  stopLiveVoice();
+  cancelOpening?.();
+  stopLiveVoice(false);
+  ending?.finish();
   if (!input.callback) clearVoiceCallback();
+  const hangUp = createHangUp();
+  let playHangUpCue = true;
   let connected = false;
   let callbackRequested = false;
   let serverScheduled = false;
   let restart: SubscribeRestart | undefined;
   let leave: (() => void) | undefined;
-  let systemCall: ReturnType<typeof showLiveVoiceCall>;
+  let systemCall = input.systemCall;
   let callMute: ReturnType<typeof syncCallMute> | undefined;
   let peer: RTCPeerConnection | undefined;
   const connectMute = (id: string, ready?: Promise<void>) => {
@@ -235,11 +253,11 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       if (!accepted) await requestMicrophone();
       // An answered callback already has its CallKit call. Without background audio, locking the
       // phone ends the call, so there is nothing to control there.
-      if (!input.callback && input.readAloudSettings().backgroundPlayback) {
+      if (!systemCall && !input.callback && input.readAloudSettings().backgroundPlayback) {
         systemCall = showLiveVoiceCall({
           native: callAudio,
           uuid: randomUUID,
-          stop: stopLiveVoice,
+          stop: stopFromSystem,
           mute: muteFromSystem,
           ...(Platform.OS === "android" && { android: androidCall }),
         });
@@ -273,6 +291,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       peer = pc;
       const ready = createVoiceCuePlayer(createAudioPlayer);
       const thinking = createVoiceCuePlayer(createAudioPlayer);
+      const last = createVoiceCuePlayer(createAudioPlayer);
       const releaseHold = Platform.OS === "ios" ? holdAudioSessionForCall() : undefined;
       let route: ReturnType<typeof holdVoiceAudioRoute> | undefined;
       let cueUntil = 0;
@@ -307,6 +326,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         } finally {
           ready.release();
           thinking.release();
+          last.release();
           releaseHold?.();
         }
       };
@@ -333,8 +353,8 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
             route = holdVoiceAudioRoute();
             // ICE can connect with the audio unit off. CallKit grants the mic after fulfillment.
             const activation =
-              answeredId && callbackModule?.voiceCallbackMediaConnected
-                ? callbackModule.voiceCallbackMediaConnected(answeredId)
+              openCallId && callbackModule?.voiceCallbackMediaConnected
+                ? callbackModule.voiceCallbackMediaConnected(openCallId)
                 : undefined;
             void Promise.all([route.ready, activation]).then(
               () => {
@@ -412,6 +432,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         return {
           offer: offer.sdp,
           prepareReadyCue: ready.prepare,
+          prepareHangUpCue: last.prepare,
           playReadyCue: ready.play,
           playThinkingCue(wav) {
             // The cue lasts 560 ms and can start late.
@@ -428,7 +449,23 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
             outputSilent = silent;
             updateOutput();
           },
-          close,
+          close(hangUpCue) {
+            if (!hangUpCue || !playHangUpCue) return close();
+            listenWhileMuted(false);
+            for (const track of stream?.getAudioTracks() ?? []) track.enabled = false;
+            outputSilent = true;
+            updateOutput();
+            ending = hangUp;
+            hangUp.hold();
+            void last.play(hangUpCue);
+            hangUp.after(() => {
+              try {
+                close();
+              } catch {
+                // The call is already silent and reported as ended.
+              }
+            });
+          },
         };
       } catch (e) {
         close();
@@ -439,9 +476,11 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   const answeredId = input.serverCall
     ? input.serverCall.context.id
     : input.callback && callback?.watch.answeredId;
-  if (answeredId) connectMute(answeredId);
+  const openCallId = systemCall?.id ?? answeredId;
+  if (openCallId) connectMute(openCallId);
   const appState = AppState.addEventListener("change", (state) => {
-    if (state === "background" && !input.readAloudSettings().backgroundPlayback) stopLiveVoice();
+    if (state === "background" && !input.readAloudSettings().backgroundPlayback)
+      stopLiveVoice(false);
   });
   let reportedError: string | null = null;
   const unsubscribe = session.subscribe(() => {
@@ -485,54 +524,85 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       else if (system) callMute.fromSystem(muted);
       else callMute.fromApp(muted);
     },
-    release: () => {
+    stop(cue) {
+      playHangUpCue = cue;
       callMute?.release();
       appState.remove();
       unsubscribe();
-      // End this call before a callback can present the next one.
-      systemCall?.release();
-      clearVoiceCallback();
-      if (connected && !callbackModule) reportCallback("unavailable");
-      input.serverCall?.ended();
-      if (connected && callbackModule && (!serverScheduled || restart || callbackRequested)) {
-        callback = {
-          threadKey: input.threadKey,
-          watch: watchVoiceCallback({
-            report: reportCallback,
-            focusMessage: input.resolve(
-              msg("Focus blocked the callback. Turn off Focus and request another call."),
-            ),
-            onError: input.onError,
-            onFinish: () => {
-              callback = null;
-            },
-            native: callbackModule,
-            requested: callbackRequested,
-            ...(restart && { restart }),
-            uuid: randomUUID,
-            subscribeThread: input.subscribeThread,
-            answer: input.answer,
-            stop: stopLiveVoice,
-            mute: muteFromSystem,
-          }),
-        };
-      }
-      leave?.();
+      session.stop();
+      hangUp.after(release);
     },
   };
+  function release() {
+    if (ending === hangUp) ending = undefined;
+    // End this call before a callback can present the next one.
+    systemCall?.release();
+    clearVoiceCallback();
+    if (connected && !callbackModule) reportCallback("unavailable");
+    input.serverCall?.ended();
+    if (connected && callbackModule && (!serverScheduled || restart || callbackRequested)) {
+      callback = {
+        threadKey: input.threadKey,
+        watch: watchVoiceCallback({
+          report: reportCallback,
+          focusMessage: input.resolve(
+            msg("Focus blocked the callback. Turn off Focus and request another call."),
+          ),
+          onError: input.onError,
+          onFinish: () => {
+            callback = null;
+          },
+          native: callbackModule,
+          requested: callbackRequested,
+          ...(restart && { restart }),
+          uuid: randomUUID,
+          subscribeThread: input.subscribeThread,
+          answer: input.answer,
+          stop: stopFromSystem,
+          mute: muteFromSystem,
+        }),
+      };
+    }
+    leave?.();
+  }
   active = entry;
   notify();
   await session.start(input.thread);
 }
 
-export function stopLiveVoice() {
+/** Starts a call for a Siri request without the app on screen. */
+export function startSiriCall(
+  input: Pick<
+    Parameters<typeof placeSiriCall<PreparedConnection>>[0],
+    "id" | "resume" | "adopt" | "ringBack"
+  >,
+) {
+  return placeSiriCall({
+    ...input,
+    native: callAudio,
+    busy: () => active !== null || hasPendingVoiceCallback(),
+    onOpening(cancel) {
+      cancelOpening = cancel;
+      // A reply watch must not ring over the new call.
+      if (cancel) clearVoiceCallback();
+    },
+    stop: stopFromSystem,
+    mute: muteFromSystem,
+  });
+}
+
+export function stopLiveVoice(cue = true) {
   const current = active;
   if (!current) return;
   active = null;
-  current.release();
-  current.session.stop();
+  current.stop(cue);
   readAloudController.setAssistantPlaying(false);
   notify();
+}
+
+/** The system call UI already took the audio session, so no cue can play. */
+function stopFromSystem() {
+  stopLiveVoice(false);
 }
 
 export function liveVoiceThreadKey() {

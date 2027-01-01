@@ -182,7 +182,7 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
           // The hint is optional. Mute must work in a browser that cannot open another audio context.
         }
       };
-      const close = () => {
+      const close = (hangUpCue?: Uint8Array<ArrayBuffer>) => {
         listenWhileMuted(false);
         if (cue) {
           cue.pause();
@@ -194,6 +194,13 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
         stream.getTracks().forEach((t) => t.stop());
         player.pause();
         player.srcObject = null;
+        if (!hangUpCue || player.muted) return;
+        // Nothing of the call is left to leak, so this element plays on by itself.
+        const last = new Audio(URL.createObjectURL(new Blob([hangUpCue], { type: "audio/wav" })));
+        const revoke = () => URL.revokeObjectURL(last.src);
+        last.volume = player.volume;
+        last.addEventListener("ended", revoke, { once: true });
+        void last.play().catch(revoke);
       };
       try {
         let outputSilent = false;

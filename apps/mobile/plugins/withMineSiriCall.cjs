@@ -10,14 +10,15 @@ internal import T3VoiceTranscription
 struct CallT3CodeIntent: AppIntent {
   static let title: LocalizedStringResource = "Call T3 Code"
   static let description = IntentDescription(
-    "Asks your Mac to call this iPhone with Live Voice. Answer the call to talk.")
+    "Starts a Live Voice call with T3 Code. Works while the iPhone is locked.")
   static let openAppWhenRun = false
-  // Runs on a locked iPhone. It only requests a call, which a person must still answer.
+  // The call must start on a locked iPhone, so anyone who can use Siri there can start it.
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
-  func perform() async throws -> some IntentResult & ProvidesDialog {
+  func perform() async throws -> some IntentResult {
     try await SiriCall.request()
-    return .result(dialog: "Calling you now.")
+    // No dialog: Siri would speak over the start of the call.
+    return .result()
   }
 }
 
@@ -27,6 +28,8 @@ struct MineAppShortcuts: AppShortcutsProvider {
       intent: CallT3CodeIntent(),
       phrases: [
         "Call \(.applicationName)",
+        "Talk to \(.applicationName)",
+        "Start Live Voice in \(.applicationName)",
         "Ask \(.applicationName) to call me",
       ],
       shortTitle: "Call T3 Code",
