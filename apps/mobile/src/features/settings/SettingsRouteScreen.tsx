@@ -142,12 +142,7 @@ function ConfiguredSettingsRouteScreen() {
         },
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
-        {
-          id: "SettingsNotifications",
-          icon: "bell.badge",
-          label: gt`Notifications`,
-          target: "SettingsNotifications",
-        },
+        notificationsRow(gt`Notifications`),
       ]}
     />
   );
@@ -161,9 +156,19 @@ function LocalSettingsRouteScreen() {
       connections={[
         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
         accessRow(gt`Sharing & access`, Object.keys(savedConnectionsById).length),
+        ...(Platform.OS === "ios" ? [notificationsRow(gt`Notifications`)] : []),
       ]}
     />
   );
+}
+
+function notificationsRow(label: string): SettingsListRow {
+  return {
+    id: "SettingsNotifications",
+    icon: "bell.badge",
+    label,
+    target: "SettingsNotifications",
+  };
 }
 
 function environmentsRow(label: string, count: number): SettingsListRow {

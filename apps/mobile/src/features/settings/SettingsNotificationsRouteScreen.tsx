@@ -232,8 +232,102 @@ function PhoneAlertHoldRow() {
   );
 }
 
+function useNotificationPermission(registerWithConnect: boolean) {
+  const gt = useGT();
+  const m = useMessages();
+  const notificationStatus = useAtomValue(notificationStatusAtom);
+  const setNotificationStatus = useAtomSet(notificationStatusAtom);
+
+  const requestNotifications = async () => {
+    const result = await settleAsyncResult(() =>
+      runtime.runPromiseExit(
+        requestAgentNotificationPermission.pipe(
+          Effect.tap((permission) =>
+            registerWithConnect && permission.type === "granted"
+              ? refreshAgentAwarenessRegistration()
+              : Effect.void,
+          ),
+        ),
+      ),
+    );
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        Dialog.alert(
+          gt`Notifications unavailable`,
+          error instanceof Error
+            ? (errorDisplayMessage(error, m) ?? error.message)
+            : gt`Could not request notification permission.`,
+        );
+      }
+      return;
+    }
+    if (result.value.type === "granted") {
+      setNotificationStatus("enabled");
+      if (registerWithConnect && !agentAwarenessNotificationsReady()) {
+        Dialog.alert(
+          gt`Couldn't finish enabling notifications`,
+          gt`Notification access was granted, but this device could not be registered with ${{ product: "T3 Connect" }}. Notifications will start once registration succeeds.`,
+        );
+      }
+      return;
+    }
+    if (result.value.type === "unsupported") {
+      setNotificationStatus("unsupported");
+      Dialog.alert(
+        gt`Notifications unavailable`,
+        gt`Agent notifications are unavailable on this platform.`,
+      );
+      return;
+    }
+    setNotificationStatus("disabled");
+    if (result.value.canAskAgain) {
+      Dialog.alert(gt`Notifications disabled`, gt`Notifications were not enabled.`);
+      return;
+    }
+    Dialog.alert(
+      gt`Notifications disabled`,
+      gt`Notifications were denied for this app. Open Settings to enable them.`,
+      [
+        { text: gt`Cancel`, style: "cancel" },
+        { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
+      ],
+    );
+  };
+
+  return { notificationStatus, setNotificationStatus, requestNotifications };
+}
+
+// The iOS permission is local. Live Voice can receive calls without a T3 Connect account.
+function LocalNotificationSettings() {
+  const gt = useGT();
+  const { notificationStatus, requestNotifications } = useNotificationPermission(false);
+  return (
+    <SettingsScreen title={gt`Notifications`}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="px-5 pt-4">
+        <SettingsSection title={gt`Notifications`}>
+          <SettingsSwitchRow
+            icon="bell.badge"
+            label={gt`Device Notifications`}
+            disabled={notificationStatus === "checking" || notificationStatus === "unsupported"}
+            value={notificationStatus === "enabled"}
+            onValueChange={(enabled) => {
+              if (enabled) void requestNotifications();
+              else void Linking.openSettings();
+            }}
+          />
+          <PhoneAlertHoldRow />
+        </SettingsSection>
+      </ScrollView>
+    </SettingsScreen>
+  );
+}
+
 export function SettingsNotificationsRouteScreen() {
   const gt = useGT();
+  if (Platform.OS === "ios" && (!supportsAgentAwarenessPush() || !hasCloudPublicConfig())) {
+    return <LocalNotificationSettings />;
+  }
   if (!hasCloudPublicConfig()) {
     return (
       <SettingsScreen title={gt`Notifications`}>
@@ -265,8 +359,8 @@ function ConfiguredSettingsNotificationsRouteScreen() {
   const insets = useSafeAreaInsets();
   const { getToken, isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const { savedConnectionsById } = useSavedRemoteConnections();
-  const notificationStatus = useAtomValue(notificationStatusAtom);
-  const setNotificationStatus = useAtomSet(notificationStatusAtom);
+  const { notificationStatus, setNotificationStatus, requestNotifications } =
+    useNotificationPermission(true);
   // A write in progress or a failed one shows its own status until the auth or
   // preference state it was based on changes.
   const [liveActivityOverride, setLiveActivityOverride] = useState<{
@@ -301,61 +395,6 @@ function ConfiguredSettingsNotificationsRouteScreen() {
 
   const connections = Object.values(savedConnectionsById);
   const environmentCount = connections.length;
-
-  const requestNotifications = async () => {
-    const result = await settleAsyncResult(() =>
-      runtime.runPromiseExit(
-        requestAgentNotificationPermission.pipe(
-          Effect.tap((permission) =>
-            permission.type === "granted" ? refreshAgentAwarenessRegistration() : Effect.void,
-          ),
-        ),
-      ),
-    );
-    if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        Dialog.alert(
-          gt`Notifications unavailable`,
-          error instanceof Error
-            ? (errorDisplayMessage(error, m) ?? error.message)
-            : gt`Could not request notification permission.`,
-        );
-      }
-      return;
-    }
-    if (result.value.type === "granted") {
-      setNotificationStatus("enabled");
-      if (!agentAwarenessNotificationsReady()) {
-        Dialog.alert(
-          gt`Couldn't finish enabling notifications`,
-          gt`Notification access was granted, but this device could not be registered with ${{ product: "T3 Connect" }}. Notifications will start once registration succeeds.`,
-        );
-      }
-      return;
-    }
-    if (result.value.type === "unsupported") {
-      setNotificationStatus("unsupported");
-      Dialog.alert(
-        gt`Notifications unavailable`,
-        gt`Agent notifications are unavailable on this platform.`,
-      );
-      return;
-    }
-    setNotificationStatus("disabled");
-    if (result.value.canAskAgain) {
-      Dialog.alert(gt`Notifications disabled`, gt`Notifications were not enabled.`);
-      return;
-    }
-    Dialog.alert(
-      gt`Notifications disabled`,
-      gt`Notifications were denied for this app. Open Settings to enable them.`,
-      [
-        { text: gt`Cancel`, style: "cancel" },
-        { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
-      ],
-    );
-  };
 
   const handleOnlyWhenNeededChange = async (value: boolean) => {
     setSavingOnlyWhenNeeded(true);
