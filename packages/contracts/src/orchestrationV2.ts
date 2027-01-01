@@ -677,6 +677,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  /** Set when the user or an agent puts the thread in review; counts as a visit for the In review shelf. */
+  reviewMarkedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2139,6 +2141,14 @@ export const OrchestrationV2ModelSwitch = Schema.Struct({
 export type OrchestrationV2ModelSwitch = typeof OrchestrationV2ModelSwitch.Type;
 
 const AssistantMessagePhase = Schema.Literals(["commentary", "partial_answer", "final_answer"]);
+/** The slash command whose output an assistant message shows (Claude's `local_command_run`). */
+export const OrchestrationV2CommandRun = Schema.Struct({
+  uuid: Schema.String,
+  command: Schema.String,
+  args: Schema.String,
+  isErrored: Schema.Boolean,
+});
+export type OrchestrationV2CommandRun = typeof OrchestrationV2CommandRun.Type;
 
 /**
  * `toolNonExecutionKind` of a tool that Stop caught while it still waited for approval, so it
@@ -2356,6 +2366,7 @@ function turnItemSchema<T extends Schema.DateTimeUtc | Schema.DateTimeUtcFromStr
       phase: Schema.optional(AssistantMessagePhase),
       /** The provider sent this mid-turn, apart from the turn's answer. */
       delivery: Schema.optional(Schema.Literal("async")),
+      commandRun: Schema.optional(OrchestrationV2CommandRun),
       messageId: MessageId,
       text: Schema.String,
       textOmitted: DedupedBodyMarker,
@@ -2662,6 +2673,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.unsnoozed",
       "thread.pinned",
       "thread.auto-settle-set",
+      "thread.review-set",
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
@@ -2942,6 +2954,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   unsettledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  reviewMarkedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -3046,6 +3059,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   unsettledAt: OrchestrationV2ThreadShell.fields.unsettledAt,
   snoozedUntil: OrchestrationV2ThreadShell.fields.snoozedUntil,
   snoozedAt: OrchestrationV2ThreadShell.fields.snoozedAt,
+  reviewMarkedAt: OrchestrationV2ThreadShell.fields.reviewMarkedAt,
   limitRecovery: OrchestrationV2ThreadShell.fields.limitRecovery,
   pinnedAt: OrchestrationV2ThreadShell.fields.pinnedAt,
   autoSettleDisabledAt: OrchestrationV2ThreadShell.fields.autoSettleDisabledAt,
@@ -3287,6 +3301,7 @@ export const OrchestrationV2AppThreadJson = OrchestrationV2AppThread.mapFields((
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
+  reviewMarkedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
@@ -3518,6 +3533,7 @@ export const OrchestrationV2ThreadShellJson = OrchestrationV2ThreadShell.mapFiel
   unsettledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
+  reviewMarkedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtcFromString)),
@@ -3575,6 +3591,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.unsnoozed",
       "thread.pinned",
       "thread.auto-settle-set",
+      "thread.review-set",
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
@@ -3858,6 +3875,13 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     enabled: Schema.Boolean,
+  }),
+  /** Puts the thread in review until its pull requests change, or takes it out. */
+  Schema.Struct({
+    type: Schema.Literal("thread.review.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    inReview: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("thread.pin"),

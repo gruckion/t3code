@@ -86,7 +86,15 @@ export function ThreadDetailsCard({
   });
   const contentHeights =
     measurements.key === measurementKey ? measurements.heights : { full: 0, compact: 0 };
-  const height = placement?.height ?? Math.max(0, (canvas?.container.height ?? 0) - 52);
+  // A popover overlaps the chat lane, so it stops above the composer instead of covering it.
+  const popoverHeight = Math.max(
+    0,
+    (canvas?.container.height ?? 0) -
+      (canvas?.composerHeight ?? 0) -
+      THREAD_DETAILS_CARD_GAP * 2 -
+      topInset,
+  );
+  const height = placement?.height ?? popoverHeight;
   const density = resolveThreadDetailsCardDensity(height, contentHeights);
   const measureDetailsCard = canvas?.measureDetailsCard;
   const cardWidth = preferredPlacement?.width;
@@ -113,10 +121,10 @@ export function ThreadDetailsCard({
     const measure = () => {
       const frame = element.closest<HTMLElement>("[data-thread-details-card]");
       const next = element.offsetHeight + (frame ? frame.offsetHeight - frame.clientHeight : 0);
-      // PR and issue lists, servers, repositories, tasks, lineage, side chats and automations scroll as they grow.
-      // Counting them toward density would hide the section and workspace controls when the user asks to see more.
+      // PR and issue lists, servers, repositories, tasks, lineage, side chats and automations scroll as they grow; mod widgets
+      // grow into the card's scroll. Counting them toward density would hide the section and workspace controls when the user asks to see more.
       const lists = element.querySelectorAll<HTMLElement>(
-        "[data-thread-relationships-panel], [data-thread-side-chats-panel], [data-thread-details-pr-list], [data-thread-details-issue-list], [data-thread-automations-panel], [data-thread-details-server-overflow], [data-thread-details-repository-overflow], [data-thread-details-task-list]",
+        "[data-thread-relationships-panel], [data-thread-side-chats-panel], [data-thread-details-pr-list], [data-thread-details-issue-list], [data-thread-automations-panel], [data-thread-details-server-overflow], [data-thread-details-repository-overflow], [data-thread-details-task-list], [data-thread-details-mod-widgets]",
       );
       const fittingHeight = Math.max(
         0,
@@ -158,11 +166,12 @@ export function ThreadDetailsCard({
         mode === "popover" &&
           "max-h-[min(calc(100dvh-6.5rem),calc(var(--available-height,100dvh)-1rem))]",
       )}
-      style={placement ? { maxHeight: height } : undefined}
+      style={placement || canvas ? { maxHeight: height } : undefined}
       onContextMenu={onContextMenu}
       data-thread-details-card
     >
-      <ScrollArea scrollFade className="min-h-0">
+      {/* Cut short above the composer, the card keeps its scrollbar shown: the fade alone does not say that more is below. */}
+      <ScrollArea scrollFade keepScrollbarShown className="min-h-0">
         <div ref={setContentElement}>{children(density)}</div>
       </ScrollArea>
     </div>

@@ -1,0 +1,178 @@
+/* Desktop's backdrop ground and frosted glass (desktop-ion c7bcb7751-2uU5qOAB.css), on T3's parts:
+   the sidebar for .dframe-sidebar, the chat header for the title bar, and the chat workspace for
+   .engine-veil-host. ModTheme sets the attributes and --engine-glass-* on <html>. */
+
+html[data-engine-backdrop-on] body,
+html[data-engine-backdrop-on] main[data-slot="sidebar-inset"],
+html[data-engine-backdrop-on] .bg-background:has(> [data-chat-column]),
+html[data-engine-backdrop-on] [data-chat-column] .bg-background {
+  background-color: transparent !important;
+}
+html[data-engine-backdrop-on] .surface-grain {
+  background-image: none !important;
+}
+
+html[data-engine-glass] {
+  --engine-veil-reach: 100vh;
+  --engine-veil-fade-floor: 96px;
+  --engine-veil-ramp-cap: 180px;
+  --engine-veil-blur-edge: 48px;
+  --engine-veil-share-floor: 0%;
+  --engine-veil-fade-rest: 0%;
+  --engine-sidebar-share: 56%;
+  --engine-pane-share: 46%;
+  --engine-card-share: 55%;
+  --engine-cover-share: 70%;
+  --engine-unsuited-share: 80%;
+  --engine-toward-end: to right;
+  --engine-rail-share: 74%;
+  --engine-rail-blur: max(var(--engine-glass-blur, 0px), 56px);
+}
+html[data-engine-glass]:not(.dark) {
+  --engine-rail-share: 88%;
+}
+html[dir="rtl"][data-engine-glass] {
+  --engine-toward-end: to left;
+}
+html[data-engine-glass][data-engine-glass-unsuited] {
+  --engine-veil-share-floor: var(--engine-unsuited-share);
+  --engine-veil-fade-floor: 100000px;
+  --engine-sidebar-share: var(--engine-unsuited-share);
+  --engine-pane-share: var(--engine-unsuited-share);
+  --engine-card-share: var(--engine-unsuited-share);
+  --engine-rail-share: var(--engine-unsuited-share);
+}
+@media print,
+  (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
+  html[data-engine-glass],
+  html[data-engine-glass]:not(.dark) {
+    --engine-veil-share-floor: 100%;
+    --engine-veil-fade-floor: 100000px;
+    --engine-unsuited-share: 100%;
+    --engine-card-share: 100%;
+    --engine-rail-share: 100%;
+  }
+}
+
+/* The sidebar: tinted at the rail share over a blur of at least 56px. */
+html[data-engine-glass] [data-slot="sidebar-inner"] {
+  --engine-sidebar-glass: color-mix(
+    in srgb,
+    var(--engine-glass-tint, var(--sidebar)) var(--engine-rail-share, var(--engine-sidebar-share)),
+    transparent
+  );
+  position: relative;
+  isolation: isolate;
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--engine-sidebar-glass), var(--engine-sidebar-glass));
+}
+html[data-engine-glass] [data-slot="sidebar-inner"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(var(--engine-rail-blur));
+}
+
+/* The title bar: tinted at the pane share. */
+html[data-engine-glass] [data-chat-header] {
+  background-color: color-mix(
+    in srgb,
+    var(--engine-glass-tint, var(--cds-surface-1)) var(--engine-pane-share),
+    transparent
+  ) !important;
+}
+
+/* The veil: tint and blur behind the conversation column, fading out toward the sides. */
+html[data-engine-glass] [data-chat-workspace-drop-target] {
+  isolation: isolate;
+  scrollbar-color: color-mix(in srgb, var(--cds-text-primary) 24%, transparent) transparent;
+  --engine-veil: color-mix(
+    in srgb,
+    var(--engine-glass-tint, var(--cds-surface-1))
+      max(var(--engine-glass-opacity), var(--engine-veil-share-floor)),
+    transparent
+  );
+  --engine-veil-column: var(--chat-content-max-width, 46rem);
+  --engine-veil-side: max(0px, (100% - var(--engine-veil-column)) / 2);
+  --engine-veil-fade-start: min(
+    var(--engine-veil-side),
+    max(0px, (var(--engine-veil-side) - var(--engine-veil-fade-floor)) * 1000)
+  );
+  --engine-veil-ramp-start: min(var(--engine-veil-fade-start), var(--engine-veil-ramp-cap));
+  --engine-veil-level-0: color-mix(in srgb, black var(--engine-veil-fade-rest), transparent);
+  --engine-veil-level-1: color-mix(
+    in srgb,
+    black calc(var(--engine-veil-fade-rest) + (100% - var(--engine-veil-fade-rest)) * 0.1),
+    transparent
+  );
+  --engine-veil-level-2: color-mix(
+    in srgb,
+    black calc(var(--engine-veil-fade-rest) + (100% - var(--engine-veil-fade-rest)) * 0.35),
+    transparent
+  );
+  --engine-veil-level-3: color-mix(
+    in srgb,
+    black calc(var(--engine-veil-fade-rest) + (100% - var(--engine-veil-fade-rest)) * 0.65),
+    transparent
+  );
+  --engine-veil-level-4: color-mix(
+    in srgb,
+    black calc(var(--engine-veil-fade-rest) + (100% - var(--engine-veil-fade-rest)) * 0.9),
+    transparent
+  );
+  --engine-veil-sides: linear-gradient(
+    var(--engine-toward-end),
+    var(--engine-veil-level-0),
+    var(--engine-veil-level-0) calc(var(--engine-veil-fade-start) - var(--engine-veil-ramp-start)),
+    var(--engine-veil-level-1)
+      calc(var(--engine-veil-fade-start) - var(--engine-veil-ramp-start) * 0.8),
+    var(--engine-veil-level-2)
+      calc(var(--engine-veil-fade-start) - var(--engine-veil-ramp-start) * 0.6),
+    var(--engine-veil-level-3)
+      calc(var(--engine-veil-fade-start) - var(--engine-veil-ramp-start) * 0.4),
+    var(--engine-veil-level-4)
+      calc(var(--engine-veil-fade-start) - var(--engine-veil-ramp-start) * 0.2),
+    black var(--engine-veil-fade-start),
+    black calc(100% - var(--engine-veil-fade-start)),
+    var(--engine-veil-level-4)
+      calc(100% - var(--engine-veil-fade-start) + var(--engine-veil-ramp-start) * 0.2),
+    var(--engine-veil-level-3)
+      calc(100% - var(--engine-veil-fade-start) + var(--engine-veil-ramp-start) * 0.4),
+    var(--engine-veil-level-2)
+      calc(100% - var(--engine-veil-fade-start) + var(--engine-veil-ramp-start) * 0.6),
+    var(--engine-veil-level-1)
+      calc(100% - var(--engine-veil-fade-start) + var(--engine-veil-ramp-start) * 0.8),
+    var(--engine-veil-level-0)
+      calc(100% - var(--engine-veil-fade-start) + var(--engine-veil-ramp-start)),
+    var(--engine-veil-level-0)
+  );
+}
+html[data-engine-glass] [data-chat-workspace-drop-target]::before,
+html[data-engine-glass] [data-chat-workspace-drop-target]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask-image: var(--engine-veil-sides);
+}
+html[data-engine-glass] [data-chat-workspace-drop-target]::before {
+  z-index: -1;
+  background-color: var(--engine-veil);
+}
+html[data-engine-glass] [data-chat-workspace-drop-target]::after {
+  z-index: -2;
+  backdrop-filter: blur(var(--engine-glass-blur));
+}
+@media print,
+  (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
+  html[data-engine-glass] [data-slot="sidebar-inner"]::before,
+  html[data-engine-glass] [data-chat-workspace-drop-target]::after {
+    backdrop-filter: none;
+  }
+}

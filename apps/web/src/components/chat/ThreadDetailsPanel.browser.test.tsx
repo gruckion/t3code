@@ -363,6 +363,7 @@ function Panel({
           previewKey: null,
           measureDetailsCard: noop,
           detailsCardTopInset: 0,
+          composerHeight: 0,
           preferredDetailsCard: placement,
           detailsCardPlacement: placement,
         }}

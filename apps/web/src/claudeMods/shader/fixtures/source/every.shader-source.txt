@@ -1,0 +1,30 @@
+import { buffer, picture, shapes, shader, table, vec2, vec4, int, signed, pow, dx, dy, fresh, turn, res, px, pixel, frame, values, Buffer } from 'claude-code/shader'
+const v = values({ k: [1, 3] })
+const bits = table([[3, 5], [7, 9]], 'int')
+const step2: Buffer = buffer({ repeat: 2, size: [64, 32], filter: 'nearest', wrap: 'repeat' }, p => {
+  const prev = step2.at(p.cell)
+  const n = step2.size
+  const f = fresh ? 1 : 0
+  return vec4(prev.x * 0.5 + turn * 0.25 + f * 0.1, p.cell.x / n.x, res.x * px * 0.0001, 1)
+})
+const marks: Buffer = buffer({ float: 16 })
+const lines = shapes({ count: 2, instances: 4, cover: 1, draw: 'lines', into: marks, blend: 'over' }, (vertex, instance) => {
+  return { at: vec2(vertex - 0.5, instance / 4 - 0.5), a: vec4(1, vertex, 0, 1), b: vec4(0, 0, instance, 1) }
+}, s => vec4(s.a.rgb * 0.5 + s.b.rgb * 0.1, 0.5))
+const pic = picture(p => {
+  let i = int(p.pixel.x) + int(frame)
+  const row = bits.at(1)
+  i = (i << 2) | (i >> 1)
+  i = ~i ^ row[0]
+  const q = pow(p.uv.x + 0.01, v.k)
+  let c = 0
+  if (signed(i & 1) == 0 || p.uv.y < 0.5) c = 0.2
+  else c = 0.1
+  const flip = !(p.uv.x > 0.3)
+  c = flip ? c * 2 : c
+  for (let j = 0; j < 3; j++) c = c + dx(p.uv.x) + dy(p.uv.y) + j * 0.01
+  const s = step2.sample(p.uv)
+  const m = marks.sample(p.uv)
+  return vec4(vec2(c, q) + s.xy * 0.1, m.b + pixel.x * 0, 1)
+})
+export default shader({ fps: 30, passes: [step2, marks, lines, pic] })

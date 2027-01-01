@@ -26,6 +26,8 @@ import {
   WORKSPACE_BASENAME_LOOKUP_LIMIT,
   workspaceLinkLookupQuery,
 } from "@t3tools/client-runtime/workspace-basename-lookup";
+import { emptyAssistantCitationReferencesAtom } from "@t3tools/client-runtime/state/threads";
+import { ASSISTANT_CITATION_REFERENCE_PREFIX } from "@t3tools/shared/assistantCitations";
 import { renderCodexInlineDirectivesAsMarkdown } from "@t3tools/shared/codexMarkdownDirectives";
 import { resolveMarkdownLinkPath, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
@@ -104,10 +106,16 @@ import {
   inlineVideoLinks,
   joinLinksJson,
   markdownAppLink,
+  markdownLinkPill,
   markdownLinkUrls,
   markdownParts,
   rewriteInlineMarkdownImageUrls,
 } from "../markdown/markdownDocument.ts";
+import {
+  citationReferenceLabel,
+  goToCitedMessage,
+  openAssistantCitationReferences,
+} from "./AssistantCitationSheet.tsx";
 import { useTimelineEmbedWidth } from "./embedWidth.ts";
 import { openThreadPullRequest } from "./git/threadGit.ts";
 import { hasMentionCandidates, type MentionLinkTarget, useMentionLinks } from "./mentionLinks.ts";
@@ -988,6 +996,30 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
   const { threadRef, directory = null, mentionTarget, mediaSizes, workspaceRoot } = props;
   const navigation = useNavigation<Navigation>();
   const m = useMessages();
+  const theme = useTheme();
+  const citations = useAtomValue(
+    props.text.includes(ASSISTANT_CITATION_REFERENCE_PREFIX)
+      ? environmentThreadDetails.assistantCitationReferencesAtom(threadRef)
+      : emptyAssistantCitationReferencesAtom,
+  );
+  const citedLinksJson = useMemo(() => {
+    if (citations.size === 0) return props.linksJson;
+    const links = [...markdownLinkUrls(props.text)].flatMap((url) => {
+      const citation = citations.get(url);
+      return citation
+        ? [
+            {
+              url,
+              color: theme.primary,
+              pill: markdownLinkPill(m(citationReferenceLabel(citation.number))),
+            },
+          ]
+        : [];
+    });
+    return links.length > 0
+      ? joinLinksJson(JSON.stringify(links), props.linksJson ?? "")
+      : props.linksJson;
+  }, [citations, m, props.linksJson, props.text, theme.primary]);
   const windowsDrivePaths = useAtomValue(
     serverEnvironment.configValueAtom(threadRef.environmentId),
     (config) => config?.environment.capabilities.windowsDrivePaths,
@@ -1014,7 +1046,6 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
   );
   const text = useMemo(() => renderCodexInlineDirectivesAsMarkdown(props.text), [props.text]);
 
-  const theme = useTheme();
   const appIcons = useAtomValue(
     assetEnvironment.appLinkIcons(
       { environmentId: threadRef.environmentId, cwd: directory ?? workspaceRoot },
@@ -1023,9 +1054,9 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
   );
   const linksJson =
     appIcons.size === 0
-      ? props.linksJson
+      ? citedLinksJson
       : joinLinksJson(
-          props.linksJson ?? "",
+          citedLinksJson ?? "",
           JSON.stringify(
             Array.from(appIcons, ([url, icon]) => markdownAppLink(url, fileLinkColor(theme), icon)),
           ),
@@ -1089,6 +1120,16 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
 
   const openInlineLink = useCallback(
     (href: string) => {
+      if (href.startsWith(ASSISTANT_CITATION_REFERENCE_PREFIX)) {
+        const citation = citations.get(href);
+        if (citation)
+          openAssistantCitationReferences(
+            [citation],
+            m(citationReferenceLabel(citation.number)),
+            (source) => goToCitedMessage(navigation, threadRef, source),
+          );
+        return;
+      }
       const target = videoLinks?.targets.get(href);
       const video = target?.video;
       if (video?.kind === "direct-video") {
@@ -1101,7 +1142,7 @@ const MessageMarkdownContent = memo(function MessageMarkdownContent(
       }
       onLinkPress(target?.href ?? href);
     },
-    [navigation, onLinkPress, videoLinks],
+    [citations, m, navigation, onLinkPress, threadRef, videoLinks],
   );
 
   // Inline code spans and bare paths that name files are links too.

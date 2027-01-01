@@ -64,6 +64,7 @@ function Card({
           previewKey: null,
           measureDetailsCard: () => {},
           detailsCardTopInset: 0,
+          composerHeight: 0,
           preferredDetailsCard: placement,
           detailsCardPlacement: inline ? placement : null,
         }}

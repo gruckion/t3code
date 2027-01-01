@@ -71,6 +71,8 @@ function resolveWeekStartsOn(locale: string | undefined): WeekdayIndex | undefin
 }
 
 export const weekStartsOn = resolveWeekStartsOn(timestampLocale);
+/** The locale's first weekday, or Monday when the platform cannot tell. */
+export const listWeekStartsOn: WeekdayIndex = weekStartsOn === undefined ? 1 : weekStartsOn;
 
 // A formatter keeps the default zone it was built in, so default-zone formatters run in UTC
 // on the wall-clock time, which Date reads from the current zone.
@@ -189,6 +191,41 @@ export function formatShortTimestamp(
   const date = parseTimestampDate(isoDate);
   if (!date) return "";
   return getTimestampFormatter(timestampFormat, false, "UTC", locale).format(wallClockAsUtc(date));
+}
+
+const weekdayFormatter = new Intl.DateTimeFormat(timestampLocale, { weekday: "short" });
+const dayMonthFormatter = new Intl.DateTimeFormat(timestampLocale, {
+  day: "numeric",
+  month: "short",
+});
+const longWeekdayFormatter = new Intl.DateTimeFormat(timestampLocale, { weekday: "long" });
+const monthFormatter = new Intl.DateTimeFormat(timestampLocale, { month: "long" });
+
+/** A row's time under a date header, which already names the day. */
+export function formatGroupedRowTime(
+  timestampMs: number,
+  style: "clock" | "weekday" | "date",
+  timestampFormat: TimestampFormat,
+): string {
+  const date = new Date(timestampMs);
+  if (style === "clock") return formatShortTimestamp(date.toISOString(), timestampFormat);
+  return (style === "weekday" ? weekdayFormatter : dayMonthFormatter).format(date);
+}
+
+/** A local calendar day as the heatmap names it, such as "Wednesday 9 Dec". */
+export function formatHeatmapDay(dayStartMs: number): string {
+  const date = new Date(dayStartMs);
+  return `${longWeekdayFormatter.format(date)} ${dayMonthFormatter.format(date)}`;
+}
+
+/** Sunday is 0. */
+export function formatWeekdayName(weekday: number): string {
+  // 4 January 1970 was a Sunday.
+  return longWeekdayFormatter.format(new Date(1970, 0, 4 + weekday));
+}
+
+export function formatMonthName(month: number): string {
+  return monthFormatter.format(new Date(2000, month, 1));
 }
 
 const dateTimeFormatterCache = new Map<TimestampFormat, Intl.DateTimeFormat>();

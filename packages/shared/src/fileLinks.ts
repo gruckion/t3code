@@ -210,6 +210,11 @@ function fileLinkPathKey(path: string): string {
   return isPosixAbsolutePath(path) ? path : path.replaceAll("\\", "/");
 }
 
+function pathParentSegments(pathKey: string): string[] {
+  const segments = pathKey.split("/").filter((segment) => segment.length > 0 && segment !== ".");
+  return segments.slice(0, -1);
+}
+
 export function buildFileLinkParentSuffixByPath(
   filePaths: ReadonlyArray<string>,
 ): Map<string, string> {
@@ -217,7 +222,9 @@ export function buildFileLinkParentSuffixByPath(
   for (const filePath of filePaths) {
     const pathKey = fileLinkPathKey(filePath);
     // Compare names and folders as displayed, but keep distinct spellings as lookup keys.
-    const path = pathKey.includes("//") ? pathKey.replace(/\/+/g, "/") : pathKey;
+    const path = /\/\/|(?:^|\/)\.\//.test(pathKey)
+      ? pathKey.replace(/\/+/g, "/").replace(/(^|\/)(?:\.\/)+/g, "$1")
+      : pathKey;
     const display = path.slice(path.startsWith("/") ? 1 : 0, path.endsWith("/") ? -1 : undefined);
     const separator = display.lastIndexOf("/");
     const basename = display.slice(separator + 1).normalize("NFC");
@@ -234,12 +241,12 @@ export function buildFileLinkParentSuffixByPath(
   for (const group of groups.values()) {
     if (group.size < 2) continue;
 
-    // Labels show at least two folders when available. Only ties need another folder.
+    // Labels show one folder. Only ties need another.
     let pending: { path: string; parent: string; start: number; suffix: string }[] = [];
     for (const [path, folders] of group) {
       if (!folders) continue;
       const parent = folders.normalize("NFC");
-      const start = parent.lastIndexOf("/", parent.lastIndexOf("/") - 1) + 1;
+      const start = parent.lastIndexOf("/") + 1;
       pending.push({ path, parent, start, suffix: parent.slice(start) });
     }
 
@@ -261,15 +268,20 @@ export function buildFileLinkParentSuffixByPath(
   return suffixByPath;
 }
 
+/**
+ * Labels a file by its parent folder and name, such as `account/models.py · L12`. Files that share
+ * a name and parent get as many folders from `parentSuffixByPath` as tell them apart.
+ */
 export function fileLinkLabel(
   file: FilePathPosition,
   parentSuffixByPath: ReadonlyMap<string, string>,
 ): string {
-  const suffix = parentSuffixByPath.get(fileLinkPathKey(file.path));
+  const pathKey = fileLinkPathKey(file.path);
+  const folder = parentSuffixByPath.get(pathKey) ?? pathParentSegments(pathKey).at(-1);
+  const name = fileBasename(file.path);
   return (
     [
-      fileBasename(file.path),
-      suffix,
+      folder ? `${folder}/${name}` : name,
       file.line
         ? `L${file.line}${file.endLine ? `–${file.endLine}` : file.column ? `:C${file.column}` : ""}`
         : undefined,
@@ -288,8 +300,7 @@ export function fileLinkLabel(
 export function fileLinkLabelParts(label: string): Array<{ start: number; end: number }> {
   const lines = / · L(\d+)(?:–(\d+)|:C\d+)?$/.exec(label);
   const head = lines ? label.slice(0, lines.index) : label;
-  const folder = head.indexOf(" · ");
-  const parts = [{ start: 0, end: folder === -1 ? head.length : folder }];
+  const parts = [{ start: head.lastIndexOf("/") + 1, end: head.length }];
   let at = (lines?.index ?? 0) + " · L".length;
   for (const line of lines?.slice(1) ?? []) {
     if (!line) continue;

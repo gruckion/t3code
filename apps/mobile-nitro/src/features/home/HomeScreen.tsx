@@ -30,6 +30,10 @@ import {
 import { threadJumpHintLabels } from "@t3tools/client-runtime/thread-jump-hints";
 import { computeThreadMoveAvailability } from "@t3tools/client-runtime/state/thread-order";
 import {
+  activityHeatmapsEqual,
+  threadWasActiveOnDay,
+} from "@t3tools/client-runtime/thread-list-view";
+import {
   areAllVisibleThreadsSelected,
   beginThreadSelectionDelete,
   enterThreadSelection,
@@ -185,6 +189,12 @@ import {
   useHardwareKeyboardCommand,
 } from "../keyboard/hardwareKeyboardCommands.ts";
 import { openPendingTask, PendingTaskRow } from "./PendingTaskRow.tsx";
+import {
+  ThreadActivityHeatmap,
+  useThreadActivityHeatmap,
+  type ThreadActivityHeatmapProps,
+} from "./ThreadActivityHeatmap.tsx";
+import { THREAD_LIST_DISPLAY_OPTIONS, THREAD_LIST_DISPLAY_TITLE } from "./threadListDisplay.ts";
 import { useScreenSize } from "../thread/embedWidth.ts";
 import {
   HomeEmptyState,
@@ -211,7 +221,7 @@ import {
 import { useBottomInset, useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
-type ShelfKind = "working" | "snoozed" | "settled";
+type ShelfKind = "working" | "review" | "snoozed" | "settled";
 
 const SELECTION_DISMISS_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "back",
@@ -224,6 +234,7 @@ const NO_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [];
 type Rows = {
   shelfGap: null;
   chips: { readonly groups: ReadonlyArray<FilterGroup | ChipButton> };
+  heatmap: ThreadActivityHeatmapProps;
   group: Parameters<typeof ThreadGroupHeader>[0] & { readonly sidebarPane: boolean };
   thread: ThreadRowData;
   threadGroup: ThreadRowData;
@@ -272,6 +283,7 @@ const LIST_END_GAP = 16;
 
 const SHELF_PREFERENCE = {
   working: "threadListWorkingShelfExpanded",
+  review: "threadListReviewShelfExpanded",
   snoozed: "threadListSnoozedShelfExpanded",
   settled: "threadListSettledShelfExpanded",
 } as const;
@@ -279,6 +291,7 @@ const SHELF_PREFERENCE = {
 const chatRenderers: ListRenderers<Rows> = {
   shelfGap: ({ item }) => <View layout={{ height: item.height }} />,
   chips: ({ item }) => <MenuChips groups={item.data.groups} inset={20} />,
+  heatmap: ({ item }) => <ThreadActivityHeatmap {...item.data} />,
   group: ({ item }) => <ThreadGroupHeader {...item.data} />,
   thread: ({ item }) => <ThreadListRow {...item.data} />,
   threadGroup: ({ item }) => <ThreadListRow {...item.data} />,
@@ -369,6 +382,7 @@ function measureChatRows(
   const renderers: ListRenderers<Rows> = {
     ...chatRenderers,
     chips: measured("chips"),
+    heatmap: measured("heatmap"),
     group: measured("group"),
     thread: measured("thread"),
     threadGroup: measured("threadGroup"),
@@ -396,14 +410,20 @@ const sameThreadRow = (left: { data: ThreadRowData }, right: { data: ThreadRowDa
 
 function threadRowCellType(
   item: ThreadListThreadRow["item"],
+  compactRows: boolean,
 ): "thread" | "threadGroup" | "threadSlim" {
   if (item.outline !== undefined) return "threadGroup";
-  return item.variant === "slim" ? "threadSlim" : "thread";
+  return item.variant === "slim" || (item.variant === "card" && compactRows)
+    ? "threadSlim"
+    : "thread";
 }
 
 const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]> = {
   shelfGap: () => true,
   chips: (left, right) => left.key === right.key,
+  heatmap: (left, right) =>
+    left.data.selectedDay === right.data.selectedDay &&
+    activityHeatmapsEqual(left.data.heatmap, right.data.heatmap),
   group: (left, right) =>
     threadGroupHeadingsEqual(left.data.heading, right.data.heading) &&
     left.data.sharedWakeLabelText === right.data.sharedWakeLabelText &&
@@ -695,6 +715,7 @@ function ChatsContent() {
     focused,
   );
   const preferences = useAtomValueWhileVisible(preferencesAtom, focused);
+  const { sidebarActivityHeatmap, sidebarCompactRows } = preferences;
   const connectionStatus = useConnectionStatus();
   const changeQuery = useCallback((text: string) => {
     setActiveThreadSearch(text);
@@ -890,7 +911,11 @@ function ChatsContent() {
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
-  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}`;
+  const [activityDay, setActivityDay] = useState<number | null>(null);
+  if (!sidebarActivityHeatmap && activityDay !== null) setActivityDay(null);
+  const showHeatmap = sidebarActivityHeatmap && !searching;
+  const selectedActivityDay = showHeatmap ? activityDay : null;
+  const settledResetKey = `${environmentFilter}:${projectFilter}:${searchQuery}:${selectedActivityDay}`;
   const [lastSettledResetKey, setLastSettledResetKey] = useState(settledResetKey);
   const resetSelection = lastSettledResetKey !== settledResetKey;
   if (resetSelection) {
@@ -899,6 +924,21 @@ function ChatsContent() {
   }
 
   const now = useThreadListNow(threads, focused);
+  const activityHeatmap = useThreadActivityHeatmap({
+    enabled: showHeatmap,
+    threads,
+    environmentIds: searchEnvironmentIds,
+    environmentId: environmentFilter === "all" ? null : environmentFilter,
+    projectRefs,
+    now,
+  });
+  const listedThreads = useMemo(
+    () =>
+      selectedActivityDay === null
+        ? threads
+        : threads.filter((thread) => threadWasActiveOnDay(thread, selectedActivityDay)),
+    [selectedActivityDay, threads],
+  );
   const layoutTime = threadListLayoutTime({ threads, now, searchQuery: query });
   const workingShelfEnabled = preferences.workingShelfEnabled;
   const boringSidebarEnabled = preferences.boringSidebarEnabled;
@@ -977,6 +1017,7 @@ function ChatsContent() {
   ]);
   const {
     threadListWorkingShelfExpanded: workingShelfExpanded,
+    threadListReviewShelfExpanded: reviewShelfExpanded,
     threadListSnoozedShelfExpanded: snoozedShelfExpanded,
     threadListSettledShelfExpanded: settledShelfExpanded,
     threadListToggledGroups,
@@ -1021,7 +1062,7 @@ function ChatsContent() {
     () =>
       buildThreadListItems({
         pendingOrder,
-        threads,
+        threads: listedThreads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
         projectRefs,
         searchQuery: query,
@@ -1037,6 +1078,7 @@ function ChatsContent() {
         projectFolders,
         inboxReturnAt: inbox.returnedAt,
         isWorking: inbox.isWorking,
+        reviewShelfExpanded,
         snoozedShelfExpanded,
         settledShelfExpanded,
         selectedThreadKey,
@@ -1046,7 +1088,7 @@ function ChatsContent() {
       }),
     [
       pendingOrder,
-      threads,
+      listedThreads,
       environmentFilter,
       projectRefs,
       query,
@@ -1060,6 +1102,7 @@ function ChatsContent() {
       workingShelfExpanded,
       projectFolders,
       inbox,
+      reviewShelfExpanded,
       snoozedShelfExpanded,
       settledShelfExpanded,
       toggledGroupKeys,
@@ -1072,6 +1115,7 @@ function ChatsContent() {
     layout.listedSettledThreads,
   );
   const pendingTasks = useMemo(() => {
+    if (selectedActivityDay !== null) return [];
     const scopedProjectKeys =
       projectRefs === null
         ? null
@@ -1084,7 +1128,7 @@ function ChatsContent() {
           scopedProjectKeys.has(`${task.environmentId}:${task.projectId}`)) &&
         (foldedQuery === "" || foldSearchText(task.title).includes(foldedQuery)),
     );
-  }, [allPendingTasks, environmentFilter, projectRefs, searchQuery]);
+  }, [allPendingTasks, environmentFilter, projectRefs, searchQuery, selectedActivityDay]);
   const snoozeLabelNow = `${now.slice(0, 16)}:00.000Z`;
   const items = useMemo(
     () =>
@@ -1095,6 +1139,9 @@ function ChatsContent() {
         workingCount: layout.workingCount,
         workingShelfExpanded,
         workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
+        reviewCount: layout.reviewCount,
+        reviewShelfExpanded,
+        reviewShelfHeaderIndex: layout.reviewShelfHeaderIndex,
         snoozedCount: layout.snoozedCount,
         snoozedShelfExpanded,
         snoozedShelfHeaderIndex: layout.snoozedShelfHeaderIndex,
@@ -1110,6 +1157,7 @@ function ChatsContent() {
       layout,
       pendingTasks,
       workingShelfExpanded,
+      reviewShelfExpanded,
       snoozedShelfExpanded,
       settledShelfExpanded,
       snoozeLabelNow,
@@ -1327,6 +1375,7 @@ function ChatsContent() {
         threadSwipes: preferences.threadSwipes,
         titleQuery: searchQuery,
         rowLayout: threadRowLayout,
+        compactRows: sidebarCompactRows,
         selected: selectedThreadKey === `${environmentId}:${thread.id}`,
         selectionMode,
         multiSelected: selectedThreadKeys?.has(`${environmentId}:${thread.id}`) ?? false,
@@ -1355,6 +1404,7 @@ function ChatsContent() {
       rowSearchQuery,
       searchQuery,
       threadRowLayout,
+      sidebarCompactRows,
       preferences.threadSwipes,
       selectedThreadKey,
       selectionMode,
@@ -1493,6 +1543,7 @@ function ChatsContent() {
   );
 
   const hasAnyThreads =
+    activityHeatmap !== null ||
     threads.some((thread) => thread.archivedAt === null) ||
     allPendingTasks.length > 0 ||
     layout.settledCount > 0 ||
@@ -1534,7 +1585,7 @@ function ChatsContent() {
       if (entry.type === "list-thread") {
         includesThread = true;
         listRows.push({
-          type: threadRowCellType(entry.item),
+          type: threadRowCellType(entry.item, sidebarCompactRows),
           key: entry.key,
           data: {
             item: entry,
@@ -1619,13 +1670,18 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
+      } else if (entry.type === "list-active-header" || entry.type === "list-date-header") {
+        // Only a list built with `dateGrouping` has these.
+        continue;
       } else {
         const kind: ShelfKind =
           entry.type === "list-working-shelf"
             ? "working"
-            : entry.type === "list-snoozed-shelf"
-              ? "snoozed"
-              : "settled";
+            : entry.type === "list-review-shelf"
+              ? "review"
+              : entry.type === "list-snoozed-shelf"
+                ? "snoozed"
+                : "settled";
         listRows.push({
           type: "shelf",
           key: entry.key,
@@ -1658,6 +1714,17 @@ function ChatsContent() {
       });
     }
     const next: ListItem<Rows>[] = [...chips, ...listRows];
+    if (activityHeatmap !== null) {
+      next.splice(chips.length, 0, {
+        type: "heatmap",
+        key: "activity-heatmap",
+        data: {
+          heatmap: activityHeatmap,
+          selectedDay: selectedActivityDay,
+          onSelectDay: setActivityDay,
+        },
+      });
+    }
     if (gap > 0) {
       const firstShelf = next.findIndex((row) => row.type === "shelf");
       if (firstShelf >= 0) {
@@ -1692,6 +1759,9 @@ function ChatsContent() {
     environmentCount,
     rowChipsKey,
     rowChips,
+    activityHeatmap,
+    selectedActivityDay,
+    sidebarCompactRows,
     gap,
     items,
     jumpHintByKey,
@@ -1898,21 +1968,28 @@ function ChatsContent() {
           field: searchField,
         }}
         {...(headerFilterGroups.length > 0 ? { filters: filterMenu(headerFilterGroups) } : {})}
-        {...(Platform.OS === "android" && hasVisibleThreads && !selectionMode
-          ? {
-              menu: {
-                title: m(msg("More actions")),
-                items: [
+        menu={{
+          title: m(THREAD_LIST_DISPLAY_TITLE),
+          items: [
+            ...THREAD_LIST_DISPLAY_OPTIONS.map(({ key, title, icon }) => ({
+              id: key,
+              title: m(title),
+              icon,
+              selected: preferences[key],
+              onPress: () => void savePreferences({ [key]: !readPreferences()[key] }),
+            })),
+            ...(Platform.OS === "android" && hasVisibleThreads && !selectionMode
+              ? [
                   {
                     id: "select-threads",
                     title: m(msg("Select threads")),
                     icon: "checkmark.circle",
                     onPress: () => startMultiSelect(),
                   },
-                ],
-              },
-            }
-          : {})}
+                ]
+              : []),
+          ],
+        }}
         railCompose
       />
       {hasAnyThreads ? (

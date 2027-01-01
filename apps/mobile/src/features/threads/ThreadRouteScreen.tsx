@@ -107,6 +107,7 @@ import {
   stagePendingTerminalLaunch,
 } from "../terminal/terminalLaunchContext";
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
+import { useModPanesEntry } from "../mods/useModPanesEntry";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
@@ -121,6 +122,7 @@ import { useSelectedThreadWorktree } from "../../state/use-selected-thread-workt
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { threadComposerErrorsAtom } from "../../state/thread-composer-error";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
+import { useThreadLiveVoice } from "../live-voice/useThreadLiveVoice";
 import type {
   ThreadStructure,
   ThreadStructureVisibleTurnItem,
@@ -780,6 +782,16 @@ function ThreadRouteContent(
     startSideChat,
     workspaceMissing: missingWorkspace !== null,
   });
+  const liveVoice = useThreadLiveVoice({
+    thread: selectedThread
+      ? { environmentId: selectedThread.environmentId, threadId: selectedThread.id }
+      : null,
+    enabled: canOperateThread,
+    running: composer.activeThreadBusy,
+    send: async (text) => {
+      await composer.onSendCommand(text, true);
+    },
+  });
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   const requests = useSelectedThreadRequests();
@@ -867,6 +879,9 @@ function ThreadRouteContent(
     };
   })();
   const navigation = useNavigation();
+  const modPanes = useModPanesEntry(
+    selectedThread ? scopeThreadRef(selectedThread.environmentId, selectedThread.id) : null,
+  );
   const selectDetail = useSelectWorkspaceDetail();
   const openPullRequest = useOpenPullRequest();
   const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
@@ -1682,6 +1697,12 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
+              liveVoice={
+                liveVoice.available || liveVoice.active
+                  ? { active: liveVoice.active, onToggle: liveVoice.toggle }
+                  : undefined
+              }
+              {...(modPanes.count > 0 ? { onOpenModPanes: () => modPanes.open() } : {})}
             />
           )
         }
