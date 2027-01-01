@@ -123,6 +123,7 @@ export function voiceHistory(stateDir: string, threadId: string) {
       ...(event.id ? { id: clean(event.id, 160) } : {}),
       ...(turn ? { role: turn.role, text: clean(turn.text, 6000) } : {}),
       ...(event.interrupted !== undefined ? { interrupted: event.interrupted } : {}),
+      ...(event.played !== undefined ? { played: event.played } : {}),
       ...(event.tool ? { tool: clean(event.tool, 100) } : {}),
       ...(event.result ? { result: clean(event.result, 3000) } : {}),
       ...(event.detail ? { detail: clean(event.detail, 1000) } : {}),
@@ -255,6 +256,7 @@ export function voiceHistory(stateDir: string, threadId: string) {
         if (entry.type !== "investigation" || !entry.id || done.has(entry.id)) continue;
         if (
           entry.result === "transcript_matched" ||
+          entry.result === "unconfirmed" ||
           entry.result === "cancelled" ||
           entry.result === "superseded"
         )

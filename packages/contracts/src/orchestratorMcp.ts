@@ -592,6 +592,7 @@ export const VoiceHistoryEntry = Schema.Struct({
   role: Schema.optional(Schema.Literals(["user", "assistant"])),
   text: Schema.optional(Schema.String),
   interrupted: Schema.optional(Schema.Boolean),
+  played: Schema.optional(Schema.Boolean),
   tool: Schema.optional(Schema.String),
   result: Schema.optional(Schema.String),
   detail: Schema.optional(Schema.String),

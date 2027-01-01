@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { createVoiceAudioStats } from "./audioStats.ts";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { createVoiceAudioStats, watchVoiceAudio } from "./audioStats.ts";
 import { createVoiceTranscript, voiceMessages } from "./transcript.ts";
 
 import {
@@ -332,6 +332,32 @@ it("tracks interleaved receivers separately and evicts stale baselines", () => {
   });
   for (let i = 0; i < 100; i++) sample({ id: "old-" + i, timestamp: 3000 });
   expect(sample({ id: "a", timestamp: 4000, packetsReceived: 120 })).toEqual({});
+});
+
+it("polls only incoming audio counters and stops with the call", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  let timestamp = 0;
+  const measure = vi.fn(async () => {
+    timestamp += 5000;
+    const row = { id: "in", timestamp, packetsReceived: timestamp / 100, audioLevel: 0.5 };
+    return new Map<string, unknown>([
+      ["in", { ...row, type: "inbound-rtp", kind: "audio" }],
+      ["video", { ...row, id: "video", type: "inbound-rtp", kind: "video" }],
+      ["mic", { ...row, id: "mic", type: "media-source", kind: "audio" }],
+      ["bad", { ...row, id: "bad", type: "media-playout", jitter: "text" }],
+    ]);
+  });
+  const report = vi.fn();
+  const stop = watchVoiceAudio(measure, report);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(report).toHaveBeenCalledExactlyOnceWith({ intervalMs: 5000, packetsReceived: 50 });
+  measure.mockRejectedValueOnce(new Error("private"));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(report).toHaveBeenLastCalledWith({ statsError: 1 });
+  stop();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(report).toHaveBeenCalledTimes(2);
 });
 
 it("reports synthesized playout per interval without mixing it into RTP stats", () => {

@@ -183,6 +183,40 @@ it("correlates overlapping results, resumes interrupted evidence once, and suppr
   }
 });
 
+it("keeps a spoken result replayable until playback is confirmed, without repeating it unasked", () => {
+  vi.useFakeTimers();
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-findings-"));
+  try {
+    const history = voiceHistory(dir, "main");
+    const remind = vi.fn();
+    const text = "The staging server failed";
+    const jobs = voiceFindings(history, [{ id: "a", text }], remind);
+    const unconfirmed = ["Spoken, playback unconfirmed: " + text];
+    // An older client never reports playback.
+    jobs.turn({ role: "assistant", id: "first", text });
+    expect(jobs.pending()).toEqual(unconfirmed);
+    jobs.playback("first", false);
+    jobs.playback("other", true);
+    vi.advanceTimersByTime(60_000);
+    expect(jobs.pending()).toEqual(unconfirmed);
+    expect(remind).not.toHaveBeenCalled();
+    expect(voiceHistory(dir, "main").pendingFindings()).toEqual([]);
+
+    jobs.turn({ role: "assistant", id: "replay", text });
+    jobs.playback("replay", true);
+    expect(jobs.pending()).toEqual([]);
+    expect(history.page({}).entries.map((entry) => entry.result)).toEqual([
+      "unconfirmed",
+      "not_played",
+      "played",
+    ]);
+    jobs.close();
+  } finally {
+    vi.useRealTimers();
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 it("corrects an unsupported handoff promise without recording a fake send or replaying a write", () => {
   vi.useFakeTimers();
   try {
@@ -371,5 +405,25 @@ it("joins a reply after hang-up to the saved request, never the next spoken ques
     expect(answers).toHaveBeenCalledTimes(1);
   } finally {
     NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("surfaces a finished lookup at a pause during unrelated work without retrying a send", () => {
+  vi.useFakeTimers();
+  try {
+    const remind = vi.fn();
+    const jobs = voiceFindings({ record: vi.fn() }, [], remind);
+    jobs.start("browser");
+    jobs.final("browser", "Access to Dia was denied.");
+    jobs.finish("browser", "completed");
+    jobs.start("repository");
+    jobs.turn({ role: "assistant", text: "I’ll send the report." });
+    vi.advanceTimersByTime(15000);
+    expect(remind).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("Access to Dia was denied."),
+    );
+    jobs.close();
+  } finally {
+    vi.useRealTimers();
   }
 });

@@ -56,6 +56,12 @@ type Callback = {
   prefers?: "mac";
   /** The Mac could not present the call. */
   macDeclined?: true;
+  /** `summary` is an outcome, not a reminder or a question. Older records lack it and stay quiet. */
+  result?: true;
+  /** A later call offered this undelivered result, so no other call repeats it. */
+  offered?: true;
+  /** Why the call never connected: one of our own codes, never provider text. */
+  cause?: string;
 };
 
 /** Owner of calls claimed for the Mac. Phone keys are JSON arrays, so they never match it. */
@@ -64,6 +70,9 @@ const macHold = 15_000;
 
 const day = 86_400_000;
 const deliveryWindow = 10 * 60_000;
+// Declined is absent: the user saw that call and chose not to take it.
+const undelivered: readonly Status[] = ["missed", "failed", "blocked", "expired"];
+const offerWindow = day;
 const stores = new Map<string, ReturnType<typeof openStore>>();
 
 export function callbackStore(dir: string) {
@@ -77,7 +86,7 @@ export function callbackStore(dir: string) {
 }
 
 function receipt(call: Callback) {
-  const { id, threadId, runId, when, seconds, dueAt, reason, summary, status } = call;
+  const { id, threadId, runId, when, seconds, dueAt, reason, summary, status, cause } = call;
   return {
     id,
     threadId,
@@ -88,6 +97,7 @@ function receipt(call: Callback) {
     reason,
     summary,
     status,
+    ...(cause && { cause }),
   };
 }
 
@@ -167,7 +177,13 @@ function advance(call: Callback, now: number): Callback | null {
       call.dueAt === null
         ? call.updatedAt + (call.when === "after_hangup" ? day : 30 * day)
         : call.dueAt + (call.transferTo ? 30_000 : deliveryWindow);
-    if (now >= expires) return { ...call, status: "expired", updatedAt: now };
+    if (now >= expires)
+      return {
+        ...call,
+        status: "expired",
+        updatedAt: now,
+        ...(call.status === "ready" && { cause: "no_device" }),
+      };
     if (
       !call.questionId &&
       call.status === "scheduled" &&
@@ -179,10 +195,21 @@ function advance(call: Callback, now: number): Callback | null {
   } else if (call.status !== "connected" && delivery.some((status) => status === call.status)) {
     if (now - call.updatedAt >= deliveryWindow) {
       const answered = call.status === "answered";
-      return { ...call, status: answered ? "failed" : "missed", updatedAt: now };
+      return {
+        ...call,
+        status: answered ? "failed" : "missed",
+        updatedAt: now,
+        cause: answered ? "not_connected" : "no_report",
+      };
     }
   } else if (now - call.updatedAt >= 7 * day) return null;
   return call;
+}
+
+function failureCause(from: Status, to: Status) {
+  if (to === "blocked") return "focus";
+  if (to === "missed" && from === "ringing") return "not_answered";
+  if (to === "failed") return from === "answered" ? "not_connected" : "could_not_ring";
 }
 
 function openStore(path: string) {
@@ -437,6 +464,7 @@ function openStore(path: string) {
           ...(old?.transferTo && { transferTo: old.transferTo }),
           ...((old ? old.prefers : prefers) && { prefers: "mac" as const }),
         };
+        if (old?.result && next.status === "ready") next.result = true;
         const duplicate = scoped.find(
           (call) =>
             pending(call) &&
@@ -462,6 +490,7 @@ function openStore(path: string) {
           dueAt: now,
           updatedAt: now,
           summary: text(input.summary ?? old.summary, 8000),
+          result: true,
         };
       } else throw new Error("Invalid callback action");
       next = remember(next);
@@ -497,6 +526,8 @@ function openStore(path: string) {
               dueAt: now,
               updatedAt: now,
               summary: message.slice(0, 8000),
+              // A blocker can be resolved before the next call, which reads live questions itself.
+              ...(kind !== "blocked" && { result: true as const }),
             };
           }
           return kind === "blocked" ? call : { ...call, status: "cancelled", updatedAt: now };
@@ -535,16 +566,49 @@ function openStore(path: string) {
       );
       return true;
     },
-    report(id: string, deviceId: string, status: string): void {
+    /** Recent results whose call never connected and that no later call has offered. */
+    undelivered(threadId: string) {
+      const now = refresh();
+      return calls.flatMap((call) =>
+        call.threadId === threadId &&
+        call.result &&
+        !call.offered &&
+        call.dueAt !== null &&
+        now - call.dueAt < offerWindow &&
+        undelivered.includes(call.status)
+          ? [
+              {
+                id: call.id,
+                reason: call.reason,
+                summary: call.summary,
+                readyAt: new Date(call.dueAt).toISOString(),
+              },
+            ]
+          : [],
+      );
+    },
+    markOffered(threadId: string, ids: readonly string[]) {
+      save(
+        calls.map((call) =>
+          call.threadId === threadId && ids.includes(call.id) && !call.offered
+            ? { ...call, offered: true }
+            : call,
+        ),
+      );
+    },
+    report(id: string, deviceId: string, status: string, reason?: string): void {
       const now = refresh();
       const target = stages.find((value) => value === status && value !== "claimed");
       if (!target) throw new Error("Invalid callback report");
       save(
         calls.map((call) => {
           if (call.id !== id || call.deviceId !== deviceId) return call;
+          // A push that failed on our side can still reach the phone. Its own reports decide then.
+          if (reason && call.status !== "claimed") return call;
           const stage = delivery.findIndex((value) => value === call.status);
           if (stage < 0 || stages.indexOf(target) <= stage) return call;
-          return { ...call, status: target, updatedAt: now };
+          const cause = reason ?? failureCause(call.status, target);
+          return { ...call, status: target, updatedAt: now, ...(cause && { cause }) };
         }),
       );
     },

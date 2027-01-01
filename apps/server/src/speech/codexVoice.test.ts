@@ -1,6 +1,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Simulate the Codex child and its JSONL pipes in memory.
 import * as NodeEvents from "node:events";
 import * as NodeStream from "node:stream";
+import * as DateTime from "effect/DateTime";
 import { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { voicePreparation } from "./voicePreparation.ts";
@@ -754,6 +755,8 @@ it("scopes callbacks to trusted work and starts only the outstanding hang-up tim
   );
   const phone = startHost(true, undefined, undefined, true, callbacks);
   expect(phone.tools).toContain("t3_callback");
+  // The phone's own timer would ring beside the server's.
+  expect(phone.tools).not.toContain("callback_after_hangup");
   const timer = { action: "schedule", when: "after_hangup", seconds: 120 };
   phone.call("t3_callback", timer);
   phone.call("t3_callback", timer);
@@ -918,7 +921,7 @@ it.each(["complete", "omitted id", "timeout"])(
   },
 );
 
-function callbackHost() {
+function callbackHost(lookup?: import("./codexVoice.ts").VoiceCompanion["lookupDelivery"]) {
   vi.useFakeTimers();
   let pending: object | undefined;
   const command = vi.fn((input: import("./callbackStore.ts").CallbackCommand, runId?: string) => {
@@ -930,7 +933,7 @@ function callbackHost() {
     pending = { id: "owned", when: input.when, runId, status: "scheduled" };
     return pending;
   });
-  const session = startHost(true, undefined, undefined, false, {
+  const session = startHost(true, lookup, undefined, false, {
     command,
     activeRun: async () => "main",
   });
@@ -1003,6 +1006,80 @@ it.each([
   await vi.advanceTimersByTimeAsync(5000);
   expect(writes[0]).toMatchObject({ id: 10, result: expect.any(Object) });
   expect(hangUps()).toEqual([]);
+});
+
+type Delivery = Awaited<
+  ReturnType<NonNullable<import("./codexVoice.ts").VoiceCompanion["lookupDelivery"]>>
+>;
+function slowHandoff(args: object = {}) {
+  let delivery: Delivery = { delivery: "submitted" };
+  const lookup = vi.fn(async () => delivery);
+  const session = callbackHost(lookup);
+  const say = (text: string, createdAt = DateTime.formatIso(DateTime.nowUnsafe())) =>
+    session.host.receive(JSON.stringify({ type: "turn", id: text, role: "user", text, createdAt }));
+  const before = DateTime.formatIso(DateTime.nowUnsafe());
+  vi.advanceTimersByTime(1000);
+  session.call("send_to_agent", {
+    mode: "auto",
+    message: "Finish it",
+    callback: "done",
+    ...args,
+  });
+  const acknowledge = () => session.result({ ok: true, delivery: "submitted", text: "Submitted" });
+  const accept = (next: Delivery) => {
+    delivery = next;
+  };
+  return { ...session, accept, acknowledge, before, lookup, say };
+}
+
+it("hangs up once when a slow callback handoff is finally accepted, without sending again", async () => {
+  const { accept, acknowledge, before, emit, hangUps, lookup, record, result, say } = slowHandoff();
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(1000);
+  say("Get it done, hang up and call me back", before);
+  say("Thank you. Hang up then.");
+  await vi.advanceTimersByTimeAsync(19_000);
+  expect(hangUps()).toEqual([]);
+  accept({ delivery: "steered" });
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(hangUps()).toHaveLength(1);
+  result({ callId: hangUps()[0]?.callId, ok: true, ended: true });
+  const lookups = lookup.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(hangUps()).toHaveLength(1);
+  expect(lookup).toHaveBeenCalledTimes(lookups);
+  expect(emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent")).toHaveLength(
+    1,
+  );
+  expect(record).toHaveBeenCalledWith(
+    expect.objectContaining({ tool: "send_to_agent", id: "call-10", result: "steered" }),
+  );
+});
+
+it.each([
+  "fails",
+  "stays open by request",
+  "talks on",
+  "talks before the receipt",
+  "closes",
+  "never confirmed",
+])("does not hang up after a slow handoff when it %s", async (reason) => {
+  const { accept, acknowledge, hangUps, host, lookup, say } = slowHandoff(
+    reason === "stays open by request" ? { keepCallOpen: true } : {},
+  );
+  await vi.advanceTimersByTimeAsync(1000);
+  if (reason === "talks before the receipt") say("Wait, don't hang up yet");
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(1000);
+  if (reason === "talks on") say("Wait, don't hang up yet");
+  if (reason === "closes") host.close();
+  if (reason === "never confirmed") await vi.advanceTimersByTimeAsync(70_000);
+  accept({ delivery: reason === "fails" ? "failed" : "steered" });
+  await vi.advanceTimersByTimeAsync(4000);
+  const lookups = lookup.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(hangUps()).toEqual([]);
+  expect(lookup).toHaveBeenCalledTimes(lookups);
 });
 
 it.each([
@@ -1484,4 +1561,140 @@ it("keeps preparing a transfer when the caller asks if it is happening", async (
   expect(emit).toHaveBeenCalledOnce();
   result({ callId: emit.mock.calls[0]![0].callId, ok: true, ended: true });
   expect(ring).toHaveBeenCalledOnce();
+});
+
+it("records a playback receipt with the turn it belongs to, without answering the client", () => {
+  const session = startHost(true, vi.fn());
+  const send = (message: object) => session.host.receive(JSON.stringify(message));
+  send({ type: "turn", id: "voice:a", role: "assistant", text: "The build passed." });
+  session.emit.mockClear();
+  send({ type: "playback", id: "voice:a", played: true });
+  expect(session.record).toHaveBeenCalledWith({ type: "playback", id: "voice:a", played: true });
+  expect(session.emit).not.toHaveBeenCalled();
+});
+
+function missedHost() {
+  vi.useFakeTimers();
+  const result = { id: "lost", reason: "Layouts", summary: "Two layouts are ready", readyAt: "" };
+  const left = [result];
+  const offered = vi.fn((_ids: readonly string[]) => void left.splice(0));
+  const session = startHost(true, vi.fn(), undefined, false, {
+    activeRun: async () => undefined,
+    command: vi.fn(() => ({ callbacks: [] })),
+    undelivered: { read: () => [...left], offered },
+  });
+  const send = (message: object) => session.host.receive(JSON.stringify(message));
+  let turn = 0;
+  const say = (role: "user" | "assistant", text: string, interrupted = false) =>
+    send({ type: "turn", id: `turn-${++turn}`, role, text, interrupted });
+  const notify = (method: string, params: object) =>
+    session.stdout.write(
+      JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n",
+    );
+  notify("thread/realtime/sdp", { sdp: "answer" });
+  const offers = () =>
+    session.writes.filter((message) => JSON.stringify(message).includes("never reached the user"));
+  return { ...session, left, notify, offered, offers, say, send };
+}
+
+it("offers a missed callback result once, only after the first exchange of an ordinary call", async () => {
+  const { offered, offers, say, send } = missedHost();
+  send({ type: "listening" });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(offers()).toEqual([]);
+  say("user", "What time is it?");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(offers()).toEqual([]);
+  say("assistant", "Ten past four.");
+  await vi.advanceTimersByTimeAsync(4000);
+  say("user", "And the date?");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(offers()).toEqual([]);
+  say("assistant", "The first.");
+  await vi.advanceTimersByTimeAsync(4500);
+  expect(offers()).toMatchObject([
+    {
+      method: "thread/realtime/appendText",
+      params: { text: expect.stringMatching(/Only if they clearly say yes.*lost.*Layouts/) },
+    },
+  ]);
+  // The voice model cannot leak a result it was never given.
+  expect(JSON.stringify(offers())).not.toContain("Two layouts are ready");
+  // Sending it does not use it up.
+  expect(offered).not.toHaveBeenCalled();
+  say("assistant", "I could not reach you about the layouts. Want the update?");
+  expect(offered).toHaveBeenCalledExactlyOnceWith(["lost"]);
+  say("user", "Later.");
+  say("assistant", "Sure.");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(offers()).toHaveLength(1);
+});
+
+it.each(["an answered callback", "a callback during the call", "private work", "a dropped call"])(
+  "keeps a missed result for later during %s",
+  async (reason) => {
+    const { host, left, notify, offers, say, send } = missedHost();
+    send({ type: "listening", ...(reason === "an answered callback" && { callback: true }) });
+    say("user", "Hello");
+    if (reason === "private work") {
+      const item = { type: "message", id: "item", handoff_id: "work" };
+      notify("thread/realtime/itemAdded", { item: { ...item, type: "handoff_request" } });
+      notify("turn/started", { turn: { id: "private" } });
+    }
+    say("assistant", "Hi.");
+    await vi.advanceTimersByTimeAsync(1000);
+    if (reason === "a callback during the call")
+      send({ type: "notify_callback", id: "next", reason: "Build", summary: "Passed" });
+    if (reason === "a dropped call") host.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(offers()).toEqual([]);
+    expect(left).toHaveLength(1);
+  },
+);
+
+it("uses up an offer that meets silence, and skips one whose result was already spoken", async () => {
+  const silent = missedHost();
+  silent.send({ type: "listening" });
+  silent.say("user", "Hello");
+  silent.say("assistant", "Hi.");
+  await vi.advanceTimersByTimeAsync(4500);
+  expect(silent.offers()).toHaveLength(1);
+  expect(silent.offered).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(silent.offered).toHaveBeenCalledExactlyOnceWith(["lost"]);
+
+  const covered = missedHost();
+  covered.send({ type: "listening" });
+  covered.say("user", "Any layouts?");
+  covered.say("assistant", "Yes, two layouts are ready.");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(covered.offers()).toEqual([]);
+  expect(covered.offered).toHaveBeenCalledExactlyOnceWith(["lost"]);
+});
+
+it("gives the live model a fresh clock once per time question without forwarding caller text", () => {
+  const { host, stdout, writes } = startHost(true);
+  const delta = (text: string) =>
+    stdout.write(
+      JSON.stringify({
+        method: "thread/realtime/transcript/delta",
+        params: { threadId: "thread", role: "user", delta: text },
+      }) + "\n",
+    );
+  const hints = () => writes.filter((w) => w.method === "thread/realtime/appendText");
+  delta("What’s the ");
+  expect(hints()).toHaveLength(0);
+  delta("time");
+  delta("?");
+  delta(" And check my private files.");
+  expect(hints()).toHaveLength(1);
+  expect(hints()[0]?.params).toMatchObject({
+    role: "developer",
+    text: expect.stringMatching(/^Fresh host clock .*\d+:\d{2}/),
+  });
+  expect(JSON.stringify(hints())).not.toContain("private files");
+  host.receive(JSON.stringify({ type: "turn", role: "user", text: "What’s the time?" }));
+  delta("What time is it?");
+  expect(hints()).toHaveLength(2);
+  host.close();
 });

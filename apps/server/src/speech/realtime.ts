@@ -27,6 +27,7 @@ export const callHistory = Effect.fn("speech.callHistory")(function* (
     protocol: 2,
     delegationReceipts: true,
     workHistory: true,
+    playbackReceipts: true,
     items: history?.restore() ?? companion.initialItems,
     activity: history ? yield* restoreWork(history, voiceThread) : [],
   };

@@ -22,6 +22,7 @@ async function start(
     readyState = 1;
     onopen!: () => void;
     onmessage!: (event: { data: string }) => void;
+    onclose!: (event: { code: number }) => void;
 
     readonly url: string;
 
@@ -119,6 +120,9 @@ describe("createRealtimeSession", () => {
     });
     say("again", "Shut up. Stop speaking.");
     say("pause", "Um");
+    say("sniff", "[sniff]");
+    say("gasp", "[gasp");
+    say("inhale", "[inhale]");
     expect(live.session.getSnapshot().state).toBe("listening");
     expect(live.peer.silenceOutput.mock.calls).toEqual([[true]]);
     expect(live.peer.close).not.toHaveBeenCalled();
@@ -131,6 +135,8 @@ describe("createRealtimeSession", () => {
   it("keeps the caller’s whole request and never shows or saves muted replies after stop", async () => {
     const key = "env:stop-mid-request";
     const live = await start(key);
+    live.events.connected();
+    live.events.data('{"type":"session.started"}');
     live.receive({ type: "history", protocol: 2, items: [] });
     const data = (event: object) => live.events.data(JSON.stringify(event));
     const user = {
@@ -188,6 +194,8 @@ describe("createRealtimeSession", () => {
   it("keeps the streamed words once when a barge-in clears output before a late final", async () => {
     const key = "env:cleared";
     const live = await start(key);
+    live.events.connected();
+    live.events.data('{"type":"session.started"}');
     live.receive({ type: "history", protocol: 2, items: [] });
     const data = (event: object) => live.events.data(JSON.stringify(event));
     const empty = { id: "empty", role: "assistant" };
@@ -879,6 +887,8 @@ describe("createRealtimeSession", () => {
   it("restores v2 history and saves only new speech without forwarding it to the coding agent", async () => {
     const key = "env:conversation";
     const live = await start(key);
+    live.events.connected();
+    live.events.data('{"type":"session.started"}');
     expect(new URL(live.socket.url).searchParams.get("threadId")).toBe("conversation");
     const prior = { id: "voice:old", role: "assistant", text: "Earlier.", interrupted: true };
     live.receive({ type: "history", protocol: 2, items: [prior] });
@@ -907,6 +917,8 @@ describe("createRealtimeSession", () => {
   it("saves an unfinished reply once before closing on deliberate stop", async () => {
     const key = "env:partial";
     const live = await start(key);
+    live.events.connected();
+    live.events.data('{"type":"session.started"}');
     live.receive({ type: "history", protocol: 2, items: [] });
     live.events.data(
       JSON.stringify({ type: "turn.created", turn: { id: "a", role: "assistant" } }),
@@ -922,8 +934,192 @@ describe("createRealtimeSession", () => {
     expect(live.send).not.toHaveBeenCalled();
   });
 
+  describe("playback receipts", () => {
+    const begin = async (key: string, playbackReceipts?: boolean) => {
+      const live = await start("env:" + key);
+      live.receive({ type: "history", protocol: 2, items: [], playbackReceipts });
+      const data = (event: object) => live.events.data(JSON.stringify(event));
+      const buffer = (type: string) => data({ type: "output_audio_buffer." + type });
+      const created = (id: string) =>
+        data({ type: "turn.created", turn: { id, role: "assistant" } });
+      const done = (id: string) =>
+        data({
+          type: "turn.done",
+          turn: { id, role: "assistant", transcript: "The build passed." },
+        });
+      const receipts = () =>
+        live.sent.filter(
+          (message) =>
+            typeof message === "object" &&
+            message !== null &&
+            "type" in message &&
+            message.type === "playback",
+        );
+      return { live, data, buffer, created, done, receipts };
+    };
+    const receipt = (id: string, played: boolean) => ({
+      type: "playback",
+      id: "voice:" + id,
+      played,
+    });
+
+    it("confirms a reply only once its audio drains, after sending its turn", async () => {
+      const { live, buffer, created, done, receipts } = await begin("played", true);
+      created("a");
+      buffer("started");
+      buffer("stopped");
+      buffer("started");
+      done("a");
+      expect(receipts()).toEqual([]);
+      buffer("stopped");
+      buffer("stopped");
+      expect(receipts()).toEqual([receipt("a", true)]);
+      expect(live.sent.slice(-2)).toMatchObject([
+        { type: "turn", id: "voice:a" },
+        receipt("a", true),
+      ]);
+    });
+
+    it("does not confirm an earlier silent reply from the next reply's audio", async () => {
+      const { buffer, created, done, receipts } = await begin("silent", true);
+      created("a");
+      done("a");
+      created("b");
+      buffer("started");
+      done("b");
+      buffer("stopped");
+      expect(receipts()).toEqual([receipt("b", true)]);
+    });
+
+    it.each(["cleared", "stop speech", "hang-up", "muted speaker"])(
+      "reports a reply cut off by %s as not played",
+      async (cause) => {
+        const { live, data, buffer, created, done, receipts } = await begin(cause, true);
+        created("a");
+        buffer("started");
+        done("a");
+        if (cause === "cleared") buffer("cleared");
+        else if (cause === "hang-up") live.session.stop();
+        else if (cause === "stop speech")
+          data({ type: "turn.done", turn: { id: "u", role: "user", transcript: "Stop talking" } });
+        else {
+          live.events.audio?.({ speakerMuted: 1 });
+          buffer("stopped");
+        }
+        expect(receipts()).toEqual([receipt("a", false)]);
+      },
+    );
+
+    it("sends nothing without playback events or to an older host", async () => {
+      const quiet = await begin("no-events", true);
+      quiet.created("a");
+      quiet.done("a");
+      quiet.data({
+        type: "turn.done",
+        turn: { id: "u", role: "user", transcript: "Stop talking" },
+      });
+      quiet.live.session.stop();
+      expect(quiet.receipts()).toEqual([]);
+      const older = await begin("older");
+      older.created("a");
+      older.buffer("started");
+      older.done("a");
+      older.buffer("stopped");
+      expect(older.receipts()).toEqual([]);
+    });
+  });
+
+  describe("connection trouble", () => {
+    const connect = async (key: string) => {
+      vi.useFakeTimers();
+      onTestFinished(() => void vi.useRealTimers());
+      const live = await start("env:" + key);
+      live.receive({ type: "history", protocol: 2, items: [] });
+      const codes = () =>
+        live.sent.flatMap((message) =>
+          typeof message === "object" && message !== null && "metrics" in message
+            ? [message.metrics]
+            : [],
+        );
+      const ready = () => {
+        live.events.connected();
+        live.events.data('{"type":"session.started"}');
+      };
+      return { ...live, codes, ready };
+    };
+
+    it("keeps the same call through a short network loss", async () => {
+      const { session, events, peer, codes, ready } = await connect("recover");
+      ready();
+      events.unstable?.(false);
+      events.unstable?.(true);
+      events.unstable?.(true);
+      vi.advanceTimersByTime(9000);
+      events.unstable?.(false);
+      vi.advanceTimersByTime(60_000);
+      expect(session.getSnapshot()).toMatchObject({ state: "listening", error: null });
+      expect(peer.close).not.toHaveBeenCalled();
+      expect(codes()).toEqual([{ connectionUnstable: 1 }, { connectionRecovered: 1 }]);
+    });
+
+    it("ends the call once when the network does not return", async () => {
+      const { session, events, peer, codes, ready } = await connect("lost");
+      ready();
+      events.unstable?.(true);
+      vi.advanceTimersByTime(10_000);
+      expect(session.getSnapshot()).toMatchObject({
+        state: "off",
+        error: expect.stringContaining("disconnected"),
+      });
+      expect(peer.close).toHaveBeenCalledOnce();
+      expect(codes()).toEqual([{ connectionUnstable: 1 }, { connectionLost: 1 }]);
+    });
+
+    it("hangs up at once during a network loss and stays off", async () => {
+      const { session, events, peer, codes, ready } = await connect("hang-up");
+      ready();
+      events.unstable?.(true);
+      session.stop();
+      events.unstable?.(false);
+      vi.advanceTimersByTime(60_000);
+      expect(session.getSnapshot()).toMatchObject({ state: "off", error: null });
+      expect(peer.close).toHaveBeenCalledOnce();
+      expect(codes()).toEqual([{ connectionUnstable: 1 }]);
+    });
+
+    it("saves why a call never connected without saving error text", async () => {
+      const cancelled = await connect("cancelled");
+      cancelled.session.stop();
+      expect(cancelled.codes()).toEqual([{ endedBeforeConnect: 1 }]);
+      expect(cancelled.session.getSnapshot().error).toBeNull();
+
+      const late = await connect("timeout");
+      vi.advanceTimersByTime(30_000);
+      expect(late.codes()).toEqual([{ connectTimeout: 1 }]);
+
+      const refused = await connect("answer");
+      refused.peer.answer.mockRejectedValueOnce(new Error("private detail"));
+      refused.receive({ type: "answer", sdp: "bad" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(refused.codes()).toEqual([{ answerFailed: 1 }]);
+      expect(refused.session.getSnapshot().error).toBe("Could not connect voice audio. Try again.");
+      expect(JSON.stringify(refused.sent)).not.toContain("private detail");
+    });
+
+    it.each([
+      [1013, "Voice is busy on this host. End another call and try again."],
+      [1006, "Could not connect voice. Try again."],
+    ])("explains a host that closes with %s before the call starts", async (code, error) => {
+      const { session, socket } = await connect("close-" + code);
+      socket.onclose({ code });
+      expect(session.getSnapshot()).toMatchObject({ state: "off", error });
+    });
+  });
+
   it("reports audio metrics only while connected to a companion", async () => {
     const live = await start("env:metrics");
+    live.events.connected();
+    live.events.data('{"type":"session.started"}');
     live.events.audio?.({ jitterMs: 1 });
     live.receive({ type: "history", protocol: 2, items: [] });
     const metrics = { jitterMs: 15, packetsLost: 2 };

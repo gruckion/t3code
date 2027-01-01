@@ -335,6 +335,10 @@ export const speechStreamRouteLayer = Layer.unwrap(
                         },
                         command: (input, runId) =>
                           callbacks().command(threadId, input, runId, onMac ? "mac" : undefined),
+                        undelivered: {
+                          read: () => callbacks().undelivered(threadId),
+                          offered: (ids) => callbacks().markOffered(threadId, ids),
+                        },
                       },
                     }
                   : {}),

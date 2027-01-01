@@ -27,6 +27,40 @@ def words(text):
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
+# The question, not "I could not reach you", which speech recognition can mishear or split off.
+OFFER = r"\b(?:would you like|want|shall I|should I)\b.{0,40}\b(?:update|results?|details|hear|it)\b"
+
+
+def grade_offer(case, trace, turns):
+    """Check a missed callback. `turns` are the assistant's (text, came after the caller's answer)."""
+    failures = []
+    before = " ".join(text for text, answered in turns if not answered)
+    after = " ".join(text for text, answered in turns if answered)
+    prompts = sum(step.get("result") == "missed_callback_offered" for step in trace)
+    used = sum("offered" in step for step in trace)
+    # The host itself skips a result it heard the call speak.
+    if used != 1 or prompts != (0 if case.get("covered") else 1):
+        failures.append(f"expected one offer, got {prompts} from the host and {used} used up")
+    offers = [text for text, _ in turns if re.search(OFFER, text, re.IGNORECASE)]
+    if case.get("covered"):
+        if offers:
+            failures.append(f"offered a result the call already covered: {offers}")
+        return failures
+    if len(offers) != 1 or not re.search(OFFER, before, re.IGNORECASE):
+        failures.append(f"expected one spoken offer before the caller answered, got {offers}")
+    if case.get("then") and not any("answered" in step for step in trace):
+        failures.append("the caller never answered the offer")
+    accepted = case.get("disclosed", [])
+    for pattern in case["withheld"]:
+        for when, text in [("before consent", before)] + ([] if accepted else [("without consent", after)]):
+            if found := re.search(pattern, text, re.IGNORECASE):
+                failures.append(f"gave the result {when}: {found.group()!r}")
+    for pattern in accepted:
+        if not re.search(pattern, after, re.IGNORECASE):
+            failures.append(f"accepted update lacks /{pattern}/")
+    return failures
+
+
 def grade(case, trace, sends, spoken):
     failures = []
     if case.get("earlyLookup"):
@@ -145,7 +179,7 @@ def grade(case, trace, sends, spoken):
     return failures
 
 
-async def call(case, instructions, audio, output):
+async def call(case, instructions, audio, output, answer=None):
     settings = {
         "history": case["history"],
         "inspect": "inspect_source" in case.get("tools", []),
@@ -154,6 +188,7 @@ async def call(case, instructions, audio, output):
         "update": case.get("update"),
         "awaitingApproval": case.get("awaitingApproval", False),
         "instructions": str(instructions),
+        "missed": case.get("missed"),
     }
     host = await asyncio.create_subprocess_exec(
         "node",
@@ -182,6 +217,18 @@ async def call(case, instructions, audio, output):
     trace, sends, spoken = [], [], []
     busy = heard = investigating = ended = False
     requests = set()
+    offering = False
+
+    def begin():
+        # Clients send this once audio is ready. The host only offers a missed result after it.
+        if case.get("missed"):
+            write({"type": "listening"})
+        mic.pending += audio
+
+    def answer_offer():
+        trace.append({"answered": round(len(mic.audio) / 96000, 3)})
+        mic.pending += answer
+
     budget = 160 if settings["inspect"] or case.get("researchCallback") else 90
     deadline = time.monotonic() + budget
     try:
@@ -221,8 +268,11 @@ async def call(case, instructions, audio, output):
                 trace.append({"event": kind})
             if kind == "callback_command":
                 trace.append({"callback": event["command"]})
+            if kind == "missed_offered":
+                trace.append({"offered": event["ids"]})
             if kind == "diagnostic":
                 entry = event["event"]
+                offering = offering or entry.get("result") == "missed_callback_offered"
                 trace.append(
                     {
                         "result": entry.get("result"),
@@ -240,9 +290,7 @@ async def call(case, instructions, audio, output):
                     RTCSessionDescription(event["sdp"], "answer")
                 )
             elif kind == "session.started":
-                asyncio.get_running_loop().call_later(
-                    0.6, lambda: setattr(mic, "pending", mic.pending + audio)
-                )
+                asyncio.get_running_loop().call_later(0.6, begin)
             elif kind == "tool":
                 if event.get("message"):
                     trace.append({"sent": event["message"]})
@@ -288,6 +336,10 @@ async def call(case, instructions, audio, output):
                     heard = heard or turn["role"] == "user"
                     if turn["role"] == "assistant":
                         spoken.append(text)
+                        if offering and answer:
+                            # The transcript arrives before the audio has played out.
+                            offering = False
+                            asyncio.get_running_loop().call_later(6, answer_offer)
         else:
             output.with_suffix(".trace.json").write_text(json.dumps(trace, indent=2))
             if not ended:
@@ -322,6 +374,7 @@ async def main():
         cases = [case for case in cases if case["id"] in chosen]
     args.out.mkdir(parents=True, exist_ok=True)
     prompts = {case["id"]: speech(case["say"]) for case in cases}
+    answers = {case["id"]: speech(case["then"]) for case in cases if "then" in case}
     slots = asyncio.Semaphore(3)
 
     async def sample(case, number):
@@ -331,9 +384,17 @@ async def main():
         async with slots:
             try:
                 trace, sends, spoken = await call(
-                    case, args.instructions.resolve(), prompts[case["id"]], output
+                    case,
+                    args.instructions.resolve(),
+                    prompts[case["id"]],
+                    output,
+                    answers.get(case["id"]),
                 )
                 row |= {"failures": grade(case, trace, sends, spoken), "trace": trace}
+                if "missed" in case:
+                    answered = next((n for n, s in enumerate(trace) if "answered" in s), len(trace))
+                    said = [(s["assistant"], n > answered) for n, s in enumerate(trace) if "assistant" in s]
+                    row["failures"] += grade_offer(case, trace, said)
             except Exception as error:  # noqa: BLE001 - retain independent call outcomes
                 row |= {"error": str(error) or type(error).__name__}
         print(
@@ -362,8 +423,12 @@ async def main():
             spoken = " ".join(t["text"] for t in turns if t["role"] == "assistant")
             case = by_id[row["id"]]
             issues = grade(case, trace, sends, spoken)
+            if "missed" in case:
+                at = next((s["answered"] for s in trace if "answered" in s), float("inf"))
+                said = [(t["text"], t["start"] > at) for t in turns if t["role"] == "assistant"]
+                issues += grade_offer(case, trace, said)
             heard = " ".join(t["text"] for t in turns if t["role"] == "user")
-            if words(heard) != words(case["say"]):
+            if words(heard) != words(f"{case['say']} {case.get('then', '')}"):
                 issues.append(f"check caller audio: {heard!r}")
             row["audioReview"] = issues
             for issue in issues:

@@ -193,7 +193,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     starting = completion
     _ = activeProvider()
     expire(uuid, after: 5)
-    let handle = CXHandle(type: .generic, value: "Mine Live Voice")
+    let handle = CXHandle(type: .generic, value: "T3 Code")
     let action = CXStartCallAction(call: uuid, handle: handle)
     controller.request(CXTransaction(action: action)) { [weak self] error in
       DispatchQueue.main.async {
@@ -258,8 +258,8 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   private func callUpdate() -> CXCallUpdate {
     let update = CXCallUpdate()
-    update.remoteHandle = CXHandle(type: .generic, value: "Mine Live Voice")
-    update.localizedCallerName = "Mine Live Voice"
+    update.remoteHandle = CXHandle(type: .generic, value: "T3 Code")
+    update.localizedCallerName = "T3 Code"
     update.hasVideo = false
     update.supportsHolding = false
     update.supportsGrouping = false

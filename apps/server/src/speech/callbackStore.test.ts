@@ -2,7 +2,11 @@
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { it } from "@effect/vitest";
+import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import { voiceCallbacks } from "./voiceCallbacks.ts";
 import { callbackDelivery } from "./callbackDelivery.ts";
@@ -360,6 +364,26 @@ it("abandons only outstanding private research and preserves the requested hang-
   expect(store.due()).toEqual([expect.objectContaining({ id: timer?.event?.id })]);
 });
 
+it("reuses the armed timer for “No, you hang up”, so one request never rings twice", async () => {
+  const voice = privateResearch();
+  const mine = { action: "schedule", when: "after_hangup", seconds: 5 } as const;
+  const hangUp = { action: "schedule", when: "hang_up_and_call_back" } as const;
+  const timer = await voice.run({ ...mine, reason: "Lock screen test" }, "armed");
+  const again = await voice.run({ ...hangUp, seconds: 5, reason: "Call back" }, "same");
+  const bare = await voice.run(hangUp, "no-delay");
+  expect(again?.event).toEqual({ type: "callback", action: "schedule", id: timer?.event?.id });
+  expect(bare?.event).toEqual(again?.event);
+  // A different delay is a separate request. A cancelled timer is never revived.
+  const later = await voice.run({ ...hangUp, seconds: 600 }, "later");
+  expect(later?.event?.id).not.toBe(timer?.event?.id);
+  store.command("a", { action: "cancel", id: later!.event!.id });
+  const retry = await voice.run({ ...hangUp, seconds: 600 }, "retry");
+  expect(retry?.event?.id).not.toBe(later?.event?.id);
+  voice.close(vi.fn());
+  vi.advanceTimersByTime(5000);
+  expect(store.due()).toEqual([expect.objectContaining({ id: timer?.event?.id })]);
+});
+
 it("cannot revive research cancelled outside the call", async () => {
   const voice = privateResearch();
   const task = await voice.run({ action: "schedule", when: "milestone" }, "private");
@@ -504,4 +528,116 @@ it("uses the open voice call or one phone call for several unanswered questions"
     callback: { threadId: "a", reason: "T3 Code has a question", summary: "" },
   });
   expect(store.due()).toEqual([]);
+});
+
+it("offers a result once in a later call when its callback never connected, with a safe reason", async () => {
+  const finish = (reason: string) => {
+    const id = schedule("milestone", { reason });
+    store.command("a", { action: "trigger", id, summary: reason + " ready" });
+    return id;
+  };
+  const offered = () => store.undelivered("a").map(({ id }) => id);
+  const cause = (id: string) => {
+    const { callbacks } = store.command("a", { action: "list" }) as {
+      callbacks: { id: string; cause?: string }[];
+    };
+    return callbacks.find((call) => call.id === id)?.cause;
+  };
+  const end = (reason: string, ...statuses: string[]) => {
+    const id = finish(reason);
+    store.claim(id, "mine");
+    for (const status of statuses) store.report(id, "mine", status);
+    return id;
+  };
+  const lost = {
+    focus: end("Focus", "blocked"),
+    not_answered: end("Missed", "ringing", "missed"),
+    could_not_ring: end("Failed", "failed"),
+    not_connected: end("Dropped", "answered", "failed"),
+  };
+  // Heard, seen and refused, or still on its way.
+  end("Heard", "answered", "connected");
+  end("Spoken", "spoken");
+  end("Refused", "ringing", "declined");
+  const waiting = finish("Waiting");
+  // A reminder has no result, and a blocker can be resolved by the next call.
+  schedule("delay", { seconds: 1, summary: "Stretch" });
+  schedule("blocked");
+  store.signal("a", "run", "blocked", "Need access");
+  expect(offered()).toEqual(Object.values(lost));
+  for (const [reason, id] of Object.entries(lost)) expect(cause(id)).toBe(reason);
+  expect(store.undelivered("b")).toEqual([]);
+
+  vi.advanceTimersByTime(11 * 60_000);
+  expect(offered()).toEqual([...Object.values(lost), waiting]);
+  expect(cause(waiting)).toBe("no_device");
+  store.markOffered("b", [waiting]);
+  store.markOffered("a", Object.values(lost));
+  await restart();
+  expect(offered()).toEqual([waiting]);
+  // Offering never rings again, and a day-old result is no longer news.
+  expect(store.due()).toEqual([]);
+  vi.advanceTimersByTime(24 * 60 * 60_000);
+  expect(offered()).toEqual([]);
+});
+
+it("never offers a callback that failed before results were tracked", async () => {
+  const id = schedule("milestone");
+  store.command("a", { action: "trigger", id, summary: "Old news" });
+  store.claim(id, "mine");
+  store.report(id, "mine", "missed");
+  expect(store.undelivered("a")).toHaveLength(1);
+  const file = NodePath.join(dir, "callbacks.json");
+  const [{ result: _, ...legacy }] = JSON.parse(NodeFS.readFileSync(file, "utf8"));
+  NodeFS.writeFileSync(file, JSON.stringify([legacy]));
+  await restart();
+  expect(store.undelivered("a")).toEqual([]);
+});
+
+it.live("keeps only Apple's status code when a push is rejected", () =>
+  Effect.gen(function* () {
+    const session = AuthSessionId.make("paired");
+    const send = vi.fn(async () => {
+      throw new Error('APNs rejected VoIP push (410): {"reason":"Unregistered secret"}');
+    });
+    const receiver = callbackDelivery(dir, send, true);
+    receiver.handle(session, { action: "register", deviceId: "phone", token: "ab".repeat(32) });
+    const id = schedule("milestone");
+    store.command("a", { action: "trigger", id, summary: "Ready" });
+    const listClientSessions = () =>
+      Effect.succeed([
+        {
+          sessionId: session,
+          subject: "owner",
+          scopes: [AuthOrchestrationOperateScope],
+          method: "bearer-access-token" as const,
+          client: { deviceType: "mobile" as const },
+          issuedAt: DateTime.makeUnsafe(start),
+          expiresAt: DateTime.makeUnsafe(start + 86_400_000),
+          lastConnectedAt: null,
+          connected: false,
+          current: false,
+        },
+      ]);
+    yield* receiver.dispatch({ listClientSessions });
+    expect(send).toHaveBeenCalledOnce();
+    expect(store.command("a", { action: "list" })).toMatchObject({
+      callbacks: [{ id, status: "failed", cause: "push_rejected_410" }],
+    });
+    expect(store.undelivered("a")).toMatchObject([{ id, summary: "Ready" }]);
+  }),
+);
+
+it("lets a phone that received the call override a push error on our side", () => {
+  const call = (...reports: [string, string?][]) => {
+    const id = schedule("milestone");
+    store.command("a", { action: "trigger", id, summary: "Ready" });
+    store.claim(id, "mine");
+    for (const [status, reason] of reports) store.report(id, "mine", status, reason);
+    return id;
+  };
+  call(["ringing"], ["failed", "push_failed"], ["answered"], ["connected"]);
+  expect(store.undelivered("a")).toEqual([]);
+  const lost = call(["failed", "push_failed"]);
+  expect(store.undelivered("a")).toMatchObject([{ id: lost }]);
 });

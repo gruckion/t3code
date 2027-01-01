@@ -339,6 +339,7 @@ it.effect("opens a call with saved work when its thread cannot be read", () =>
       protocol: 2,
       delegationReceipts: true,
       workHistory: true,
+      playbackReceipts: true,
       items: [{ role: "user", text: "Hi" }],
       activity: [{ id: "send", kind: "tool", text: "send_to_agent", messageId: "sent-1" }],
     });

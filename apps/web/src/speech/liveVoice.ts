@@ -205,9 +205,15 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
           void player.play().catch(events.disconnected);
         };
         pc.onconnectionstatechange = () => {
-          if (pc.connectionState === "connected") events.connected();
-          if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
+          if (pc.connectionState === "connected") {
+            events.unstable?.(false);
+            events.connected();
+          }
+          if (pc.connectionState === "disconnected") events.unstable?.(true);
+          if (pc.connectionState === "failed") {
+            report("peerFailed");
             events.disconnected();
+          }
         };
         const channel = pc.createDataChannel("oai-events");
         channel.onmessage = (e) => events.data(e.data);
@@ -336,10 +342,6 @@ export function registerLiveVoiceStarter(threadKey: string, start: LiveVoiceStar
 
 export function canToggleLiveVoice(threadKey: string) {
   return active?.threadKey === threadKey || starters.has(threadKey);
-}
-
-export function useCanToggleLiveVoice(threadKey: string) {
-  return useSyncExternalStore(subscribe, () => canToggleLiveVoice(threadKey));
 }
 
 /** Stops the thread's live session, or starts one from its composer. */

@@ -3,6 +3,7 @@ import { receiveServerCallbacks, type CallbackAnswer } from "./serverCallback";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   createRealtimeSession,
+  watchVoiceAudio,
   type SendVoiceMessage,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
@@ -12,6 +13,7 @@ import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
 
 import { callAudio, holdVoiceAudioRoute } from "./voiceAudioRoute";
+import { createAudioPlayer } from "expo-audio";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
 import { createVoiceCuePlayer } from "./livePlayer";
@@ -240,15 +242,28 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         }
         if (signal.aborted) throw new Error("Cancelled");
       }
-      const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+      const stream = await mediaDevices
+        .getUserMedia({ audio: true, video: false })
+        .catch((error: unknown) => {
+          if (error instanceof Error) {
+            if (error.name === "NotReadableError")
+              throw new Error(input.resolve(msg("Another app or recording took the microphone.")), {
+                cause: error,
+              });
+            if (error.name === "AbortError" && !signal.aborted)
+              throw new Error(input.resolve(msg("The microphone stopped.")), { cause: error });
+          }
+          throw error;
+        });
       const pc = new RTCPeerConnection({});
       peer = pc;
-      const ready = createVoiceCuePlayer();
-      const thinking = createVoiceCuePlayer();
+      const ready = createVoiceCuePlayer(createAudioPlayer);
+      const thinking = createVoiceCuePlayer(createAudioPlayer);
       const releaseHold = Platform.OS === "ios" ? holdAudioSessionForCall() : undefined;
       let route: ReturnType<typeof holdVoiceAudioRoute> | undefined;
       let cueUntil = 0;
       let stopMutedSpeech: (() => void) | undefined;
+      let stopAudioStats: (() => void) | undefined;
       const listenWhileMuted = (muted: boolean) => {
         stopMutedSpeech?.();
         stopMutedSpeech = undefined;
@@ -267,6 +282,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       };
       const close = () => {
         listenWhileMuted(false);
+        stopAudioStats?.();
         peer = undefined;
         route?.release();
         try {
@@ -288,14 +304,22 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         pc.ontrack = updateOutput;
         pc.onconnectionstatechange = () => {
           if (signal.aborted) return;
+          if (pc.connectionState === "connected") events.unstable?.(false);
           if (pc.connectionState === "connected" && !route) {
+            stopAudioStats = watchVoiceAudio(
+              () => pc.getStats(),
+              (metrics) => events.audio?.(metrics),
+            );
             route = holdVoiceAudioRoute();
             void route.ready.then(() => {
               if (!signal.aborted) events.connected();
             });
           }
-          if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
+          if (pc.connectionState === "disconnected") events.unstable?.(true);
+          if (pc.connectionState === "failed") {
+            events.audio?.({ peerFailed: 1 });
             events.disconnected();
+          }
         };
         const channel = pc.createDataChannel("oai-events");
         channel.onmessage = (e) => {

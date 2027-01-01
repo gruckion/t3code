@@ -1,3 +1,4 @@
+// oxlint-disable effecttsgo/global-timers -- The poller runs in web and React Native clients, outside an Effect runtime.
 type AudioReport = {
   type?: "inbound-rtp" | "media-playout";
   synthesizedSamplesDuration?: number;
@@ -76,5 +77,63 @@ export function createVoiceAudioStats() {
         );
     }
     return stats;
+  };
+}
+
+const COUNTERS = [
+  "synthesizedSamplesDuration",
+  "synthesizedSamplesEvents",
+  "jitter",
+  "packetsReceived",
+  "packetsLost",
+  "packetsDiscarded",
+  "concealedSamples",
+  "concealmentEvents",
+  "totalSamplesReceived",
+  "jitterBufferDelay",
+  "jitterBufferEmittedCount",
+  "insertedSamplesForDeceleration",
+  "removedSamplesForAcceleration",
+] as const satisfies readonly (keyof AudioReport)[];
+
+function isIncomingAudio(row: unknown): row is AudioReport {
+  if (typeof row !== "object" || row === null) return false;
+  const values: Partial<Record<string, unknown>> = { ...row };
+  return (
+    (values.type === "media-playout" ||
+      (values.type === "inbound-rtp" && values.kind === "audio")) &&
+    typeof values.id === "string" &&
+    typeof values.timestamp === "number" &&
+    COUNTERS.every((key) => values[key] === undefined || typeof values[key] === "number")
+  );
+}
+
+/** Reports counters for the incoming voice, never its sound, until the returned function runs. */
+export function watchVoiceAudio(
+  measure: () => Promise<ReadonlyMap<string, unknown>>,
+  report: (metrics: Record<string, number>) => void,
+  intervalMs = 5000,
+): () => void {
+  const sample = createVoiceAudioStats();
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  async function poll() {
+    try {
+      const rows = await measure();
+      if (stopped) return;
+      for (const row of rows.values()) {
+        if (!isIncomingAudio(row)) continue;
+        const metrics = sample(row);
+        if (metrics.intervalMs !== undefined) report(metrics);
+      }
+    } catch {
+      if (!stopped) report({ statsError: 1 });
+    }
+    if (!stopped) timer = setTimeout(poll, intervalMs);
+  }
+  void poll();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
   };
 }

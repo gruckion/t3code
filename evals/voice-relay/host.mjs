@@ -3,9 +3,8 @@ import * as NodeModule from "node:module";
 import * as NodeReadline from "node:readline";
 import * as NodeURL from "node:url";
 
-const { inspect, history, thread, replies, update, awaitingApproval, instructions } = JSON.parse(
-  process.argv[2],
-);
+const { inspect, history, thread, replies, update, awaitingApproval, instructions, missed } =
+  JSON.parse(process.argv[2]);
 const instructionsUrl = NodeURL.pathToFileURL(instructions).href;
 // The host imports the private assistant's instructions itself. Use the version under test there too.
 NodeModule.registerHooks({
@@ -44,6 +43,7 @@ const voiceThread = saved && {
 };
 const sent = new Map();
 let callback;
+const undelivered = missed ? [missed] : [];
 let acceptingHandoff = false;
 const host = openVoiceHost(
   (event) => {
@@ -57,8 +57,21 @@ const host = openVoiceHost(
     timedCallback: true,
     callbacks: {
       activeRun: async () => "synthetic-run",
+      undelivered: {
+        read: () => [...undelivered],
+        offered(ids) {
+          undelivered.length = 0;
+          console.log(JSON.stringify({ type: "missed_offered", ids }));
+        },
+      },
       command(command, runId) {
-        if (command.action === "list") return { callbacks: callback ? [callback] : [] };
+        if (command.action === "list")
+          return {
+            callbacks: [
+              ...(callback ? [callback] : []),
+              ...(missed ? [{ ...missed, when: "milestone", status: "missed" }] : []),
+            ],
+          };
         if (
           command.action === "hangup" &&
           callback?.when === "after_hangup" &&
@@ -107,7 +120,11 @@ const host = openVoiceHost(
       lastHandoff: () => undefined,
       page: () => ({ entries: [] }),
       record(event) {
-        if (event.type === "investigation" || event.type === "tool")
+        if (
+          event.type === "investigation" ||
+          event.type === "tool" ||
+          event.result === "missed_callback_offered"
+        )
           console.log(JSON.stringify({ type: "diagnostic", event }));
       },
     },

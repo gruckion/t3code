@@ -1,5 +1,4 @@
 export {
-  createLiveVoiceSession,
   type LiveVoiceAudioSource,
   type LiveVoiceClip,
   type LiveVoiceDependencies,
@@ -14,13 +13,6 @@ export {
   type LiveVoiceThread,
 } from "./session.ts";
 export {
-  createLiveVoiceSynthesizer,
-  LIVE_VOICE_SPEECH_MODEL_ID,
-  liveVoiceSpeechSettings,
-  openLiveVoiceStream,
-  prepareLiveVoiceModel,
-} from "./environment.ts";
-export {
   createRealtimeSession,
   type VoiceEvents,
   type SendVoiceMessage,
@@ -33,6 +25,6 @@ export {
   voiceActivity,
   voiceMessages,
 } from "./transcript.ts";
-export { createVoiceAudioStats } from "./audioStats.ts";
+export { createVoiceAudioStats, watchVoiceAudio } from "./audioStats.ts";
 export { buildVoiceTimeline, type VoiceTimelineEntry } from "./timeline.ts";
 export { micNudge } from "./micNudge.ts";

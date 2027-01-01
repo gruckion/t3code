@@ -33,6 +33,52 @@ it("does not queue a second read when overlapping speech shares only the opening
   expect(reader.current).toBeUndefined();
 });
 
+it.each([
+  ["a spoken decimal", "It took 5.6 seconds.", ["It took five point six seconds."]],
+  [
+    "other spoken numbers",
+    "On January 1, 2027, all 2,785 tests in #117 passed, 80% faster.",
+    [
+      "On January first, twenty twenty-seven, all two thousand seven hundred eighty-five tests in one seventeen passed, eighty percent faster.",
+    ],
+  ],
+  ["a version", "Mac 7111.10 is ready.", ["Mac seven-one-one-one point ten is ready."]],
+  ["a lead-in", "I’ll rerun the checks.", ["Got it.\nI’ll rerun the checks."]],
+  [
+    "a lead-in and a split turn",
+    "I’ll trace why the test call repeated the update.",
+    ["Yes, it works. I’ll trace why the test call repeated", "the update"],
+  ],
+])("moves on after the whole reply is heard with %s", (_, text, turns) => {
+  const reader = voiceReadout();
+  reader.read([{ id: "a", text }, second]);
+  const results = turns.map((turn) => reader.spoken(turn));
+  expect(results.slice(0, -1).every((result) => result === undefined)).toBe(true);
+  expect(results.at(-1)).toEqual(second);
+});
+
+it.each([
+  ["It took 5.6 seconds.", "It took five point seven seconds."],
+  ["It took 5.6 seconds.", "It took five seconds."],
+  ["The total is 20", "The total is twenty one."],
+  ["The total is 5", "The total is 5.6."],
+  ["All done.", "We’re not all done."],
+  ["All done.", "Checking. All done except the iPhone."],
+  ["I’ll rerun the checks.", "Got it. I’ll rerun the tests."],
+])("does not count %j as heard after %j", (text, turn) => {
+  const reader = voiceReadout();
+  reader.read([{ id: "a", text }, second]);
+  expect(reader.spoken(turn)).toBeUndefined();
+  expect(reader.current).toEqual({ id: "a", text });
+});
+
+it("resumes at the whole number when speech stops inside it", () => {
+  const reader = voiceReadout();
+  reader.read([{ id: "a", text: "It took 5.6 seconds." }]);
+  reader.spoken("It took five point", true);
+  expect(reader.resume()).toEqual({ id: "a", text: "5.6 seconds." });
+});
+
 it("notifies once for a requested plan, even when a streaming item becomes an approval wait while busy", () => {
   const reader = voiceReadout();
   const draft = { ...plan, text: "Working", streaming: true };

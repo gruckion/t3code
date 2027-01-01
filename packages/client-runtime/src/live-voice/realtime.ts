@@ -26,7 +26,10 @@ type Peer = {
 export type VoiceEvents = {
   onMutedSpeech?: () => void;
   connected: () => void;
+  /** The call cannot continue. */
   disconnected: () => void;
+  /** The network path was lost, and may still return, or has returned. */
+  unstable?: (unstable: boolean) => void;
   data: (data: unknown) => void;
   audio?: (metrics: Record<string, number>) => void;
 };
@@ -42,6 +45,9 @@ export type SendVoiceMessage = (
   messageId?: string,
   mode?: "queue" | "steer" | "auto",
 ) => Promise<VoiceDelivery>;
+
+// WebRTC often recovers from "disconnected" by itself. Keep the same call open this long.
+const RECOVERY_MS = 10_000;
 
 type CallbackContext = { reason: string; summary: string };
 
@@ -78,11 +84,13 @@ export function createRealtimeSession(input: {
   let companion = false;
   let reportDelegation = false;
   let reportRequests = false;
+  let reportPlayback = false;
   const delegations = new Set<string>();
   let socket: WebSocket | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
+  let recovery: ReturnType<typeof setTimeout> | undefined;
   const publish = (change: Partial<LiveVoiceSnapshot>) => {
     const wasInvestigating = snapshot.investigating;
     snapshot = { ...snapshot, ...change };
@@ -143,13 +151,29 @@ export function createRealtimeSession(input: {
       );
     }
   };
+  // Finished replies whose audio may still be playing. Without playback events they stay
+  // unreported, which the host treats as unconfirmed.
+  const unplayed = new Set<string>();
+  let inaudible = false;
+  const settlePlayback = (played: boolean) => {
+    if (reportPlayback && socket?.readyState === 1)
+      for (const id of unplayed) socket.send(JSON.stringify({ type: "playback", id, played }));
+    unplayed.clear();
+  };
+  // Hosts already save named counters, so a failure leaves a fixed code and no message text.
+  const diagnose = (metrics: Record<string, number>) => {
+    if (!signal.aborted && companion && socket?.readyState === 1)
+      socket.send(JSON.stringify({ type: "audio", metrics }));
+  };
   const stop = (error: string | null = null, callId?: string) => {
     if (signal.aborted) return;
+    if (output.playing) settlePlayback(false);
     owner.abort();
     updateCue();
 
     clearTimeout(timeout);
     clearTimeout(silence);
+    clearTimeout(recovery);
     clearInterval(heartbeat);
     try {
       transcript.finish().forEach(save);
@@ -179,7 +203,12 @@ export function createRealtimeSession(input: {
       }
     }
   };
-  const disconnect = () => stop("Voice disconnected. Start another conversation to reconnect.");
+  const disconnect = () =>
+    stop(
+      connected && started
+        ? "Voice disconnected. Start another conversation to reconnect."
+        : "Could not connect voice. Try again.",
+    );
   let connected = false;
   let started = false;
   let notified = false;
@@ -207,6 +236,7 @@ export function createRealtimeSession(input: {
     updateCue();
     peer?.silenceOutput(silent);
     if (silent) {
+      if (output.playing) settlePlayback(false);
       transcript.finish("assistant").forEach(save);
       clearTimeout(silence);
       input.level?.(0);
@@ -249,6 +279,20 @@ export function createRealtimeSession(input: {
       ready();
     },
     disconnected: disconnect,
+    unstable(unstable) {
+      if (signal.aborted || unstable === (recovery !== undefined)) return;
+      if (!unstable) {
+        clearTimeout(recovery);
+        recovery = undefined;
+        return diagnose({ connectionRecovered: 1 });
+      }
+      if (output.playing) inaudible = true;
+      diagnose({ connectionUnstable: 1 });
+      recovery = setTimeout(() => {
+        diagnose({ connectionLost: 1 });
+        disconnect();
+      }, RECOVERY_MS);
+    },
     onMutedSpeech() {
       if (signal.aborted || !connected || !snapshot.muted) return;
       const now = DateTime.toEpochMillis(DateTime.nowUnsafe());
@@ -257,8 +301,9 @@ export function createRealtimeSession(input: {
       }
     },
     audio(metrics) {
-      if (!signal.aborted && companion && socket?.readyState === 1)
-        socket.send(JSON.stringify({ type: "audio", metrics }));
+      if (output.playing && (metrics.speakerMuted || metrics.paused || metrics.error))
+        inaudible = true;
+      diagnose(metrics);
     },
     data(data) {
       if (signal.aborted || typeof data !== "string") return;
@@ -273,6 +318,8 @@ export function createRealtimeSession(input: {
       if (assistantPlaying !== Boolean(snapshot.assistantPlaying)) publish({ assistantPlaying });
       if (event?.type === "turn.created" && event.turn?.role === "assistant") {
         assistantTurn = event.turn.id;
+        // The next audio belongs to this turn, so it proves nothing about an earlier silent one.
+        if (!output.playing) unplayed.clear();
       } else if (event?.type === "turn.done" && event.turn?.id === assistantTurn) {
         assistantTurn = undefined;
       }
@@ -281,6 +328,8 @@ export function createRealtimeSession(input: {
         event?.type === "output_audio_buffer.stopped" ||
         event?.type === "output_audio_buffer.cleared"
       ) {
+        if (event.type === "output_audio_buffer.started") inaudible = recovery !== undefined;
+        else settlePlayback(event.type === "output_audio_buffer.stopped" && !inaudible);
         if (event.type === "output_audio_buffer.cleared") {
           transcript.finish("assistant").forEach(save);
           assistantTurn = undefined;
@@ -296,6 +345,7 @@ export function createRealtimeSession(input: {
         updateCue(true);
       const final = transcript.receive(event, output.silent);
       if (final) save(final);
+      if (final?.role === "assistant" && !final.interrupted) unplayed.add(final.id);
       if (event?.type === "delegation.created") {
         publish({ investigating: true });
         const item = event.item;
@@ -384,6 +434,7 @@ export function createRealtimeSession(input: {
       companion = true;
       reportDelegation = msg.delegationReceipts === true;
       reportRequests = msg.workHistory === true;
+      reportPlayback = msg.playbackReceipts === true;
       // Older hosts send no activity, which leaves the cached work in place.
       const activity = decodeVoiceActivity(msg.activity);
       if (Option.isSome(activity)) restoreActivity(input.threadKey, activity.value);
@@ -454,7 +505,15 @@ export function createRealtimeSession(input: {
       }
       return publish({ investigating: true });
     }
-    if (msg.type === "answer") return peer?.answer(msg.sdp);
+    if (msg.type === "answer") {
+      try {
+        await peer?.answer(msg.sdp);
+      } catch {
+        diagnose({ answerFailed: 1 });
+        stop("Could not connect voice audio. Try again.");
+      }
+      return;
+    }
     if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
     received.add(msg.callId);
     if (msg.tool === "callback_after_hangup") {
@@ -521,7 +580,10 @@ export function createRealtimeSession(input: {
     async start(initial) {
       thread = initial;
       publish({ state: "preparing" });
-      timeout = setTimeout(() => stop("Voice connection timed out."), 30000);
+      timeout = setTimeout(() => {
+        diagnose({ connectTimeout: 1 });
+        stop("Voice connection timed out.");
+      }, 30000);
       try {
         const connection = await input.connect(events, signal);
         if (signal.aborted) {
@@ -555,7 +617,11 @@ export function createRealtimeSession(input: {
         ws.onmessage = (e) => {
           void receive(e.data).catch(disconnect);
         };
-        ws.onerror = ws.onclose = disconnect;
+        ws.onerror = disconnect;
+        ws.onclose = ({ code }) => {
+          if (code === 1013) stop("Voice is busy on this host. End another call and try again.");
+          else disconnect();
+        };
       } catch (e) {
         stop(e instanceof Error ? e.message : "Could not start voice.");
       }
@@ -569,7 +635,10 @@ export function createRealtimeSession(input: {
         return false;
       }
     },
-    stop: () => stop(),
+    stop() {
+      if (!connected || !started) diagnose({ endedBeforeConnect: 1 });
+      stop();
+    },
     setMuted(muted) {
       peer?.mute(muted);
       publish({

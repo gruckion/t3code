@@ -90,8 +90,16 @@ export function callbackDelivery(
         return;
       yield* Effect.tryPromise({
         try: () => send(phone.token, call.id),
-        catch: () => "failed" as const,
-      }).pipe(Effect.catch(() => Effect.sync(() => store.report(call.id, phone.key, "failed"))));
+        // Only Apple's status code is kept. The rest of the response can hold provider details.
+        catch: (error) => {
+          const code = /APNs rejected VoIP push \((\d{3})\)/.exec(String(error))?.[1];
+          return code ? `push_rejected_${code}` : "push_failed";
+        },
+      }).pipe(
+        Effect.catch((cause) =>
+          Effect.sync(() => store.report(call.id, phone.key, "failed", cause)),
+        ),
+      );
     }),
   };
 }

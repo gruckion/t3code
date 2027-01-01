@@ -5,7 +5,7 @@ type History = Pick<ReturnType<typeof voiceHistory>, "record">;
 type Finding = { id: string; text: string };
 type Pending = Finding & { reminded?: boolean };
 
-function matches(answer: string, speech: string) {
+export function matches(answer: string, speech: string) {
   const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const observed = new Set(words(speech));
   const expected = new Set(words(answer).filter((word) => word.length >= 4));
@@ -21,6 +21,8 @@ export function voiceFindings(
   remind: (text: string) => void,
 ) {
   const pending = new Map<string, Pending>(restored.map((item) => [item.id, item]));
+  // Spoken, but the client has not confirmed playback. Available on request, never repeated unasked.
+  const unconfirmed = new Map<string, Finding & { turn?: string | undefined }>();
   const active = new Map<string, { id: string; control?: boolean; final?: string }>();
   const received = new Set<string>();
   let request: string | undefined;
@@ -34,10 +36,11 @@ export function voiceFindings(
   }
   function schedule() {
     clearTimeout(timer);
-    if (closed || active.size || (!pending.size && !promised)) return;
+    if (closed || (!pending.size && (!promised || active.size))) return;
     timer = setTimeout(() => {
-      if (closed || active.size) return;
-      if (promised && !sent) {
+      if (closed) return;
+      // An active job can still send a promised message, but need not delay another job’s result.
+      if (!active.size && promised && !sent) {
         promised = false;
         history.record({ type: "investigation", result: "missing_receipt" });
         remind(
@@ -58,7 +61,11 @@ export function voiceFindings(
     }, 4500);
   }
   return {
-    pending: () => [...pending.values()].slice(-3).map(({ text }) => text),
+    pending: () =>
+      [
+        ...Array.from(unconfirmed.values(), ({ text }) => "Spoken, playback unconfirmed: " + text),
+        ...Array.from(pending.values(), ({ text }) => text),
+      ].slice(-3),
     request(id: string) {
       if (request === id || pending.has(id) || [...active.values()].some((job) => job.id === id))
         return;
@@ -74,7 +81,7 @@ export function voiceFindings(
       request = undefined;
       active.set(turn, { id });
       record(id, "accepted", turn);
-      clearTimeout(timer);
+      schedule();
       return handoffId;
     },
     control(turn: string, tool: string) {
@@ -123,6 +130,7 @@ export function voiceFindings(
           )
         )
           promised = true;
+        let matched = false;
         for (const item of pending.values()) {
           if (matches(item.text, turn.text)) {
             if (turn.interrupted) {
@@ -130,14 +138,29 @@ export function voiceFindings(
               record(item.id, "interrupted");
             } else {
               pending.delete(item.id);
-              record(item.id, "transcript_matched");
+              unconfirmed.set(item.id, { id: item.id, text: item.text, turn: turn.id });
+              if (unconfirmed.size > 3) unconfirmed.delete(unconfirmed.keys().next().value!);
+              record(item.id, "unconfirmed");
             }
+            matched = true;
             break;
           }
+        }
+        if (!matched && !turn.interrupted) {
+          // A replay the user asked for can still be confirmed.
+          const replayed = [...unconfirmed.values()].find((item) => matches(item.text, turn.text));
+          if (replayed) replayed.turn = turn.id;
         }
         sent = false;
       }
       schedule();
+    },
+    playback(turn: string, played: boolean) {
+      for (const item of unconfirmed.values()) {
+        if (item.turn !== turn) continue;
+        if (played) unconfirmed.delete(item.id);
+        record(item.id, played ? "played" : "not_played");
+      }
     },
     schedule,
     close() {

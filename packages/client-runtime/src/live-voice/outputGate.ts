@@ -73,7 +73,9 @@ export function createOutputGate(change: (silent: boolean) => void) {
         update(true);
       } else if (
         event?.type === "turn.done" &&
-        !/^(?:uh|um|hmm|mm|ah|okay|ok|yeah|no|lip smack|breathing|silence|noise)$/.test(text)
+        !/^(?:uh|um|hmm|mm|ah|okay|ok|yeah|no|lip smack|breathing|sniff(?:ing)?|gasp(?:ing)?|inhal(?:e|ing)|exhal(?:e|ing)|silence|noise)$/.test(
+          text,
+        )
       ) {
         // Never unmute the tail of a reply that was playing when the caller asked us to stop.
         resumeAfterPlayback = silent && playing;

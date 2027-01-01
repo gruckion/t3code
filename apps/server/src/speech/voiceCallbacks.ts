@@ -5,7 +5,16 @@ import type { CallbackCommand } from "./callbackStore.ts";
 export interface VoiceCallbacks {
   activeRun(): Promise<string | undefined>;
   command(input: CallbackCommand, runId?: string): unknown;
+  /** Results whose callback never connected, for one offer in a later ordinary call. */
+  undelivered?: {
+    read(): readonly { id: string; reason: string; summary: string; readyAt: string }[];
+    offered(ids: readonly string[]): void;
+  };
 }
+
+type VoiceCallbackCommand = Omit<CallbackCommand, "when"> & {
+  when?: CallbackCommand["when"] | "hang_up_and_call_back";
+};
 
 const actions = ["schedule", "update", "cancel", "list", "trigger"];
 export const callbackConditions = ["done", "blocked", "done_or_blocked", "milestone"];
@@ -18,7 +27,7 @@ export const voiceCallbackTool = {
   type: "function",
   name: "t3_callback",
   description:
-    "Manage explicitly requested Live Voice calls for this thread. Schedule timers or conditions on the current run. For your own private research, schedule when=milestone before investigating, then trigger that id with a summary of verified findings. Use send_to_agent with callback only for requested main-thread work. Update or cancel by id from list. The host ends the call automatically after accepting private research unless keepCallOpen is true.",
+    "Manage explicitly requested Live Voice calls for this thread. Schedule timers or conditions on the current run. For your own private research, schedule when=milestone before investigating, then trigger that id with a summary of verified findings. Use send_to_agent with callback only for requested main-thread work. Update or cancel by id from list. When the user accepts an update from a call that did not reach them, only list has it: give the summary of that missed callback. current_thread does not have it. The host ends the call automatically after accepting private research unless keepCallOpen is true.",
   inputSchema: {
     type: "object",
     properties: {
@@ -28,7 +37,7 @@ export const voiceCallbackTool = {
       when: {
         type: "string",
         description:
-          "For an explicit request to hang up now and call back, use hang_up_and_call_back. It ends this call after scheduling and counts seconds from disconnect (default one). Use after_hangup if the user will hang up themselves. Delay counts from now.",
+          "For an explicit request to hang up now and call back, use hang_up_and_call_back. It ends this call after scheduling and counts seconds from disconnect (default one). For 'after I hang up', schedule after_hangup, confirm the delay aloud and let the caller hang up. Never end that call yourself. Delay counts from now.",
         enum: [
           "delay",
           "after_hangup",
@@ -83,7 +92,7 @@ export function voiceCallbacks(bridge: VoiceCallbacks) {
     );
   }
 
-  function milestones() {
+  function listed() {
     const list = bridge.command({ action: "list" });
     if (
       !list ||
@@ -93,7 +102,31 @@ export function voiceCallbacks(bridge: VoiceCallbacks) {
     )
       throw new Error("Unable to verify private research callbacks.");
     const calls: readonly unknown[] = list.callbacks;
-    return calls.filter(isMilestone);
+    return calls;
+  }
+
+  function milestones() {
+    return listed().filter(isMilestone);
+  }
+
+  // "No, you hang up" repeats the timer already armed in this call. A different delay is a new one.
+  function armedTimer(seconds: number | undefined) {
+    if (!timers.size) return;
+    for (const call of listed()) {
+      if (
+        call &&
+        typeof call === "object" &&
+        "id" in call &&
+        typeof call.id === "string" &&
+        timers.has(call.id) &&
+        "status" in call &&
+        call.status === "scheduled" &&
+        "seconds" in call &&
+        typeof call.seconds === "number" &&
+        (seconds === undefined || call.seconds === seconds)
+      )
+        return { id: call.id, seconds: call.seconds };
+    }
   }
 
   // Another client can cancel, reschedule or deliver the callback while we investigate.
@@ -107,14 +140,27 @@ export function voiceCallbacks(bridge: VoiceCallbacks) {
     return research;
   }
   return {
-    async run(input: CallbackCommand, requestId: string, turnId?: string) {
+    async run(request: VoiceCallbackCommand, requestId: string, turnId?: string) {
       const properties = voiceCallbackTool.inputSchema.properties;
       if (
-        !actions.includes(input?.action) ||
-        Object.keys(input).some((key) => !Object.hasOwn(properties, key)) ||
-        (input.when !== undefined && !properties.when.enum.includes(input.when))
+        !actions.includes(request?.action) ||
+        Object.keys(request).some((key) => !Object.hasOwn(properties, key)) ||
+        (request.when !== undefined && !properties.when.enum.includes(request.when)) ||
+        (request.when === "hang_up_and_call_back" && request.action !== "schedule")
       ) {
         throw new Error("Invalid voice callback request.");
+      }
+      const { when, ...fields } = request;
+      const hangUpNow = when === "hang_up_and_call_back";
+      const input: CallbackCommand = {
+        ...fields,
+        ...(when && { when: hangUpNow ? "after_hangup" : when }),
+      };
+      let armed: ReturnType<typeof armedTimer>;
+      if (input.action === "schedule" && input.when === "after_hangup") {
+        const seconds = hangUpNow ? input.seconds || undefined : input.seconds;
+        if (hangUpNow || seconds !== undefined) armed = armedTimer(seconds);
+        if (hangUpNow) input.seconds = seconds ?? armed?.seconds ?? 1;
       }
       if (input.action === "trigger") {
         const { summary } = input;
@@ -146,7 +192,10 @@ export function voiceCallbacks(bridge: VoiceCallbacks) {
         (input.when === "milestone" || milestones().some((call) => call.id === input.id))
       )
         throw new Error("Cancel and reschedule a milestone to change its condition.");
-      const receipt = bridge.command({ ...input, requestId }, runId);
+      const receipt = bridge.command(
+        { ...input, ...(armed && { action: "update", id: armed.id }), requestId },
+        runId,
+      );
       if (
         (input.action === "schedule" || input.action === "update") &&
         receipt &&
