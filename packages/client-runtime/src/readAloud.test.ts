@@ -917,3 +917,61 @@ it("holds new speech while the assistant answers and only resumes the current re
   expect(heard).toEqual(["First.", "Second.", "Second."]);
   expect(controller.getSnapshot().status).toBe("idle");
 });
+
+it("continues only on a natural finish, skipping silent entries and retaining the selected rate", async () => {
+  const played: [string, number][] = [];
+  const done = deferred<void>();
+  const running = deferred<void>();
+  const controller = createReadAloudController(async (text, settings) => ({
+    play: async () => {
+      played.push([text, settings.speed]);
+      running.resolve();
+    },
+    pause: () => {},
+    stop: () => {},
+    setSpeed: () => {},
+    finished: text === "One." ? done.promise : Promise.resolve(),
+  }));
+  const next = vi.fn((id: string) =>
+    id === "1" ? { id: "2", markdown: "   " } : id === "2" ? { id: "3", markdown: "Three." } : null,
+  );
+  const settings = { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system" as const, speed: 1 };
+  const run = controller.startFrom("1", "One.", settings, undefined, next);
+  await running.promise;
+  await controller.setSpeed(1.5);
+  done.resolve();
+  await run;
+  expect(played).toEqual([
+    ["One.", 1],
+    ["Three.", 1.5],
+  ]);
+  expect(controller.getSnapshot().status).toBe("idle");
+  await controller.toggle("1", "One.", settings);
+  expect(played).toHaveLength(3);
+});
+
+it.each(["stop", "replace", "error"])(
+  "does not advance Read aloud from here after %s",
+  async (action) => {
+    const done = deferred<void>();
+    const running = deferred<void>();
+    const next = vi.fn(() => null);
+    const controller = createReadAloudController(async (text) => ({
+      play: async () => {
+        running.resolve();
+        if (action === "error") throw new Error("Playback failed");
+      },
+      stop: () => {},
+      pause: () => {},
+      finished: text === "One." ? done.promise : Promise.resolve(),
+    }));
+    const settings = { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system" as const };
+    const run = controller.startFrom("1", "One.", settings, undefined, next);
+    await running.promise;
+    if (action === "stop") controller.stop();
+    if (action === "replace") await controller.start("x", "Other.", settings);
+    done.resolve();
+    await run;
+    expect(next).not.toHaveBeenCalled();
+  },
+);
