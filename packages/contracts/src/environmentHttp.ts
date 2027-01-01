@@ -870,8 +870,9 @@ const VoiceCallbackContext = Schema.Struct({
 });
 
 export const VoiceCallbackRequest = Schema.Struct({
-  action: Schema.Literals(["due", "claim", "report", "register"]),
+  action: Schema.Literals(["due", "claim", "report", "register", "request"]),
   deviceId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  threadId: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(128))),
   id: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
   token: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{64,512}$/))),
   push: Schema.optionalKey(Schema.Boolean),

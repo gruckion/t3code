@@ -19,6 +19,19 @@ export function thinkingCueWav() {
   return wav;
 }
 
+/** A pair of soft, overlapping pings while the callback greeting starts. */
+export function pickupCueWav() {
+  const rate = 16_000;
+  const samples = new Float32Array(rate * 0.38);
+  for (let i = 0; i < rate * 0.24; i++) {
+    const t = i / rate;
+    const envelope = 0.22 * (1 - Math.exp(-240 * t)) * Math.exp(-14 * t) * (1 - t / 0.24);
+    samples[i] = (samples[i] ?? 0) + envelope * Math.sin(2 * Math.PI * 620 * t);
+    samples[i + rate * 0.14] = envelope * Math.sin(2 * Math.PI * 830 * t);
+  }
+  return encodeSpeechWav(samples);
+}
+
 /** A short upward chirp, distinct from the low, repeated thinking cue. */
 export function readyCueWav() {
   const rate = 16_000;

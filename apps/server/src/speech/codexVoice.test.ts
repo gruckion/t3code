@@ -149,6 +149,30 @@ function transferHost(
   return { ...session, say };
 }
 
+it("ends a final standalone hang-up on the same event without a delegate round trip", () => {
+  const { say, emit, result } = transferHost(vi.fn());
+  say({ text: "Okay, please hang up the call." });
+  say({ text: "Okay, please hang up the call." });
+  expect(emit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "tool", tool: "end_call" }),
+  );
+  const callId = emit.mock.calls[0]?.[0].callId;
+  result({ callId, ok: true, ended: true });
+});
+
+it.each([
+  { text: "Don't hang up the call" },
+  { text: "If I say hang up the call, what happens?" },
+  { text: "Send my request and then hang up" },
+  { text: "Please hang up and call back in five seconds" },
+  { text: "Hang up", interrupted: true },
+  { text: "Hang up", role: "assistant" },
+])("does not bypass work or guess consent for %j", (turn) => {
+  const { say, emit } = transferHost(vi.fn());
+  say(turn);
+  expect(emit).not.toHaveBeenCalled();
+});
+
 it("transfers only once, synchronously with the matching hang-up receipt before close", async () => {
   const commit = vi.fn(() => true);
   const prepare = vi.fn(async () => commit);

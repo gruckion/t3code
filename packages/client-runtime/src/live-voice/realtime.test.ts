@@ -45,6 +45,7 @@ async function start(
     answer: vi.fn(async () => {}),
     mute: vi.fn(),
     silenceOutput: vi.fn(),
+    prepareReadyCue: vi.fn(),
     playReadyCue: vi.fn(),
     playThinkingCue: vi.fn(),
     stopThinkingCue: vi.fn(),
@@ -297,6 +298,27 @@ describe("createRealtimeSession", () => {
     expect(phone.send).toHaveBeenCalledTimes(2);
   });
 
+  it("plays the prepared callback sound once on audio connection before requesting speech", async () => {
+    const live = await start("env:pickup", { callback: true });
+    live.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+    expect(live.peer.playReadyCue).not.toHaveBeenCalled();
+    live.events.connected();
+    expect(live.peer.playReadyCue).toHaveBeenCalledOnce();
+    expect(live.peer.playReadyCue.mock.calls[0]?.[0]).toBe(
+      live.peer.prepareReadyCue.mock.calls[0]?.[0],
+    );
+    expect(live.onListening).not.toHaveBeenCalled();
+    live.events.data(JSON.stringify({ type: "session.started" }));
+    live.events.connected();
+    live.events.data(JSON.stringify({ type: "output_audio_buffer.started" }));
+    live.events.data(JSON.stringify({ type: "output_audio_buffer.started" }));
+    expect(live.peer.playReadyCue).toHaveBeenCalledOnce();
+    expect(live.onListening).toHaveBeenCalledOnce();
+    expect(
+      live.sent.filter((entry) => JSON.stringify(entry).includes("firstOutputAt")),
+    ).toHaveLength(1);
+  });
+
   it("includes only the callback reason and summary when answering and notifies a live call", async () => {
     const callbackContext = { reason: "Done", summary: "Build passed", id: "private" };
     const phone = await start("env:answer", { callbackContext });
@@ -305,7 +327,7 @@ describe("createRealtimeSession", () => {
     expect(phone.session.notifyCallback(next)).toBe(false);
     phone.events.connected();
     phone.events.data(JSON.stringify({ type: "session.started" }));
-    expect(phone.sent.at(-1)).toEqual({
+    expect(phone.sent).toContainEqual({
       type: "listening",
       callback: true,
       reason: "Done",
@@ -324,7 +346,7 @@ describe("createRealtimeSession", () => {
       live.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
       live.events.connected();
       live.events.data(JSON.stringify({ type: "session.started" }));
-      expect(live.sent.at(-1)).toEqual(
+      expect(live.sent).toContainEqual(
         callback ? { type: "listening", callback: true } : { type: "listening" },
       );
     },

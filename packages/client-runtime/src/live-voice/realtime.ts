@@ -3,7 +3,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { parseScopedThreadKey } from "../environment/scoped.ts";
 import { createOutputGate } from "./outputGate.ts";
-import { readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
+import { pickupCueWav, readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
 import {
   createVoiceTranscript,
   decodeVoiceActivity,
@@ -65,11 +65,16 @@ export function createRealtimeSession(input: {
   voiceCallbacks?: boolean;
   transferFrom?: "iphone" | "mac";
   onCallbackScheduled?: () => void;
-  callbackContext?: CallbackContext;
+  callbackContext?: CallbackContext & { id?: string };
+  callbackTiming?: Record<string, number>;
 }): LiveVoiceSession & {
   notifyCallback: (context: CallbackContext & { id?: string }) => boolean;
 } {
   const voiceCallbacks = input.voiceCallbacks || input.onCallbackScheduled || input.callbackContext;
+  const callback = !!(input.callback || input.callbackContext);
+  const cue = callback ? pickupCueWav() : readyCueWav();
+  const timing = callback ? (input.callbackTiming ?? {}) : undefined;
+  const now = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
   const transcript = createVoiceTranscript(input.threadKey);
   let snapshot: LiveVoiceSnapshot = {
     state: "off",
@@ -225,12 +230,13 @@ export function createRealtimeSession(input: {
         socket.send(
           JSON.stringify({
             type: "listening",
-            callback: input.callback || input.callbackContext ? true : undefined,
+            callback: callback || undefined,
             reason: input.callbackContext?.reason,
             summary: input.callbackContext?.summary,
           }),
         );
-      peer?.playReadyCue(readyCueWav());
+      if (timing) diagnose({ ...timing, listeningAt: now() });
+      else peer?.playReadyCue(cue);
       input.onListening?.();
     }
   }
@@ -277,6 +283,11 @@ export function createRealtimeSession(input: {
   const events: VoiceEvents = {
     connected() {
       if (signal.aborted) return;
+      // On iOS this is after CallKit grants audio, even when the peer warmed while ringing.
+      if (!connected && timing) {
+        timing.pickupCueAt = now();
+        peer?.playReadyCue(cue);
+      }
       connected = true;
       ready();
     },
@@ -330,8 +341,13 @@ export function createRealtimeSession(input: {
         event?.type === "output_audio_buffer.stopped" ||
         event?.type === "output_audio_buffer.cleared"
       ) {
-        if (event.type === "output_audio_buffer.started") inaudible = recovery !== undefined;
-        else settlePlayback(event.type === "output_audio_buffer.stopped" && !inaudible);
+        if (event.type === "output_audio_buffer.started") {
+          inaudible = recovery !== undefined;
+          if (timing && !timing.firstOutputAt && notified) {
+            timing.firstOutputAt = now();
+            diagnose({ firstOutputAt: timing.firstOutputAt });
+          }
+        } else settlePlayback(event.type === "output_audio_buffer.stopped" && !inaudible);
         if (event.type === "output_audio_buffer.cleared") {
           transcript.finish("assistant").forEach(save);
           assistantTurn = undefined;
@@ -392,6 +408,7 @@ export function createRealtimeSession(input: {
         if (cancelled || !reportDelegation) finish(typeof id === "string" ? id : latest);
       }
       if (event?.type === "session.started") {
+        if (timing && !started) timing.sessionStartedAt = now();
         started = true;
         ready();
       }
@@ -509,6 +526,7 @@ export function createRealtimeSession(input: {
     }
     if (msg.type === "answer") {
       try {
+        if (timing) timing.sdpAt = now();
         await peer?.answer(msg.sdp);
       } catch {
         diagnose({ answerFailed: 1 });
@@ -590,15 +608,28 @@ export function createRealtimeSession(input: {
         input.ringing ? 50_000 : 30_000,
       );
       try {
+        // Callback authorization and local media setup are independent. Observe failures
+        // immediately even if the user declines before the peer is created.
+        if (timing) timing.setupAt = now();
+        const ticket = timing
+          ? input.url().then(
+              (url) => ({ url, at: now() }),
+              (error: unknown) => ({ error }),
+            )
+          : undefined;
         const connection = await input.connect(events, signal);
         if (signal.aborted) {
           connection.close();
           return;
         }
         peer = connection;
-        peer.prepareReadyCue?.(readyCueWav());
+        if (timing) timing.localOfferAt = now();
+        peer.prepareReadyCue?.(cue);
         peer.mute(snapshot.muted);
-        const url = new URL(await input.url());
+        const result = await ticket;
+        if (result && "error" in result) throw result.error;
+        if (timing && result) timing.ticketAt = result.at;
+        const url = new URL(result?.url ?? (await input.url()));
         if (signal.aborted) return;
         url.searchParams.set("mode", "conversation");
         url.searchParams.set("voiceControls", "1");
@@ -615,7 +646,15 @@ export function createRealtimeSession(input: {
             ws.close();
             return;
           }
-          ws.send(JSON.stringify({ type: "offer", sdp: connection.offer, ringing: input.ringing }));
+          if (timing) timing.socketOpenAt = now();
+          ws.send(
+            JSON.stringify({
+              type: "offer",
+              sdp: connection.offer,
+              ringing: input.ringing,
+              callbackId: input.callbackContext?.id,
+            }),
+          );
           heartbeat = setInterval(() => {
             if (ws.readyState === 1) ws.send('{"type":"ping"}');
           }, 10000);

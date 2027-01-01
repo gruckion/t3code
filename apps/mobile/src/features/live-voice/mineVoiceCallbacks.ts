@@ -34,6 +34,8 @@ import { installCallbackReceiver, startLiveVoice } from "./liveVoice";
 import { liveVoiceThread } from "./LiveVoiceThreadSync";
 import { liveMessageSender } from "./sendLiveMessage";
 import type { CallbackAnswer, CallbackRequest } from "./serverCallback";
+import { receiveSiriCalls } from "./siriCall";
+import { callAudio } from "./voiceAudioRoute";
 
 // A PushKit launch may never activate the UI. Build just the signed HTTP client, without
 // opening the protected database, mounting the workspace, or creating a new device identity.
@@ -48,10 +50,12 @@ function runPush<A, E>(effect: Effect.Effect<A, E, HttpClient.HttpClient>) {
   return Effect.runPromise(effect.pipe(Effect.provide(pushHttp)));
 }
 
+type Request = CallbackRequest | { action: "request"; threadId: string };
+
 function send(
   prepared: PreparedConnection,
   deviceId: string,
-  request: CallbackRequest,
+  request: Request,
   run: typeof runPush,
 ) {
   return run(
@@ -141,16 +145,17 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
     });
     return true;
   }
+  async function post(request: Request) {
+    deviceId ??= await loadOrCreateAgentAwarenessDeviceId();
+    const prepared = current();
+    if (!prepared) throw new Error("Disconnected");
+    return send(prepared, deviceId, request, prepared === background ? runPush : runSpeech);
+  }
   const receiver = installCallbackReceiver(environmentId, {
     answer: (call) => answer(call.context.threadId, call),
     restorePush,
     ready: () => current() !== null,
-    async post(request) {
-      deviceId ??= await loadOrCreateAgentAwarenessDeviceId();
-      const prepared = current();
-      if (!prepared) throw new Error("Disconnected");
-      return send(prepared, deviceId, request, prepared === background ? runPush : runSpeech);
-    },
+    post,
     navigate: (threadId) =>
       navigate(`/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`),
     focusBlocked: (threadId) =>
@@ -165,8 +170,13 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
     void receiver.poll();
   };
   const unsubscribe = appAtomRegistry.subscribe(connection, wake, { immediate: true });
+  const stopSiriCalls = receiveSiriCalls(callAudio, async (threadId) => {
+    if (!current()) await restorePush();
+    return (await post({ action: "request", threadId })).ok;
+  });
   const appState = AppState.addEventListener("change", wake);
   return () => {
+    stopSiriCalls();
     appState.remove();
     unsubscribe();
     receiver.dispose();

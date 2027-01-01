@@ -161,7 +161,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
     if (Option.isSome(auth) && callbacks.pushEnabled) {
       yield* callbacks.dispatch(auth.value).pipe(
         Effect.catchCause(() => Effect.logWarning("Live Voice callback dispatch failed")),
-        Effect.delay("2 seconds"),
+        Effect.andThen(callbacks.wait),
         Effect.forever,
         Effect.forkScoped,
       );

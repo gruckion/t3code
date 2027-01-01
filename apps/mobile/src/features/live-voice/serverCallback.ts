@@ -28,12 +28,14 @@ export type CallbackNative = VoiceCallbackModule & {
   addListener(event: "voiceCallbackPush", listener: (event: Push) => void): { remove(): void };
 };
 export type CallbackAnswer = {
+  timing?: Record<string, number>;
   context: Callback;
   accepted?: Promise<boolean>;
   connected(): void;
   ended(): void;
 };
 type Call = {
+  timing: Record<string, number>;
   context: Callback;
   pushed: boolean;
   since: number;
@@ -139,6 +141,7 @@ export function receiveServerCallbacks(input: {
     const answer = screen?.threadId === current.context.threadId ? screen.answer : input.answer;
     const started = answer({
       context: current.context,
+      timing: current.timing,
       ...(accepted && { accepted }),
       connected: () => {
         if (current === call && current.answered && !current.connected) {
@@ -157,6 +160,11 @@ export function receiveServerCallbacks(input: {
     if (event.action === "end") return finish(current, event);
     if (event.action === "answer" && !current.answered) {
       current.answered = true;
+      for (const stage of ["incomingAt", "ringingAt", "answerAt"] as const) {
+        const at = Number(event[stage]);
+        if (Number.isSafeInteger(at) && at > 0) current.timing[stage] = at;
+      }
+      current.timing.answerHandledAt = Date.now();
       report(current.context, "answered");
       if (current.accept) current.accept(true);
       else connect(current);
@@ -177,6 +185,7 @@ export function receiveServerCallbacks(input: {
     const current: Call = {
       context,
       pushed: !!push,
+      timing: { claimedAt: Date.now() },
       since: Date.now(),
       answered: false,
       started: false,

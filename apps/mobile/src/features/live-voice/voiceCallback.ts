@@ -4,6 +4,9 @@ type Projection = EnvironmentThread["projection"];
 
 export type CallbackEvent = {
   readonly id: string;
+  readonly incomingAt?: string;
+  readonly ringingAt?: string;
+  readonly answerAt?: string;
   readonly action: "answer" | "end" | "mute" | "unmute";
   readonly status?: "blocked" | "missed" | "failed" | "declined";
 };

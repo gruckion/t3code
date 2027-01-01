@@ -19,7 +19,7 @@ import { File, Paths } from "expo-file-system";
 import { createVoiceCuePlayer } from "./livePlayer";
 import { showLiveVoiceCall, syncCallMute } from "./liveVoiceCall";
 import { readMicrophoneEnergy, watchMutedSpeech } from "./mutedSpeech";
-import { readPlaybackLevel } from "./playbackLevel";
+import { readPlaybackLevel, watchPlaybackLevel } from "./playbackLevel";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
@@ -191,8 +191,10 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   };
   const callbackContext = input.serverCall?.context ?? callback?.watch.answeredContext;
   const accepted = input.serverCall?.accepted;
+  const timing = input.serverCall?.timing;
   const session = createRealtimeSession({
     ...(accepted && { ringing: true }),
+    ...(timing && { callbackTiming: timing }),
     ...(input.callback && { callback: true }),
     ...(callbackContext && { callbackContext }),
     ...(callbackHost === input.environmentId && {
@@ -262,6 +264,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           throw error;
         });
       let stream = accepted ? undefined : await openMic();
+      if (stream && timing) timing.micAttachedAt = Date.now();
       if (signal.aborted) {
         stream?.release();
         throw new Error("Cancelled");
@@ -291,7 +294,9 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           onSpeech: onMutedSpeech,
         });
       };
+      let stopProbe: (() => void) | undefined;
       const close = () => {
+        stopProbe?.();
         listenWhileMuted(false);
         stopAudioStats?.();
         peer = undefined;
@@ -316,7 +321,10 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         pc.ontrack = updateOutput;
         const updateConnection = () => {
           if (signal.aborted) return;
-          if (pc.connectionState === "connected") events.unstable?.(false);
+          if (pc.connectionState === "connected") {
+            if (timing) timing.peerConnectedAt ??= Date.now();
+            events.unstable?.(false);
+          }
           if (pc.connectionState === "connected" && micReady && !route) {
             stopAudioStats = watchVoiceAudio(
               () => pc.getStats(),
@@ -330,7 +338,28 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
                 : undefined;
             void Promise.all([route.ready, activation]).then(
               () => {
-                if (!signal.aborted) events.connected();
+                if (signal.aborted) return;
+                if (timing) timing.audioActiveAt = Date.now();
+                events.connected();
+                if (!timing || signal.aborted) return;
+                // Sample only the remote receiver. A local cue or mic noise cannot satisfy this.
+                const deadline = setTimeout(() => stopProbe?.(), 8000);
+                const stop = watchPlaybackLevel(
+                  async () => {
+                    const audio = pc.getReceivers().find((r) => r.track?.kind === "audio");
+                    return audio ? readPlaybackLevel(await audio.getStats()) : 0;
+                  },
+                  (level) => {
+                    if (level <= 0) return;
+                    stopProbe?.();
+                    events.audio?.({ firstRemoteLevelAt: Date.now() });
+                  },
+                );
+                stopProbe = () => {
+                  clearTimeout(deadline);
+                  stop();
+                  stopProbe = undefined;
+                };
               },
               () => {
                 if (!signal.aborted) events.disconnected();
@@ -371,6 +400,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
               if (signal.aborted) return;
               if (sender.track?.id !== track.id) throw new Error("Microphone attachment failed");
               micReady = true;
+              if (timing) timing.micAttachedAt = Date.now();
               listenWhileMuted(session.getSnapshot().muted);
               updateOutput();
               updateConnection();

@@ -44,6 +44,13 @@ export function callbackDelivery(
         }
         return { ok: true };
       }
+      if (action === "request") {
+        if (!request.threadId || destination?.key !== key) return { ok: false };
+        const ok = store.requestPhoneCall(request.threadId, key);
+        // A lock-screen Shortcut cannot rely on the foreground polling loop.
+        if (ok) lastPoll = 0;
+        return { ok };
+      }
       if (action === "due") {
         if (!destination || destination.key === key) {
           lastPoll = Date.now();
@@ -61,6 +68,14 @@ export function callbackDelivery(
       store.report(id, key, status);
       return { ok: true };
     },
+    wait: Effect.gen(function* () {
+      const store = callbackStore(dir);
+      const delay = store.dispatchDelay(yield* Clock.currentTimeMillis);
+      yield* Effect.callback<void>((resume) => {
+        const unsubscribe = store.onNextChange(() => resume(Effect.void));
+        return Effect.sync(unsubscribe);
+      }).pipe(Effect.timeoutOption(delay));
+    }),
     dispatch: Effect.fn("VoiceCallbacks.dispatch")(function* (auth: Auth) {
       // Give a connected client first refusal. Only the winner is allowed to present a call.
       const phone = destination;
@@ -85,7 +100,7 @@ export function callbackDelivery(
       if (
         phone !== destination ||
         (yield* Clock.currentTimeMillis) - lastPoll < 8000 ||
-        !store.claim(call.id, phone.key)
+        !store.claim(call.id, phone.key, true)
       )
         return;
       yield* Effect.tryPromise({
@@ -96,6 +111,9 @@ export function callbackDelivery(
           return code ? `push_rejected_${code}` : "push_failed";
         },
       }).pipe(
+        Effect.tap(() =>
+          Effect.logInfo("Live Voice push accepted by APNs", { callbackId: call.id }),
+        ),
         Effect.catch((cause) =>
           Effect.sync(() => store.report(call.id, phone.key, "failed", cause)),
         ),

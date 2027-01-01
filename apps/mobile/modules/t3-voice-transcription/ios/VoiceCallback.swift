@@ -33,6 +33,9 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     let pushed: Bool
     /// The person started this call in the app, so nobody has to answer it.
     var outgoing = false
+    let incomingAt = Date()
+    var ringingAt: Date?
+    var answerAt: Date?
     var preparing = false
     var answered = false
     var announced = false
@@ -107,9 +110,17 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     }
   }
 
-  private static func event(_ id: String, _ action: Action, _ status: EndStatus?) -> Event {
+  private static func event(
+    _ id: String, _ action: Action, _ status: EndStatus?, call: Call? = nil
+  ) -> Event {
     var event = ["id": id, "action": action.rawValue]
     event["status"] = status?.rawValue
+    if let call, !call.outgoing, action == .ringing || action == .answer {
+      func millis(_ date: Date) -> String { String(Int64(date.timeIntervalSince1970 * 1000)) }
+      event["incomingAt"] = millis(call.incomingAt)
+      event["ringingAt"] = call.ringingAt.map(millis)
+      event["answerAt"] = call.answerAt.map(millis)
+    }
     return event
   }
 
@@ -118,12 +129,12 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
       onLiveEnd?(call.id)
       return
     }
-    onAction?(Self.event(call.id, action, status))
+    onAction?(Self.event(call.id, action, status, call: call))
     if call.pushed, action == .answer || action == .end { sendPush(call.id, action, status) }
   }
 
   private func sendPush(_ id: String, _ action: Action, _ status: EndStatus? = nil) {
-    let event = Self.event(id, action, status)
+    let event = Self.event(id, action, status, call: call)
     pendingPush = event
     onPush?(event)
   }
@@ -180,6 +191,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
           return completion(Failure.ended)
         }
         if !call.answered {
+          self.call?.ringingAt = Date()
           self.expire(uuid, after: 30)
           if pushed {
             // PushKit can finish before JavaScript has restored the locked connection.
@@ -386,6 +398,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
     guard let call, call.uuid == action.callUUID, !call.answered else { return action.fail() }
+    self.call?.answerAt = Date()
     do { try prepareAudio() } catch {
       NSLog("Live Voice could not prepare the call: %@", error.localizedDescription)
       action.fail()
@@ -402,7 +415,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
       self?.failAnswer(call.uuid)
     }
     expire(call.uuid, after: 20)
-    send(call, .answer)
+    if let current = self.call { send(current, .answer) }
   }
 
   func mediaConnected(_ id: String, completion: @escaping (Error?) -> Void) {

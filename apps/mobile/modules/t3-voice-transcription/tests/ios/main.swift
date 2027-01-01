@@ -119,6 +119,10 @@ phone.push(id)
 phone.answer(uuid)
 phone.loadJavaScript()
 expect(phone.pending == "answer \(id)", "JavaScript finds the cold answer")
+let timestamps = phone.callback.takePendingPush()
+for stage in ["incomingAt", "ringingAt", "answerAt"] {
+  expect(Int64(timestamps?[stage] ?? "") != nil, "cold launch retains \(stage)")
+}
 expect(phone.audio.systemCall, "the audio helper knows about the cold call")
 expect(CXProvider.ended.isEmpty, "loading JavaScript does not end the call")
 phone.callback.end(id)

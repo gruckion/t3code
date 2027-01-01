@@ -39,6 +39,28 @@ async function restart() {
   store = (await import("./callbackStore.ts")).callbackStore(dir);
 }
 
+it("wakes push dispatch on a new deadline and records host timing through answer", async () => {
+  const wake = vi.fn();
+  store.onNextChange(wake);
+  const id = schedule("delay", { seconds: 1 });
+  await Promise.resolve();
+  expect(wake).toHaveBeenCalledOnce();
+  expect(store.dispatchDelay(start)).toBe(1000);
+  vi.advanceTimersByTime(1000);
+  expect(store.claim(id, "phone", true)).toBe(true);
+  vi.advanceTimersByTime(80);
+  store.report(id, "phone", "ringing");
+  vi.advanceTimersByTime(500);
+  store.report(id, "phone", "answered");
+  expect(wake).toHaveBeenCalledOnce();
+  const saved = JSON.parse(NodeFS.readFileSync(NodePath.join(dir, "callbacks.json"), "utf8"));
+  expect(saved[0].timing).toMatchObject({
+    pushSentAt: start + 1000,
+    ringingAt: start + 1080,
+    answeredAt: start + 1580,
+  });
+});
+
 it("persists the original deadlines across retries, hangups and restarts", async () => {
   expect(callbackStore(NodePath.join(dir, "."))).toBe(store);
   const options = { seconds: 10, reason: "Check in", requestId: "one" };
@@ -592,6 +614,23 @@ it("never offers a callback that failed before results were tracked", async () =
   NodeFS.writeFileSync(file, JSON.stringify([legacy]));
   await restart();
   expect(store.undelivered("a")).toEqual([]);
+});
+
+it("accepts one Siri request only from the registered phone and never rings a replacement", () => {
+  const phone = callbackDelivery(dir, undefined, true);
+  const session = AuthSessionId.make("siri-phone");
+  const request = { action: "request", deviceId: "phone", threadId: "a" } as const;
+  expect(phone.handle(session, request).ok).toBe(false);
+  phone.handle(session, { action: "register", deviceId: "phone", token: "ab".repeat(32) });
+  expect(phone.handle(AuthSessionId.make("other"), request).ok).toBe(false);
+  expect(phone.handle(session, request).ok).toBe(true);
+  expect(phone.handle(session, request).ok).toBe(true);
+  const due = { action: "due", deviceId: "phone" } as const;
+  expect(phone.handle(session, due).callbacks).toHaveLength(1);
+  expect(store.due("mac")).toEqual([]);
+  expect(phone.handle(session, { ...due, deviceId: "replacement" }).callbacks).toEqual([]);
+  vi.advanceTimersByTime(30_001);
+  expect(phone.handle(session, due).callbacks).toEqual([]);
 });
 
 it.live("keeps only Apple's status code when a push is rejected", () =>

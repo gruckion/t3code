@@ -579,12 +579,26 @@ export function openVoiceHost(
       else requestHangup(NodeCrypto.randomUUID());
     });
   };
-  const handleTransfer = async (turn: VoiceTurn) => {
-    if (!transfer || !answered || closed || turn.role !== "user" || !turn.id) return;
+  const handleCallControl = async (turn: VoiceTurn) => {
+    if (!canEnd || !answered || closed || turn.role !== "user" || !turn.id) return;
     const time = turn.createdAt ? Date.parse(turn.createdAt) : latestTurnTime;
     if (time < latestTurnTime || seenTurns.has(turn.id)) return;
     latestTurnTime = time;
     seenTurns.add(turn.id);
+    // Only a complete, standalone command can bypass the assistant. Compound requests
+    // still need their work accepted before the call is allowed to end.
+    if (
+      !turn.interrupted &&
+      /^(?:(?:ok(?:ay)?|thanks|please|can you|could you)[, ]+)*(?:hang up(?: (?:the|this) call)?|end (?:the|this) call)(?:,? (?:please|now))?[.!?]*$/i.test(
+        turn.text.trim(),
+      )
+    ) {
+      stopConfirming();
+      transferCallId = undefined;
+      requestHangup(NodeCrypto.randomUUID());
+      return;
+    }
+    if (!transfer) return;
     if (
       transferCallId &&
       !turn.interrupted &&
@@ -1329,6 +1343,8 @@ export function openVoiceHost(
       const msg = JSON.parse(data);
       if (msg.type === "offer" && typeof msg.sdp === "string" && !offer) {
         ringing = msg.ringing === true;
+        if (typeof msg.callbackId === "string" && /^[a-f0-9-]{36}$/i.test(msg.callbackId))
+          history?.record({ type: "session", result: "callback_offer", id: msg.callbackId });
         offer = msg.sdp;
         begin();
         return;
@@ -1422,7 +1438,7 @@ export function openVoiceHost(
         if (msg.role === "user") clockQuery = "";
         history?.append(msg);
         noteTalking(msg);
-        void handleTransfer(msg);
+        void handleCallControl(msg);
         reader?.turn(msg);
         findings?.turn(msg);
         missedTurn(msg);

@@ -14,12 +14,23 @@ export function withMineUpdates(config: ExpoConfig): ExpoConfig {
       ...mine.ios,
       infoPlist: {
         ...mine.ios?.infoPlist,
+        // Siri listens for the app name. This build has its own display name.
+        INAlternativeAppNames: [
+          {
+            INAlternativeAppName: "T3 Code",
+            INAlternativeAppNamePronunciationHint: "tee three code",
+          },
+        ],
         UIBackgroundModes: [
           ...new Set([...(mine.ios?.infoPlist?.UIBackgroundModes ?? []), "voip"]),
         ],
       },
     },
-    plugins: [...(mine.plugins ?? []), "./plugins/withMineShowWorkIcon.cjs"],
+    plugins: [
+      ...(mine.plugins ?? []),
+      "./plugins/withMineShowWorkIcon.cjs",
+      "./plugins/withMineSiriCall.cjs",
+    ],
     extra: { ...mine.extra, eas: local },
     updates: {
       ...mine.updates,

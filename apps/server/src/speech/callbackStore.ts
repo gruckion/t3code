@@ -47,6 +47,8 @@ type Callback = {
   summary: string;
   status: Status;
   updatedAt: number;
+  /** Host clock only. Client audio milestones use their own device clock. */
+  timing?: Record<string, number>;
   requests: { key: string; action: CallbackCommand["action"] }[];
   deviceId: string | null;
   transferTo?: string;
@@ -222,6 +224,7 @@ function openStore(path: string) {
     if (call.questionId && call.status === "ready") call.status = "scheduled";
   }
 
+  const changes = new Set<() => void>();
   function save(next: Callback[]) {
     if (next.length === calls.length && next.every((call, index) => call === calls[index])) return;
     NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true, mode: 0o700 });
@@ -230,6 +233,8 @@ function openStore(path: string) {
       NodeFS.writeFileSync(tmp, JSON.stringify(next), { flag: "wx", mode: 0o600, flush: true });
       NodeFS.renameSync(tmp, path);
       calls = next;
+      for (const wake of changes) queueMicrotask(wake);
+      changes.clear();
     } finally {
       NodeFS.rmSync(tmp, { force: true });
     }
@@ -261,9 +266,54 @@ function openStore(path: string) {
     );
   }
 
+  function ringPhone(threadId: string, key: string, kind: "transfer" | "siri") {
+    const transfer = kind === "transfer";
+    const now = refresh();
+    save([
+      ...calls,
+      {
+        id: NodeCrypto.randomUUID(),
+        threadId,
+        runId: null,
+        when: "delay",
+        seconds: 0,
+        dueAt: now,
+        reason: transfer
+          ? "Live Voice transfer from Mac"
+          : "The user asked Siri to start this call.",
+        summary: transfer ? "Continue the same conversation on this phone." : "",
+        status: "ready",
+        updatedAt: now,
+        requests: [],
+        deviceId: null,
+        transferTo: key,
+      },
+    ]);
+  }
+
   const listening = new Map<string, number>();
 
   return {
+    onNextChange(wake: () => void) {
+      changes.add(wake);
+      return () => {
+        changes.delete(wake);
+      };
+    },
+    // Keep the periodic recovery check for presence and expiry. Wake sooner for timers.
+    dispatchDelay(now: number) {
+      let delay = 2000;
+      for (const call of calls) {
+        if (
+          call.status === "scheduled" &&
+          !call.questionId &&
+          call.dueAt !== null &&
+          call.dueAt > now
+        )
+          delay = Math.min(delay, call.dueAt - now);
+      }
+      return delay;
+    },
     voiceOpened(threadId: string) {
       // A manual join takes over any question still waiting for a phone to claim it.
       save(
@@ -353,6 +403,26 @@ function openStore(path: string) {
     isCurrentPhone(session: string) {
       return availablePhone()?.session === session;
     },
+    requestPhoneCall(threadId: string, key: string) {
+      text(threadId);
+      const now = refresh();
+      if (listening.has(threadId)) return false;
+      // A retried shortcut must not queue a second ring. Like a transfer, this request
+      // expires quickly and cannot migrate to a different phone or desktop.
+      const recent = calls.find(
+        (c) =>
+          c.transferTo === key &&
+          c.dueAt !== null &&
+          now - c.dueAt < 30_000 &&
+          (c.status === "ready" ||
+            c.status === "claimed" ||
+            c.status === "ringing" ||
+            c.status === "answered"),
+      );
+      if (recent) return recent.threadId === threadId;
+      ringPhone(threadId, key, "siri");
+      return true;
+    },
     preparePhoneTransfer(threadId: string) {
       const target = availablePhone();
       if (!target) return;
@@ -360,25 +430,7 @@ function openStore(path: string) {
       return () => {
         if (consumed || availablePhone()?.key !== target.key) return false;
         consumed = true;
-        const now = refresh();
-        save([
-          ...calls,
-          {
-            id: NodeCrypto.randomUUID(),
-            threadId,
-            runId: null,
-            when: "delay",
-            seconds: 0,
-            dueAt: now,
-            reason: "Live Voice transfer from Mac",
-            summary: "Continue the same conversation on this phone.",
-            status: "ready",
-            updatedAt: now,
-            requests: [],
-            deviceId: null,
-            transferTo: target.key,
-          },
-        ]);
+        ringPhone(threadId, target.key, "transfer");
         return true;
       };
     },
@@ -553,14 +605,24 @@ function openStore(path: string) {
       const now = refresh();
       return calls.filter((call) => offeredTo(call, deviceId, now)).map(context);
     },
-    claim(id: string, deviceId: string): boolean {
+    claim(id: string, deviceId: string, push = false): boolean {
       const now = refresh();
       const call = calls.find((item) => item.id === id);
       if (!call || !deviceId.trim() || !offeredTo(call, deviceId, now)) return false;
       save(
         calls.map((item) =>
           item === call
-            ? { ...item, deviceId: text(deviceId), status: "claimed", updatedAt: now }
+            ? {
+                ...item,
+                deviceId: text(deviceId),
+                status: "claimed",
+                updatedAt: now,
+                timing: {
+                  readyAt: item.updatedAt,
+                  claimedAt: now,
+                  ...(push && { pushSentAt: now }),
+                },
+              }
             : item,
         ),
       );
@@ -608,7 +670,13 @@ function openStore(path: string) {
           const stage = delivery.findIndex((value) => value === call.status);
           if (stage < 0 || stages.indexOf(target) <= stage) return call;
           const cause = reason ?? failureCause(call.status, target);
-          return { ...call, status: target, updatedAt: now, ...(cause && { cause }) };
+          return {
+            ...call,
+            status: target,
+            updatedAt: now,
+            timing: { ...call.timing, [target + "At"]: now },
+            ...(cause && { cause }),
+          };
         }),
       );
     },

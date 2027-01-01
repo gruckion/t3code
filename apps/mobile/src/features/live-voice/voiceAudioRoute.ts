@@ -1,10 +1,12 @@
 import { requireOptionalNativeModule } from "expo";
 import type { LiveVoiceCallModule } from "./liveVoiceCall";
 import type { CallbackNative } from "./serverCallback";
+import type { SiriCallModule } from "./siriCall";
 
 export const callAudio = requireOptionalNativeModule<
   CallbackNative &
-    LiveVoiceCallModule & {
+    LiveVoiceCallModule &
+    SiriCallModule & {
       setLiveVoiceAudio?: (enabled: boolean) => Promise<void>;
     }
 >("T3VoiceTranscription");

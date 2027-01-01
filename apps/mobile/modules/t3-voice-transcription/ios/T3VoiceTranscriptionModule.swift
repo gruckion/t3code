@@ -12,7 +12,7 @@ public class T3VoiceTranscriptionModule: Module {
     Name("T3VoiceTranscription")
 
     Events("onLivePcm", "onLivePcmError", "onVoiceCallback", "voiceCallbackPush",
-      "onLiveVoiceCallEnded")
+      "onLiveVoiceCallEnded", "siriCallRequested")
 
     OnCreate {
       DispatchQueue.main.async { [weak self, callAudio, callback] in
@@ -21,6 +21,7 @@ public class T3VoiceTranscriptionModule: Module {
           onAction: { self?.sendEvent("onVoiceCallback", $0) },
           onPush: { self?.sendEvent("voiceCallbackPush", $0) },
           onLiveEnd: { self?.sendEvent("onLiveVoiceCallEnded", ["id": $0]) })
+        SiriCall.shared.onRequest = { self?.sendEvent("siriCallRequested", $0) }
       }
     }
 
@@ -30,6 +31,18 @@ public class T3VoiceTranscriptionModule: Module {
 
     AsyncFunction("getPendingVoicePush") { () -> [String: String]? in
       self.callback.takePendingPush()
+    }.runOnQueue(.main)
+
+    AsyncFunction("setSiriCallThread") { (threadId: String) in
+      SiriCall.shared.threadId = threadId
+    }
+
+    AsyncFunction("getPendingSiriCall") { () -> [String: String]? in
+      SiriCall.shared.pending
+    }.runOnQueue(.main)
+
+    AsyncFunction("finishSiriCall") { (id: String, accepted: Bool) in
+      SiriCall.shared.finish(id, accepted ? nil : .unreachable)
     }.runOnQueue(.main)
 
     AsyncFunction("setLiveVoiceAudio") { (enabled: Bool) in
