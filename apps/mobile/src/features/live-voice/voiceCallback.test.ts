@@ -101,6 +101,7 @@ function phone(
     end,
     clear: watch.clear,
     pending: () => watch.pending,
+    answeredId: () => watch.answeredId,
     onError,
     report,
     send: (thread: EnvironmentThread | null) => update?.(thread),
@@ -170,7 +171,9 @@ it("keeps an explicit request across composer cleanup until CallKit ends it", as
   call.clear("leave");
   expect(call.pending()).toBe(true);
   expect(call.end).not.toHaveBeenCalled();
+  expect(call.answeredId()).toBeUndefined();
   call.event("answer");
+  expect(call.answeredId()).toBe("abc");
   expect(call.answer).toHaveBeenCalledOnce();
   expect(call.pending()).toBe(false);
   call.event("end");

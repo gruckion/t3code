@@ -4,7 +4,8 @@ import Foundation
 import UIKit
 import WebRTC
 
-/// Reports one incoming Live voice call to the system. Use it on the main queue only.
+/// Shows one Live voice call in the system call UI: a callback, or a call the person started.
+/// Use it on the main queue only.
 /// A push can start a call before JavaScript loads, so the call outlives the Expo module.
 final class VoiceCallback: NSObject, CXProviderDelegate {
   static let shared = VoiceCallback()
@@ -30,6 +31,8 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     let id: String
     let uuid: UUID
     let pushed: Bool
+    /// The person started this call in the app, so nobody has to answer it.
+    var outgoing = false
     var answered = false
     var announced = false
   }
@@ -37,6 +40,11 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   private weak var audio: LiveVoiceAudio?
   private var onAction: ((Event) -> Void)?
   private var onPush: ((Event) -> Void)?
+  private var onLiveEnd: ((String) -> Void)?
+  private let controller = CXCallController()
+  private var starting: ((Error?) -> Void)?
+  /// The mute change that the app asked CallKit to make.
+  private var muting: (action: UUID, completion: (Error?) -> Void)?
   private var pendingPush: Event?
   private lazy var rtc = RTCAudioSession.sharedInstance()
   private var provider: CXProvider?
@@ -48,13 +56,14 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   func attach(
     _ audio: LiveVoiceAudio, onAction: @escaping (Event) -> Void,
-    onPush: @escaping (Event) -> Void
+    onPush: @escaping (Event) -> Void, onLiveEnd: @escaping (String) -> Void
   ) {
     // A JavaScript reload can create the new module before it destroys the old one.
     if let previous = self.audio { detach(previous) }
     self.audio = audio
     self.onAction = onAction
     self.onPush = onPush
+    self.onLiveEnd = onLiveEnd
     audio.systemCall = call?.answered == true
   }
 
@@ -65,6 +74,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     self.audio = nil
     onAction = nil
     onPush = nil
+    onLiveEnd = nil
   }
 
   /// The latest state of the pushed call, for JavaScript that loads after the push.
@@ -100,6 +110,10 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   }
 
   private func send(_ call: Call, _ action: Action, _ status: EndStatus? = nil) {
+    if call.outgoing, action == .end {
+      onLiveEnd?(call.id)
+      return
+    }
     onAction?(Self.event(call.id, action, status))
     if call.pushed, action == .answer || action == .end { sendPush(call.id, action, status) }
   }
@@ -170,6 +184,60 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     }
   }
 
+  /// Shows a call that the person started. Completes when the system has activated the audio.
+  /// After an error, the app can continue the same call without the system UI.
+  func start(_ id: String, completion: @escaping (Error?) -> Void) {
+    guard let uuid = UUID(uuidString: id) else { return completion(Failure.invalidID) }
+    guard call == nil, scheduled == nil else { return completion(Failure.busy) }
+    call = Call(id: id, uuid: uuid, pushed: false, outgoing: true)
+    starting = completion
+    _ = activeProvider()
+    expire(uuid, after: 5)
+    let handle = CXHandle(type: .generic, value: "Mine Live Voice")
+    let action = CXStartCallAction(call: uuid, handle: handle)
+    controller.request(CXTransaction(action: action)) { [weak self] error in
+      DispatchQueue.main.async {
+        guard let self, let error, self.call?.uuid == uuid else { return }
+        self.clear(error)
+      }
+    }
+  }
+
+  /// Shows a mute change from the app in the system call UI. Completes when CallKit applied it,
+  /// or at once when the call is already gone.
+  func setMuted(_ id: String, _ muted: Bool, completion: @escaping (Error?) -> Void) {
+    guard let call, call.answered, call.uuid == UUID(uuidString: id) else { return completion(nil) }
+    guard muting == nil else { return completion(Failure.busy) }
+    let action = CXSetMutedCallAction(call: call.uuid, muted: muted)
+    muting = (action.uuid, completion)
+    controller.request(CXTransaction(action: action)) { [weak self] error in
+      DispatchQueue.main.async {
+        guard let self, let error, self.muting?.action == action.uuid else { return }
+        self.finishMuting(error)
+      }
+    }
+  }
+
+  private func finishMuting(_ error: Error?) {
+    let completion = muting?.completion
+    muting = nil
+    completion?(error)
+  }
+
+  /// A system hang-up stops the audio that kept a locked app running. JavaScript still has to
+  /// close the call and schedule a callback.
+  private func allowTeardown() {
+    var task = UIBackgroundTaskIdentifier.invalid
+    let finish = {
+      guard task != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(task)
+      task = .invalid
+    }
+    task = UIApplication.shared.beginBackgroundTask(
+      withName: "Live voice hang-up", expirationHandler: finish)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)
+  }
+
   /// The app ended the call, so this sends no `end` action back.
   func end(_ id: String) {
     cancelCountdown(id)
@@ -220,18 +288,24 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
       guard let self, let call = self.call, call.uuid == uuid else { return }
       self.provider?.reportCall(
         with: uuid, endedAt: nil, reason: call.answered ? .failed : .unanswered)
+      let failedStart = self.starting != nil
       self.clear()
-      self.send(call, .end, call.answered ? .failed : .missed)
+      // The rejected start already tells JavaScript to continue without the system call.
+      if !failedStart { self.send(call, .end, call.answered ? .failed : .missed) }
     }
     timeout = work
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
   }
 
-  private func clear() {
+  private func clear(_ error: Error? = Failure.ended) {
     timeout?.cancel()
     timeout = nil
     guard let ended = call else { return }
     call = nil
+    finishMuting(nil)
+    let started = starting
+    starting = nil
+    defer { started?(error) }
     guard ended.answered else { return }
     audio?.systemCall = false
     rtc.isAudioEnabled = false
@@ -248,26 +322,41 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   func providerDidReset(_ provider: CXProvider) {
     guard let call else { return }
+    let failedStart = starting != nil
     clear()
-    send(call, .end, .failed)
+    if !failedStart { send(call, .end, .failed) }
   }
 
-  func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-    guard let call, call.uuid == action.callUUID else { return action.fail() }
+  /// Marks the call as answered and sets up its audio. CallKit then activates the session.
+  private func prepareAudio() throws {
     // CallKit activates the session. WebRTC must not start its audio unit before that.
     rtc.useManualAudio = true
     rtc.isAudioEnabled = false
     self.call?.answered = true
     audio?.systemCall = true
-    do {
 #if compiler(>=6.2) // Xcode 26
-      let bluetooth: AVAudioSession.CategoryOptions = .allowBluetoothHFP
+    let bluetooth: AVAudioSession.CategoryOptions = .allowBluetoothHFP
 #else
-      let bluetooth: AVAudioSession.CategoryOptions = .allowBluetooth
+    let bluetooth: AVAudioSession.CategoryOptions = .allowBluetooth
 #endif
-      try AVAudioSession.sharedInstance().setCategory(
-        .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, bluetooth])
-    } catch {
+    try AVAudioSession.sharedInstance().setCategory(
+      .playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, bluetooth])
+  }
+
+  func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
+    guard let call, call.uuid == action.callUUID else { return action.fail() }
+    do { try prepareAudio() } catch {
+      action.fail()
+      return clear(error)
+    }
+    action.fulfill()
+    provider.reportCall(with: call.uuid, updated: callUpdate())
+    provider.reportOutgoingCall(with: call.uuid, startedConnectingAt: nil)
+  }
+
+  func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+    guard let call, call.uuid == action.callUUID else { return action.fail() }
+    do { try prepareAudio() } catch {
       NSLog("Live Voice could not prepare the call: %@", error.localizedDescription)
       action.fail()
       provider.reportCall(with: call.uuid, endedAt: nil, reason: .failed)
@@ -282,15 +371,19 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
     guard let call, call.uuid == action.callUUID else { return action.fail() }
-    clear()
+    allowTeardown()
+    // Send this first. Completing a start lets JavaScript open the microphone.
     send(call, .end, call.answered ? nil : .declined)
+    clear(nil)
     action.fulfill()
   }
 
   func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
     guard let call, call.uuid == action.callUUID else { return action.fail() }
-    send(call, action.isMuted ? .mute : .unmute)
     action.fulfill()
+    // JavaScript already applied its own change. An echo could undo a newer one.
+    if muting?.action == action.uuid { return finishMuting(nil) }
+    send(call, action.isMuted ? .mute : .unmute)
   }
 
   func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
@@ -303,7 +396,12 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     rtc.isAudioEnabled = true
     guard !call.announced else { return }
     self.call?.announced = true
-    send(call, .answer)
+    guard call.outgoing else { return send(call, .answer) }
+    // The call duration on the lock screen starts here.
+    provider.reportOutgoingCall(with: call.uuid, connectedAt: nil)
+    let started = starting
+    starting = nil
+    started?(nil)
   }
 
   func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {

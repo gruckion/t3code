@@ -36,6 +36,8 @@ export type VoiceCallbackModule = {
   scheduleVoiceCallback?(id: string): Promise<void>;
   showVoiceCallback(id: string): Promise<void>;
   endVoiceCallback(id: string): void | Promise<void>;
+  /** iOS only. Older native builds do not have it. */
+  setVoiceCallMuted?(id: string, muted: boolean): Promise<void>;
   addListener(
     event: "onVoiceCallback",
     listener: (event: CallbackEvent) => void,
@@ -161,6 +163,9 @@ export function watchVoiceCallback(
     clear,
     get pending() {
       return (watching && timed) || (incoming !== undefined && !answered);
+    },
+    get answeredId() {
+      return answered ? incoming : undefined;
     },
   };
 

@@ -11,14 +11,16 @@ public class T3VoiceTranscriptionModule: Module {
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
 
-    Events("onLivePcm", "onLivePcmError", "onVoiceCallback", "voiceCallbackPush")
+    Events("onLivePcm", "onLivePcmError", "onVoiceCallback", "voiceCallbackPush",
+      "onLiveVoiceCallEnded")
 
     OnCreate {
       DispatchQueue.main.async { [weak self, callAudio, callback] in
         callback.attach(
           callAudio,
           onAction: { self?.sendEvent("onVoiceCallback", $0) },
-          onPush: { self?.sendEvent("voiceCallbackPush", $0) })
+          onPush: { self?.sendEvent("voiceCallbackPush", $0) },
+          onLiveEnd: { self?.sendEvent("onLiveVoiceCallEnded", ["id": $0]) })
       }
     }
 
@@ -48,6 +50,22 @@ public class T3VoiceTranscriptionModule: Module {
 
     AsyncFunction("endVoiceCallback") { (id: String) in
       self.callback.end(id)
+    }.runOnQueue(.main)
+
+    AsyncFunction("startLiveVoiceCall") { (id: String, promise: Promise) in
+      self.callback.start(id) { error in
+        if let error { promise.reject(error) } else { promise.resolve() }
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("endLiveVoiceCall") { (id: String) in
+      self.callback.end(id)
+    }.runOnQueue(.main)
+
+    AsyncFunction("setVoiceCallMuted") { (id: String, muted: Bool, promise: Promise) in
+      self.callback.setMuted(id, muted) { error in
+        if let error { promise.reject(error) } else { promise.resolve() }
+      }
     }.runOnQueue(.main)
 
     AsyncFunction("startLivePcm") { [weak self] () throws -> Void in

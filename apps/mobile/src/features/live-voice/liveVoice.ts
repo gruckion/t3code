@@ -15,12 +15,13 @@ import { callAudio, holdVoiceAudioRoute } from "./voiceAudioRoute";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
 import { createVoiceCuePlayer } from "./livePlayer";
+import { showLiveVoiceCall, syncCallMute } from "./liveVoiceCall";
 import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
 import { randomUUID } from "expo-crypto";
 import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState, PermissionsAndroid, Platform } from "react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { holdAudioSessionForCall } from "../../lib/audioSession";
@@ -36,10 +37,25 @@ const callbackModule =
     ? callAudio
     : null;
 
+const androidCall = {
+  // Android asks for this permission from version 13 (API 33).
+  askForNotifications: async () => {
+    if (Number(Platform.Version) >= 33)
+      await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS");
+  },
+  isVisible: () => AppState.currentState === "active",
+  onVisible: (listener: () => void) =>
+    AppState.addEventListener("change", (state) => {
+      if (state === "active") listener();
+    }),
+};
+
 type ActiveLiveVoice = {
   readonly threadKey: string;
   readonly session: ReturnType<typeof createRealtimeSession>;
   readonly release: () => void;
+  /** Mute from the app, or from the system call UI. */
+  readonly mute: (muted: boolean, system: boolean) => void;
 };
 
 let active: ActiveLiveVoice | null = null;
@@ -75,7 +91,7 @@ export function installCallbackReceiver(
     clearPassiveWatch: () => clearVoiceCallback(),
     speak: (context) => active?.session.notifyCallback(context) ?? false,
     stop: stopLiveVoice,
-    mute: setLiveVoiceMuted,
+    mute: muteFromSystem,
   });
   receiver = service;
   return {
@@ -159,6 +175,16 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   let serverScheduled = false;
   let restart: SubscribeRestart | undefined;
   let leave: (() => void) | undefined;
+  let systemCall: ReturnType<typeof showLiveVoiceCall>;
+  let callMute: ReturnType<typeof syncCallMute> | undefined;
+  const connectMute = (id: string, ready?: Promise<void>) => {
+    callMute = syncCallMute({
+      native: callAudio,
+      id,
+      ...(ready && { ready }),
+      mute: (muted) => session.setMuted(muted),
+    });
+  };
   const session = createRealtimeSession({
     ...(input.callback && { callback: true }),
     ...(input.serverCall && { callbackContext: input.serverCall.context }),
@@ -194,6 +220,24 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         permission.dispose();
       }
       if (signal.aborted) throw new Error("Cancelled");
+      // An answered callback already has its CallKit call. Without background audio, locking the
+      // phone ends the call, so there is nothing to control there.
+      if (!input.callback && input.readAloudSettings().backgroundPlayback) {
+        systemCall = showLiveVoiceCall({
+          native: callAudio,
+          uuid: randomUUID,
+          stop: stopLiveVoice,
+          mute: muteFromSystem,
+          ...(Platform.OS === "android" && { android: androidCall }),
+        });
+        if (systemCall) {
+          connectMute(systemCall.id, systemCall.ready);
+          // The user can mute while the permission prompt is open.
+          if (session.getSnapshot().muted) callMute?.fromApp(true);
+          await systemCall.ready;
+        }
+        if (signal.aborted) throw new Error("Cancelled");
+      }
       const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
       const pc = new RTCPeerConnection({});
       const ready = createVoiceCuePlayer();
@@ -259,6 +303,10 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       }
     },
   });
+  const answeredId = input.serverCall
+    ? input.serverCall.context.id
+    : input.callback && callback?.watch.answeredId;
+  if (answeredId) connectMute(answeredId);
   const appState = AppState.addEventListener("change", (state) => {
     if (state === "background" && !input.readAloudSettings().backgroundPlayback) stopLiveVoice();
   });
@@ -295,9 +343,17 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   const entry: ActiveLiveVoice = {
     threadKey: input.threadKey,
     session,
+    mute(muted, system) {
+      if (!callMute) session.setMuted(muted);
+      else if (system) callMute.fromSystem(muted);
+      else callMute.fromApp(muted);
+    },
     release: () => {
+      callMute?.release();
       appState.remove();
       unsubscribe();
+      // End this call before a callback can present the next one.
+      systemCall?.release();
       clearVoiceCallback();
       if (connected && !callbackModule) reportCallback("unavailable");
       input.serverCall?.ended();
@@ -320,7 +376,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
             subscribeThread: input.subscribeThread,
             answer: input.answer,
             stop: stopLiveVoice,
-            mute: setLiveVoiceMuted,
+            mute: muteFromSystem,
           }),
         };
       }
@@ -351,7 +407,11 @@ export function liveVoiceThreadKey() {
 }
 
 export function setLiveVoiceMuted(muted: boolean) {
-  active?.session.setMuted(muted);
+  active?.mute(muted, false);
+}
+
+function muteFromSystem(muted: boolean) {
+  active?.mute(muted, true);
 }
 
 /** Keeps the live session told about its thread's replies and run state. */

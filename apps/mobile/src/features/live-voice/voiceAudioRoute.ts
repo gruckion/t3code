@@ -1,10 +1,12 @@
 import { requireOptionalNativeModule } from "expo";
+import type { LiveVoiceCallModule } from "./liveVoiceCall";
 import type { CallbackNative } from "./serverCallback";
 
 export const callAudio = requireOptionalNativeModule<
-  CallbackNative & {
-    setLiveVoiceAudio?: (enabled: boolean) => Promise<void>;
-  }
+  CallbackNative &
+    LiveVoiceCallModule & {
+      setLiveVoiceAudio?: (enabled: boolean) => Promise<void>;
+    }
 >("T3VoiceTranscription");
 
 // Read Aloud can outlive a call or pause while the assistant speaks. The last user

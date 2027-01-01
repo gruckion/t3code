@@ -18,16 +18,23 @@ final class Phone {
   let audio = LiveVoiceAudio()
   var pushes: [String] = []
   var actions: [String] = []
+  var liveEnds: [String] = []
+  var starts: [String] = []
+  var mutes: [String] = []
 
   init() {
     CXProvider.reported = []
     CXProvider.ended = []
     CXProvider.refusal = nil
+    CXProvider.connected = []
+    CXCallController.requested = []
+    CXCallController.last = nil
+    CXCallController.refusal = nil
   }
   func loadJavaScript(_ audio: LiveVoiceAudio? = nil) {
     callback.attach(
       audio ?? self.audio, onAction: { self.actions.append(describe($0)) },
-      onPush: { self.pushes.append(describe($0)) })
+      onPush: { self.pushes.append(describe($0)) }, onLiveEnd: { self.liveEnds.append($0) })
   }
   func push(_ id: String?) {
     var completed = 0
@@ -44,6 +51,30 @@ final class Phone {
     expect(action.fulfilled, "the answer is accepted")
     callback.provider(provider, didActivate: AVAudioSession.sharedInstance())
   }
+  func start(_ id: String) {
+    callback.start(id) { self.starts.append($0 == nil ? "started" : "failed") }
+  }
+  /// The system accepts the start request.
+  func accept(_ id: UUID) {
+    let action = CXStartCallAction(call: id, handle: CXHandle(type: .generic, value: ""))
+    callback.provider(provider, perform: action)
+    expect(action.fulfilled, "the start is accepted")
+  }
+  func mute(_ id: String, _ muted: Bool) {
+    callback.setMuted(id, muted) { self.mutes.append($0 == nil ? "applied" : "failed") }
+  }
+  /// The system performs the mute change that the app asked for.
+  func performMute() -> Bool? {
+    guard let action = CXCallController.last as? CXSetMutedCallAction else { return nil }
+    callback.provider(provider, perform: action)
+    return action.isMuted
+  }
+  func activate() { callback.provider(provider, didActivate: AVAudioSession.sharedInstance()) }
+  func deactivate() { callback.provider(provider, didDeactivate: AVAudioSession.sharedInstance()) }
+  func waitForStart() {
+    let limit = Date().addingTimeInterval(4)
+    while starts.isEmpty, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+  }
   func hangUp(_ id: UUID) { callback.provider(provider, perform: CXEndCallAction(call: id)) }
   var pending: String? { callback.takePendingPush().map(describe) }
 }
@@ -57,7 +88,7 @@ phone.loadJavaScript()
 phone.push(id)
 expect(phone.pushes == ["ringing \(id)"] && phone.pending == "ringing \(id)", "the push rings")
 phone.answer(uuid)
-phone.callback.provider(phone.provider, perform: CXSetMutedCallAction(call: uuid))
+phone.callback.provider(phone.provider, perform: CXSetMutedCallAction(call: uuid, muted: true))
 phone.hangUp(uuid)
 expect(phone.pushes == ["ringing \(id)", "answer \(id)", "end \(id)"], "push events: \(phone.pushes)")
 expect(phone.actions == ["answer \(id)", "mute \(id)", "end \(id)"], "actions: \(phone.actions)")
@@ -135,6 +166,125 @@ phone.callback.show(id) { _ in }
 phone.answer(uuid)
 expect(phone.actions == ["answer \(id)"], "a direct call still works")
 expect(phone.pushes.isEmpty && phone.pending == nil, "a direct call is not a push")
+
+// A call started in the app gets the system UI, without ringing or an answer event.
+let rtc = RTCAudioSession.sharedInstance()
+phone = Phone()
+phone.loadJavaScript()
+phone.start(id)
+phone.accept(uuid)
+expect(phone.starts.isEmpty && rtc.useManualAudio && !rtc.isAudioEnabled, "audio waits for CallKit")
+phone.activate()
+expect(phone.starts == ["started"] && rtc.isAudioEnabled, "the start completes with active audio")
+expect(CXProvider.connected == [uuid], "the call duration starts")
+expect(CXProvider.reported.isEmpty && phone.actions.isEmpty, "a started call does not ring")
+phone.callback.provider(phone.provider, perform: CXSetMutedCallAction(call: uuid, muted: true))
+expect(phone.actions == ["mute \(id)"], "the system mute button reaches JavaScript")
+phone.hangUp(uuid)
+phone.deactivate()
+expect(phone.liveEnds == [id] && phone.actions.count == 1, "a system hang-up ends the live call once")
+expect(!rtc.useManualAudio && !phone.audio.systemCall, "a hang-up gives the audio back to WebRTC")
+
+// The app hangs up: the system call ends and no event comes back. A callback can then ring.
+phone.start(id)
+phone.accept(uuid)
+phone.activate()
+phone.callback.end(id)
+phone.deactivate()
+expect(CXProvider.ended.map(\.id) == [uuid] && phone.liveEnds == [id], "the app ends a started call")
+phone.callback.show(other.uuidString) { _ in }
+expect(CXProvider.reported == [other], "a callback rings after the call")
+
+// An answered callback already has a system call.
+phone.answer(other)
+phone.start(id)
+expect(phone.starts.last == "failed" && CXCallController.requested.count == 2, "no second call")
+expect(CXProvider.ended.count == 1, "the answered callback stays up")
+phone.callback.end(other.uuidString)
+phone.deactivate()
+
+// The system refuses the call, or never activates audio: WebRTC keeps its own audio, with no end.
+phone = Phone()
+phone.loadJavaScript()
+CXCallController.refusal = CXErrorCodeIncomingCallError(code: .unknown)
+phone.start(id)
+phone.waitForStart()
+expect(phone.starts == ["failed"] && phone.liveEnds.isEmpty, "a refused start only rejects")
+phone = Phone()
+phone.loadJavaScript()
+phone.start(id)
+phone.accept(uuid)
+phone.waitForStart()
+expect(phone.starts == ["failed"] && phone.liveEnds.isEmpty, "a stalled start only rejects")
+expect(!rtc.useManualAudio && !phone.audio.systemCall, "a stalled start gives the audio back")
+
+// A hang-up during the start ends the live call. A reload ends a started call.
+phone = Phone()
+phone.loadJavaScript()
+phone.callback.start(id) { error in
+  expect(phone.liveEnds == [id], "JavaScript hears the hang-up before the start completes")
+  phone.starts.append(error == nil ? "started" : "failed")
+}
+phone.accept(uuid)
+phone.hangUp(uuid)
+expect(phone.liveEnds == [id] && phone.starts == ["started"], "an early hang-up is not a failed start")
+phone.start(id)
+phone.accept(uuid)
+phone.activate()
+phone.callback.detach(phone.audio)
+expect(CXProvider.ended.map(\.id) == [uuid] && !rtc.useManualAudio, "a reload ends a started call")
+
+// Mute in the app reaches CallKit without an echo, for a started call and an answered callback.
+for outgoing in [true, false] {
+  phone = Phone()
+  phone.loadJavaScript()
+  if outgoing {
+    phone.start(id)
+    phone.mute(id, true)
+    expect(phone.mutes == ["applied"] && CXCallController.requested.count == 1, "too early to mute")
+    phone.accept(uuid)
+    phone.activate()
+  } else {
+    phone.callback.show(id) { _ in }
+    phone.answer(uuid)
+  }
+  phone.mutes = []
+  phone.actions = []
+  phone.mute(id, true)
+  expect(phone.mutes.isEmpty, "the change waits for CallKit")
+  // A system press that crosses the app's request is still reported.
+  phone.callback.provider(phone.provider, perform: CXSetMutedCallAction(call: uuid, muted: false))
+  expect(phone.actions == ["unmute \(id)"] && phone.mutes.isEmpty, "the system press is separate")
+  expect(phone.performMute() == true && phone.mutes == ["applied"], "the lock screen shows mute")
+  phone.mute(id, false)
+  expect(phone.performMute() == false && phone.mutes.count == 2, "the lock screen shows live")
+  expect(phone.actions.count == 1, "app changes send no event back")
+
+  CXCallController.refusal = CXErrorCodeIncomingCallError(code: .unknown)
+  phone.mute(id, true)
+  RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+  expect(phone.mutes.last == "failed", "a refused change is reported")
+  CXCallController.refusal = nil
+
+  let requests = CXCallController.requested.count
+  phone.mute(other.uuidString, true)
+  expect(CXCallController.requested.count == requests, "another call's mute is ignored")
+  phone.mute(id, true)
+  phone.hangUp(uuid)
+  expect(phone.mutes.count == 5 && phone.mutes.last == "applied", "a hang-up settles the change")
+  _ = phone.performMute()
+  expect(phone.actions.filter { $0.hasPrefix("mute") }.isEmpty, "a late change does nothing")
+  phone.deactivate()
+}
+
+// A system hang-up gives JavaScript a short time to finish while the phone is locked.
+RunLoop.main.run(until: Date().addingTimeInterval(1.2))
+expect(BackgroundTasks.shared.running.isEmpty, "the time after a hang-up is bounded")
+phone.callback.show(id) { _ in }
+phone.answer(uuid)
+phone.hangUp(uuid)
+expect(BackgroundTasks.shared.running.count == 1, "a hang-up keeps the app running")
+phone.deactivate()
 
 // Push stays off without the entitlement.
 func profile(_ entitlements: String) -> Data {

@@ -1,5 +1,20 @@
 import AVFoundation
 import Foundation
+import UIKit
+
+final class BackgroundTasks {
+  static let shared = BackgroundTasks()
+  var running: Set<Int> = []
+  private var next = 1
+  func beginBackgroundTask(
+    withName: String, expirationHandler: (() -> Void)?
+  ) -> UIBackgroundTaskIdentifier {
+    defer { next += 1 }
+    running.insert(next)
+    return UIBackgroundTaskIdentifier(rawValue: next)
+  }
+  func endBackgroundTask(_ task: UIBackgroundTaskIdentifier) { running.remove(task.rawValue) }
+}
 
 final class LiveVoiceAudio { var systemCall = false }
 
@@ -39,24 +54,52 @@ struct CXErrorCodeIncomingCallError: Error {
 }
 enum CXCallEndedReason { case failed, remoteEnded, unanswered }
 class CXCallAction {
+  let uuid = UUID()
   let callUUID: UUID
   var fulfilled = false
   init(call: UUID) { callUUID = call }
   func fulfill() { fulfilled = true }
   func fail() {}
 }
+final class CXStartCallAction: CXCallAction {
+  init(call: UUID, handle: CXHandle) { super.init(call: call) }
+}
+final class CXTransaction {
+  let action: CXCallAction
+  init(action: CXCallAction) { self.action = action }
+}
+final class CXCallController {
+  static var requested: [UUID] = []
+  static var last: CXCallAction?
+  static var refusal: Error?
+  func request(_ transaction: CXTransaction, completion: @escaping (Error?) -> Void) {
+    Self.requested.append(transaction.action.callUUID)
+    Self.last = transaction.action
+    completion(Self.refusal)
+  }
+}
 final class CXAnswerCallAction: CXCallAction {}
 final class CXEndCallAction: CXCallAction {}
-final class CXSetMutedCallAction: CXCallAction { var isMuted = true }
+final class CXSetMutedCallAction: CXCallAction {
+  let isMuted: Bool
+  init(call: UUID, muted: Bool) {
+    isMuted = muted
+    super.init(call: call)
+  }
+}
 protocol CXProviderDelegate: AnyObject {}
 
 final class CXProvider {
   static var reported: [UUID] = []
   static var ended: [(id: UUID, reason: CXCallEndedReason)] = []
   static var refusal: Error?
+  static var connected: [UUID] = []
   init(configuration: CXProviderConfiguration) {}
   func setDelegate(_ delegate: CXProviderDelegate?, queue: DispatchQueue?) {}
   func invalidate() {}
+  func reportCall(with id: UUID, updated: CXCallUpdate) {}
+  func reportOutgoingCall(with id: UUID, startedConnectingAt: Date?) {}
+  func reportOutgoingCall(with id: UUID, connectedAt: Date?) { Self.connected.append(id) }
   func reportCall(with id: UUID, endedAt: Date?, reason: CXCallEndedReason) {
     Self.ended.append((id, reason))
   }
