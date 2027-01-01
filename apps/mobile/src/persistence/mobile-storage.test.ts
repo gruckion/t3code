@@ -18,7 +18,11 @@ const { values, getItemAsync, setItemAsync, uuidv4 } = vi.hoisted(() => {
   };
 });
 
-vi.mock("expo-secure-store", () => ({ getItemAsync, setItemAsync }));
+vi.mock("expo-secure-store", () => ({
+  getItemAsync,
+  setItemAsync,
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 9,
+}));
 vi.mock("expo-crypto", () => ({ randomUUID: uuidv4 }));
 
 import "../lib/uuid";
@@ -52,6 +56,23 @@ describe("mobile device identity", () => {
       expect(values.get(deviceIdKey)).toBe(deviceIds[0]);
       expect(uuidv4).toHaveBeenCalledTimes(1);
       expect(setItemAsync).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it.effect("keeps the paired callback identity available after first unlock", () =>
+    Effect.gen(function* () {
+      vi.stubEnv("EXPO_PUBLIC_MINE_CALLBACK_ENVIRONMENT_ID", "paired");
+      try {
+        values.set(deviceIdKey, "existing-device");
+        const storage = yield* makeStorage;
+        expect(yield* storage.loadOrCreateAgentAwarenessDeviceId).toBe("existing-device");
+        expect(setItemAsync).toHaveBeenCalledWith(deviceIdKey, "existing-device", {
+          keychainAccessible: 9,
+        });
+        expect(uuidv4).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
     }),
   );
 

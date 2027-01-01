@@ -135,12 +135,20 @@ export const make = Effect.fn("MobileStorage.make")(function* () {
     key: string,
   ) {
     const existing = yield* secureStorage.getItem(key);
-    if (existing?.trim()) return existing;
+    const access =
+      key === AGENT_AWARENESS_DEVICE_ID_KEY && MobileSecureStorage.callbackEnvironmentId()
+        ? "callback"
+        : undefined;
+    if (existing?.trim()) {
+      // Upgrade the existing ID in place. Generating a new one would lose push ownership.
+      if (access) yield* secureStorage.setItem(key, existing, access).pipe(Effect.ignore);
+      return existing;
+    }
     const created = yield* Effect.tryPromise({
       try: () => import("../lib/uuid").then(({ uuidv4 }) => uuidv4()),
       catch: (cause) => new MobileDeviceIdGenerationError({ cause }),
     });
-    yield* secureStorage.setItem(key, created);
+    yield* secureStorage.setItem(key, created, access);
     return created;
   });
   // Every connect needs these and they never change, so each is read once. A failed read is tried

@@ -21,6 +21,7 @@ type Response = {
 };
 type Push = Omit<CallbackEvent, "action"> & { action: "ringing" | "answer" | "end" };
 export type CallbackNative = VoiceCallbackModule & {
+  voiceCallbackMediaConnected?(id: string): Promise<void>;
   getVoicePushToken?(): Promise<string | null>;
   getPendingVoicePush?(): Promise<Push | null>;
   addListener(event: "voiceCallbackPush", listener: (event: Push) => void): { remove(): void };
@@ -36,6 +37,7 @@ type Call = {
   since: number;
   answered: boolean;
   started: boolean;
+  reveal: boolean;
   connected: boolean;
   muted: boolean;
 };
@@ -49,6 +51,7 @@ export function receiveServerCallbacks(input: {
   busy: () => boolean;
   speak: (context: Callback) => boolean;
   clearPassiveWatch: () => void;
+  answer: (answer: CallbackAnswer) => boolean;
   navigate: (threadId: string) => void;
   focusBlocked: (threadId: string) => void;
   stop: () => void;
@@ -58,7 +61,6 @@ export function receiveServerCallbacks(input: {
   let polling = false;
   let refresh = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let answerTimer: ReturnType<typeof setTimeout> | undefined;
   let call: Call | undefined;
   let pushed: Push | undefined;
   let lastPush: string | undefined;
@@ -88,7 +90,6 @@ export function receiveServerCallbacks(input: {
   function finish(current: Call, event?: CallbackEvent | Push) {
     if (call !== current) return;
     call = undefined;
-    clearTimeout(answerTimer);
     if (!current.connected) {
       const status = current.answered
         ? "failed"
@@ -98,12 +99,17 @@ export function receiveServerCallbacks(input: {
     if (!event) dismiss(current.context.id);
     else if (current.started) input.stop();
   }
+  function reveal(current: Call) {
+    if (!current.reveal || !input.foreground()) return;
+    current.reveal = false;
+    if (screen?.threadId !== current.context.threadId) input.navigate(current.context.threadId);
+  }
   function connect(current: Call) {
-    if (current.started || !current.answered || screen?.threadId !== current.context.threadId)
-      return;
     if (input.activeThread() !== null || !input.ready()) return finish(current);
     current.started = true;
-    const started = screen.answer({
+    // CallKit can answer with React Navigation suspended or before the composer exists.
+    const answer = screen?.threadId === current.context.threadId ? screen.answer : input.answer;
+    const started = answer({
       context: current.context,
       connected: () => {
         if (current === call && !current.connected) {
@@ -114,7 +120,6 @@ export function receiveServerCallbacks(input: {
       ended: () => finish(current),
     });
     if (!started) return finish(current);
-    clearTimeout(answerTimer);
     if (current.muted) input.mute(true);
   }
   function action(event: CallbackEvent | Push) {
@@ -124,10 +129,8 @@ export function receiveServerCallbacks(input: {
     if (event.action === "answer" && !current.answered) {
       current.answered = true;
       report(current.context, "answered");
-      // Navigation may still be mounting the target composer on a cold start.
-      answerTimer = setTimeout(() => finish(current), 20_000);
-      if (screen?.threadId === current.context.threadId) connect(current);
-      else input.navigate(current.context.threadId);
+      connect(current);
+      if (current === call) reveal(current);
     } else if (event.action === "mute" || event.action === "unmute") {
       current.muted = event.action === "mute";
       if (current.started) input.mute(current.muted);
@@ -147,6 +150,7 @@ export function receiveServerCallbacks(input: {
       since: Date.now(),
       answered: false,
       started: false,
+      reveal: true,
       connected: false,
       muted: false,
     };
@@ -169,6 +173,7 @@ export function receiveServerCallbacks(input: {
   }
   async function poll() {
     if (disposed) return;
+    if (call?.answered) reveal(call);
     clearTimeout(timer);
     if (polling) {
       refresh = true;
@@ -254,7 +259,6 @@ export function receiveServerCallbacks(input: {
     bind(threadId: string, answer: (answer: CallbackAnswer) => boolean) {
       const next = { threadId, answer };
       screen = next;
-      if (call) connect(call);
       return () => {
         if (screen === next) screen = undefined;
       };
@@ -262,7 +266,6 @@ export function receiveServerCallbacks(input: {
     dispose() {
       disposed = true;
       clearTimeout(timer);
-      clearTimeout(answerTimer);
       listener.remove();
       pushListener?.remove();
       if (call) finish(call);

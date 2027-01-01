@@ -48,8 +48,13 @@ final class Phone {
   func answer(_ id: UUID) {
     let action = CXAnswerCallAction(call: id)
     callback.provider(provider, perform: action)
-    expect(action.fulfilled, "the answer is accepted")
+    expect(!action.fulfilled, "answer waits for a media connection")
+    expect(!RTCAudioSession.sharedInstance().isAudioEnabled, "microphone waits for activation")
+    var connected = false
+    callback.mediaConnected(id.uuidString) { connected = $0 == nil }
+    expect(action.fulfilled && !connected, "the peer is ready but audio still waits for CallKit")
     callback.provider(provider, didActivate: AVAudioSession.sharedInstance())
+    expect(connected && RTCAudioSession.sharedInstance().isAudioEnabled, "CallKit activates audio")
   }
   func start(_ id: String) {
     callback.start(id) { self.starts.append($0 == nil ? "started" : "failed") }
@@ -103,6 +108,19 @@ expect(phone.audio.systemCall, "the audio helper knows about the cold call")
 expect(CXProvider.ended.isEmpty, "loading JavaScript does not end the call")
 phone.callback.end(id)
 expect(phone.pending == nil && !phone.audio.systemCall, "the app can end a pushed call")
+
+// A locked answer must wake signaling before activation, even if the UI never loads.
+phone = Phone()
+phone.push(id)
+let pendingAnswer = CXAnswerCallAction(call: uuid)
+let priorTasks = BackgroundTasks.shared.running
+phone.callback.provider(phone.provider, perform: pendingAnswer)
+expect(phone.pending == "answer \(id)" && !pendingAnswer.fulfilled, "signaling starts on answer")
+expect(BackgroundTasks.shared.running.count == priorTasks.count + 1, "setup can run locked")
+phone.callback.provider(phone.provider, timedOutPerforming: pendingAnswer)
+expect(BackgroundTasks.shared.running == priorTasks, "timed-out setup releases its background task")
+expect(phone.pending == "end \(id) failed", "a timed-out answer is closed")
+phone.callback.mediaConnected(id) { expect($0 != nil, "a late peer cannot revive the call") }
 
 // Cold decline: reported once.
 phone = Phone()

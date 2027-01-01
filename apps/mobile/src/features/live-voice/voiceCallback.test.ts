@@ -446,6 +446,8 @@ const due = { id: "abc", threadId: "origin", reason: "Build", summary: "Tests pa
 function receiver(
   options: {
     pushed?: "answer" | "ringing";
+    foreground?: () => boolean;
+    answer?: (call: CallbackAnswer) => boolean;
     claimed?: boolean;
     show?: () => Promise<void>;
     activeThread?: () => string | null;
@@ -478,7 +480,8 @@ function receiver(
     native,
     navigate,
     ready: options.ready ?? (() => true),
-    foreground: () => true,
+    foreground: options.foreground ?? (() => true),
+    answer: options.answer ?? (() => true),
     activeThread: options.activeThread ?? (() => null),
     busy: () => false,
     clearPassiveWatch: vi.fn(),
@@ -523,8 +526,36 @@ function receiver(
   };
 }
 
+it("connects a locked push answer once without opening a screen, then reveals it on unlock", async () => {
+  let unlocked = false;
+  const answer = vi.fn((call: CallbackAnswer) => {
+    expect(call.context).toEqual(due);
+    call.connected();
+    return true;
+  });
+  const phone = receiver({ pushed: "answer", foreground: () => unlocked, answer });
+  await vi.advanceTimersByTimeAsync(0);
+  phone.push("answer");
+  expect(answer).toHaveBeenCalledOnce();
+  expect(phone.reports()).toEqual(["ringing", "answered", "connected"]);
+  expect(phone.navigate).not.toHaveBeenCalled();
+  unlocked = true;
+  await phone.poll();
+  await phone.poll();
+  expect(phone.navigate).toHaveBeenCalledExactlyOnceWith("origin");
+  expect(answer).toHaveBeenCalledOnce();
+  phone.push("end");
+  expect(phone.stop).toHaveBeenCalledOnce();
+  phone.dispose();
+});
+
 it("claims on app launch with no previous Live session and answers only in the originating thread", async () => {
-  const phone = receiver();
+  const start = vi.fn((answer: CallbackAnswer) => {
+    expect(answer.context).toEqual(due);
+    answer.connected();
+    return true;
+  });
+  const phone = receiver({ answer: start });
   const other = vi.fn();
   phone.bind("other", other);
   await phone.poll();
@@ -532,13 +563,6 @@ it("claims on app launch with no previous Live session and answers only in the o
   phone.event("answer");
   expect(other).not.toHaveBeenCalled();
   expect(phone.navigate).toHaveBeenCalledExactlyOnceWith("origin");
-  const start = vi.fn((answer: CallbackAnswer) => {
-    expect(answer.context).toEqual(due);
-    answer.connected();
-    return true;
-  });
-  phone.bind("origin", start);
-  phone.bind("origin", start);
   phone.event("mute");
   phone.event("end");
   await vi.advanceTimersByTimeAsync(0);
@@ -552,19 +576,21 @@ it("claims on app launch with no previous Live session and answers only in the o
 
 it("waits for the authorized connection on cold push answer and skips a second CallKit presentation", async () => {
   let ready = false;
-  const phone = receiver({ pushed: "answer", ready: () => ready });
+  const start = vi.fn(() => true);
+  const phone = receiver({ pushed: "answer", ready: () => ready, answer: start });
   await vi.advanceTimersByTimeAsync(0);
   expect(phone.requests).toEqual([]);
+  expect(start).not.toHaveBeenCalled();
   ready = true;
   await phone.poll();
   phone.push("answer");
   phone.event("answer");
   expect(phone.navigate).toHaveBeenCalledExactlyOnceWith("origin");
   phone.push("end");
-  const start = vi.fn();
   phone.bind("origin", start);
   await vi.advanceTimersByTimeAsync(0);
-  expect(start).not.toHaveBeenCalled();
+  expect(start).toHaveBeenCalledOnce();
+  expect(phone.stop).toHaveBeenCalledOnce();
   expect(phone.show).not.toHaveBeenCalled();
   expect(phone.requests[0]).toEqual({ action: "claim", id: "abc", push: true });
   expect(phone.reports()).toEqual(["ringing", "answered", "failed"]);

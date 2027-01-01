@@ -4,6 +4,9 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { ManagedRelay } from "@t3tools/client-runtime/relay";
 import { executeAuthenticatedEnvironmentHttpRequest } from "@t3tools/client-runtime/state/environmentHttpAuth";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -16,8 +19,12 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentSession, sessionHasScope } from "../../state/session";
 import { setThreadComposerError } from "../../state/thread-composer-error";
 import { runSpeech } from "../voice-input/voiceDestination";
-import { installCallbackReceiver } from "./liveVoice";
-import type { CallbackRequest } from "./serverCallback";
+import { mobilePreferencesAtom } from "../../state/preferences";
+import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
+import { installCallbackReceiver, startLiveVoice } from "./liveVoice";
+import { liveVoiceThread } from "./LiveVoiceThreadSync";
+import { liveMessageSender } from "./sendLiveMessage";
+import type { CallbackAnswer, CallbackRequest } from "./serverCallback";
 
 function send(prepared: PreparedConnection, deviceId: string, request: CallbackRequest) {
   return runSpeech(
@@ -57,7 +64,40 @@ export function installMineVoiceCallbacks(navigate: (href: string) => void) {
       : null;
   });
   let deviceId: string | undefined;
+  // A push can launch the app behind the lock screen without mounting any thread.
+  function answer(threadId: string, call?: CallbackAnswer): boolean {
+    const prepared = appAtomRegistry.get(connection);
+    if (!prepared) return false;
+    const thread = { environmentId, threadId: ThreadId.make(threadId) };
+    const threadKey = scopedThreadKey(thread);
+    const detail = environmentThreadDetails.threadAtom(thread);
+    const shell = () => appAtomRegistry.get(environmentThreadShells.threadShellAtom(thread));
+    void startLiveVoice({
+      environmentId,
+      threadKey,
+      callback: true,
+      ...(call && { serverCall: call }),
+      prepared,
+      answer: () => answer(threadId),
+      subscribeThread: (update) => appAtomRegistry.subscribe(detail, update, { immediate: true }),
+      thread: liveVoiceThread(
+        appAtomRegistry.get(detail),
+        threadRuntimeIsActive(shell()?.runtime ?? null),
+      ),
+      readAloudSettings: () => {
+        const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+        return AsyncResult.isSuccess(preferences)
+          ? (preferences.value.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS)
+          : DEFAULT_READ_ALOUD_SETTINGS;
+      },
+      send: liveMessageSender(thread, () => shell()?.runtimeMode),
+      resolve: mSource,
+      onError: (message) => setThreadComposerError(threadKey, message),
+    });
+    return true;
+  }
   const receiver = installCallbackReceiver(environmentId, {
+    answer: (call) => answer(call.context.threadId, call),
     ready: () => appAtomRegistry.get(connection) !== null,
     async post(request) {
       deviceId ??= await loadOrCreateAgentAwarenessDeviceId();

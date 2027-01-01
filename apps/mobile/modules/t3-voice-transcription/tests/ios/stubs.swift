@@ -53,6 +53,7 @@ struct CXErrorCodeIncomingCallError: Error {
   let code: Code
 }
 enum CXCallEndedReason { case failed, remoteEnded, unanswered }
+typealias CXAction = CXCallAction
 class CXCallAction {
   let uuid = UUID()
   let callUUID: UUID

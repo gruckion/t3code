@@ -73,7 +73,7 @@ export function installCallbackReceiver(
   environmentId: string,
   options: Pick<
     Parameters<typeof receiveServerCallbacks>[0],
-    "post" | "ready" | "navigate" | "focusBlocked"
+    "post" | "ready" | "answer" | "navigate" | "focusBlocked"
   >,
 ) {
   if (
@@ -311,9 +311,19 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
               (metrics) => events.audio?.(metrics),
             );
             route = holdVoiceAudioRoute();
-            void route.ready.then(() => {
-              if (!signal.aborted) events.connected();
-            });
+            // ICE can connect with the audio unit off. CallKit grants the mic after fulfillment.
+            const activation =
+              answeredId && callbackModule?.voiceCallbackMediaConnected
+                ? callbackModule.voiceCallbackMediaConnected(answeredId)
+                : undefined;
+            void Promise.all([route.ready, activation]).then(
+              () => {
+                if (!signal.aborted) events.connected();
+              },
+              () => {
+                if (!signal.aborted) events.disconnected();
+              },
+            );
           }
           if (pc.connectionState === "disconnected") events.unstable?.(true);
           if (pc.connectionState === "failed") {

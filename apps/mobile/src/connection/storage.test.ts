@@ -18,11 +18,13 @@ import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
 function makeStorage(initial: Readonly<Record<string, string>>) {
   const values = new Map(Object.entries(initial));
   const deleted: Array<string> = [];
+  const access = new Map<string, string | undefined>();
   const storage = MobileSecureStorage.MobileSecureStorage.of({
     getItem: (key) => Effect.sync(() => values.get(key) ?? null),
-    setItem: (key, value) =>
+    setItem: (key, value, policy) =>
       Effect.sync(() => {
         values.set(key, value);
+        access.set(key, policy);
       }),
     removeItem: (key) =>
       Effect.sync(() => {
@@ -30,7 +32,7 @@ function makeStorage(initial: Readonly<Record<string, string>>) {
         values.delete(key);
       }),
   });
-  return { deleted, storage, values };
+  return { deleted, storage, values, access };
 }
 
 describe("mobile connection catalog storage", () => {
@@ -63,6 +65,26 @@ describe("mobile connection catalog storage", () => {
       yield* catalog.update((document) => document);
       expect(memory.values.has(CONNECTION_CATALOG_KEY)).toBe(true);
       expect(memory.values.has(LEGACY_CONNECTIONS_KEY)).toBe(false);
+
+      // Upgrade an existing installation in place, with the same pairing and device.
+      const raw = memory.values.get(CONNECTION_CATALOG_KEY)!;
+      const copy = makeStorage({ [CONNECTION_CATALOG_KEY]: raw });
+      vi.stubEnv("EXPO_PUBLIC_MINE_CALLBACK_ENVIRONMENT_ID", "legacy-environment");
+      try {
+        const next = yield* make().pipe(
+          Effect.provideService(MobileSecureStorage.MobileSecureStorage, copy.storage),
+        );
+        const saved = yield* next.read;
+        expect(copy.access.get(CONNECTION_CATALOG_KEY)).toBe("callback");
+        expect(copy.values.get(CONNECTION_CATALOG_KEY)).toBe(raw);
+        yield* next.update(() => ({
+          ...saved,
+          credentials: [...saved.credentials, { ...saved.credentials[0]!, connectionId: "other" }],
+        }));
+        expect(copy.access.get(CONNECTION_CATALOG_KEY)).toBe("unlocked");
+      } finally {
+        vi.unstubAllEnvs();
+      }
     }),
   );
 });

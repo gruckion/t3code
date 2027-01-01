@@ -51,6 +51,9 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   private var call: Call?
   private var timeout: DispatchWorkItem?
   private var audioActive = false
+  private var answering: CXAnswerCallAction?
+  private var activation: ((Error?) -> Void)?
+  private var setupTask: UIBackgroundTaskIdentifier = .invalid
   private var scheduled: (id: String, completion: (Error?) -> Void)?
   private var countdown: UIBackgroundTaskIdentifier = .invalid
 
@@ -302,6 +305,9 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     timeout = nil
     guard let ended = call else { return }
     call = nil
+    answering?.fail()
+    answering = nil
+    finishSetup(Failure.ended)
     finishMuting(nil)
     let started = starting
     starting = nil
@@ -355,7 +361,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
   }
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-    guard let call, call.uuid == action.callUUID else { return action.fail() }
+    guard let call, call.uuid == action.callUUID, !call.answered else { return action.fail() }
     do { try prepareAudio() } catch {
       NSLog("Live Voice could not prepare the call: %@", error.localizedDescription)
       action.fail()
@@ -364,9 +370,47 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
       send(call, .end, .failed)
       return
     }
-    // Activation normally follows at once. End the call if it never does.
+    // Keep CallKit connecting while WebRTC negotiates with its audio unit disabled.
+    answering = action
+    setupTask = UIApplication.shared.beginBackgroundTask(withName: "Live voice answer") {
+      [weak self] in
+      self?.failAnswer(call.uuid)
+    }
+    expire(call.uuid, after: 20)
+    send(call, .answer)
+  }
+
+  func mediaConnected(_ id: String, completion: @escaping (Error?) -> Void) {
+    guard let action = answering, action.callUUID == UUID(uuidString: id),
+          let call, call.uuid == action.callUUID else { return completion(Failure.ended) }
+    activation = completion
+    answering = nil
     expire(call.uuid, after: 10)
     action.fulfill()
+    if audioActive { enableAudio() }
+  }
+
+  private func finishSetup(_ error: Error?) {
+    let completion = activation
+    activation = nil
+    if setupTask != .invalid {
+      UIApplication.shared.endBackgroundTask(setupTask)
+      setupTask = .invalid
+    }
+    completion?(error)
+  }
+
+  private func failAnswer(_ uuid: UUID) {
+    guard let call, call.uuid == uuid, !call.announced else { return }
+    provider?.reportCall(with: uuid, endedAt: nil, reason: .failed)
+    clear()
+    send(call, .end, .failed)
+  }
+
+  func provider(_ provider: CXProvider, timedOutPerforming action: CXAction) {
+    guard let pending = answering, pending.uuid == action.uuid else { return }
+    answering = nil
+    failAnswer(pending.callUUID)
   }
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
@@ -390,15 +434,19 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     // Always forward this, so WebRTC's activation count matches the deactivation.
     audioActive = true
     rtc.audioSessionDidActivate(audioSession)
-    guard let call, call.answered else { return }
+    enableAudio()
+  }
+
+  private func enableAudio() {
+    guard let call, call.answered, answering == nil else { return }
     timeout?.cancel()
     timeout = nil
     rtc.isAudioEnabled = true
     guard !call.announced else { return }
     self.call?.announced = true
-    guard call.outgoing else { return send(call, .answer) }
+    guard call.outgoing else { return finishSetup(nil) }
     // The call duration on the lock screen starts here.
-    provider.reportOutgoingCall(with: call.uuid, connectedAt: nil)
+    provider?.reportOutgoingCall(with: call.uuid, connectedAt: nil)
     let started = starting
     starting = nil
     started?(nil)

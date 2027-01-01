@@ -69,8 +69,28 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
   const storage = yield* MobileSecureStorage.MobileSecureStorage;
   const getItem = (key: string) =>
     storage.getItem(key).pipe(Effect.mapError((cause) => catalogError("load", cause)));
-  const setItem = (key: string, value: string) =>
-    storage.setItem(key, value).pipe(Effect.mapError((cause) => catalogError("save", cause)));
+  // Only the paired callback host may be restored while locked. The catalog is one Keychain
+  // item, so adding any other credentials must explicitly restore unlock-only protection.
+  const access = (catalog: ConnectionCatalogDocumentType) => {
+    const host = MobileSecureStorage.callbackEnvironmentId();
+    if (!host) return undefined;
+    const [target] = catalog.targets;
+    return catalog.targets.length === 1 &&
+      target?._tag === "BearerConnectionTarget" &&
+      target.environmentId === host &&
+      !catalog.disabledEnvironmentIds.includes(target.environmentId) &&
+      catalog.remoteDpopTokens.length === 0 &&
+      catalog.profiles.every(
+        (profile) => profile.environmentId === host && profile.connectionId === target.connectionId,
+      ) &&
+      catalog.credentials.every((entry) => entry.connectionId === target.connectionId)
+      ? "callback"
+      : "unlocked";
+  };
+  const save = (catalog: ConnectionCatalogDocumentType, raw: string) =>
+    storage
+      .setItem(CONNECTION_CATALOG_KEY, raw, access(catalog))
+      .pipe(Effect.mapError((cause) => catalogError("save", cause)));
   const deleteItem = (key: string) =>
     storage.removeItem(key).pipe(Effect.mapError((cause) => catalogError("delete", cause)));
   const state = yield* Ref.make<Option.Option<ConnectionCatalogDocumentType>>(Option.none());
@@ -91,7 +111,7 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
           );
     if (legacyRaw !== null && legacyRaw.trim() !== "") {
       const encoded = yield* encodeCatalog(catalog);
-      yield* setItem(CONNECTION_CATALOG_KEY, encoded);
+      yield* save(catalog, encoded);
       yield* deleteItem(LEGACY_CONNECTIONS_KEY);
     }
     return catalog;
@@ -106,6 +126,10 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
     let catalog: ConnectionCatalogDocumentType;
     if (raw !== null && raw.trim() !== "") {
       catalog = yield* decodeCatalog(raw).pipe(
+        // Refresh accessibility under the catalog lock, without changing the stored value.
+        Effect.tap((saved) =>
+          access(saved) === "callback" ? save(saved, raw).pipe(Effect.ignore) : Effect.void,
+        ),
         Effect.catch((error) =>
           Effect.logWarning("Discarding corrupt mobile connection catalog", error).pipe(
             Effect.andThen(deleteItem(CONNECTION_CATALOG_KEY)),
@@ -127,7 +151,7 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
         Effect.gen(function* () {
           const next = transform(yield* loadUnlocked());
           const encoded = yield* encodeCatalog(next);
-          yield* setItem(CONNECTION_CATALOG_KEY, encoded);
+          yield* save(next, encoded);
           yield* Ref.set(state, Option.some(next));
         }),
       );
