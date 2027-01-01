@@ -329,12 +329,12 @@ var siriEnds: [String] = []
 var siriRequests: [[String: String]] = []
 siri.onRequest = { siriRequests.append($0) }
 /// Siri asks for a call. Returns the id that JavaScript receives.
-func askSiri(timeout: Double = 15) -> UUID {
+func askSiri(locked: Bool = false, timeout: Double = 15) -> UUID {
   phone = Phone()
   phone.loadJavaScript()
   siriEnds = []
   let request = UUID()
-  siri.start(request, busy: phone.callback.isBusy, timeout: timeout) {
+  siri.start(request, busy: phone.callback.isBusy, locked: locked, timeout: timeout) {
     siriEnds.append($0.map { "\($0)" } ?? "ok")
   }
   expect(siri.pending?["id"] == request.uuidString, "the request is open")
@@ -466,7 +466,32 @@ let cancelled = UUID()
 siri.cancel(cancelled)
 siri.start(cancelled) { siriEnds.append($0.map { "\($0)" } ?? "ok") }
 expect(siriEnds == ["failed", "failed"] && siri.pending == nil, "a cancelled request cannot start")
+
+// Siri asks for an unlock only when the locked phone has no chat to call.
+for (locked, thread, message) in [
+  (true, nil, "locked"), (true, "", "locked"), (true, "thread", "unreachable"),
+  (false, nil, "unreachable"),
+] as [(Bool, String?, String)] {
+  siri.threadId = thread
+  siri.finish(askSiri(locked: locked).uuidString, .unreachable)
+  expect(siriEnds == [message], "locked \(locked), chat \(thread ?? "none"): \(siriEnds)")
+}
 siri.threadId = nil
+_ = askSiri(locked: true, timeout: 0.1)
+settle(0.3)
+expect(siriEnds == ["locked"], "a locked start that never answers asks for an unlock")
+// JavaScript still knows a chat from before the lock. A later failure is about the connection.
+asked = askSiri(locked: true)
+CXCallController.refusal = CXErrorCodeIncomingCallError(code: .unknown)
+phone.start(asked.uuidString)
+settle()
+siri.finish(asked.uuidString, .unreachable)
+expect(siriEnds == ["unreachable"], "a chat in memory keeps the connection error")
+asked = askSiri(locked: true)
+phone.start(asked.uuidString)
+phone.accept(asked)
+expect(siriEnds == ["ok"], "a chat in memory needs no unlock")
+phone.callback.end(asked.uuidString)
 
 // Push stays off without the entitlement.
 func profile(_ entitlements: String) -> Data {

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Passes a Siri call request to JavaScript, which starts the system call with the request id.
 /// If iOS refuses that call, JavaScript can ask the server to ring this iPhone instead.
@@ -7,10 +8,11 @@ public final class SiriCall {
   static let shared = SiriCall()
 
   public enum Failure: Error, CustomLocalizedStringResourceConvertible {
-    case notRunning, unreachable, busy, failed
+    case notRunning, locked, unreachable, busy, failed
     public var localizedStringResource: LocalizedStringResource {
       switch self {
       case .notRunning: return "Open the app once, then ask again."
+      case .locked: return "Open T3 Code once while your iPhone is unlocked, then ask again."
       case .unreachable: return "Live Voice could not connect to your Mac."
       case .busy: return "A Live Voice call is already active."
       case .failed: return "Live Voice could not start the call."
@@ -30,6 +32,8 @@ public final class SiriCall {
   private(set) var pending: [String: String]?
   private var completion: ((Failure?) -> Void)?
   private var claimed = false
+  /// Nothing here names a chat, and the locked phone keeps the saved chats unreadable.
+  private var needsUnlock = false
   /// Finished requests. A late start with one of these ids must not open the microphone.
   private var closed: Set<UUID> = []
 
@@ -39,7 +43,8 @@ public final class SiriCall {
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (waiting: CheckedContinuation<Void, Error>) in
         DispatchQueue.main.async {
-          shared.start(id, busy: VoiceCallback.shared.isBusy) { failure in
+          let locked = !UIApplication.shared.isProtectedDataAvailable
+          shared.start(id, busy: VoiceCallback.shared.isBusy, locked: locked) { failure in
             if let failure { waiting.resume(throwing: failure) } else { waiting.resume() }
           }
         }
@@ -51,7 +56,7 @@ public final class SiriCall {
 
   // An intent has 30 seconds. Leave Siri time to speak the error.
   func start(
-    _ uuid: UUID, busy: Bool = false, timeout: Double = 15,
+    _ uuid: UUID, busy: Bool = false, locked: Bool = false, timeout: Double = 15,
     completion: @escaping (Failure?) -> Void
   ) {
     guard !closed.contains(uuid) else { return completion(.failed) }
@@ -61,6 +66,8 @@ public final class SiriCall {
     let request = ["id": id, "threadId": threadId ?? "", "direct": "1"]
     pending = request
     claimed = false
+    // Do not refuse yet: JavaScript can still hold a chat that it read before the phone locked.
+    needsUnlock = locked && (threadId ?? "").isEmpty
     self.completion = completion
     onRequest?(request)
     DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
@@ -95,6 +102,8 @@ public final class SiriCall {
     let completion = completion
     pending = nil
     self.completion = nil
-    completion?(failure)
+    // A claimed request had a chat, so its failure has another cause.
+    let blocked = needsUnlock && !claimed && (failure == .unreachable || failure == .notRunning)
+    completion?(blocked ? .locked : failure)
   }
 }
