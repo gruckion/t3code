@@ -22,7 +22,13 @@
     },
     "evals": {
       // The grader loads these answers by path, as the server loads a definitions file.
-      "entry": ["workflow-authoring/fixtures/*.ts"],
+      "entry": [
+        "workflow-authoring/fixtures/*.ts",
+        // Python voice probes start these Node hosts, which load the inspector by path.
+        "voice-overlap/host.mjs",
+        "voice-overlap/inspect.mjs",
+        "voice-relay/host.mjs",
+      ],
     },
     "scripts": {
       // Knip loads its preprocessor through a CLI option; native verification and
