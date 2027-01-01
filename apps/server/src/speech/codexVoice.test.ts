@@ -1322,6 +1322,7 @@ it("finishes accepted work after hang-up and sends its handoff exactly once from
   emit.mockClear();
   call("send_to_agent", handoff);
   call("send_to_agent", handoff);
+  call("send_to_agent", handoff, 11);
   await vi.advanceTimersByTimeAsync(0);
   expect(sendMessage).toHaveBeenCalledExactlyOnceWith({
     messageId: expect.any(String),
@@ -1416,4 +1417,27 @@ it("stops unfinished work five minutes after hang-up and records it", () => {
   vi.advanceTimersByTime(1);
   expect(stdin.writable).toBe(false);
   expect(record).toHaveBeenCalledWith({ type: "investigation", id: "asked", result: "stopped" });
+});
+
+it("allows one research callback when the caller disconnects before the first tool", async () => {
+  const pending = { id: "owned", when: "milestone", runId: "", status: "scheduled" };
+  const command = vi.fn((input: import("./callbackStore.ts").CallbackCommand, runId?: string) => {
+    if (input.action === "schedule" && runId) pending.runId = runId;
+    return input.action === "list" ? { callbacks: [pending] } : pending;
+  });
+  const { call, host, writes, sendMessage } = workingHost({
+    command,
+    activeRun: async () => "main",
+  });
+  host.close();
+  const schedule = { action: "schedule", when: "milestone", reason: "Release date" };
+  call("t3_callback", schedule, 11);
+  call("t3_callback", schedule, 12);
+  await vi.advanceTimersByTimeAsync(0);
+  call("t3_callback", { action: "trigger", id: "owned", summary: "The release was today." }, 13);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writes.find(({ id }) => id === 11)?.result?.success).toBe(true);
+  expect(writes.find(({ id }) => id === 13)?.result?.success).toBe(true);
+  expect(command.mock.calls.filter(([input]) => input.action === "schedule")).toHaveLength(1);
+  expect(sendMessage).not.toHaveBeenCalled();
 });

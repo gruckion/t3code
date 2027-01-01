@@ -65,6 +65,7 @@ export function voiceCallbacks(bridge: VoiceCallbacks) {
   const researchRun = NodeCrypto.randomUUID();
   const research = new Map<string, string | undefined>();
   let closed = false;
+  const finishing = new Set<string>();
 
   function isMilestone(
     call: unknown,
@@ -131,10 +132,11 @@ export function voiceCallbacks(bridge: VoiceCallbacks) {
         research.delete(id);
         return { receipt };
       }
-      if (closed) return;
       const privateTask = input.action === "schedule" && input.when === "milestone";
+      // A request already in progress can reach its first tool after the caller hangs up.
+      if (closed && !(privateTask && turnId && finishing.delete(turnId))) return;
       const runId = privateTask ? researchRun : await bridge.activeRun();
-      if (closed) return;
+      if (closed && !privateTask) return;
       if (
         input.action === "update" &&
         input.when &&
@@ -175,8 +177,9 @@ export function voiceCallbacks(bridge: VoiceCallbacks) {
         research.delete(id);
       }
     },
-    close(onFailure: (id: string) => void) {
+    close(onFailure: (id: string) => void, activeTurns: Iterable<string> = []) {
       closed = true;
+      for (const turn of activeTurns) finishing.add(turn);
       for (const id of timers) {
         try {
           bridge.command({ action: "hangup", id });

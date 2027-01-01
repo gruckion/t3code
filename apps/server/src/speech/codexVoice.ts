@@ -276,8 +276,8 @@ export function openVoiceHost(
   const handled = new Set<string>();
   // Running private turns and the spoken request each one answers. Only these outlive the call.
   const accepted = new Map<string, string>();
-  // Turns that may not send after hang-up: callback research, or a send with an unknown outcome.
-  const sendBlocked = new Set<string>();
+  // A turn that already chose a destination must not start another delivery after hang-up.
+  const routed = new Set<string>();
   const finished = Promise.withResolvers<void>();
   const history = companion?.history;
   const work = voiceWork(history, emit);
@@ -591,7 +591,11 @@ export function openVoiceHost(
         } else {
           const allowed =
             params?.tool === voiceCallbackTool.name
-              ? params.arguments?.action === "trigger"
+              ? params.arguments?.action === "trigger" ||
+                (accepted.has(turn) &&
+                  !routed.has(turn) &&
+                  params.arguments?.action === "schedule" &&
+                  params.arguments.when === "milestone")
               : accepted.has(turn) &&
                 ["current_thread", voiceSourceTool.name, "send_to_agent"].includes(params?.tool);
           if (method !== "item/tool/call" || !allowed) {
@@ -776,7 +780,7 @@ export function openVoiceHost(
               write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
             };
             const { keepCallOpen: stay, ...command } = params.arguments ?? {};
-            if (command.when === "milestone") sendBlocked.add(params.turnId);
+            if (command.when === "milestone") routed.add(params.turnId);
             void callbacks.run(command, params.callId, params.turnId).then(
               (result) => {
                 if (closed) return;
@@ -867,7 +871,8 @@ export function openVoiceHost(
             result: "started",
           });
           if (disconnected) {
-            const send = sendBlocked.has(params.turnId) ? undefined : companion?.sendMessage;
+            const send = routed.has(params.turnId) ? undefined : companion?.sendMessage;
+            if (issued) routed.add(issued.turnId);
             const sending =
               send && issued
                 ? send({ messageId: issued.messageId, text: issued.text, mode })
@@ -879,6 +884,7 @@ export function openVoiceHost(
               );
             return;
           }
+          if (issued) routed.add(issued.turnId);
           emit({
             type: "tool",
             callId: params.callId,
@@ -1092,6 +1098,7 @@ export function openVoiceHost(
         }
         if (method === "turn/completed") {
           accepted.delete(params.turn?.id);
+          routed.delete(params.turn?.id);
           if (disconnected && !hasPendingWork()) dispose();
         }
         if (method === "thread/realtime/sdp" && !answered) {
@@ -1236,22 +1243,23 @@ export function openVoiceHost(
       if (closed || disconnected) return;
       disconnected = true;
       transferCallId = undefined;
-      callbacks?.close((id) =>
-        history?.record({
-          type: "tool",
-          tool: voiceCallbackTool.name,
-          id,
-          result: "hangup_failed",
-        }),
+      callbacks?.close(
+        (id) =>
+          history?.record({
+            type: "tool",
+            tool: voiceCallbackTool.name,
+            id,
+            result: "hangup_failed",
+          }),
+        accepted.keys(),
       );
       preparation?.close();
       findings?.close();
       reader?.close();
-      for (const [callId, { tool, issued }] of pending) {
+      for (const [callId, { tool }] of pending) {
         if (tool !== "send_to_agent") finishControl(callId, false);
         else {
           // The client may still deliver this message. Look for it, but never send it again.
-          if (issued) sendBlocked.add(issued.turnId);
           finishSend(callId, {});
         }
       }
