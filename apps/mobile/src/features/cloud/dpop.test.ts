@@ -4,6 +4,11 @@ import * as NodeCrypto from "node:crypto";
 
 import { vi } from "vite-plus/test";
 import { describe, expect, it } from "@effect/vitest";
+import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
+import { layerRemoteHttpClient } from "@t3tools/client-runtime/rpc";
+import * as Layer from "effect/Layer";
 import { DpopProof } from "@t3tools/client-runtime/relay";
 import { verifyDpopProof } from "@t3tools/shared/dpop";
 import * as Effect from "effect/Effect";
@@ -71,6 +76,69 @@ describe("mobile DPoP", () => {
       const reused = yield* loadOrCreateDpopProofKeyPair();
       expect(reused.privateJwk).toEqual(created.privateJwk);
     }).pipe(Effect.provide(Dpop.layer)),
+  );
+
+  it.effect(
+    "gets a signed media ticket while locked without opening a session or creating a key",
+    () =>
+      Effect.gen(function* () {
+        secureStore.clear();
+        const missing = yield* Effect.exit(Dpop.loadCallbackProofKey());
+        expect(missing._tag).toBe("Failure");
+        expect(secureStore.size).toBe(0);
+        yield* loadOrCreateDpopProofKeyPair();
+        const environmentId = EnvironmentId.make("paired");
+        const httpBaseUrl = "https://paired.example";
+        const target = new BearerConnectionTarget({
+          label: "Paired",
+          connectionId: "direct",
+          environmentId,
+        });
+        const ticket = (expiresAtEpochMs: number) =>
+          getEnvironmentSpeechStreamUrl({
+            target,
+            environmentId,
+            label: target.label,
+            httpBaseUrl,
+            socketUrl: "wss://paired.example",
+            httpAuthorization: {
+              _tag: "Dpop",
+              accessToken: "example-token",
+              expiresAtEpochMs,
+              directConnection: {
+                connectionId: target.connectionId,
+                httpBaseUrl,
+                storedTokenOnly: true,
+              },
+            },
+          });
+        const request = vi.fn<typeof fetch>(async (input, init) => {
+          const headers = new Headers(init?.headers);
+          expect(headers.get("authorization")).toBe("DPoP example-token");
+          expect(
+            verifyDpopProof({
+              proof: headers.get("dpop")!,
+              method: "POST",
+              url: String(input),
+              nowEpochSeconds: 0,
+              expectedAccessToken: "example-token",
+            }),
+          ).toMatchObject({ ok: true });
+          return Response.json({ ticket: "example-ticket", expiresAt: "2030-01-01T00:00:00.000Z" });
+        });
+        const http = Layer.merge(
+          layerRemoteHttpClient(request),
+          DpopProof.layerSigner({
+            keyStore: "expo-secure-store",
+            loadOrCreateKey: Dpop.loadCallbackProofKey(),
+          }),
+        );
+        expect((yield* Effect.exit(ticket(0).pipe(Effect.provide(http))))._tag).toBe("Failure");
+        expect(request).not.toHaveBeenCalled();
+        const url = yield* ticket(10000).pipe(Effect.provide(http));
+        expect(new URL(url).searchParams.get("wsTicket")).toBe("example-ticket");
+        expect(request).toHaveBeenCalledOnce();
+      }).pipe(Effect.provide(Dpop.layer)),
   );
 
   it.effect("signs proofs that the relay's verifier accepts", () =>

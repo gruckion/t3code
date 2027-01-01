@@ -99,7 +99,7 @@ export function useMineUpdateAccessory(visible: boolean) {
       accessibilityState={{ busy }}
       disabled={busy}
       onPress={apply}
-      className="h-11 flex-row items-center gap-2.5 px-4 active:opacity-60"
+      className="flex-1 flex-row items-center gap-2.5 px-4 active:opacity-60"
     >
       {busy ? (
         <ActivityIndicator size="small" />

@@ -11,6 +11,7 @@ import { msg } from "gt-react-native";
 
 import { MarkedText, translatableError, translatableMessage } from "@t3tools/client-runtime/errors";
 import * as SecureStore from "expo-secure-store";
+import { DPOP_PROOF_KEY_STORAGE_KEY } from "../../persistence/mobile-secure-storage";
 import { DpopProof } from "@t3tools/client-runtime/relay";
 import { DpopPublicJwk } from "@t3tools/shared/dpopCommon";
 import * as Layer from "effect/Layer";
@@ -76,8 +77,6 @@ export interface DpopProofKeyPair {
   readonly privateJwk: DpopPrivateJwk;
   readonly publicJwk: DpopPublicJwk;
 }
-
-const DPOP_PROOF_KEY_STORAGE_KEY = "t3code.cloud.dpop-proof-key";
 
 interface NativeDpopKeys {
   /** A 32-byte private scalar followed by its 65-byte uncompressed public point. */
@@ -207,8 +206,7 @@ export const loadOrCreateDpopProofKeyPair = Effect.fn("dpop.loadOrCreateDpopProo
 );
 
 /** The installation's DPoP key, signing with the platform's P-256. */
-export const loadOrCreateProofKey = Effect.fn("dpop.loadOrCreateProofKey")(function* () {
-  const keyPair = yield* loadOrCreateDpopProofKeyPair();
+const proofKey = Effect.fn("dpop.proofKey")(function* (keyPair: DpopProofKeyPair) {
   const privateKey = yield* Effect.try({
     try: () => base64UrlToBytes(keyPair.privateJwk.d),
     catch: cloudDpopError(msg("Could not import DPoP private key.")),
@@ -226,3 +224,18 @@ export const loadOrCreateProofKey = Effect.fn("dpop.loadOrCreateProofKey")(funct
       }),
   } satisfies DpopProof.DpopProofKey;
 });
+
+export const loadOrCreateProofKey = () =>
+  loadOrCreateDpopProofKeyPair().pipe(Effect.flatMap(proofKey));
+
+// Never replace an unavailable installation key from a background call.
+export const loadCallbackProofKey = () =>
+  loadStoredDpopProofKeyPair().pipe(
+    Effect.flatMap((pair) =>
+      pair
+        ? proofKey(pair)
+        : Effect.fail(
+            new CloudDpopError(translatableMessage(msg("Stored DPoP proof key is invalid."))),
+          ),
+    ),
+  );

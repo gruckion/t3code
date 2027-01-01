@@ -181,7 +181,11 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
         }
         if !call.answered {
           self.expire(uuid, after: 30)
-          if pushed { self.sendPush(id, .ringing) }
+          if pushed {
+            // PushKit can finish before JavaScript has restored the locked connection.
+            self.beginRingingTask(uuid)
+            self.sendPush(id, .ringing)
+          }
         }
         completion(nil)
       }
@@ -214,12 +218,16 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     self.call?.preparing = true
     rtc.useManualAudio = true
     rtc.isAudioEnabled = false
+    if !call.pushed { beginRingingTask(call.uuid) }
+    return true
+  }
+
+  private func beginRingingTask(_ uuid: UUID) {
     setupTask = UIApplication.shared.beginBackgroundTask(withName: "Live voice ringing") {
       [weak self] in
-      guard let self, self.call?.uuid == call.uuid, self.call?.answered == false else { return }
+      guard let self, self.call?.uuid == uuid, self.call?.answered == false else { return }
       self.finishSetup(nil)
     }
-    return true
   }
 
   /// Shows a mute change from the app in the system call UI. Completes when CallKit applied it,

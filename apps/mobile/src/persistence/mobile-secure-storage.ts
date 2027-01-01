@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SecureStore from "expo-secure-store";
 
+export const DPOP_PROOF_KEY_STORAGE_KEY = "t3code.cloud.dpop-proof-key";
 export const callbackEnvironmentId = () => process.env.EXPO_PUBLIC_MINE_CALLBACK_ENVIRONMENT_ID;
 
 const MobileSecureStorageOperation = Schema.Literals(["read", "write", "delete"]);

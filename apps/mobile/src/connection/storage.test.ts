@@ -12,7 +12,13 @@ vi.mock("expo-secure-store", () => ({
   setItemAsync: vi.fn(),
 }));
 
-import { CONNECTION_CATALOG_KEY, LEGACY_CONNECTIONS_KEY, make } from "./catalog-store";
+import { DpopConnectionCredential } from "@t3tools/client-runtime/connection";
+import {
+  CONNECTION_CATALOG_KEY,
+  LEGACY_CONNECTIONS_KEY,
+  make,
+  readCallbackConnection,
+} from "./catalog-store";
 import * as MobileSecureStorage from "../persistence/mobile-secure-storage";
 
 function makeStorage(initial: Readonly<Record<string, string>>) {
@@ -77,11 +83,39 @@ describe("mobile connection catalog storage", () => {
         const saved = yield* next.read;
         expect(copy.access.get(CONNECTION_CATALOG_KEY)).toBe("callback");
         expect(copy.values.get(CONNECTION_CATALOG_KEY)).toBe(raw);
+        const key = MobileSecureStorage.DPOP_PROOF_KEY_STORAGE_KEY;
+        copy.values.set(key, "stored-proof");
+        const read = readCallbackConnection().pipe(
+          Effect.provideService(MobileSecureStorage.MobileSecureStorage, copy.storage),
+        );
+        expect((yield* read)?.httpAuthorization?._tag).toBe("Bearer");
+        yield* next.update(() => ({
+          ...saved,
+          credentials: [
+            {
+              ...saved.credentials[0]!,
+              credential: new DpopConnectionCredential({
+                accessToken: "paired",
+                expiresAtEpochMs: 123456,
+              }),
+            },
+          ],
+        }));
+        expect((yield* read)?.httpAuthorization).toMatchObject({
+          _tag: "Dpop",
+          accessToken: "paired",
+          directConnection: { storedTokenOnly: true },
+        });
+        expect(copy.access.get(key)).toBe("callback");
+        expect(copy.values.get(key)).toBe("stored-proof");
+        expect(copy.deleted).toEqual([]);
         yield* next.update(() => ({
           ...saved,
           credentials: [...saved.credentials, { ...saved.credentials[0]!, connectionId: "other" }],
         }));
         expect(copy.access.get(CONNECTION_CATALOG_KEY)).toBe("unlocked");
+        expect(copy.access.get(key)).toBe("unlocked");
+        expect(yield* read).toBeNull();
       } finally {
         vi.unstubAllEnvs();
       }

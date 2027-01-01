@@ -308,7 +308,7 @@ export function WorkspaceNativeTabs(props: {
           {compactTabs && updateAccessory ? (
             <GlassSurface
               className="absolute inset-x-3 rounded-full"
-              style={{ bottom: Math.max(insets.bottom + 60, 88), borderRadius: 24 }}
+              style={{ bottom: Math.max(insets.bottom + 60, 88), height: 48, borderRadius: 24 }}
             >
               {updateAccessory}
             </GlassSurface>

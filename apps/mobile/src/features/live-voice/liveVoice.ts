@@ -73,7 +73,7 @@ export function installCallbackReceiver(
   environmentId: string,
   options: Pick<
     Parameters<typeof receiveServerCallbacks>[0],
-    "post" | "ready" | "answer" | "navigate" | "focusBlocked"
+    "post" | "ready" | "restorePush" | "answer" | "navigate" | "focusBlocked"
   >,
 ) {
   if (
@@ -162,6 +162,7 @@ export type LiveVoiceStartInput = VoiceCallbackWatch & {
   readonly serverCall?: CallbackAnswer;
   readonly threadKey: string;
   readonly prepared: PreparedConnection;
+  readonly callbackStreamUrl?: () => Promise<string>;
   readonly readAloudSettings: () => ReadAloudSettings;
   readonly thread: LiveVoiceThread;
   readonly send: SendVoiceMessage;
@@ -201,7 +202,8 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       },
     }),
     threadKey: input.threadKey,
-    url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
+    url:
+      input.callbackStreamUrl ?? (() => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared))),
     send: input.send,
     ...(callbackModule && {
       onCallbackRequest() {

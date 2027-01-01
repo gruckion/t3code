@@ -447,6 +447,7 @@ function receiver(
   options: {
     pushed?: "answer" | "ringing";
     prepare?: boolean;
+    restorePush?: () => Promise<void>;
     foreground?: () => boolean;
     answer?: (call: CallbackAnswer) => boolean;
     claimed?: boolean;
@@ -480,6 +481,7 @@ function receiver(
   let maxRequests = 0;
   const service = receiveServerCallbacks({
     native,
+    ...(options.restorePush && { restorePush: options.restorePush }),
     navigate,
     ready: options.ready ?? (() => true),
     foreground: options.foreground ?? (() => true),
@@ -527,6 +529,40 @@ function receiver(
       event.get("voiceCallbackPush")?.({ id: due.id, action, ...(status && { status }) }),
   };
 }
+
+it("answers a push during a locked launch without waiting for the app session", async () => {
+  let ready = false;
+  const restorePush = vi.fn(async () => {
+    ready = true;
+  });
+  const answer = vi.fn((call: CallbackAnswer) => {
+    call.connected();
+    return true;
+  });
+  const phone = receiver({
+    ready: () => ready,
+    restorePush,
+    answer,
+    foreground: () => false,
+    pushed: "answer",
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(restorePush).toHaveBeenCalledOnce();
+  expect(answer).toHaveBeenCalledOnce();
+  expect(phone.reports()).toEqual(["ringing", "answered", "connected"]);
+  expect(phone.navigate).not.toHaveBeenCalled();
+  phone.dispose();
+});
+
+it("never activates the callback route for background polling or a cancelled push", async () => {
+  const restorePush = vi.fn(async () => {});
+  const phone = receiver({ ready: () => false, restorePush, foreground: () => false });
+  await phone.poll();
+  phone.push("end", "declined");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(restorePush).not.toHaveBeenCalled();
+  phone.dispose();
+});
 
 it.each(["push", "poll"])("prepares during the %s ring and accepts exactly once", async (path) => {
   const accepted = vi.fn();

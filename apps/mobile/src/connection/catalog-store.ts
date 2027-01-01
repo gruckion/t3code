@@ -3,7 +3,10 @@ import {
   type ConnectionCatalogDocument as ConnectionCatalogDocumentType,
   EMPTY_CONNECTION_CATALOG_DOCUMENT,
 } from "@t3tools/client-runtime/platform";
-import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
+import {
+  ConnectionTransientError,
+  type PreparedConnection,
+} from "@t3tools/client-runtime/connection";
 import * as Effect from "effect/Effect";
 import { msg } from "gt-react-native";
 import * as Option from "effect/Option";
@@ -65,32 +68,92 @@ interface CatalogStore {
   ) => Effect.Effect<void, ConnectionTransientError>;
 }
 
+// Only the paired callback host may be restored while locked. The catalog is one Keychain
+// item, so adding any other credentials must explicitly restore unlock-only protection.
+const catalogAccess = (catalog: ConnectionCatalogDocumentType) => {
+  const host = MobileSecureStorage.callbackEnvironmentId();
+  if (!host) return undefined;
+  const [target] = catalog.targets;
+  return catalog.targets.length === 1 &&
+    catalog.credentials.length === 1 &&
+    catalog.profiles.length === 1 &&
+    target?._tag === "BearerConnectionTarget" &&
+    target.environmentId === host &&
+    !catalog.disabledEnvironmentIds.includes(target.environmentId) &&
+    catalog.remoteDpopTokens.length === 0 &&
+    catalog.profiles.every(
+      (profile) =>
+        profile._tag === "BearerConnectionProfile" &&
+        !profile.authorization &&
+        !profile.pairedOver &&
+        profile.environmentId === host &&
+        profile.connectionId === target.connectionId,
+    ) &&
+    catalog.credentials.every((entry) => entry.connectionId === target.connectionId)
+    ? "callback"
+    : "unlocked";
+};
+
+// Read only the existing direct pairing. Normal catalog initialization can migrate or repair
+// storage, neither of which is safe while iOS has protected the rest of the app.
+export const readCallbackConnection = Effect.fn("mobile.readCallbackConnection")(function* () {
+  const storage = yield* MobileSecureStorage.MobileSecureStorage;
+  const raw = yield* storage.getItem(CONNECTION_CATALOG_KEY);
+  if (!raw) return null;
+  const catalog = yield* decodeCatalog(raw);
+  if (catalogAccess(catalog) !== "callback") return null;
+  const [target] = catalog.targets;
+  const [profile] = catalog.profiles;
+  const credential = catalog.credentials[0]?.credential;
+  if (
+    target?._tag !== "BearerConnectionTarget" ||
+    profile?._tag !== "BearerConnectionProfile" ||
+    !credential
+  )
+    return null;
+  return {
+    target,
+    environmentId: target.environmentId,
+    label: target.label,
+    httpBaseUrl: profile.httpBaseUrl,
+    socketUrl: profile.wsBaseUrl,
+    httpAuthorization:
+      credential._tag === "BearerConnectionCredential"
+        ? { _tag: "Bearer", token: credential.token }
+        : {
+            _tag: "Dpop",
+            accessToken: credential.accessToken,
+            expiresAtEpochMs: credential.expiresAtEpochMs,
+            directConnection: {
+              connectionId: target.connectionId,
+              httpBaseUrl: profile.httpBaseUrl,
+              storedTokenOnly: true,
+            },
+          },
+  } satisfies PreparedConnection;
+});
+
 export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(function* () {
   const storage = yield* MobileSecureStorage.MobileSecureStorage;
   const getItem = (key: string) =>
     storage.getItem(key).pipe(Effect.mapError((cause) => catalogError("load", cause)));
-  // Only the paired callback host may be restored while locked. The catalog is one Keychain
-  // item, so adding any other credentials must explicitly restore unlock-only protection.
-  const access = (catalog: ConnectionCatalogDocumentType) => {
-    const host = MobileSecureStorage.callbackEnvironmentId();
-    if (!host) return undefined;
-    const [target] = catalog.targets;
-    return catalog.targets.length === 1 &&
-      target?._tag === "BearerConnectionTarget" &&
-      target.environmentId === host &&
-      !catalog.disabledEnvironmentIds.includes(target.environmentId) &&
-      catalog.remoteDpopTokens.length === 0 &&
-      catalog.profiles.every(
-        (profile) => profile.environmentId === host && profile.connectionId === target.connectionId,
-      ) &&
-      catalog.credentials.every((entry) => entry.connectionId === target.connectionId)
-      ? "callback"
-      : "unlocked";
-  };
-  const save = (catalog: ConnectionCatalogDocumentType, raw: string) =>
-    storage
-      .setItem(CONNECTION_CATALOG_KEY, raw, access(catalog))
-      .pipe(Effect.mapError((cause) => catalogError("save", cause)));
+  const save = Effect.fn("mobile.connectionStorage.saveCatalog")(
+    function* (catalog: ConnectionCatalogDocumentType, raw: string) {
+      const access = catalogAccess(catalog);
+      if (access) {
+        // The paired token is unusable without its proof key. Restore unlock-only access
+        // before committing any additional credentials, without changing the key itself.
+        const key = MobileSecureStorage.DPOP_PROOF_KEY_STORAGE_KEY;
+        const existing = yield* storage.getItem(key);
+        if (existing) {
+          const direct = catalog.credentials[0]?.credential._tag === "DpopConnectionCredential";
+          yield* storage.setItem(key, existing, direct ? access : "unlocked");
+        }
+      }
+      yield* storage.setItem(CONNECTION_CATALOG_KEY, raw, access);
+    },
+    Effect.mapError((cause) => catalogError("save", cause)),
+  );
   const deleteItem = (key: string) =>
     storage.removeItem(key).pipe(Effect.mapError((cause) => catalogError("delete", cause)));
   const state = yield* Ref.make<Option.Option<ConnectionCatalogDocumentType>>(Option.none());
@@ -128,7 +191,7 @@ export const make = Effect.fn("mobile.connectionStorage.makeCatalogStore")(funct
       catalog = yield* decodeCatalog(raw).pipe(
         // Refresh accessibility under the catalog lock, without changing the stored value.
         Effect.tap((saved) =>
-          access(saved) === "callback" ? save(saved, raw).pipe(Effect.ignore) : Effect.void,
+          catalogAccess(saved) === "callback" ? save(saved, raw).pipe(Effect.ignore) : Effect.void,
         ),
         Effect.catch((error) =>
           Effect.logWarning("Discarding corrupt mobile connection catalog", error).pipe(

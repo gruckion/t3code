@@ -165,6 +165,8 @@ export type PreparedHttpAuthorization =
     };
 
 export interface DirectDpopConnection {
+  /** Locked iOS callback requests cannot start the interactive session or renew credentials. */
+  readonly storedTokenOnly?: true;
   /** The credential store key. */
   readonly connectionId: string;
   readonly httpBaseUrl: string;

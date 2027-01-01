@@ -90,11 +90,15 @@ let id = uuid.uuidString.lowercased()
 let rtc = RTCAudioSession.sharedInstance()
 let declined = Phone()
 declined.loadJavaScript()
+let beforeRinging = BackgroundTasks.shared.running
 declined.push(id)
+let ringingTasks = BackgroundTasks.shared.running.subtracting(beforeRinging)
+expect(ringingTasks.count == 1, "locked ring can wake JavaScript")
 expect(declined.callback.prepare(id), "a ringing push can negotiate")
 expect(!declined.callback.prepare(id), "only prepare once")
 expect(rtc.useManualAudio && !rtc.isAudioEnabled, "ringing cannot use the audio unit")
 declined.hangUp(uuid)
+expect(BackgroundTasks.shared.running.isDisjoint(with: ringingTasks), "decline releases the ringing task")
 expect(!rtc.useManualAudio && !declined.callback.prepare(id), "declining releases audio")
 
 // JavaScript is loaded: the push rings, then the normal call actions work.
@@ -122,9 +126,9 @@ expect(phone.pending == nil && !phone.audio.systemCall, "the app can end a pushe
 
 // A locked answer must wake signaling before activation, even if the UI never loads.
 phone = Phone()
+let priorTasks = BackgroundTasks.shared.running
 phone.push(id)
 let pendingAnswer = CXAnswerCallAction(call: uuid)
-let priorTasks = BackgroundTasks.shared.running
 phone.callback.provider(phone.provider, perform: pendingAnswer)
 expect(phone.pending == "answer \(id)" && !pendingAnswer.fulfilled, "signaling starts on answer")
 expect(BackgroundTasks.shared.running.count == priorTasks.count + 1, "setup can run locked")

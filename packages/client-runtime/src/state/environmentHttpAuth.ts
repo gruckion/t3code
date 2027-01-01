@@ -1,6 +1,7 @@
 import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import * as Effect from "effect/Effect";
+import * as Clock from "effect/Clock";
 import * as Option from "effect/Option";
 import {
   ORCHESTRATION_PROTOCOL_HEADER,
@@ -239,7 +240,20 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <
     let rejectedAccessToken: string | undefined;
     for (;;) {
       let authorization = input.prepared.httpAuthorization;
-      if (authorization?._tag === "Dpop") {
+      if (authorization?._tag === "Dpop" && authorization.directConnection?.storedTokenOnly) {
+        // Require the same signed request and server-side checks, without starting a refresh.
+        if (
+          authorization.directConnection.httpBaseUrl !== httpBaseUrl ||
+          authorization.expiresAtEpochMs <= (yield* Clock.currentTimeMillis) ||
+          rejectedAccessToken !== undefined ||
+          input.requestInit?.redirect !== "error"
+        ) {
+          return yield* new RemoteEnvironmentAuthFetchError({
+            ...translatableMessage(msg("Could not authorize the environment request.")),
+            cause: input.prepared.target._tag,
+          });
+        }
+      } else if (authorization?._tag === "Dpop") {
         const remote = input.remoteAuthorization;
         if (remote === undefined || Option.isNone(remote)) {
           return yield* new RemoteEnvironmentAuthFetchError({

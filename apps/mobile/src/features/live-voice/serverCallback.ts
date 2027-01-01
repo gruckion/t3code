@@ -49,6 +49,7 @@ export function receiveServerCallbacks(input: {
   native: CallbackNative;
   post: (request: CallbackRequest) => Promise<Response>;
   ready: () => boolean;
+  restorePush?: () => Promise<void>;
   foreground: () => boolean;
   activeThread: () => string | null;
   busy: () => boolean;
@@ -209,10 +210,14 @@ export function receiveServerCallbacks(input: {
       refresh = true;
       return;
     }
-    if (!input.ready()) return;
     polling = true;
     let delay = 5000;
     try {
+      // A locked launch does not mount the normal connection until the phone is unlocked.
+      if (pushed && pushed.action !== "end" && !input.ready() && !input.foreground()) {
+        await input.restorePush?.();
+      }
+      if (disposed || !input.ready()) return;
       if (pushed) {
         const id = pushed.id;
         const result = await post({ action: "claim", id, push: true });
@@ -239,7 +244,7 @@ export function receiveServerCallbacks(input: {
       if (disposed || !result.claimed) return;
       present(result.callback ?? next);
     } catch {
-      delay = 15_000;
+      delay = pushed ? 1000 : 15_000;
     } finally {
       polling = false;
       if (
