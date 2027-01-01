@@ -58,6 +58,7 @@ export function voiceFindings(
     }, 4500);
   }
   return {
+    pending: () => [...pending.values()].slice(-3).map(({ text }) => text),
     request(id: string) {
       if (request === id || pending.has(id) || [...active.values()].some((job) => job.id === id))
         return;

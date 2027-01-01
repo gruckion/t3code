@@ -170,6 +170,10 @@ it("correlates overlapping results, resumes interrupted evidence once, and suppr
     expect(remind).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining("Only the staging server failed"),
     );
+    // A reminder sent into a silent call must still be available on the next connection.
+    expect(voiceHistory(dir, "main").pendingFindings()).toEqual([
+      { id: "b", text: "Only the staging server failed" },
+    ]);
     resumed.turn({ role: "assistant", text: "The staging server failed" });
     expect(next.pendingFindings()).toEqual([]);
     resumed.close();

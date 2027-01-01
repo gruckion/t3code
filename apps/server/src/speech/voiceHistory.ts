@@ -250,13 +250,10 @@ export function voiceHistory(stateDir: string, threadId: string) {
     },
     pendingFindings() {
       const done = new Set<string>();
-      const interrupted = new Set<string>();
       const items: Array<{ id: string; text: string }> = [];
       for (const entry of newest()) {
         if (entry.type !== "investigation" || !entry.id || done.has(entry.id)) continue;
-        if (entry.result === "interrupted") interrupted.add(entry.id);
         if (
-          (entry.result === "reminded" && !interrupted.has(entry.id)) ||
           entry.result === "transcript_matched" ||
           entry.result === "cancelled" ||
           entry.result === "superseded"

@@ -39,6 +39,7 @@ export function createVoiceReader(
   speak: (text: string) => void,
   /** Runs once per followed message. Cancel, speech failure and close end it, like the readout. */
   onAnswer?: (answer: VoiceAnswer) => void,
+  pending?: () => readonly string[],
 ) {
   const reader = voiceReadout();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -172,6 +173,7 @@ export function createVoiceReader(
   }
   async function status() {
     const [snap, pendingQuestions] = await Promise.all([source.snapshot(), questions.pending()]);
+    const pendingFindings = pending?.();
     const last = history?.lastHandoff();
     const message = last?.messageId
       ? await source.lookup(last.messageId).catch(() => undefined)
@@ -185,6 +187,7 @@ export function createVoiceReader(
       running: snap.running,
       awaitingApproval: snap.awaitingApproval,
       ...(pendingQuestions.length ? { pendingQuestions } : {}),
+      ...(pendingFindings?.length ? { pendingFindings } : {}),
       monitoring: monitoring(),
       readout: reader.paused ? "paused" : reader.current ? "reading" : "idle",
       lastUser: snap.lastUser ?? null,
