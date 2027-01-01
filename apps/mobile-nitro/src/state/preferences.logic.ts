@@ -350,7 +350,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   language: "en",
   theme: "auto",
   lightThemeId: "t3-code",
-  darkThemeId: "t3-code",
+  darkThemeId: "mine-glass",
   customThemes: [],
   toolCallVisibility: "showAll",
   fontId: null,

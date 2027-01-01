@@ -183,7 +183,7 @@ export function resolveMobileThemeIds(preferences: {
       customThemes,
     ),
     dark: availableMobileThemeId(
-      preferences.darkThemeId ?? preferences.themeId,
+      preferences.darkThemeId ?? preferences.themeId ?? "mine-glass",
       "dark",
       customThemes,
     ),
@@ -833,7 +833,7 @@ export function getMobileThemeVariables(
   }
   const colors = getMobileThemeColors(themeId, appearance);
   const groupedCard =
-    themeId === DEFAULT_MOBILE_THEME_ID
+    themeId === DEFAULT_MOBILE_THEME_ID || colors === T3_CODE_LIGHT_THEME_COLORS
       ? appearance === "light"
         ? colors.toolbarControlHover
         : colors.sidebarRowActive

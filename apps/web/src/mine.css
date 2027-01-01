@@ -1,0 +1,178 @@
+/* The thread's mod owns its paint, typography and backdrop while active. */
+html.dark:is([data-theme-id="mine-glass"], [data-theme-id="mine-dark"]):not(
+    [data-mod-palette],
+    [data-engine-backdrop-on],
+    [data-engine-glass],
+    [data-engine-style]
+  ) {
+  --app-scrollbar-thumb: rgb(255 255 255 / 16%);
+  --app-scrollbar-thumb-hover: rgb(255 255 255 / 28%);
+  --app-scrollbar-width: 10px;
+
+  & [data-slot="sidebar-inner"] [data-sidebar-row] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  & :is([data-compact-row], [data-sidebar-row^="folder:"]) {
+    border-radius: 8px;
+  }
+
+  & [data-compact-row] {
+    height: auto;
+    min-height: max(30px, 1.875rem);
+    margin-block: 1px;
+  }
+
+  & [data-sidebar-row][aria-current="page"] {
+    background-color: var(--contrast-sidebar-row-selected);
+    --contrast-secondary-label: color-mix(in srgb, var(--secondary-label) 65%, var(--foreground));
+  }
+
+  & [data-testid="sidebar-activity-heatmap"] {
+    color: var(--sidebar-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+
+  & [data-user-message-bubble] {
+    border-radius: 18px;
+  }
+  & :is([data-message-role="assistant"] .chat-markdown, [data-user-message-bubble]) {
+    line-height: 1.5;
+  }
+
+  & [data-thread-details-card] {
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 7%);
+  }
+
+  & [data-right-panel-tabbar] {
+    background-color: transparent;
+    border-bottom-color: transparent;
+    box-shadow: none;
+    & [data-active-tab] {
+      border-radius: 14px;
+    }
+    & [data-active-tab="true"] {
+      background-color: rgb(255 255 255 / 9%);
+    }
+  }
+
+  &
+    :is([data-slot="sidebar-inner"], [data-right-panel-tabbar], [data-chat-composer-form])
+    svg.lucide {
+    stroke-width: 1.75;
+  }
+
+  & [data-slot="input-group"]:has([data-preview-url-input]) {
+    border-radius: 10px;
+  }
+  &
+    :is(
+      [data-slot="menu-popup"],
+      [data-slot="popover-popup"],
+      [data-slot="select-popup"],
+      [data-slot="combobox-popup"],
+      [data-slot="tooltip-popup"]
+    ) {
+    --glass-opacity: 98%;
+    border-color: rgb(255 255 255 / 10%);
+    box-shadow: 0 14px 40px -10px rgb(0 0 0 / 55%);
+    border-radius: 12px;
+  }
+  & [data-slot="command-item"][data-active] {
+    background-color: rgb(255 255 255 / 10%);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+  }
+  & [data-slot="composer-shell"]:not(:has([data-composer-banner-surface])) {
+    &::before,
+    & [data-slot="composer-host"]::before,
+    &
+      :is(
+        [data-slot="composer-host"],
+        [data-chat-composer-main-surface],
+        [data-chat-composer-surface]
+      ) {
+      border-radius: 23px;
+    }
+  }
+  & [data-voice-companion] {
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid rgb(255 255 255 / 9%);
+  }
+
+  /* Keep the editor mounted and let wrapped lines grow without changing its width. */
+  @container composer-surface (min-width: 540px) {
+    &
+      [data-slot="composer-shell"]:not(:has([data-composer-banner-surface]))
+      [data-simple-composer] {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      padding: 7px 9px;
+      gap: 4px 8px;
+      & [data-chat-composer-body] {
+        & .composer-tiptap {
+          min-height: calc(1lh + 0.5rem);
+        }
+        grid-area: 1 / 2;
+        padding: 5px 0;
+        min-width: 0;
+      }
+      & [data-chat-composer-footer],
+      & [data-chat-composer-actions] {
+        display: contents;
+      }
+      & [data-composer-attach] {
+        grid-area: 1 / 1;
+        margin: 0;
+      }
+      & [data-composer-primary] {
+        grid-area: 1 / 3;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      & [data-chat-composer-footer-controls] {
+        grid-area: 2 / 1 / 3 / -1;
+        justify-content: flex-start;
+        padding-inline: 4px;
+        border-top: 1px solid rgb(255 255 255 / 8%);
+        padding-top: 4px;
+      }
+    }
+  }
+
+  &[data-theme-id="mine-glass"] {
+    & [data-slot="sidebar-inset"] > :has([data-chat-workspace-drop-target]) {
+      background-image:
+        radial-gradient(95% 75% at 85% 20%, rgb(255 247 235 / 6%), transparent 70%),
+        radial-gradient(95% 65% at 20% 105%, rgb(28 20 8 / 16%), transparent 70%);
+    }
+    & :is([data-message-role="assistant"] .chat-markdown, [data-user-message-bubble]) {
+      font-weight: 500;
+    }
+    & [data-message-role="assistant"] .chat-markdown {
+      & :is(strong, h1, h2, h3, h4, h5, h6, th) {
+        font-weight: 700;
+      }
+      & :is(pre, code, .chat-markdown-codeblock) {
+        font-weight: 400;
+      }
+    }
+    &[data-mine-vibrancy] {
+      &,
+      & body {
+        background-color: transparent !important;
+      }
+      & [data-slot="sidebar-inner"] {
+        background-color: rgb(24 23 22 / 76%);
+      }
+      & [data-slot="sidebar-inset"] {
+        background-color: rgb(51 49 46 / 72%);
+      }
+      & [data-slot="sidebar-inset"] > :has([data-chat-workspace-drop-target]) {
+        background-color: transparent;
+      }
+    }
+  }
+}

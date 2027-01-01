@@ -49,6 +49,47 @@ try {
 const clientPlatform = process.platform;
 
 if (clientPlatform === "darwin") {
+  // Observe the effective palette, including previews and thread-local mod overrides.
+  window.addEventListener(
+    "DOMContentLoaded",
+    () => {
+      const root = document.documentElement;
+      const reduce = window.matchMedia("(prefers-reduced-transparency: reduce)");
+      let previous: boolean | undefined;
+      const sync = () => {
+        const vibrancy =
+          !reduce.matches &&
+          root.matches(
+            'html.dark[data-theme-id="mine-glass"]:not([data-mod-palette], [data-engine-style], [data-engine-glass], [data-engine-backdrop-on])',
+          );
+        if (vibrancy === previous) return;
+        previous = vibrancy;
+        root.removeAttribute("data-mine-vibrancy");
+        void ipcRenderer
+          .invoke(IpcChannels.SET_THEME_CHANNEL, { vibrancy })
+          .then(() => {
+            if (vibrancy && previous) root.setAttribute("data-mine-vibrancy", "");
+          })
+          .catch(() => {
+            // Keep the opaque web palette on a shell without native material support.
+          });
+      };
+      new MutationObserver(sync).observe(root, {
+        attributeFilter: [
+          "class",
+          "data-theme-id",
+          "data-mod-palette",
+          "data-engine-style",
+          "data-engine-glass",
+          "data-engine-backdrop-on",
+        ],
+      });
+      reduce.addEventListener("change", sync);
+      sync();
+    },
+    { once: true },
+  );
+
   // Native buttons ignore Chromium zoom; reserve native points even after reload.
   const syncWindowControlInset = () => {
     document.documentElement.style.setProperty(
