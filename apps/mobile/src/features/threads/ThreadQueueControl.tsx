@@ -14,6 +14,7 @@ import {
 import { queuedSkillRestart } from "@t3tools/client-runtime/state/thread-execution";
 import { queuedRunMoves } from "@t3tools/client-runtime/state/thread-workflows";
 import {
+  queuedMessageReadAloudText,
   resolveUserMessagePresentation,
   withoutVoiceReferences,
 } from "@t3tools/client-runtime/user-message";
@@ -45,6 +46,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useAssetUrl } from "../../state/assets";
 import { armAgentAwarenessLiveActivityForLocalWork } from "../agent-awareness/remoteRegistration";
 import type { ThreadSwipeAccessibility } from "../home/thread-swipe-actions";
+import { ReadAloudButton } from "../read-aloud/ReadAloudButton";
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -153,6 +155,10 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const gt = useGT();
   const m = useMessages();
   const workflow = useThreadQueueWorkflow(target);
+  const windowsDrivePaths = useAtomValue(
+    serverEnvironment.configValueAtom(target.environmentId),
+    (config) => config?.environment.capabilities.windowsDrivePaths,
+  );
   const threadShell = useQuietThreadShell(target);
   const workspaceMissing = useMissingWorkspace(threadShell) !== null;
   const threadKey = scopedThreadKey(target.environmentId, target.threadId);
@@ -357,6 +363,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
         </Text>
       ) : null}
       {queuedRuns.map(({ run, text, attachments, context, message }, index) => {
+        const speechText = queuedMessageReadAloudText(text, context, attachments);
         const controls = resolveThreadQueueRowControls({
           busy: busyRunId !== null,
           canPromoteToSteer:
@@ -480,6 +487,15 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     ) : null}
                   </Pressable>
                 </Menu>
+                {speechText ? (
+                  <ReadAloudButton
+                    id={`${target.environmentId}:${target.threadId}:queued:${run.userMessageId}:${message?.updatedAt.epochMilliseconds ?? 0}`}
+                    text={speechText}
+                    windowsDrivePaths={windowsDrivePaths}
+                    buttonSize={44}
+                    iconSize={17}
+                  />
+                ) : null}
                 {workflow?.canPromoteToSteer || workflow?.canSendNow ? (
                   // Outside the edit row and full row height, so a near miss never opens the editor.
                   <Pressable

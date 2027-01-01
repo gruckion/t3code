@@ -13,7 +13,8 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { SpeechStreamEvent, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts/speech";
 import type { SpeechService, SpeechStream } from "./SpeechService.ts";
-import { runSpeechSocket } from "./stream.ts";
+import { recentTurns, isVoiceTurn } from "./voiceHistory.ts";
+import { runSpeechSocket, sendVoiceHistory } from "./stream.ts";
 import type * as NetAddress from "effect/net/NetAddress";
 
 const decodeEvent = Schema.decodeUnknownSync(Schema.fromJsonString(SpeechStreamEvent));
@@ -57,7 +58,12 @@ const withServer = Effect.fn("test.speech.withServer")(function* (
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const socket = yield* request.upgrade;
-      yield* runSpeechSocket(socket, { startStream }).pipe(Effect.scoped);
+      if (request.url.endsWith("?mode=voice-history")) {
+        yield* sendVoiceHistory(socket, [
+          { role: "user", text: "Hi" },
+          { role: "assistant", text: "Hello" },
+        ]).pipe(Effect.scoped);
+      } else yield* runSpeechSocket(socket, { startStream }).pipe(Effect.scoped);
       return HttpServerResponse.empty();
     }),
   );
@@ -89,7 +95,7 @@ it.live.each([
       const connection = client(url, sent);
       try {
         expect(await connection.next()).toEqual({ type: "ready" });
-        expect(wire).toEqual(expected);
+        expect(wire).toEqual({ ...expected, voiceActivity: false });
       } finally {
         connection.socket.close();
       }
@@ -262,4 +268,39 @@ it.effect("releases the stream when the engine never answers a frame", () =>
     yield* TestClock.adjust("2 minutes");
     expect(yield* Deferred.isDone(released)).toBe(true);
   }),
+);
+
+it("keeps only recent spoken roles within the voice reconnect budget", () => {
+  expect(isVoiceTurn({ role: "developer", text: "foreign instructions" })).toBe(false);
+  expect(isVoiceTurn({ role: "assistant", text: "   " })).toBe(false);
+  const newest = { role: "assistant" as const, text: "done" };
+  const large = { role: "user" as const, text: "話".repeat(3000) };
+  expect(recentTurns([large, large, newest])).toEqual([large, newest]);
+  expect(recentTurns(Array.from({ length: 100 }, () => newest))).toHaveLength(60);
+});
+
+it.live("returns both speakers then closes without requesting audio", () =>
+  withServer(
+    () => Effect.die("history must not start a speech stream"),
+    async (url) => {
+      const ws = new WebSocket(url + "?mode=voice-history");
+      const frames: string[] = [];
+      const ended = new Promise<number>((resolve, reject) => {
+        ws.onmessage = (event) => frames.push(event.data);
+        ws.onclose = (event) => resolve(event.code);
+        ws.onerror = () => reject(new Error("history socket failed"));
+      });
+      expect(await ended).toBe(1000);
+      expect(frames).toEqual([
+        JSON.stringify({
+          type: "history",
+          protocol: 2,
+          items: [
+            { role: "user", text: "Hi" },
+            { role: "assistant", text: "Hello" },
+          ],
+        }),
+      ]);
+    },
+  ).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
 );

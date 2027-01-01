@@ -1836,6 +1836,8 @@ export const OrchestrationV2MessageMediaSizes = Schema.Record(Schema.String, Ass
 export type OrchestrationV2MessageMediaSizes = typeof OrchestrationV2MessageMediaSizes.Type;
 
 export const OrchestrationV2ConversationMessage = Schema.Struct({
+  /** Declining this steer must not create a follow-up turn, including after recovery. */
+  steerOnly: Schema.optional(Schema.Literal(true)),
   notification: Schema.optional(OrchestrationV2Notification),
   ...OrchestrationV2CreationFields,
   scheduledTaskId: Schema.optional(ScheduledTaskId),
@@ -4104,7 +4106,10 @@ export const OrchestrationV2Command = Schema.Union([
     steerFollowUpOfRunId: Schema.optional(RunId),
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
-    deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
+    // Strict intents fail closed on hosts that predate explicit delivery constraints.
+    deliveryIntent: Schema.optional(
+      Schema.Literals(["auto", "steer", "restart", "queue_only", "steer_only", "auto_no_restart"]),
+    ),
     explicitQueue: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(
       Schema.Struct({

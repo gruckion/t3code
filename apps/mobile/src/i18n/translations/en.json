@@ -28401,17 +28401,14 @@
     "."
   ],
   "3bc863e1b606f92e": "Paste JSON",
-  "afaf5d1cdbbb7e0e": "Getting the live voice model ready…",
   "57bd94f6f6554806": "Compact rows",
   "49159ab710d120ab": "Another app or recording took the microphone.",
   "7777229329a92acb": "Mute microphone",
   "7edc0db39bb8539c": "Start Live voice",
-  "40136df83a0f869d": "Live voice needs an environment's speech model. Choose one in Settings → Voice.",
   "974b11c1e26e20b5": "Move to In review",
   "96bd34d4cf7a401a": "group by date",
   "49bcc0eedde47865": "Short ticket",
   "ddc0e9e9ac4017ec": "Open mod panes",
-  "ca6c28c7b2cbbce5": "Clear",
   "7656de20fdc1dabd": "Live voice is not available here.",
   "5d861a7e9e57cdbd": "Display",
   "ceae41362a55fcb5": "Show on rows",
@@ -28504,14 +28501,12 @@
   ],
   "5adb9cf5be45891e": "Expands the threads in review.",
   "736b5d324bb50d80": "Status text",
-  "f1eb843a33b539c9": "Clear day filter",
   "7f67239f834be1be": [
     [
       "plugin"
     ],
     " has not drawn in this pane"
   ],
-  "30b1cadb81e203a5": "Speaking…",
   "db6a283902ee7d3f": [
     [
       "count",
@@ -28540,7 +28535,6 @@
   "3c30f5e23124d1e5": "All dates",
   "f78565db1bae9fbb": "Group by date",
   "d28eacd5eb3629e3": "End Live voice",
-  "ef84de1d6d09d9da": "Muted",
   "239e02315a53e240": "Message",
   "1a0a88adffb2d796": "Could not update review",
   "6f7afa24cd7fc7c1": "Thread activity",
@@ -28549,8 +28543,19 @@
   "fcdb8acf1020c425": "Last 13 weeks",
   "027122edb0efe04d": "Yesterday",
   "364701b449086907": "Expand message",
-  "00305f5d8de99b40": "Listening…",
-  "57a555ea9bc0e028": "Today",
   "a40a3326fc761e9d": "Minimize message",
-  "9c1c3b2fbd2fabfd": "Remove from review"
+  "9c1c3b2fbd2fabfd": "Remove from review",
+  "547a04026e556bbb": "Transcript",
+  "4fd2650e76e97386": "Transcribing",
+  "dfbb301a7642e809": "Environment disconnected",
+  "11ca147c32d60cdb": "Live voice",
+  "a3435d5c197c7985": "No activity yet.",
+  "a85855412816b05e": "Could not restart the app.",
+  "1f72961e36990fdf": "App update ready",
+  "2765a0a97094f78c": "Keep your iPhone unlocked and connected to your Mac, then try again.",
+  "a01ad24f818c3899": "Wait for Live Voice to finish before updating.",
+  "c934da5324458f35": "Thinking…",
+  "f5ef7cbf5850cc36": "Focus blocked the callback. Turn off Focus and request another call.",
+  "13eb31afbac15719": "Show work",
+  "53f9c8e2d790a3a5": "Work"
 }

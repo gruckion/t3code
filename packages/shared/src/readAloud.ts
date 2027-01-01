@@ -496,7 +496,7 @@ function speechOf(
     text += run.text;
     for (const source of run.sources) sources.push(source);
   };
-  const speak = (run: Run, node: Positioned) => {
+  const speak = (run: Run, node: Positioned, ownMarkdown?: string) => {
     let spokenStart: number | null = null;
     let lineStart = 0;
     while (lineStart <= run.text.length) {
@@ -542,7 +542,7 @@ function speechOf(
         spokenEnd: text.length,
         sourceStart,
         sourceEnd,
-        markdown: markdown.slice(sourceStart, sourceEnd),
+        markdown: ownMarkdown ?? markdown.slice(sourceStart, sourceEnd),
       });
   };
   // A file's name and lines keep their place in its path. The words between them, such as
@@ -682,17 +682,26 @@ function speechOf(
     } else if (!visible) {
       if ("children" in node) for (const child of node.children) block(child, false);
     } else if (node.type === "paragraph" || node.type === "heading") speak(inline(node), node);
-    // One block per table, so the speech cleaner can summarise the whole table; each row is
-    // still its own sentence when the table is read as written.
     else if (node.type === "table") {
-      const rows = node.children.map((row) => {
+      // A narrated table loses word timings. Give each rendered row its own source range
+      // and send only its cell contents to the cleaner, preserving links and inline code.
+      for (const row of node.children) {
         const cells = row.children
           .slice(0, node.align?.length || undefined)
-          .map((cell) => trim(inline(cell)))
-          .filter((run) => run.text);
-        return concat(cells.flatMap((run, index) => (index ? [added(", "), run] : [run])));
-      });
-      speak(concat(rows.flatMap((run, index) => (index ? [added("\n"), run] : [run]))), node);
+          .map((cell) => ({ cell, run: trim(inline(cell)) }))
+          .filter(({ run }) => run.text);
+        speak(
+          concat(cells.flatMap(({ run }, index) => (index ? [added(", "), run] : [run]))),
+          row,
+          cells
+            .map(({ cell }) => {
+              const start = cell.children[0]?.position?.start.offset;
+              const end = cell.children.at(-1)?.position?.end.offset;
+              return start === undefined || end === undefined ? "" : markdown.slice(start, end);
+            })
+            .join(", "),
+        );
+      }
     } else if (node.type === "math" || (speakMath && node.type === "code" && node.lang === "math"))
       speak(spread(formula(node.value, node), node), node);
     else if (node.type === "code") {

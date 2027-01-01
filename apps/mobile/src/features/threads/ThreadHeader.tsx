@@ -28,8 +28,7 @@ import { useThreadListNow } from "./use-thread-list-now";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
-import { useControlTheme } from "../../components/ui/useControlTheme";
-import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
+import type { AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -41,6 +40,7 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
+import { useThreadVoiceButton, useThreadVoiceMenu } from "./ThreadVoiceButton";
 import { useThreadServersMenu } from "./useThreadServersMenu";
 
 export function ThreadHeader(props: {
@@ -56,16 +56,16 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
-  readonly liveVoice?: { readonly active: boolean; readonly onToggle: () => void };
   /** Opens the panes a Claude mod keeps beside the chat on desktop. */
   readonly onOpenModPanes?: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { colors } = useControlTheme();
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
+  const voiceButton = useThreadVoiceButton();
+  const showVoiceView = useThreadVoiceMenu();
   const gitMenu = useThreadGitMenuDefinition(props.gitControls);
   const terminalMenu = threadTerminalMenu(props.gitControls, m);
   const environmentId = EnvironmentId.make(String(props.gitControls.environmentId));
@@ -148,42 +148,31 @@ export function ThreadHeader(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
-  const actions: AppBarAction[] = [];
-  if (props.liveVoice) {
-    actions.push({
-      accessibilityLabel: props.liveVoice.active ? gt`End Live voice` : gt`Start Live voice`,
-      icon: "waveform",
-      selected: props.liveVoice.active,
-      // iOS header buttons have no selected look, so the tint shows Live is on.
-      ...(props.liveVoice.active ? { tintColor: colors["--color-primary"] } : {}),
-      separateBackground: false,
-      onPress: props.liveVoice.onToggle,
-    });
-  }
+  const actions: AppBarMenuItem[] = [];
   if (props.onOpenModPanes) {
     actions.push({
-      accessibilityLabel: gt`Open mod panes`,
+      id: "mod-panes",
+      title: gt`Open mod panes`,
       icon: "sidebar.right",
-      separateBackground: false,
       onPress: props.onOpenModPanes,
     });
   }
   if (props.hasThreadCwd) {
     actions.push({
-      accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
+      id: "files",
+      title: filesVisible ? gt`Close files` : gt`Open files`,
       icon: "folder",
       selected: filesVisible,
       disabled: !props.gitControls.canOpenFiles,
-      separateBackground: false,
       onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
     });
   }
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
-      accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,
+      id: "devin",
+      title: gt`Open in ${{ editor: "Devin" }}`,
       icon: "desktopcomputer",
       subtitle: serverConfig.environment.label,
-      overflowOnly: true,
       disabled: !canOperate,
       onPress: async () => {
         if (!props.cwd || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
@@ -203,12 +192,42 @@ export function ThreadHeader(props: {
       ? { ...gitMenu, items: [...props.activityMenu.items, ...gitMenu.items] }
       : (gitMenu ?? props.activityMenu);
   const menus = [
-    threadMenu,
     terminalMenu && serversMenu
       ? { ...terminalMenu, items: [...terminalMenu.items, serversMenu] }
       : terminalMenu,
+    threadMenu,
   ].filter((menu): menu is AppBarMenu => menu != null);
 
+  const items: AppBarMenuItem[] = [
+    ...menus.map((menu) => ({
+      id: menu.title,
+      title: menu === threadMenu && gitMenu ? gt`Branch` : menu.title,
+      icon: typeof menu.icon === "string" ? menu.icon : menu.icon.ios,
+      items: menu.items,
+    })),
+    ...actions,
+  ];
+  if (voiceButton) {
+    items.push({
+      id: "voice",
+      title: gt`Live voice`,
+      inline: true,
+      items: [
+        {
+          id: "voice-transcript",
+          title: gt`Transcript`,
+          icon: "text.bubble",
+          onPress: () => showVoiceView("transcript"),
+        },
+        {
+          id: "voice-work",
+          title: gt`Show work`,
+          icon: "brain",
+          onPress: () => showVoiceView("work"),
+        },
+      ],
+    });
+  }
   const bar = (
     <AppBar
       title={props.title}
@@ -225,8 +244,8 @@ export function ThreadHeader(props: {
             }
           : undefined
       }
-      actions={actions}
-      menus={menus}
+      beforeMenus={voiceButton}
+      menus={items.length ? [{ title: gt`More actions`, icon: "ellipsis", items }] : []}
       hideBottomBorder
     />
   );

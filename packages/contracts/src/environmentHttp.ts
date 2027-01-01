@@ -862,7 +862,36 @@ export class EnvironmentVoiceBodyLimit extends HttpApiMiddleware.Service<Environ
   { error: EnvironmentRequestInvalidError },
 ) {}
 
+const VoiceCallbackContext = Schema.Struct({
+  id: Schema.String,
+  threadId: Schema.String,
+  reason: Schema.String,
+  summary: Schema.String,
+});
+
+export const VoiceCallbackRequest = Schema.Struct({
+  action: Schema.Literals(["due", "claim", "report", "register"]),
+  deviceId: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
+  id: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
+  token: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{64,512}$/))),
+  push: Schema.optionalKey(Schema.Boolean),
+  status: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(32))),
+});
+
 export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
+  .add(
+    HttpApiEndpoint.post("callbacks", "/api/voice/callbacks", {
+      headers: OptionalBearerHeaders,
+      payload: VoiceCallbackRequest,
+      success: Schema.Struct({
+        ok: Schema.Boolean,
+        claimed: Schema.optionalKey(Schema.Boolean),
+        callbacks: Schema.optionalKey(Schema.Array(VoiceCallbackContext)),
+        callback: Schema.optionalKey(VoiceCallbackContext),
+      }),
+      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
   .add(
     HttpApiEndpoint.get("synthesisModels", "/api/voice/synthesis/:provider/models", {
       headers: OptionalBearerHeaders,

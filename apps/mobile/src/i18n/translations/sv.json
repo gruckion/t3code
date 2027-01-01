@@ -28428,12 +28428,10 @@
     "."
   ],
   "3bc863e1b606f92e": "Klistra in JSON",
-  "40136df83a0f869d": "Live-röst behöver en miljös talmodell. Välj en under Inställningar → Röst.",
   "077f9ec884e17e9e": "Slå på mikrofonen",
   "717b86261d0e7b62": "ärende",
   "96bd34d4cf7a401a": "gruppera efter datum",
   "4ff600596266cb84": "Visningsalternativ för trådlistan",
-  "30b1cadb81e203a5": "Talar…",
   "5dffebcef78e85e0": "Förra veckan",
   "29117ffa9a329f69": "Panes",
   "7edc0db39bb8539c": "Starta live-röst",
@@ -28449,7 +28447,6 @@
     ]
   ],
   "04e12c095de320ac": "kompakt",
-  "afaf5d1cdbbb7e0e": "Förbereder modellen för live-röst…",
   "7f67239f834be1be": [
     [
       "plugin"
@@ -28476,11 +28473,9 @@
   ],
   "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
   "4e6f7b8a383477e2": "Fäller ihop trådarna under granskning.",
-  "ef84de1d6d09d9da": "Ljud av",
   "4769c235c76735d8": "No panes open",
   "974b11c1e26e20b5": "Flytta till Under granskning",
   "ddc0e9e9ac4017ec": "Open mod panes",
-  "ca6c28c7b2cbbce5": "Rensa",
   "cc68969039502339": "värmekarta",
   "7656de20fdc1dabd": "Live-röst är inte tillgänglig här.",
   "241327f5c68f1dbf": [
@@ -28516,7 +28511,6 @@
   "d28eacd5eb3629e3": "Avsluta live-röst",
   "da2d76003ad10b3a": "Dölj ärende i titeln",
   "a40a3326fc761e9d": "Minimera meddelande",
-  "00305f5d8de99b40": "Lyssnar…",
   "ceae41362a55fcb5": "Visa på rader",
   "db6a283902ee7d3f": [
     [
@@ -28543,7 +28537,6 @@
   "5d861a7e9e57cdbd": "Visning",
   "5adb9cf5be45891e": "Fäller ut trådarna under granskning.",
   "239e02315a53e240": "Meddelande",
-  "f1eb843a33b539c9": "Rensa dagfilter",
   "333462e0353dd2eb": "Idag",
   "6f7afa24cd7fc7c1": "Trådaktivitet",
   "49bcc0eedde47865": "Kort ärendenummer",
@@ -28573,11 +28566,23 @@
     ]
   ],
   "fcdb8acf1020c425": "Senaste 13 veckorna",
-  "57a555ea9bc0e028": "Idag",
   "49159ab710d120ab": "En annan app eller inspelning tog mikrofonen.",
   "c662b3cfe97094fa": "Close pane",
   "1a0a88adffb2d796": "Kunde inte uppdatera granskningen",
   "3a6bc55ec74b8aab": "Nothing to show yet",
   "3c30f5e23124d1e5": "Alla datum",
-  "7777229329a92acb": "Stäng av mikrofonen"
+  "7777229329a92acb": "Stäng av mikrofonen",
+  "4fd2650e76e97386": "Transkriberar",
+  "547a04026e556bbb": "Transkript",
+  "dfbb301a7642e809": "Anslutningen till miljön bröts",
+  "11ca147c32d60cdb": "Röstsamtal",
+  "a3435d5c197c7985": "Ingen aktivitet än.",
+  "f5ef7cbf5850cc36": "Fokus blockerade återuppringningen. Stäng av Fokus och be om en ny uppringning.",
+  "1f72961e36990fdf": "Appuppdatering klar",
+  "a01ad24f818c3899": "Vänta tills röstsamtalet är slut innan du uppdaterar.",
+  "53f9c8e2d790a3a5": "Arbete",
+  "2765a0a97094f78c": "Håll din iPhone upplåst och ansluten till din Mac och försök igen.",
+  "c934da5324458f35": "Tänker…",
+  "13eb31afbac15719": "Visa arbete",
+  "a85855412816b05e": "Det gick inte att starta om appen."
 }

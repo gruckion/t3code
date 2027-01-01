@@ -169,6 +169,7 @@ const sourceControlRegistryLayer = Layer.effect(
   Layer.provide(nodeLayer),
 );
 const baseDependencies = Layer.mergeAll(
+  serverConfigLayer.pipe(Layer.provide(nodeLayer)),
   ProviderRegistry.layerEmpty,
   serverSettingsLayer,
   MathSpeech.layer,
@@ -256,6 +257,19 @@ effectIt.effect.each([false, true])(
             context,
           ),
         );
+      const due = yield* Effect.promise(() =>
+        handler(
+          new Request("http://localhost/api/voice/callbacks", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ action: "due", deviceId: "phone" }),
+          }),
+          context,
+        ),
+      );
+      expect(due.status).toBe(allowed ? 200 : 403);
+      if (allowed)
+        expect(yield* Effect.promise(() => due.json())).toEqual({ ok: true, callbacks: [] });
       const response = yield* call(payload.text);
       const catalog = yield* Effect.promise(() =>
         handler(new Request("http://localhost/api/voice/synthesis/xai/models"), context),

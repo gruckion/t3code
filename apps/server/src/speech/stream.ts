@@ -1,4 +1,24 @@
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProjectService } from "../project/ProjectService.ts";
+import { ServerConfig } from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import { resolveAgentTools } from "../mcp/resolveAgentTools.ts";
+import { McpSessionRegistry } from "../mcp/McpSessionRegistry.ts";
+import { ProjectionStoreV2 } from "../orchestration-v2/ProjectionStore.ts";
+import { OrchestratorV2 } from "../orchestration-v2/Orchestrator.ts";
+import { makeVoiceDeliveryLookup } from "./voiceReceipts.ts";
+import { makeVoiceQueueEditor } from "./voiceQueue.ts";
+import { voiceDelegateModel, voiceInstructions } from "./voiceInstructions.ts";
+import { makeVoiceThread } from "./voiceThread.ts";
+import { isDirectLoopbackRequest } from "../auth/utils.ts";
+import { makeMacTransfers } from "./macTransfer.ts";
+import { callbackStore } from "./callbackStore.ts";
+import { voiceHistory } from "./voiceHistory.ts";
+import {
+  AuthFilesystemReadScope,
+  AuthStandardClientScopes,
+  AuthOrchestrationOperateScope,
+} from "@t3tools/contracts/auth";
 import {
   SPEECH_STREAM_PATH,
   SPEECH_STREAM_MAX_CHUNK_BYTES,
@@ -17,6 +37,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Socket from "effect/socket/Socket";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { runRealtimeSocket } from "./realtime.ts";
 import * as SpeechService from "./SpeechService.ts";
 
 // A recording client streams audio continuously; behind a proxy a vanished
@@ -26,6 +47,7 @@ const SPEECH_SOCKET_IDLE_TIMEOUT = "15 seconds";
 // the client gives up after the same time.
 const SPEECH_SOCKET_STALLED_PERIODS = 8;
 
+const encodeSnapshot = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeCommand = Schema.decodeUnknownEffect(Schema.fromJsonString(SpeechStreamCommand));
 
 /** One socket owns one stream. Audio is processed and acknowledged in arrival order. */
@@ -121,10 +143,31 @@ export const runSpeechSocket = Effect.fn("speech.runSocket")(function* (
   yield* Effect.raceFirst(read, idle).pipe(Effect.ignore);
 });
 
+export const sendVoiceHistory = Effect.fn("speech.sendVoiceHistory")(function* (
+  socket: Socket.Socket,
+  items: ReadonlyArray<import("./voiceHistory.ts").VoiceTurn>,
+) {
+  const writer = yield* socket.writer;
+  // Acquiring the reader opens the socket even though history needs no input.
+  yield* socket.reader;
+  yield* writer.write(
+    yield* encodeSnapshot({ type: "history", protocol: 2, items }).pipe(Effect.orDie),
+  );
+  yield* writer.write(new Socket.CloseEvent(1000));
+});
+
 export const speechStreamRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
+    const macTransfers = makeMacTransfers();
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const speech = yield* SpeechService.SpeechService;
+    const { stateDir } = yield* ServerConfig;
+    const registry = yield* McpSessionRegistry;
+    const settings = yield* ServerSettingsService;
+    const projects = yield* ProjectService;
+    const projections = yield* ProjectionStoreV2;
+    const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
+    const orchestrator = yield* OrchestratorV2;
     return HttpRouter.add(
       "GET",
       SPEECH_STREAM_PATH,
@@ -136,8 +179,152 @@ export const speechStreamRouteLayer = Layer.unwrap(
         if (session._tag === "Failure") return HttpServerResponse.empty({ status: 401 });
         if (!session.success.scopes.includes(AuthOrchestrationOperateScope))
           return HttpServerResponse.empty({ status: 403 });
+        const query = new URL(request.url, "http://localhost").searchParams;
+        const realtime = query.get("mode") === "conversation";
+        const supportsControls = query.get("voiceControls") === "1";
+        const receiver = query.get("mode") === "voice-transfer";
+        const local = isDirectLoopbackRequest(request);
+        if (receiver && !local) return HttpServerResponse.empty({ status: 403 });
+        const historyOnly = query.get("mode") === "voice-history";
+        const id = realtime || historyOnly ? query.get("threadId") : null;
+        if (historyOnly && !id) return HttpServerResponse.empty({ status: 400 });
+        if (
+          (id || receiver) &&
+          ((id && !/^[a-zA-Z0-9_.:-]{1,160}$/.test(id)) ||
+            !AuthStandardClientScopes.every((scope) => session.success.scopes.includes(scope)))
+        ) {
+          return HttpServerResponse.empty({ status: 403 });
+        }
         const socket = yield* request.upgrade;
-        yield* runSpeechSocket(socket, speech).pipe(Effect.scoped);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            if (receiver) return yield* macTransfers.listen(socket);
+            if (historyOnly && id) {
+              return yield* sendVoiceHistory(socket, voiceHistory(stateDir, id).restore());
+            }
+            if (!realtime) return yield* runSpeechSocket(socket, speech);
+            if (!id) return yield* runRealtimeSocket(socket, undefined, supportsControls);
+            const threadId = ThreadId.make(id);
+            const shell = yield* projections.getThreadShell(threadId).pipe(Effect.orDie);
+            const fullAccess =
+              shell?.runtimeMode === "full-access" && shell.interactionMode !== "plan";
+            const tools =
+              shell && fullAccess
+                ? resolveAgentTools(
+                    yield* settings.getSettings.pipe(Effect.orDie),
+                    shell.projectId,
+                    shell.toolOverrides,
+                  )
+                : undefined;
+            const mcp = shell
+              ? (yield* Effect.acquireRelease(
+                  registry.issue({
+                    threadId,
+                    providerInstanceId: shell.providerInstanceId,
+                    browserToolsAvailable: fullAccess,
+                  }),
+                  ({ config }) => registry.revokeProviderSession(config.providerSessionId),
+                )).config
+              : undefined;
+            const sourceRoot =
+              shell && fullAccess && session.success.scopes.includes(AuthFilesystemReadScope)
+                ? (shell.worktreePath ??
+                  (yield* projects.getById(shell.projectId).pipe(
+                    Effect.map((project) => Option.getOrUndefined(project)?.workspaceRoot),
+                    Effect.orElseSucceed(() => undefined),
+                  )))
+                : undefined;
+            const history = voiceHistory(stateDir, id);
+            const messages = (options: {
+              afterPosition?: number;
+              beforePosition?: number;
+              limit: number;
+            }) =>
+              projections.getTimelinePage(threadId, { view: "messages", ...options }).pipe(
+                Effect.map(({ items }) =>
+                  items.flatMap(({ item }) =>
+                    item.type === "user_message" || item.type === "assistant_message"
+                      ? [{ role: item.type, text: item.text.slice(0, 520) }]
+                      : [],
+                  ),
+                ),
+                Effect.orElseSucceed(() => []),
+              );
+            const snapshot = shell
+              ? yield* encodeSnapshot({
+                  threadId,
+                  projectId: shell.projectId,
+                  title: shell.title.slice(0, 180),
+                  branch: shell.branch,
+                  status: shell.status,
+                  goal: shell.goal?.objective.slice(0, 500),
+                  activeAgents: shell.runningSubagentCount ?? 0,
+                  background: shell.pendingBackgroundTasks
+                    ?.slice(0, 4)
+                    .map((task) => task.description?.slice(0, 160) ?? task.kind),
+                  opening:
+                    shell.itemCount > 6
+                      ? yield* messages({ afterPosition: -1, limit: 1 })
+                      : undefined,
+                  recent: yield* messages({ beforePosition: Number.POSITIVE_INFINITY, limit: 6 }),
+                }).pipe(Effect.orDie)
+              : undefined;
+            const source = query.get("transferFrom");
+            const callbacks = () => callbackStore(stateDir + "/voice-callbacks");
+            yield* runRealtimeSocket(
+              socket,
+              {
+                model: voiceDelegateModel,
+                timedCallback: query.get("timedCallback") === "1",
+                ...(shell && supportsControls && query.get("voiceCallbacks") === "1"
+                  ? {
+                      ...((source === "iphone" || (source === "mac" && local)) && {
+                        transfer: {
+                          source,
+                          prepare: async (target) => {
+                            const current = await runPromise(projections.getThreadShell(threadId));
+                            if (!current || current.deletedAt || current.id !== threadId) return;
+                            if (source === "mac" && target === "iphone")
+                              return callbacks().preparePhoneTransfer(id);
+                            if (
+                              source === "iphone" &&
+                              target === "mac" &&
+                              callbacks().isCurrentPhone(session.success.sessionId)
+                            )
+                              return macTransfers.prepare(id);
+                          },
+                        },
+                      }),
+                      callbacks: {
+                        activeRun: async () => {
+                          const current = await runPromise(projections.getThreadShell(threadId));
+                          if (!current || current.id !== threadId || current.deletedAt)
+                            throw new Error("Voice thread unavailable.");
+                          return current.activeRunId ?? undefined;
+                        },
+                        command: (input, runId) => callbacks().command(threadId, input, runId),
+                      },
+                    }
+                  : {}),
+                instructions: voiceInstructions(snapshot, fullAccess),
+                history,
+                initialItems: history.read(),
+                pendingFindings: history.pendingFindings(),
+                ...(shell ? { voiceThread: makeVoiceThread(projections, threadId) } : {}),
+                ...(fullAccess
+                  ? {
+                      editQueue: makeVoiceQueueEditor(orchestrator, threadId),
+                      lookupDelivery: makeVoiceDeliveryLookup(projections, threadId),
+                    }
+                  : {}),
+                ...(sourceRoot ? { sourceRoot } : {}),
+                ...(mcp ? { mcp } : {}),
+                ...(tools ? { tools } : {}),
+              },
+              supportsControls,
+            );
+          }),
+        );
         return HttpServerResponse.empty();
       }),
     );

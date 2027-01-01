@@ -28341,7 +28341,6 @@
     "."
   ],
   "3bc863e1b606f92e": "JSON einfügen",
-  "ca6c28c7b2cbbce5": "Entfernen",
   "a40a3326fc761e9d": "Nachricht verkleinern",
   "027122edb0efe04d": "Gestern",
   "077f9ec884e17e9e": "Mikrofon einschalten",
@@ -28358,7 +28357,6 @@
   ],
   "974b11c1e26e20b5": "In „In Review“ verschieben",
   "60869027ab815a98": "Erlaube den Mikrofonzugriff, um Live-Sprache zu verwenden.",
-  "57a555ea9bc0e028": "Heute",
   "ddc0e9e9ac4017ec": "Open mod panes",
   "49159ab710d120ab": "Eine andere App oder Aufnahme hat das Mikrofon übernommen.",
   "96bd34d4cf7a401a": "nach Datum gruppieren",
@@ -28389,7 +28387,6 @@
   "ceae41362a55fcb5": "In Zeilen anzeigen",
   "4769c235c76735d8": "No panes open",
   "364701b449086907": "Nachricht vergrößern",
-  "30b1cadb81e203a5": "Spricht…",
   "239e02315a53e240": "Nachricht",
   "4ff600596266cb84": "Anzeigeoptionen der Thread-Liste",
   "da2d76003ad10b3a": "Ticket im Titel ausblenden",
@@ -28409,12 +28406,8 @@
     ],
     " has not drawn in this pane"
   ],
-  "ef84de1d6d09d9da": "Stummgeschaltet",
-  "f1eb843a33b539c9": "Tagesfilter entfernen",
-  "00305f5d8de99b40": "Hört zu…",
   "5adb9cf5be45891e": "Klappt die Threads in Review aus.",
   "7edc0db39bb8539c": "Live-Sprache starten",
-  "afaf5d1cdbbb7e0e": "Das Live-Sprachmodell wird vorbereitet…",
   "49bcc0eedde47865": "Kurzes Ticket",
   "73f3511661c97bb6": "Aktivitäts-Heatmap",
   "ab119723b91845a3": [
@@ -28434,7 +28427,6 @@
     ]
   ],
   "29117ffa9a329f69": "Panes",
-  "40136df83a0f869d": "Live-Sprache braucht das Sprachmodell einer Umgebung. Wähle eines unter Einstellungen → Sprache.",
   "3a6bc55ec74b8aab": "Nothing to show yet",
   "5dffebcef78e85e0": "Letzte Woche",
   "333462e0353dd2eb": "Heute",
@@ -28492,5 +28484,18 @@
         ]
       }
     ]
-  ]
+  ],
+  "547a04026e556bbb": "Transkript",
+  "4fd2650e76e97386": "Wird transkribiert",
+  "dfbb301a7642e809": "Verbindung zur Umgebung getrennt",
+  "11ca147c32d60cdb": "Sprachchat",
+  "a3435d5c197c7985": "Noch keine Aktivität.",
+  "1f72961e36990fdf": "App-Update bereit",
+  "2765a0a97094f78c": "Lass dein iPhone entsperrt und mit deinem Mac verbunden und versuche es erneut.",
+  "13eb31afbac15719": "Arbeit anzeigen",
+  "a01ad24f818c3899": "Warte mit dem Update, bis der Sprachchat beendet ist.",
+  "a85855412816b05e": "Die App konnte nicht neu gestartet werden.",
+  "f5ef7cbf5850cc36": "Ein Fokus hat den Rückruf blockiert. Deaktiviere den Fokus und fordere einen neuen Rückruf an.",
+  "53f9c8e2d790a3a5": "Arbeit",
+  "c934da5324458f35": "Denkt nach…"
 }

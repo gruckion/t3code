@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import type { ColorValue, TextInputInstance } from "react-native";
 import type { AppSymbolName } from "./AppSymbol";
 
@@ -96,6 +96,7 @@ export interface AppBarProps {
    * menu, or shows it as a button in a bottom sheet, where the sheet owns the pull.
    */
   readonly refresh?: Pick<AppBarAction, "accessibilityLabel" | "disabled" | "onPress">;
+  readonly beforeMenus?: ReactElement | null;
   readonly menus?: ReadonlyArray<AppBarMenu>;
   /** Null takes away the search the same screen showed before: header options merge. */
   readonly search?: AppBarSearch | null;

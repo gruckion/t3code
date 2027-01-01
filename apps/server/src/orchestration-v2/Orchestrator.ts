@@ -612,12 +612,15 @@ export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 type RunInterruptCommand = Extract<OrchestrationV2Command, { readonly type: "run.interrupt" }> & {
   readonly allowAlreadySettled?: true;
 };
+export const STALE_VOICE_HANDOFF = "The voice handoff changed or is no longer queued.";
 export type QueuedRunEditCommand = Extract<
   OrchestrationV2Command,
   { readonly type: "queued-run.edit" }
 > & {
   /** An agent rewords the text without seeing what its links carry, so omitted ones are kept. */
   readonly keepContextLinks?: true;
+  /** Compare the voice handoff under the queue lock, after any concurrent composer edits. */
+  readonly expectedVoiceMessage?: { readonly id: MessageId; readonly text: string };
 };
 type DispatchCommand =
   | Exclude<
@@ -4789,10 +4792,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ]);
         continue;
       }
-      // Stop drops user steers. An unread launch result joins the held queue instead.
+      // Stop and strict steers never become new turns. An unread launch result joins the held queue.
       if (
         item.type === "user_message" &&
-        (yield* projectionStore.hasRunInterruptRequest(threadId, run.id))
+        (message.steerOnly || (yield* projectionStore.hasRunInterruptRequest(threadId, run.id)))
       ) {
         const now = yield* DateTime.now;
         yield* writeSystemEvents([
@@ -4828,7 +4831,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               type: "system_notice" as const,
               status: "completed" as const,
               title: "Steer delivery not confirmed",
-              message: `The agent did not confirm reading your steer before Stop. It may not have been delivered. Resend it if needed: "${message.text}"`,
+              message: message.steerOnly
+                ? "The turn ended without confirming the steer. No follow-up was queued."
+                : `The agent did not confirm reading your steer before Stop. It may not have been delivered. Resend it if needed: "${message.text}"`,
               startedAt: now,
               completedAt: now,
               updatedAt: now,
@@ -8663,6 +8668,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: selectionTransition.reason,
       });
     }
+    const steerOnly =
+      input.command.type === "message.dispatch" && input.command.deliveryIntent === "steer_only";
     const appendSteeringMessage = Effect.fn("Orchestrator.appendSteeringMessage")(
       function* (messageInput: {
         readonly runId: OrchestrationV2Run["id"];
@@ -8674,6 +8681,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         readonly ordinal?: number;
       }) {
         const message: OrchestrationV2ConversationMessage = {
+          ...(steerOnly ? { steerOnly: true } : {}),
           createdBy: input.createdBy,
           creationSource: input.creationSource,
           ...(input.delegatedCompletion === undefined
@@ -8785,6 +8793,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }),
     );
 
+    if (
+      (steerOnly && !session.reportsSteerAcceptance) ||
+      (steeringPolicy !== "active_steering" &&
+        (steerOnly ||
+          (input.command.type === "message.dispatch" &&
+            input.command.deliveryIntent === "auto_no_restart")))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: input.command.commandId,
+        commandType: input.command.type,
+        cause: "This provider cannot confirm a native steer without restarting the active turn.",
+      });
+    }
     if (steeringPolicy === "active_steering") {
       yield* refuseAboveDispatchModeLimit(
         input.command,
@@ -9476,6 +9497,37 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let stoppedFollowUp = false;
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
+      // A provider can decline a native steer after dispatch. A strict steer cannot be
+      // converted into a new turn by that late provider response.
+      if (
+        source &&
+        projection.messages.some(
+          (message) =>
+            message.id === command.messageId && message.runId === source.id && message.steerOnly,
+        )
+      ) {
+        const item = yield* projectionStore
+          .getTurnItem({
+            threadId: command.threadId,
+            itemId: idAllocator.derive.userTurnItem({ messageId: command.messageId }),
+          })
+          .pipe(mapDispatchError(command));
+        if (item?.type === "user_message" && item.status === "pending") {
+          const now = yield* DateTime.now;
+          yield* emit(
+            events,
+            command,
+          )({
+            type: "turn-item.updated",
+            threadId: command.threadId,
+            runId: source.id,
+            providerInstanceId: source.providerInstanceId,
+            occurredAt: now,
+            payload: { ...item, status: "cancelled", completedAt: now, updatedAt: now },
+          });
+        }
+        return;
+      }
       stoppedFollowUp =
         source !== undefined && (yield* stopReachedRun(command, command.threadId, source.id));
       if (
@@ -10012,6 +10064,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let runWithoutStop: RunId | undefined;
     if (
       (command.deliveryIntent === "auto" ||
+        command.deliveryIntent === "auto_no_restart" ||
         options?.preserveQueueHold ||
         (command.deliveryIntent === "steer" &&
           command.dispatchMode.type !== "steer_active" &&
@@ -10087,9 +10140,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     ) {
       dispatchMode = { type: "start_immediately" };
     }
-    // A scheduled steer-or-start send never stops, restarts or skips the turn it would join.
+    // Scheduled and non-restarting sends must leave the active turn running.
     // Decided under the thread lock, so a request or model switch since the scheduler's read counts.
-    const unattended = command.scheduledTaskId !== undefined && command.deliveryIntent === "auto";
+    const unattended =
+      command.deliveryIntent === "auto_no_restart" ||
+      (command.scheduledTaskId !== undefined && command.deliveryIntent === "auto");
     if (
       unattended &&
       (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") &&
@@ -10149,13 +10204,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (goalCommand !== null) {
       // A goal command never joins a running turn. One that starts or ends goal
       // work stops the run and goes first in the queue; the rest wait. A send
-      // that asked to be queued (no delivery intent) only queues, and a run
+      // that explicitly asked to be queued only queues, and a run
       // that is only finishing or running background work is never stopped.
       const resolvedMode = dispatchMode;
       const target =
         resolvedMode.type === "steer_active" || resolvedMode.type === "restart_active"
           ? projection.runs.find((run) => run.id === resolvedMode.targetRunId)
-          : resolvedMode.type === "queue_after_active" && command.deliveryIntent !== undefined
+          : resolvedMode.type === "queue_after_active" &&
+              command.deliveryIntent !== undefined &&
+              command.deliveryIntent !== "queue_only"
             ? projection.runs.findLast(isLiveRun)
             : undefined;
       if (target !== undefined) {
@@ -10450,6 +10507,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           dispatchMode = { type: "queue_after_active" };
         }
       }
+    }
+    // Validate the final decision under the thread lock, including maintenance, Stop and
+    // parked steers. A mode race must not silently change what the caller authorized.
+    if (
+      (command.deliveryIntent === "steer_only" && dispatchMode.type !== "steer_active") ||
+      (command.deliveryIntent === "queue_only" &&
+        (dispatchMode.type !== "queue_after_active" || !projection.runs.some(isActiveRun)))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "The active turn cannot accept the requested delivery mode.",
+      });
     }
     if (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active") {
       yield* ensureGoalCommandSupported(command, command, modelSelection.instanceId);
@@ -15906,7 +15976,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Run ${command.runId} is not queued.`,
+        cause: command.expectedVoiceMessage
+          ? STALE_VOICE_HANDOFF
+          : `Run ${command.runId} is not queued.`,
       });
     }
     const projection = yield* loadProjectionForCommand(command, ["messages", "turnItems"], {
@@ -15921,7 +15993,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Queued run ${queuedRun.id} has no user message.`,
+        cause: command.expectedVoiceMessage
+          ? STALE_VOICE_HANDOFF
+          : `Queued run ${queuedRun.id} has no user message.`,
       });
     }
     if (
@@ -15940,6 +16014,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         commandType: command.type,
         cause: "A guest's message cannot be edited. Cancel it instead.",
+      });
+    }
+    const expected = command.expectedVoiceMessage;
+    if (
+      expected &&
+      (projection.thread.archivedAt !== null ||
+        projection.thread.deletedAt !== null ||
+        queuedRun.threadId !== command.threadId ||
+        queuedMessage.threadId !== command.threadId ||
+        queuedMessage.runId !== queuedRun.id ||
+        queuedMessage.id !== expected.id ||
+        queuedMessage.text !== expected.text ||
+        queuedMessage.context !== undefined ||
+        queuedMessage.attachments.length !== 0)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: STALE_VOICE_HANDOFF,
+      });
+    }
+    if (
+      expected &&
+      (projection.thread.runtimeMode !== "full-access" ||
+        projection.thread.interactionMode === "plan" ||
+        queuedMessage.createdBy !== "user" ||
+        queuedMessage.senderThreadId !== undefined ||
+        queuedMessage.scheduledTaskId !== undefined ||
+        isSlashCommand({ text: command.text, attachments: [] }))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Voice cannot edit this queued message.",
       });
     }
     const text = command.keepContextLinks

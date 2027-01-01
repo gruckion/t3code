@@ -61,6 +61,11 @@ export class CommandPolicyCapabilityUnsupportedError extends Schema.TaggedError<
 export const CommandPolicyV2Error = Schema.Union([CommandPolicyCapabilityUnsupportedError]);
 export type CommandPolicyV2Error = typeof CommandPolicyV2Error.Type;
 
+type MessageDeliveryIntent = Extract<
+  OrchestrationV2Command,
+  { type: "message.dispatch" }
+>["deliveryIntent"];
+
 type MessageDispatchMode = Extract<
   OrchestrationV2Command,
   { readonly type: "message.dispatch" }
@@ -132,7 +137,7 @@ export function resolveMessageDispatch(
 export function resolveMessageDispatchIntent(
   projection: OrchestrationV2ThreadProjection,
   requestedMode: MessageDispatchMode,
-  deliveryIntent?: "auto" | "steer" | "restart",
+  deliveryIntent?: MessageDeliveryIntent,
 ): MessageDispatchMode {
   const mode = resolveDeliveryIntent(projection, requestedMode, deliveryIntent);
   if (mode.type !== "steer_active") return mode;
@@ -253,13 +258,14 @@ export function unattendedSteerAllowed(
 function resolveDeliveryIntent(
   projection: OrchestrationV2ThreadProjection,
   requestedMode: MessageDispatchMode,
-  deliveryIntent?: "auto" | "steer" | "restart",
+  deliveryIntent?: MessageDeliveryIntent,
 ): MessageDispatchMode {
   if (deliveryIntent === undefined) return requestedMode;
+  if (deliveryIntent === "queue_only") return { type: "queue_after_active" };
 
   const activeRun = projection.runs.findLast(isActiveRun);
   if (activeRun === undefined) return { type: "start_immediately" };
-  if (deliveryIntent === "steer") {
+  if (deliveryIntent === "steer" || deliveryIntent === "steer_only") {
     return { type: "steer_active", targetRunId: activeRun.id };
   }
   if (deliveryIntent === "restart") {
@@ -284,7 +290,10 @@ function resolveDeliveryIntent(
   if (capabilities?.supportsQueuedMessages === true) {
     return { type: "queue_after_active" };
   }
-  if (capabilities?.supportsSteeringByInterruptRestart === true) {
+  if (
+    deliveryIntent !== "auto_no_restart" &&
+    capabilities?.supportsSteeringByInterruptRestart === true
+  ) {
     return { type: "restart_active", targetRunId: activeRun.id };
   }
   return { type: "queue_after_active" };

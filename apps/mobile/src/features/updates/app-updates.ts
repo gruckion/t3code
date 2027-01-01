@@ -422,6 +422,11 @@ async function defaultFlushPendingWrites(): Promise<void> {
 async function defaultIsSafeToRestartInBackground(): Promise<boolean> {
   const { isForegroundHandoffActive } = await import("../../lib/foreground-handoff");
   if (isForegroundHandoffActive()) return false;
+  const { applicationId } = await import("expo-application");
+  if (applicationId === "com.gruckion.t3code") {
+    const voice = await import("../live-voice/liveVoice");
+    if (voice.liveVoiceThreadKey() !== null || voice.hasPendingVoiceCallback()) return false;
+  }
   return AppState.currentState === "background";
 }
 
@@ -528,4 +533,24 @@ export function installAppUpdateChecks(
     if (shouldCheck) void runAppUpdateCheck({ client, deferral });
   });
   return () => subscription.remove();
+}
+
+/** Mine's accessory can also receive a download from Expo's native launch check. */
+export async function applyMineUpdate(
+  install: () => Promise<unknown>,
+  canRestart: () => boolean,
+  environment: AppUpdateEnvironment = defaultAppUpdateEnvironment,
+  deferral: AppUpdateDeferral = appUpdateDeferral,
+) {
+  if (deferral.installInProgress || !canRestart()) return false;
+  deferral.installInProgress = true;
+  try {
+    await environment.flushPendingWrites();
+    if (!canRestart()) return false;
+    await install();
+    deferral.pendingInstall = false;
+    return true;
+  } finally {
+    deferral.installInProgress = false;
+  }
 }

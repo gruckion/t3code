@@ -15,7 +15,8 @@ import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useFullscreenVideoOpen, useMediaAudioSessionHold } from "../../lib/videoAudioSession";
-import { useRefreshAssetUrlSuccess } from "../../state/assets";
+import { VoiceGroupContext, VoiceNoteBubble } from "./VoiceNoteBubble";
+import { useAssetUrl, useRefreshAssetUrlSuccess } from "../../state/assets";
 import { ThreadMediaRetainContext, ThreadMediaVisibleContext } from "./ThreadMarkdownVideo";
 import {
   acquireAudioSession,
@@ -155,6 +156,8 @@ function InlineAudio(
       readonly fileRevision?: string;
     } | null>;
     readonly revisioned: boolean;
+    readonly transcriptUrl: string | null;
+    readonly attachmentId: string | null;
     readonly onPlaybackActivityChange?: (active: boolean) => void;
   },
 ) {
@@ -221,7 +224,16 @@ function InlineAudio(
       subscription.remove();
     };
   }, [player, requestPlayback]);
-  const toggle = () => {
+  const rate = useContext(VoiceGroupContext)?.rate ?? 1;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keep an already loaded native player in sync with its message action.
+  useEffect(() => {
+    if (props.transcriptUrl && status.isLoaded) player.setPlaybackRate(rate);
+  }, [player, rate, props.transcriptUrl, status.isLoaded]);
+  const toggle = (from?: number) => {
+    if (from !== undefined && status.isLoaded && status.playing) {
+      void player.seekTo(from, 0, 0).catch(() => setError(true));
+      return;
+    }
     if (status.playing || playRequested.current) {
       requestPlayback(false);
       return pauseAudioPlayer(player);
@@ -265,7 +277,10 @@ function InlineAudio(
           }
           loadedRevision.current = resolved.fileRevision;
           player.replace({ uri: resolved.url });
-        } else if (status.didJustFinish || status.currentTime >= status.duration) {
+        } else if (
+          from === undefined &&
+          (status.didJustFinish || status.currentTime >= status.duration)
+        ) {
           // A workspace recording can be overwritten at the same path; replay loads the new bytes.
           const resolved = props.revisioned ? await props.resolveUri() : null;
           if (!isCurrentRequest() || AppState.currentState !== "active") return;
@@ -280,6 +295,9 @@ function InlineAudio(
           }
         }
         if (!isCurrentRequest() || AppState.currentState !== "active") return;
+        if (from !== undefined) await player.seekTo(from, 0, 0);
+        if (!isCurrentRequest()) return;
+        if (props.transcriptUrl) player.setPlaybackRate(rate);
         await activateAudioSession(token);
         if (isCurrentRequest() && AppState.currentState === "active") player.play();
       })
@@ -304,6 +322,28 @@ function InlineAudio(
     props.onOpen?.();
   };
   if (props.voiceDuration != null) {
+    if (props.transcriptUrl && props.attachmentId) {
+      const duration = status.duration || props.voiceDuration;
+      const position = status.didJustFinish ? 0 : status.currentTime;
+      return (
+        <VoiceNoteBubble
+          url={props.transcriptUrl}
+          duration={duration}
+          position={position}
+          clock={`${timestamp(position)} / ${timestamp(Math.round(duration))}`}
+          playing={playing}
+          busy={busy}
+          failed={error || Boolean(status.error)}
+          onToggle={() => toggle()}
+          onOpen={open}
+          onLongPress={props.onLongPress}
+          onSeek={(time) => {
+            if (!busy) toggle(Math.max(0, Math.min(duration, time)));
+          }}
+          attachmentId={props.attachmentId}
+        />
+      );
+    }
     return (
       <VoiceMessage
         duration={status.duration || props.voiceDuration}
@@ -312,7 +352,7 @@ function InlineAudio(
         playing={playing}
         busy={busy}
         failed={error || Boolean(status.error)}
-        onToggle={toggle}
+        onToggle={() => toggle()}
         onOpen={props.onOpen ? open : undefined}
         onLongPress={props.onLongPress}
       />
@@ -328,7 +368,7 @@ function InlineAudio(
             playing ? gt`Pause audio` : error || status.error ? gt`Retry audio` : gt`Play audio`
           }
           accessibilityState={{ busy }}
-          onPress={toggle}
+          onPress={() => toggle()}
           className="h-11 w-11 items-center justify-center rounded-lg bg-subtle"
         >
           <SymbolView
@@ -364,6 +404,15 @@ function VisibleFilePreview(
   // Each mounted preview owns its source; feed streaming must not restart a fetch or player.
   const [source] = useState(props.source);
   const resource = "resource" in source ? source.resource : null;
+  const transcriptUrl = useAssetUrl(
+    props.voiceDuration &&
+      !props.draft &&
+      resource?._tag === "attachment" &&
+      "environmentId" in source
+      ? source.environmentId
+      : null,
+    resource,
+  );
   const refresh = useRefreshAssetUrlSuccess(
     "environmentId" in source ? source.environmentId : null,
     resource,
@@ -383,7 +432,15 @@ function VisibleFilePreview(
     resource?._tag === "media-file" ||
     resource?._tag === "workspace-file" ||
     resource?._tag === "draft-workspace-file";
-  return <InlineAudio {...props} resolveUri={resolveUri} revisioned={revisioned} />;
+  return (
+    <InlineAudio
+      {...props}
+      attachmentId={resource?._tag === "attachment" ? resource.attachmentId : null}
+      transcriptUrl={transcriptUrl}
+      resolveUri={resolveUri}
+      revisioned={revisioned}
+    />
+  );
 }
 
 export function ThreadInlineFilePreview(props: PreviewProps) {

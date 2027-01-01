@@ -329,6 +329,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-background: var(--background);
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
+  --color-voice-play: #3164ed;
+  --color-voice-detail: #e4edff;
   --color-message-action: var(--message-action);
   --color-message-action-foreground: var(--message-action-foreground);
   --color-message-action-hover: var(--message-action-hover);
@@ -745,6 +747,17 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+@keyframes voice-connect {
+  50% {
+    scale: 1 0.55;
+  }
+}
+
+@utility animate-voice-connect {
+  animation: voice-connect 900ms ease-in-out infinite;
+  animation-play-state: var(--visible-animation-state, paused);
+}
+
 @utility visible-animate-spin {
   animation: var(--animate-spin);
   animation-play-state: var(--visible-animation-state, paused);
@@ -949,6 +962,20 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 }
 
 @layer components {
+  .voice-note {
+    min-width: min(100%, 310px);
+    max-width: min(100%, 420px);
+    background: linear-gradient(115deg, #2655da, #356ef9 75%, #366af2);
+  }
+
+  .voice-waveform {
+    gap: min(2px, 0.55%);
+  }
+
+  .voice-transcript {
+    color: #d2dfff;
+  }
+
   /* AnimatedHeight owns resizing for its contents. Nested collapsibles must
      expose their final layout immediately, otherwise each animation frame
      restarts the parent's transition and the dialog trails behind its content. */
@@ -3043,8 +3070,11 @@ code {
    look the same as in Claude Desktop. */
 
 /* The composer band: shared-44 `FR()` with the engine's `Ag` site classes. A 40 px line inside
-   a rounded tint, at most 11 lines tall, set in the body size. */
+   a rounded tint, at most 11 lines tall, set in the body size. The chat scrolls behind it here,
+   so the tint sits on page-coloured glass, and the shadow covers the gap down to the composer. */
 @utility mod-band {
+  --mod-band-tint: rgba(11, 11, 11, 0.05);
+  --mod-band-surface: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
   box-sizing: border-box;
   display: block;
   width: 100%;
@@ -3056,11 +3086,17 @@ code {
   scrollbar-width: none;
   user-select: text;
   border-radius: 10px;
-  background: rgba(11, 11, 11, 0.05);
+  background: linear-gradient(var(--mod-band-tint), var(--mod-band-tint)), var(--mod-band-surface);
+  box-shadow: 0 0.5rem 0 var(--mod-band-surface);
+  @apply glass-backdrop;
   font-size: 0.875rem;
   line-height: 1.25rem;
   &:is(.dark *) {
-    background: rgba(255, 255, 255, 0.05);
+    --mod-band-tint: rgba(255, 255, 255, 0.05);
+  }
+
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    --mod-band-surface: var(--background);
   }
 }
 

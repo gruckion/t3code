@@ -199,6 +199,13 @@ const handlers = {
         }),
       })),
   ),
+  t3_voice_history: McpToolAccess.readsHistory((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      return yield* service.readVoiceHistory(scope, input);
+    }),
+  ),
   t3_thread_read: McpToolAccess.afterForwarding(
     McpToolAccess.readsHistory((input) =>
       Effect.gen(function* () {

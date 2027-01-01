@@ -16889,7 +16889,7 @@
   "159ddd0d146a0f22": "지켜보는 중: 검사가 끝나거나, 누군가 댓글을 달거나, 브랜치가 충돌하면 에이전트가 깨어납니다. 클릭하여 중지하세요.",
   "1cbc8b5db51b4c77": "병합",
   "9f6da3c4955bdd3a": "시작 전",
-  "8e87a705b94895b2": "진행 중",
+  "8e87a705b94895b2": "실행 중",
   "923f23c203c37117": "작업",
   "4cfac1a091aae90a": "모두 완료",
   "89ff0ce41685e2e8": [
@@ -35055,7 +35055,6 @@
   "b971c34c2a6001c1": "속도",
   "b406fdff78ca6204": "재생 속도입니다.",
   "06159fe223ae0433": "코드 블록 건너뛰기",
-  "8e581086faee8a75": "본문과 인라인 식별자는 읽고 코드 블록은 읽지 않습니다.",
   "a7ed9f047a895afc": "읽을 때 코드 블록 건너뛰기",
   "c4bc14284dfb850e": "미리 듣기",
   "327315889483ee44": "선택한 음성 제공자로 짧은 샘플을 재생합니다.",
@@ -38979,7 +38978,6 @@
   "e093287cf174e3bb": "변경 권한 없음",
   "2b2a670d42a82cb0": "꺼짐",
   "99d9875cfd1cfc2f": "Mods are off: the launch arguments start Claude with --bare.",
-  "adae3c455093339e": "Read the dot in names such as settings.json and github.com as dot.",
   "864a3c4e018e6a72": "Low",
   "128cfea81112556b": "Read commit hashes and checksums as their last four characters.",
   "e29fb3ab400ef431": "Ambience",
@@ -38988,14 +38986,12 @@
   "be0ed48aab54a835": "Code blocks",
   "7db402784658e936": "Enter a number",
   "5d90bee6bc773d1f": "행에 표시",
-  "fa081cfca6657e83": "음소거 해제",
   "f396dd3c4f0fd2be": "Volume",
   "667271ed54c1fc86": "레이아웃",
   "bd80cbc022d1983b": "more plugin status line",
   "d06628033e8cf69c": "The key for the narration model.",
   "4ccdfafcfe5a744f": "라이브 음성 종료",
   "d093ab172775bb79": "File and site names",
-  "7e6744d8b6db5d3b": "설정 → 음성에서 환경의 음성 모델을 선택하세요.",
   "1fb3b4da8b52baac": [
     "At most ",
     [
@@ -39013,7 +39009,6 @@
   "2bed5ffe26275ba6": "작성기: 라이브 음성 시작 또는 중지",
   "b8a476b047eed214": "High",
   "bcf71e4ca97f320e": "Add marketplace",
-  "ebab53aedbe5a3f0": "Month names",
   "7f67239f834be1be": [
     [
       "plugin"
@@ -39031,9 +39026,7 @@
       "v": "v"
     }
   ],
-  "1c8425c1dd726b0a": "File and site names",
   "aeae9d7b223af7fd": "No mods installed",
-  "f90e160506b296ab": "Read short month names in dates, such as 11 Nov, as 11th November.",
   "03621ad9fec6bc92": "오늘",
   "974b11c1e26e20b5": "리뷰 중으로 이동",
   "fd529918bd5dfe3a": "사이드바 머리글 오늘 어제 주 월 년 정리됨 폴더",
@@ -39082,7 +39075,6 @@
   "cb274898a9dd146a": "more plugin status lines",
   "6568de29b404428c": "사이드바 스레드 위에 지난 13주를 하루 한 칸으로 보여 줍니다. 날짜를 클릭하면 그날의 스레드만 표시합니다.",
   "b4c5fc727003aa4b": "Theme sound options",
-  "8a44863c273efcb1": "Numbers and units",
   "b7672f67121b4d1b": "Turn off theme sound",
   "6f7afa24cd7fc7c1": "스레드 활동",
   "cfb14a099a6e6757": "간결한 행",
@@ -39095,11 +39087,8 @@
   "2d72c0064c464437": "메시지로 이동",
   "ac3e353b5810eb66": "Long hashes",
   "195328c194e426d1": "머신 이름",
-  "70c601990cc16cdc": "라이브 음성에는 로컬 받아쓰기가 필요합니다",
-  "fdacfa462e6fa207": "음소거",
   "9b7e0799c49059d9": "사이드바 간결 완료 깨어남 작업 중 레이블 점",
   "dcbc580527b5998b": "Read quoted text without the quote markers.",
-  "254bf43c33009710": "Use Jev to read decimals, versions, times, ratios, dates and units, such as 3.3/s and 20 s, as words.",
   "81aa63fa30500e30": "Read patterns such as **/*.json as what they match, such as any JSON file.",
   "eb2225c467a0df36": "사이드바 달력 격자 기여 날짜 주 필터 기록",
   "a371e53b1ef3a7f0": "스레드 제목이 연결된 이슈의 키로 시작하면 사이드바 제목에서 키를 뺍니다.",
@@ -39190,5 +39179,18 @@
   "89af81952b03702b": "Quotes",
   "ac40ecf63bda42be": "Arrows",
   "94b29e3b4cdb6de9": "Narration model",
-  "55e7a616e01f8c4f": "Read the dot in names such as settings.json and github.com as dot."
+  "55e7a616e01f8c4f": "Read the dot in names such as settings.json and github.com as dot.",
+  "547a04026e556bbb": "받아쓰기 내용",
+  "7777229329a92acb": "마이크 음소거",
+  "333462e0353dd2eb": "오늘",
+  "b650adefbbca480a": "스피커 음소거 해제",
+  "077f9ec884e17e9e": "마이크 음소거 해제",
+  "852671dd882a875b": "스피커 음소거",
+  "5dffebcef78e85e0": "지난주",
+  "027122edb0efe04d": "어제",
+  "11ca147c32d60cdb": "실시간 음성",
+  "cc694b0d1e54b3ba": "아직 메시지 없음",
+  "53f9c8e2d790a3a5": "작업",
+  "c934da5324458f35": "생각 중…",
+  "13eb31afbac15719": "작업 보기"
 }

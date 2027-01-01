@@ -6,12 +6,12 @@ import {
   deriveThreadStructureRuntime,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { createQuestionHistoryProjector } from "@t3tools/client-runtime/state/thread-requests";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, type RunId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ProjectedTurnItem,
   OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { useIncrementalTimelineEntries } from "~/hooks/useIncrementalTimelineEntries";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
@@ -64,10 +64,6 @@ export function ReadOnlyThreadTimeline(props: {
   readonly children: (controls: { readonly scrollToEnd: () => void }) => ReactNode;
 }) {
   const { threadKey, projection } = props;
-  const listRef = useRef<LegendListRef | null>(null);
-  const composerSlotRef = useRef<HTMLDivElement | null>(null);
-  const ownerWindow = useOwnerWindow();
-  const { resolvedTheme } = useTheme();
   // The rest is what ChatView derives from the same projection.
   const [projectQuestionHistory] = useState(() => createQuestionHistoryProjector());
   const items = projectQuestionHistory(projection);
@@ -85,7 +81,60 @@ export function ReadOnlyThreadTimeline(props: {
   const isWorking = derivePhase(runtime) === "running" || runlessWorkStartedAt !== null;
   const workStartedAt =
     deriveActiveWorkStartedAt(activityRun, runtime, null) ?? runlessWorkStartedAt;
-  const runningRunId = runtime?.activeRunId ?? null;
+  return (
+    <ReadOnlyTimeline
+      threadKey={threadKey}
+      timelineEntries={entries}
+      isWorking={isWorking}
+      activeTurnStartedAt={workStartedAt}
+      latestRun={activityRun}
+      runningRunId={runtime?.activeRunId ?? null}
+      runs={projection.runs}
+      workflowAgents={deriveWorkflowAgentCounts(projection.subagents)}
+      onImageExpand={props.onImageExpand}
+      onFileOpen={props.onFileOpen}
+      onFileDownload={props.onFileOpen}
+      renderHtmlRender={props.renderHtmlRender}
+      turnItemSource={props.turnItemSource}
+      historyControls={props.historyControls}
+      footer={props.renderFooter?.(items) ?? null}
+    >
+      {props.children}
+    </ReadOnlyTimeline>
+  );
+}
+
+/** The read-only timeline over entries the caller holds, for a conversation that is no thread. */
+export function ReadOnlyTimeline({
+  threadKey,
+  children,
+  ...timeline
+}: Pick<
+  ComponentProps<typeof MessagesTimeline>,
+  | "timelineEntries"
+  | "isWorking"
+  | "runlessWorkActive"
+  | "activeTurnStartedAt"
+  | "runs"
+  | "workflowAgents"
+  | "onImageExpand"
+  | "onFileOpen"
+  | "onFileDownload"
+  | "renderHtmlRender"
+  | "turnItemSource"
+  | "historyControls"
+  | "footer"
+> & {
+  /** Keys the list. It holds no ":" so the timeline finds no environment thread behind it. */
+  readonly threadKey: string;
+  readonly latestRun: ReturnType<typeof deriveThreadActivityRun>;
+  readonly runningRunId: RunId | null;
+  readonly children?: (controls: { readonly scrollToEnd: () => void }) => ReactNode;
+}) {
+  const listRef = useRef<LegendListRef | null>(null);
+  const composerSlotRef = useRef<HTMLDivElement | null>(null);
+  const ownerWindow = useOwnerWindow();
+  const { resolvedTheme } = useTheme();
   const follow = useTimelineFollow({
     legendListRef: listRef,
     composerTimelineInset: 0,
@@ -97,9 +146,9 @@ export function ReadOnlyThreadTimeline(props: {
     conversationRows: [],
     workRows: [],
     threadStatus: "live",
-    activeActivityRun: activityRun,
-    activeRunningTurnId: runningRunId,
-    timelineEntries: entries,
+    activeActivityRun: timeline.latestRun,
+    activeRunningTurnId: timeline.runningRunId,
+    timelineEntries: timeline.timelineEntries,
     timelineAnchorMessageId: null,
     setTimelineAnchor: ignore,
   });
@@ -115,26 +164,14 @@ export function ReadOnlyThreadTimeline(props: {
       >
         <SideThreadsOpenContext value={false}>
           <MessagesTimeline
+            {...timeline}
             listRef={listRef}
-            timelineEntries={entries}
-            isWorking={isWorking}
-            activeTurnStartedAt={workStartedAt}
-            latestRun={activityRun}
-            runningRunId={runningRunId}
             turnDiffSummaries={NO_TURN_DIFFS}
-            runs={projection.runs}
-            workflowAgents={deriveWorkflowAgentCounts(projection.subagents)}
             routeThreadKey={threadKey}
             onOpenThread={ignore}
             supportsConversationRollback={false}
             onRevertToTurnCount={ignore}
             isRevertingCheckpoint={false}
-            onImageExpand={props.onImageExpand}
-            onFileOpen={props.onFileOpen}
-            onFileDownload={props.onFileOpen}
-            renderHtmlRender={props.renderHtmlRender}
-            turnItemSource={props.turnItemSource}
-            historyControls={props.historyControls}
             activeThreadEnvironmentId={NO_ENVIRONMENT_ID}
             markdownCwd={undefined}
             resolvedTheme={resolvedTheme}
@@ -149,7 +186,6 @@ export function ReadOnlyThreadTimeline(props: {
             onIsAtEndChange={follow.onIsAtEndChangeStable}
             onViewportAttach={follow.attachTimelineViewport}
             onFooterGrow={follow.onTimelineFooterGrowStable}
-            footer={props.renderFooter?.(items) ?? null}
           />
         </SideThreadsOpenContext>
         {follow.showScrollToBottom ? (
@@ -157,7 +193,7 @@ export function ReadOnlyThreadTimeline(props: {
         ) : null}
       </div>
       <div ref={composerSlotRef} className={cn("contents", TIMELINE_SELECTION_DRAG_LOCK_CLASS)}>
-        {props.children({ scrollToEnd })}
+        {children?.({ scrollToEnd })}
       </div>
     </>
   );

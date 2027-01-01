@@ -1723,6 +1723,10 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
   });
   await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByText(`Answer 2 for ${thread.id}.`)).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Start live voice" })).toBeVisible();
+  const editor = page.getByTestId("composer-editor");
+  await userEvent.click(editor);
+  await userEvent.type(editor, "keep going");
   const compactAndSend = page.getByRole("button", { name: "Compact and send" });
   await expect.element(compactAndSend).toBeVisible();
 
@@ -1735,9 +1739,7 @@ it("sends a Codex follow-up on a cold Claude thread without compacting first", a
   // Picking a model leaves the composer's settings menu open.
   await userEvent.keyboard("{Escape}");
 
-  const editor = page.getByTestId("composer-editor");
   await userEvent.click(editor);
-  await userEvent.type(editor, "keep going");
   await userEvent.keyboard("{Enter}");
 
   const messages = () =>

@@ -40,6 +40,9 @@ import * as SpeechModelStore from "./SpeechModelStore.ts";
 import * as SpeechService from "./SpeechService.ts";
 import * as MathSpeech from "./MathSpeech.ts";
 import * as SpeechSynthesisStreams from "./synthesisStreams.ts";
+import { ServerConfig } from "../config.ts";
+import { EnvironmentAuth } from "../auth/EnvironmentAuth.ts";
+import { callbackDelivery } from "./callbackDelivery.ts";
 import { rawAsset } from "../rawAsset.ts";
 
 const parseAudio = Option.liftThrowable(decodeSpeechUpload);
@@ -152,6 +155,17 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
   EnvironmentHttpApi,
   "voice",
   Effect.fnUntraced(function* (handlers) {
+    const { stateDir } = yield* ServerConfig;
+    const auth = yield* Effect.serviceOption(EnvironmentAuth);
+    const callbacks = callbackDelivery(stateDir + "/voice-callbacks");
+    if (Option.isSome(auth) && callbacks.pushEnabled) {
+      yield* callbacks.dispatch(auth.value).pipe(
+        Effect.catchCause(() => Effect.logWarning("Live Voice callback dispatch failed")),
+        Effect.delay("2 seconds"),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+    }
     const speech = yield* SpeechService.SpeechService;
     const cloud = yield* CloudSpeech.CloudSpeech;
     const openRouter = yield* OpenRouterSignIn.OpenRouterSignIn;
@@ -194,6 +208,17 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
       yield* requireEnvironmentScope(scope);
     });
     return handlers
+      .handle(
+        "callbacks",
+        Effect.fn("environment.voice.callbacks")(function* (args) {
+          yield* guard(args.endpoint.identifier);
+          const session = yield* EnvironmentAuthenticatedPrincipal;
+          return yield* Effect.try({
+            try: () => callbacks.handle(session.sessionId, args.payload),
+            catch: () => "invalid_command" as const,
+          }).pipe(Effect.catch(() => failEnvironmentInvalidRequest("invalid_command")));
+        }),
+      )
       .handle(
         "synthesisModels",
         Effect.fn("environment.voice.synthesisModels")(function* (args) {

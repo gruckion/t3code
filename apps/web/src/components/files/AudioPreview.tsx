@@ -1,6 +1,6 @@
 import { LoaderCircleIcon, PauseIcon, PlayIcon, XIcon, TriangleAlertIcon } from "lucide-react";
 import { useGT } from "gt-react";
-import { createContext, useContext, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { audioMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
@@ -8,6 +8,13 @@ import { ContextChip, ContextChipAction, ContextChipLabel } from "../ContextChip
 import { middleTruncateAttachmentName } from "../composerInlineChip";
 import { cn } from "~/lib/utils";
 import { waveformBars } from "./voiceWaveform";
+import {
+  activeVoicePhrase,
+  fetchVoiceNote,
+  voiceNoteBars,
+  type VoiceNote,
+} from "@t3tools/client-runtime/voice-note";
+import { VoiceGroupContext } from "./VoiceMessage";
 import { Spinner } from "../ui/spinner";
 
 export const AudioPreviewUnmountContext = createContext<((audio: HTMLAudioElement) => void) | null>(
@@ -32,6 +39,8 @@ type AudioPreviewProps = {
   readonly revision?: string | null;
   readonly onError?: () => void;
   readonly compact?: boolean;
+  readonly attachmentId?: string | undefined;
+  readonly transcriptUrl?: string | undefined;
   readonly voice?:
     | { duration: number; peaks: number[] | undefined; remove: (() => void) | undefined }
     | undefined;
@@ -131,6 +140,34 @@ function AudioChip(props: AudioPreviewProps) {
   const ready = readySrc === src;
   const [duration, setDuration] = useState(0);
   const [elapsed, setElapsed] = useState(0);
+  const group = useContext(VoiceGroupContext);
+  const report = group?.report;
+  const rate = props.transcriptUrl ? (group?.rate ?? 1) : 1;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- apply the message speed to the current audio element, including after URL renewal.
+  useEffect(() => {
+    if (audio.current && props.transcriptUrl) {
+      audio.current.defaultPlaybackRate = rate;
+      audio.current.playbackRate = rate;
+    }
+  }, [rate, props.transcriptUrl]);
+  const [attempt, retry] = useState(0);
+  const [note, setNote] = useState<VoiceNote | null | undefined>();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetch only after the visible attachment has a signed source, cancelling on recycle
+  useEffect(() => {
+    if (!props.transcriptUrl) return;
+    const controller = new AbortController();
+    void fetchVoiceNote(props.transcriptUrl, controller.signal, attempt).then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        setNote(result);
+        if (props.attachmentId) report?.({ id: props.attachmentId, note: result });
+      },
+      () => {
+        if (!controller.signal.aborted) setNote(null);
+      },
+    );
+    return () => controller.abort();
+  }, [props.transcriptUrl, attempt, props.attachmentId, report]);
   const audioRef = useStableCallback((element: HTMLAudioElement | null) => {
     audio.current = element;
     if (element)
@@ -197,21 +234,26 @@ function AudioChip(props: AudioPreviewProps) {
   if (props.voice) {
     const total = duration || props.voice.duration;
     const position = elapsed >= total && !playing ? 0 : elapsed;
-    const bubble = props.variant === "bubble";
+    const follow = Boolean(props.transcriptUrl);
+    const bubble = follow || props.variant === "bubble";
     const remove = props.voice.remove;
-    const bars = props.voice.peaks;
+    const bars = note?.peaks ?? props.voice.peaks;
+    const barKeys = note ? voiceNoteBars : waveformBars;
+    const selected = note && (position > 0 || playing) ? activeVoicePhrase(note, position) : -1;
     const Control = props.failed ? TriangleAlertIcon : playing ? PauseIcon : PlayIcon;
-    return (
+    const controls = (
       <span
         dir="ltr"
         onMouseDown={remove ? (event) => event.stopPropagation() : undefined}
         className={cn(
           "inline-flex max-w-full items-center gap-2.5 rounded-full align-middle font-medium select-none",
-          bubble
-            ? "w-60 bg-message-action py-2 pr-4 pl-2 text-message-action-foreground"
-            : remove
-              ? "mx-1 w-60 bg-info/10 py-1 pr-1.5 pl-1 text-info-foreground"
-              : "w-full min-w-48 max-w-72",
+          follow
+            ? "w-full gap-2 text-white"
+            : bubble
+              ? "w-60 bg-message-action py-2 pr-4 pl-2 text-message-action-foreground"
+              : remove
+                ? "mx-1 w-60 bg-info/10 py-1 pr-1.5 pl-1 text-info-foreground"
+                : "w-full min-w-48 max-w-72",
         )}
       >
         {player}
@@ -221,9 +263,11 @@ function AudioChip(props: AudioPreviewProps) {
           onClick={toggle}
           className={cn(
             "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-transform active:scale-90 disabled:cursor-default",
-            bubble
-              ? "bg-message-action-foreground text-message-action"
-              : "bg-message-action text-message-action-foreground",
+            follow
+              ? "bg-white text-voice-play"
+              : bubble
+                ? "bg-message-action-foreground text-message-action"
+                : "bg-message-action text-message-action-foreground",
           )}
           aria-label={
             props.failed
@@ -242,15 +286,25 @@ function AudioChip(props: AudioPreviewProps) {
             aria-hidden
           />
         </button>
-        <span className="relative flex h-8 min-w-0 flex-1 items-center justify-between rounded-sm has-focus-visible:outline-2">
-          {waveformBars.map((id, i) => (
+        <span
+          className={cn(
+            "relative flex h-8 min-w-0 flex-1 items-center justify-between rounded-sm has-focus-visible:outline-2",
+            follow && "voice-waveform",
+          )}
+        >
+          {barKeys.map((id, i) => (
             <span
               key={id}
               aria-hidden
-              className="w-[2%] max-w-[3px] rounded-full bg-current"
+              className={cn("rounded-full bg-current", follow ? "flex-1" : "w-[2%] max-w-[3px]")}
               style={{
                 height: 3 + (bars?.[i] ?? 0) * 23,
-                opacity: position === 0 || i / waveformBars.length < position / total ? 1 : 0.36,
+                opacity:
+                  (!follow && position === 0) || i / barKeys.length < position / total
+                    ? 1
+                    : follow
+                      ? 0.32
+                      : 0.36,
               }}
             />
           ))}
@@ -288,9 +342,16 @@ function AudioChip(props: AudioPreviewProps) {
           }}
           disabled={!open}
           aria-label={gt`Audio preview`}
-          className="shrink-0 cursor-pointer rounded-sm text-xs tabular-nums"
+          className={cn(
+            "shrink-0 cursor-pointer rounded-sm text-xs tabular-nums",
+            follow && "font-mono font-normal text-voice-detail",
+          )}
         >
-          {props.failed ? gt`Unavailable` : audioTime(Math.max(1, Math.round(total - position)))}
+          {props.failed
+            ? gt`Unavailable`
+            : follow
+              ? `${audioTime(position)} / ${audioTime(Math.round(total))}`
+              : audioTime(Math.max(1, Math.round(total - position)))}
         </button>
         {remove && (
           <button
@@ -301,6 +362,63 @@ function AudioChip(props: AudioPreviewProps) {
           >
             <XIcon className="size-4" />
           </button>
+        )}
+      </span>
+    );
+    if (!follow) return controls;
+    return (
+      <span className="flex w-fit flex-col gap-2 rounded-2xl voice-note px-3 py-2.5 text-white">
+        {controls}
+        {note ? (
+          <span
+            dir="auto"
+            className="block voice-transcript text-pretty text-sm leading-normal font-normal whitespace-normal"
+          >
+            {note.phrases.map((phrase, index) => (
+              <span key={`${phrase.start}:${phrase.text}`}>
+                {index > 0 ? " " : null}
+                <span
+                  role="button"
+                  tabIndex={0}
+                  aria-current={index === selected ? "true" : undefined}
+                  className="cursor-pointer rounded-sm box-decoration-clone hover:underline focus-visible:outline-2 aria-[current=true]:bg-white/15 aria-[current=true]:text-white aria-[current=true]:ring-2 aria-[current=true]:ring-white/15"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      event.currentTarget.click();
+                    }
+                  }}
+                  onClick={() => {
+                    const element = audio.current;
+                    if (
+                      !element ||
+                      !ready ||
+                      element.ownerDocument.getSelection()?.isCollapsed === false
+                    )
+                      return;
+                    element.currentTime = phrase.start;
+                    setElapsed(phrase.start);
+                    if (element.paused) toggle();
+                  }}
+                >
+                  {phrase.text}
+                </span>
+              </span>
+            ))}
+          </span>
+        ) : note === null ? (
+          <button
+            type="button"
+            className="self-start text-xs underline"
+            onClick={() => {
+              setNote(undefined);
+              retry((value) => value + 1);
+            }}
+          >
+            {gt`Transcript`} · {gt`Retry`}
+          </button>
+        ) : (
+          <span className="text-sm text-white/85">{gt`Transcribing…`}</span>
         )}
       </span>
     );

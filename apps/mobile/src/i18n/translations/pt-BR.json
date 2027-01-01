@@ -28519,7 +28519,6 @@
   "1a0a88adffb2d796": "Não foi possível atualizar a revisão",
   "83d2120a7dbf7e78": "Shows every mod status line",
   "974b11c1e26e20b5": "Mover para Em revisão",
-  "30b1cadb81e203a5": "Falando…",
   "4e6f7b8a383477e2": "Recolhe as threads em revisão.",
   "7f67239f834be1be": [
     [
@@ -28563,7 +28562,6 @@
     ]
   ],
   "6f7afa24cd7fc7c1": "Atividade das conversas",
-  "57a555ea9bc0e028": "Hoje",
   "40697f7294a04283": [
     "Open ",
     [
@@ -28578,7 +28576,6 @@
   "60869027ab815a98": "Permita o acesso ao microfone para usar a voz ao vivo.",
   "57bd94f6f6554806": "Linhas compactas",
   "333462e0353dd2eb": "Hoje",
-  "ef84de1d6d09d9da": "Silenciado",
   "027122edb0efe04d": "Ontem",
   "736b5d324bb50d80": "Texto de status",
   "7656de20fdc1dabd": "A voz ao vivo não está disponível aqui.",
@@ -28586,7 +28583,6 @@
   "3a6bc55ec74b8aab": "Nothing to show yet",
   "3c30f5e23124d1e5": "Todas as datas",
   "5adb9cf5be45891e": "Expande as threads em revisão.",
-  "40136df83a0f869d": "A voz ao vivo precisa do modelo de fala de um ambiente. Escolha um em Ajustes → Voz.",
   "49159ab710d120ab": "Outro app ou gravação assumiu o microfone.",
   "ddc0e9e9ac4017ec": "Open mod panes",
   "db6a283902ee7d3f": [
@@ -28611,7 +28607,6 @@
   ],
   "257f65098e6395eb": "O microfone parou.",
   "96bd34d4cf7a401a": "agrupar por data",
-  "ca6c28c7b2cbbce5": "Limpar",
   "20f2f6bf5c95da65": "Mod status",
   "4ff600596266cb84": "Opções de exibição da lista de threads",
   "da2d76003ad10b3a": "Ocultar ticket no título",
@@ -28620,10 +28615,7 @@
   "9c1c3b2fbd2fabfd": "Remover de Em revisão",
   "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
   "7edc0db39bb8539c": "Iniciar voz ao vivo",
-  "f1eb843a33b539c9": "Limpar filtro de dia",
   "cc68969039502339": "mapa de calor",
-  "00305f5d8de99b40": "Ouvindo…",
-  "afaf5d1cdbbb7e0e": "Preparando o modelo de voz ao vivo…",
   "241327f5c68f1dbf": [
     [
       "count",
@@ -28658,5 +28650,18 @@
   "ceae41362a55fcb5": "Mostrar nas linhas",
   "7777229329a92acb": "Silenciar microfone",
   "f252a80e7d4c2df6": "Em revisão",
-  "c662b3cfe97094fa": "Close pane"
+  "c662b3cfe97094fa": "Close pane",
+  "4fd2650e76e97386": "Transcrevendo",
+  "547a04026e556bbb": "Transcrição",
+  "dfbb301a7642e809": "Ambiente desconectado",
+  "11ca147c32d60cdb": "Conversa por voz",
+  "a3435d5c197c7985": "Nenhuma atividade ainda.",
+  "53f9c8e2d790a3a5": "Trabalho",
+  "1f72961e36990fdf": "Atualização do app pronta",
+  "a01ad24f818c3899": "Aguarde o fim da conversa por voz para atualizar.",
+  "f5ef7cbf5850cc36": "O modo Foco bloqueou o retorno da chamada. Desative o Foco e peça outra ligação.",
+  "c934da5324458f35": "Pensando…",
+  "13eb31afbac15719": "Mostrar trabalho",
+  "a85855412816b05e": "Não foi possível reiniciar o app.",
+  "2765a0a97094f78c": "Mantenha o iPhone desbloqueado e conectado ao Mac e tente novamente."
 }

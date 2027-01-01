@@ -584,6 +584,31 @@ export const GoogleIcon: Icon = (props) => (
   </svg>
 );
 
+/** Lucide's message-circle around its brain, less the inner fold that blurs at tab size. */
+export const MessageBrainIcon: Icon = (props) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.75"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    {...props}
+  >
+    <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />
+    <g transform="translate(4.8 4.8) scale(.6)" strokeWidth="2.33">
+      <path d="M12 18V5" />
+      <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" />
+      <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" />
+      <path d="M18 18a4 4 0 0 0 2-7.464" />
+      <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" />
+      <path d="M6 18a4 4 0 0 1-2-7.464" />
+      <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" />
+    </g>
+  </svg>
+);
+
 /** A filled Lucide silhouette with `glyph` cut out of it and `accent` strokes drawn on top. */
 function FilledGlyphIcon({
   shape,

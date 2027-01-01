@@ -28354,7 +28354,6 @@
     "."
   ],
   "3bc863e1b606f92e": "Coller le JSON",
-  "00305f5d8de99b40": "Écoute…",
   "717b86261d0e7b62": "ticket",
   "4ff600596266cb84": "Options d’affichage de la liste des fils",
   "7f67239f834be1be": [
@@ -28424,9 +28423,7 @@
   "077f9ec884e17e9e": "Réactiver le micro",
   "3a6bc55ec74b8aab": "Nothing to show yet",
   "49159ab710d120ab": "Une autre app ou un enregistrement a pris le micro.",
-  "afaf5d1cdbbb7e0e": "Préparation du modèle de voix en direct…",
   "83d2120a7dbf7e78": "Shows every mod status line",
-  "ef84de1d6d09d9da": "Muet",
   "ab119723b91845a3": [
     "Citation ",
     [
@@ -28450,11 +28447,9 @@
   ],
   "333462e0353dd2eb": "Aujourd’hui",
   "736b5d324bb50d80": "Texte d’état",
-  "ca6c28c7b2cbbce5": "Effacer",
   "da2d76003ad10b3a": "Masquer le ticket dans le titre",
   "2e9c5b8c83aa4497": "A mod opens a pane here when it has something to show.",
   "96bd34d4cf7a401a": "regrouper par date",
-  "57a555ea9bc0e028": "Aujourd’hui",
   "57bd94f6f6554806": "Lignes compactes",
   "db6a283902ee7d3f": [
     [
@@ -28486,7 +28481,6 @@
     ],
     " non réglés"
   ],
-  "30b1cadb81e203a5": "Parle…",
   "5dffebcef78e85e0": "La semaine dernière",
   "9c1c3b2fbd2fabfd": "Retirer de En revue",
   "974b11c1e26e20b5": "Déplacer vers En revue",
@@ -28495,15 +28489,26 @@
   "ceae41362a55fcb5": "Afficher dans les lignes",
   "6f7afa24cd7fc7c1": "Activité des fils",
   "29117ffa9a329f69": "Panes",
-  "f1eb843a33b539c9": "Effacer le filtre de jour",
   "49bcc0eedde47865": "Ticket court",
   "7777229329a92acb": "Couper le micro",
   "3c30f5e23124d1e5": "Toutes les dates",
   "5d861a7e9e57cdbd": "Affichage",
   "4e6f7b8a383477e2": "Réduit les fils en revue.",
   "1a0a88adffb2d796": "Impossible de mettre à jour la revue",
-  "40136df83a0f869d": "La voix en direct a besoin du modèle vocal d’un environnement. Choisis-en un dans Réglages → Voix.",
   "5adb9cf5be45891e": "Développe les fils en revue.",
   "f78565db1bae9fbb": "Regrouper par date",
-  "04e12c095de320ac": "compact"
+  "04e12c095de320ac": "compact",
+  "4fd2650e76e97386": "Transcription",
+  "547a04026e556bbb": "Transcription",
+  "dfbb301a7642e809": "Environnement déconnecté",
+  "11ca147c32d60cdb": "Conversation vocale",
+  "a3435d5c197c7985": "Pas encore d’activité.",
+  "1f72961e36990fdf": "Mise à jour de l’app prête",
+  "2765a0a97094f78c": "Laissez votre iPhone déverrouillé et connecté à votre Mac, puis réessayez.",
+  "c934da5324458f35": "Réflexion…",
+  "a01ad24f818c3899": "Attendez la fin de la conversation vocale avant de mettre à jour.",
+  "f5ef7cbf5850cc36": "Le mode de concentration a bloqué le rappel. Désactivez-le et demandez un autre rappel.",
+  "53f9c8e2d790a3a5": "Travail",
+  "13eb31afbac15719": "Voir le travail",
+  "a85855412816b05e": "Impossible de redémarrer l’app."
 }

@@ -1,146 +1,30 @@
 import {
-  createLiveVoiceSession,
-  createLiveVoiceSynthesizer,
-  liveVoiceSpeechSettings,
-  openLiveVoiceStream,
-  prepareLiveVoiceModel,
-  type LiveVoiceAudioSource,
-  type LiveVoiceClip,
-  type LiveVoicePlayer,
+  createRealtimeSession,
+  createVoiceAudioStats,
+  type SendVoiceMessage,
   type LiveVoiceSession,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
 } from "@t3tools/client-runtime/live-voice";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
-import type { SpeechTranscriptionOptions } from "@t3tools/contracts/speech";
 import { useSyncExternalStore } from "react";
 
+import { isElectron } from "../env";
+import { isMacPlatform } from "../lib/utils";
 import { chooseRecordingMicrophone } from "./browserMicrophones";
-import workletUrl from "./pcmWorklet.ts?worker&url";
-import { environmentReadAloud, readAloudController } from "./readAloud";
+import { readAloudController } from "./readAloud";
 import { requestMicrophone } from "./requestMicrophone";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 
-// 200 ms chunks: voice activity, and so barge-in, is reported once per acknowledged chunk.
-const LIVE_CHUNK_SAMPLES = 3_200;
-
-function createBrowserAudioSource(onLevel: (level: number) => void): LiveVoiceAudioSource {
-  let owner: AbortController | null = null;
-  let media: MediaStream | null = null;
-  let context: AudioContext | null = null;
-  let node: AudioWorkletNode | null = null;
-  const release = () => {
-    node?.disconnect();
-    node?.port.close();
-    node = null;
-    media?.getTracks().forEach((track) => track.stop());
-    media = null;
-    void context?.close();
-    context = null;
-    onLevel(0);
-  };
-  return {
-    start: async (onPcm16k) => {
-      const current = new AbortController();
-      owner = current;
-      const microphoneId = await chooseRecordingMicrophone();
-      current.signal.throwIfAborted();
-      media = await requestMicrophone(microphoneId, current.signal, true);
-      const audioContext = new AudioContext();
-      context = audioContext;
-      await audioContext.audioWorklet.addModule(workletUrl);
-      current.signal.throwIfAborted();
-      const worklet = new AudioWorkletNode(audioContext, "t3-pcm-capture", {
-        channelCount: 1,
-        processorOptions: { chunkSamples: LIVE_CHUNK_SAMPLES, unlimited: true },
-      });
-      node = worklet;
-      worklet.port.onmessage = ({ data }: MessageEvent<unknown>) => {
-        if (owner !== current) return;
-        if (typeof data === "number") onLevel(data);
-        else if (data instanceof Float32Array) onPcm16k(data);
-      };
-      audioContext.createMediaStreamSource(media).connect(worklet);
-      // The processor emits silence, keeping the graph running without playing the microphone.
-      worklet.connect(audioContext.destination);
-      await audioContext.resume();
-      current.signal.throwIfAborted();
-      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- AudioWorklet MessagePorts do not accept a target origin
-      worklet.port.postMessage("start");
-    },
-    stop: () => {
-      owner?.abort();
-      owner = null;
-      release();
-    },
-  };
-}
-
-/** Plays clips back to back in this page, where the browser's echo canceller can hear them. */
-function createBrowserPlayer(): LiveVoicePlayer {
-  const audio = new Audio();
-  audio.crossOrigin = "anonymous";
-  const queue: LiveVoiceClip[] = [];
-  let current: LiveVoiceClip | null = null;
-  const listeners = new Set<
-    (event: { readonly text: string; readonly phase: "start" | "end" }) => void
-  >();
-  const emit = (text: string, phase: "start" | "end") => {
-    for (const listener of listeners) listener({ text, phase });
-  };
-  const playNext = () => {
-    const clip = queue.shift() ?? null;
-    current = clip;
-    if (!clip) {
-      audio.removeAttribute("src");
-      return;
-    }
-    audio.src = clip.url;
-    audio.defaultPlaybackRate = audio.playbackRate = clip.rate;
-    emit(clip.text, "start");
-    void audio.play().catch(() => finish(clip));
-  };
-  const finish = (clip: LiveVoiceClip) => {
-    if (current !== clip) return;
-    emit(clip.text, "end");
-    playNext();
-  };
-  audio.onended = () => {
-    if (current) finish(current);
-  };
-  audio.onerror = () => {
-    if (current) finish(current);
-  };
-  return {
-    enqueue: (clip) => {
-      queue.push(clip);
-      if (!current) playNext();
-    },
-    stop: () => {
-      queue.length = 0;
-      current = null;
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-    },
-    onSpokenText: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-}
-
-type ActiveLiveVoice = { readonly threadKey: string; readonly session: LiveVoiceSession };
+type ActiveLiveVoice = {
+  readonly threadKey: string;
+  readonly session: LiveVoiceSession;
+  readonly player: HTMLAudioElement;
+};
 
 let active: ActiveLiveVoice | null = null;
-let level = 0;
 const listeners = new Set<() => void>();
-const levelListeners = new Set<() => void>();
 const latestThreads = new Map<string, LiveVoiceThread>();
 // Client-only: what each reply the user talked over left unread, kept after the session ends.
 let interrupted: ReadonlyMap<string, number> = new Map();
@@ -154,6 +38,9 @@ const OFF: LiveVoiceSnapshot = {
 };
 
 const notify = () => {
+  readAloudController.setAssistantPlaying(
+    Boolean(active?.session.getSnapshot().assistantPlaying && !active.player.muted),
+  );
   for (const listener of listeners) listener();
 };
 
@@ -169,42 +56,150 @@ export function forgetLiveVoiceThread(threadKey: string) {
 
 export type LiveVoiceStartInput = {
   readonly threadKey: string;
-  /** The transcription environment chosen in Voice settings. */
   readonly prepared: PreparedConnection;
-  readonly environmentId: EnvironmentId;
-  readonly canSend: () => boolean;
-  readonly transcriptionOptions: () => SpeechTranscriptionOptions;
-  readonly readAloudSettings: () => ReadAloudSettings;
-  readonly send: (text: string) => Promise<void>;
+  readonly send: SendVoiceMessage;
   readonly onError: (message: string) => void;
 };
 
 export function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
-  // One voice at a time: a reply being read aloud would talk over the conversation.
-  readAloudController.stop();
-  const session = createLiveVoiceSession({
-    audioSource: createBrowserAudioSource((next) => {
-      level = next;
-      for (const listener of levelListeners) listener();
-    }),
-    player: createBrowserPlayer(),
-    prepareModel: () => runEnvironmentSpeech(prepareLiveVoiceModel(input.prepared)),
-    openStream: openLiveVoiceStream({
-      url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
-      options: input.transcriptionOptions,
-      canSend: input.canSend,
-    }),
-    synthesize: createLiveVoiceSynthesizer({
-      readAloud: {
-        start: (text, settings, signal, blocks, from) =>
-          environmentReadAloud.start(text, settings, signal, blocks, from),
-      },
-      settings: () => liveVoiceSpeechSettings(input.readAloudSettings(), input.environmentId),
-    }),
+  const player = new Audio();
+  const session = createRealtimeSession({
+    voiceCallbacks: true,
+    ...(isElectron && isMacPlatform(navigator.platform) && { transferFrom: "mac" }),
+    threadKey: input.threadKey,
+    url: () => runEnvironmentSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
+    async connect(events, signal) {
+      const mic = await chooseRecordingMicrophone();
+      signal.throwIfAborted();
+      const stream = await requestMicrophone(mic, signal, true);
+      const pc = new RTCPeerConnection();
+      const monitoring = new AbortController();
+      const report = (name: string) => {
+        if (!monitoring.signal.aborted) events.audio?.({ [name]: 1 });
+      };
+      const sample = createVoiceAudioStats();
+      let polling = false;
+      const timer = setInterval(() => {
+        if (polling || !player.srcObject) return;
+        polling = true;
+        void pc
+          .getStats()
+          .then((stats) => {
+            if (monitoring.signal.aborted) return;
+            stats.forEach((row) => {
+              if (row.type === "media-playout") {
+                const metrics = sample(row);
+                if (
+                  metrics.synthesizedSamplesMs !== undefined ||
+                  metrics.synthesizedSamplesEvents !== undefined
+                )
+                  events.audio?.(metrics);
+              } else if (row.type === "inbound-rtp" && row.kind === "audio") {
+                const metrics = sample(row);
+                if (player.muted) metrics.speakerMuted = 1;
+                if (player.paused) metrics.paused = 1;
+                events.audio?.(metrics);
+              }
+            });
+          })
+          .catch(() => report("statsError"))
+          .finally(() => {
+            polling = false;
+          });
+      }, 1000);
+      const options = { signal: monitoring.signal };
+      for (const name of ["playing", "waiting", "stalled", "error", "pause"])
+        player.addEventListener(name, () => report(name), options);
+      navigator.mediaDevices.addEventListener(
+        "devicechange",
+        () => report("deviceChange"),
+        options,
+      );
+      let cue: HTMLAudioElement | undefined;
+      let cueSource: Uint8Array<ArrayBuffer> | undefined;
+      const playCue = (wav: Uint8Array<ArrayBuffer>) => {
+        if (player.muted) return;
+        if (!cue || cueSource !== wav) {
+          if (cue) {
+            cue.pause();
+            URL.revokeObjectURL(cue.src);
+          }
+          cue = new Audio(URL.createObjectURL(new Blob([wav], { type: "audio/wav" })));
+          cueSource = wav;
+        }
+        cue.volume = player.volume;
+        cue.currentTime = 0;
+        void cue.play().catch(() => {});
+      };
+      const stopThinkingCue = () => cue?.pause();
+      player.addEventListener(
+        "volumechange",
+        () => {
+          if (player.muted) stopThinkingCue();
+        },
+        options,
+      );
+      const close = () => {
+        if (cue) {
+          cue.pause();
+          URL.revokeObjectURL(cue.src);
+        }
+        monitoring.abort();
+        clearInterval(timer);
+        pc.close();
+        stream.getTracks().forEach((t) => t.stop());
+        player.pause();
+        player.srcObject = null;
+      };
+      try {
+        let outputSilent = false;
+        pc.ontrack = (e) => {
+          if (e.track.kind === "audio") e.track.enabled = !outputSilent;
+          e.track.addEventListener("mute", () => report("trackMute"), options);
+          e.track.addEventListener("unmute", () => report("trackUnmute"), options);
+          player.srcObject = new MediaStream([e.track]);
+          void player.play().catch(events.disconnected);
+        };
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === "connected") events.connected();
+          if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
+            events.disconnected();
+        };
+        const channel = pc.createDataChannel("oai-events");
+        channel.onmessage = (e) => events.data(e.data);
+        for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
+        const offer = await pc.createOffer();
+        if (!offer.sdp) throw new Error("No voice offer");
+        await pc.setLocalDescription(offer);
+        return {
+          offer: offer.sdp,
+          // The remote element may still be waiting for the first incoming audio packet.
+          playReadyCue: playCue,
+          playThinkingCue(wav) {
+            if (!player.paused && player.srcObject) playCue(wav);
+          },
+          stopThinkingCue,
+          answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
+          mute: (muted) => {
+            for (const t of stream.getAudioTracks()) t.enabled = !muted;
+          },
+          silenceOutput: (silent) => {
+            outputSilent = silent;
+            for (const { track } of pc.getReceivers()) {
+              if (track.kind === "audio") track.enabled = !silent;
+            }
+          },
+          close,
+        };
+      } catch (e) {
+        close();
+        throw e;
+      }
+    },
   });
-  const entry = { threadKey: input.threadKey, session };
+  const entry = { threadKey: input.threadKey, session, player };
   active = entry;
   let reportedError: string | null = null;
   session.subscribe(() => {
@@ -256,16 +251,14 @@ export function useLiveVoiceSnapshot(threadKey: string | null): LiveVoiceSnapsho
   );
 }
 
-export function useLiveVoiceLevel(): number {
-  return useSyncExternalStore(
-    (listener) => {
-      levelListeners.add(listener);
-      return () => {
-        levelListeners.delete(listener);
-      };
-    },
-    () => level,
-  );
+export function useVoiceSpeakerMuted() {
+  return useSyncExternalStore(subscribe, () => active?.player.muted ?? false);
+}
+
+export function toggleVoiceSpeaker() {
+  if (!active) return;
+  active.player.muted = !active.player.muted;
+  notify();
 }
 
 /** Where the unread rest of reply `messageId` starts, when the user talked over it. */
@@ -298,4 +291,27 @@ export function useCanToggleLiveVoice(threadKey: string) {
 export function toggleLiveVoice(threadKey: string) {
   if (active?.threadKey === threadKey) stopLiveVoice();
   else starters.get(threadKey)?.();
+}
+
+/** Resolves true once the thread's composer can start a call, or false when `signal` aborts. */
+export function waitForLiveVoiceStarter(threadKey: string, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const settle = () => {
+      const ready = starters.has(threadKey);
+      if (!ready && !signal.aborted) return;
+      unsubscribe();
+      signal.removeEventListener("abort", settle);
+      resolve(ready && !signal.aborted);
+    };
+    const unsubscribe = subscribe(settle);
+    signal.addEventListener("abort", settle);
+    settle();
+  });
+}
+
+/** Starts the thread's call from its composer, and never replaces a call that is on. */
+export function startRegisteredLiveVoice(threadKey: string): boolean {
+  if (active) return false;
+  starters.get(threadKey)?.();
+  return liveVoiceThreadKey() === threadKey;
 }

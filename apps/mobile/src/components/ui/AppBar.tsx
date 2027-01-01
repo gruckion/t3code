@@ -190,7 +190,7 @@ export function AppBar(props: AppBarProps) {
           props.title,
           props.subtitle ?? "",
           props.titleMenu.paneWidth,
-          actions.length + visibleMenus.length,
+          actions.length + visibleMenus.length + (props.beforeMenus ? 1 : 0),
         )
       : props;
   return (
@@ -300,6 +300,7 @@ export function AppBar(props: AppBarProps) {
       ) : null}
       {actions.length ||
       visibleMenus.length ||
+      props.beforeMenus ||
       props.trailing ||
       props.confirm ||
       closeInspector ? (
@@ -324,6 +325,8 @@ export function AppBar(props: AppBarProps) {
             ),
           )}
           {visibleMenus.map(createNativeHeaderMenu)}
+          {/* UIKit lays out right bar items from the trailing edge inward. */}
+          {props.beforeMenus ? <Toolbar.Custom>{props.beforeMenus}</Toolbar.Custom> : null}
           {props.trailing}
           {props.confirm?.loading ? (
             <Toolbar.Custom>

@@ -5,12 +5,14 @@ import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { openCommandPalette } from "../../commandPaletteBus";
 import { useCommandPaletteMount } from "../../commandPaletteStore";
 import type { PendingUserInput } from "../../session-logic";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
+import { getClientSettings, updateClientSettings } from "../../hooks/useSettings";
+import { readAloudController } from "../../speech/readAloud";
 import { useChatShortcuts } from "./useChatShortcuts";
 
 const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
@@ -51,6 +53,55 @@ function CommandPaletteMount({ children }: { children: ReactNode }) {
   useCommandPaletteMount();
   return children;
 }
+
+it("reads the question and its choices without answering or collapsing the card", async () => {
+  const previous = getClientSettings().readAloud;
+  const toggle = vi.spyOn(readAloudController, "toggle");
+  const speak = vi.spyOn(window.speechSynthesis, "speak").mockImplementation(() => {});
+  const onSelect = vi.fn(() => true);
+  try {
+    await updateClientSettings({ readAloud: { ...previous, provider: "system" } });
+    await using screen = await render(panel(onSelect));
+    const speaker = screen.getByRole("button", { name: "Read aloud" });
+    await speaker.click();
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(toggle.mock.calls[0]?.[1]).toBe(
+      "How should this ship?\n\nIncremental\n\nOne module at a time",
+    );
+    await vi.waitFor(() => expect(readAloudController.getSnapshot().status).toBe("playing"));
+    const painted = (level: string) =>
+      [...(CSS.highlights.get("t3-read-aloud-" + level) ?? [])].map(String);
+    for (const [word, block] of [
+      ["should", "How should this ship?"],
+      ["Incremental", "Incremental"],
+      ["module", "One module at a time"],
+    ] as const) {
+      const utterance = speak.mock.calls.find(([piece]) => piece.text.includes(word))?.[0];
+      if (!utterance) throw new Error("No speech queued for " + word);
+      await act(() => {
+        utterance.dispatchEvent(
+          new SpeechSynthesisEvent("boundary", {
+            utterance,
+            name: "word",
+            charIndex: utterance.text.indexOf(word),
+          }),
+        );
+      });
+      expect(painted("word")).toEqual([word]);
+      expect(painted("block")).toEqual([block]);
+    }
+    await screen.getByRole("button", { name: "Stop reading" }).click();
+    expect(painted("word")).toEqual([]);
+    expect(painted("block")).toEqual([]);
+    expect(onSelect).not.toHaveBeenCalled();
+    await expect.element(screen.getByRole("button", { name: /Incremental/ })).toBeVisible();
+  } finally {
+    readAloudController.stop();
+    toggle.mockRestore();
+    speak.mockRestore();
+    await updateClientSettings({ readAloud: previous });
+  }
+});
 
 it.each<{ focus: string; control: ReactNode; toggles: boolean }>([
   { focus: "a page button", control: <button type="button" aria-label="Focused" />, toggles: true },

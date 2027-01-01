@@ -1,0 +1,453 @@
+// oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
+import { parseScopedThreadKey } from "../environment/scoped.ts";
+import { createOutputGate } from "./outputGate.ts";
+import { readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
+import { createVoiceTranscript } from "./transcript.ts";
+import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
+
+type Peer = {
+  offer: string;
+  answer: (sdp: string) => Promise<void>;
+  mute: (muted: boolean) => void;
+  silenceOutput: (silent: boolean) => void;
+  playReadyCue: (wav: Uint8Array<ArrayBuffer>) => void;
+  playThinkingCue: (wav: Uint8Array<ArrayBuffer>) => void;
+  stopThinkingCue: () => void;
+  close: () => void;
+};
+
+export type VoiceEvents = {
+  connected: () => void;
+  disconnected: () => void;
+  data: (data: unknown) => void;
+  audio?: (metrics: Record<string, number>) => void;
+};
+
+export type VoiceDelivery =
+  | "submitted"
+  | "started"
+  | "steered"
+  | { queuedRunId: string }
+  | "failed";
+export type SendVoiceMessage = (
+  text: string,
+  messageId?: string,
+  mode?: "queue" | "steer" | "auto",
+) => Promise<VoiceDelivery>;
+
+type CallbackContext = { reason: string; summary: string };
+
+export function createRealtimeSession(input: {
+  threadKey: string;
+  connect: (events: VoiceEvents, signal: AbortSignal) => Promise<Peer>;
+  url: () => Promise<string>;
+  send: SendVoiceMessage;
+  level?: (level: number) => void;
+  onListening?: () => void;
+  callback?: boolean;
+  onCallbackRequest?: () => boolean;
+  voiceCallbacks?: boolean;
+  transferFrom?: "iphone" | "mac";
+  onCallbackScheduled?: () => void;
+  callbackContext?: CallbackContext;
+}): LiveVoiceSession & {
+  notifyCallback: (context: CallbackContext & { id?: string }) => boolean;
+} {
+  const voiceCallbacks = input.voiceCallbacks || input.onCallbackScheduled || input.callbackContext;
+  const transcript = createVoiceTranscript(input.threadKey);
+  let snapshot: LiveVoiceSnapshot = {
+    state: "off",
+    muted: false,
+    transcript: { committed: "", tentative: "" },
+    error: null,
+    interrupted: new Map(),
+  };
+  const listeners = new Set<() => void>();
+  const owner = new AbortController();
+  const { signal } = owner;
+  let thread: LiveVoiceThread = { running: false, replies: [] };
+  let peer: Peer | undefined;
+  let companion = false;
+  let reportDelegation = false;
+  const delegations = new Set<string>();
+  let socket: WebSocket | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  const publish = (change: Partial<LiveVoiceSnapshot>) => {
+    const wasInvestigating = snapshot.investigating;
+    snapshot = { ...snapshot, ...change };
+    if (wasInvestigating !== snapshot.investigating) updateCue();
+    for (const listener of listeners) listener();
+  };
+  type Activity = NonNullable<LiveVoiceSnapshot["delegateActivity"]>[number];
+  const record = (item: Activity) => {
+    if (!item.text.trim()) return;
+    const items = snapshot.delegateActivity?.slice() ?? [];
+    const index = items.findIndex(
+      (previous) => previous.id === item.id && previous.kind === item.kind,
+    );
+    if (index === -1) items.push(item);
+    else items[index] = item;
+    publish({ delegateActivity: items.slice(-200) });
+  };
+  const save = (turn: NonNullable<ReturnType<typeof transcript.receive>>) => {
+    if (companion && socket?.readyState === 1) {
+      const { id, role, text, createdAt, interrupted } = turn;
+      socket.send(
+        JSON.stringify({ type: "turn", id, role, text: text.slice(-6000), createdAt, interrupted }),
+      );
+    }
+  };
+  const stop = (error: string | null = null, callId?: string) => {
+    if (signal.aborted) return;
+    owner.abort();
+    updateCue();
+
+    clearTimeout(timeout);
+    clearTimeout(silence);
+    clearInterval(heartbeat);
+    try {
+      transcript.finish().forEach(save);
+    } finally {
+      let ended = false;
+      try {
+        peer?.close();
+        ended = !!peer;
+      } catch {
+        error = "Could not confirm that voice stopped.";
+      }
+      input.level?.(0);
+      publish({ state: "off", muted: false, assistantPlaying: false, error });
+      try {
+        if (callId && socket?.readyState === 1)
+          socket.send(JSON.stringify({ type: "result", callId, ok: ended, ended }));
+      } finally {
+        socket?.close();
+      }
+    }
+  };
+  const disconnect = () => stop("Voice disconnected. Start another conversation to reconnect.");
+  let connected = false;
+  let started = false;
+  let notified = false;
+  function ready() {
+    if (signal.aborted || !connected || !started || notified) return;
+    clearTimeout(timeout);
+    if (!snapshot.muted) notified = true;
+    publish({ state: "listening" });
+    updateCue();
+    if (notified && !signal.aborted) {
+      if (reportDelegation && socket?.readyState === 1)
+        socket.send(
+          JSON.stringify({
+            type: "listening",
+            callback: input.callback || input.callbackContext ? true : undefined,
+            reason: input.callbackContext?.reason,
+            summary: input.callbackContext?.summary,
+          }),
+        );
+      peer?.playReadyCue(readyCueWav());
+      input.onListening?.();
+    }
+  }
+  const output = createOutputGate((silent) => {
+    updateCue();
+    peer?.silenceOutput(silent);
+    if (silent) {
+      transcript.finish("assistant").forEach(save);
+      clearTimeout(silence);
+      input.level?.(0);
+      if (started && connected) publish({ state: "listening" });
+    }
+  });
+  // The UI's speaking indicator times out between words and is hidden while the mic is muted.
+  // Keep the whole assistant turn quiet, then allow time for the remote audio buffer to drain.
+  let assistantTurn: string | undefined;
+  let cueTimer: ReturnType<typeof setTimeout> | undefined;
+  let cueStarted = false;
+  function updateCue(speech = false) {
+    const enabled =
+      !signal.aborted &&
+      started &&
+      connected &&
+      snapshot.investigating &&
+      !output.silent &&
+      !output.playing &&
+      assistantTurn === undefined;
+    if (!enabled || speech) {
+      clearTimeout(cueTimer);
+      cueTimer = undefined;
+      if (cueStarted) peer?.stopThinkingCue();
+      cueStarted = false;
+    }
+    if (enabled && cueTimer === undefined) {
+      const play = () => {
+        cueTimer = setTimeout(play, 5000);
+        cueStarted = true;
+        peer?.playThinkingCue(thinkingCueWav());
+      };
+      cueTimer = setTimeout(play, 1400);
+    }
+  }
+  const events: VoiceEvents = {
+    connected() {
+      if (signal.aborted) return;
+      connected = true;
+      ready();
+    },
+    disconnected: disconnect,
+    audio(metrics) {
+      if (!signal.aborted && companion && socket?.readyState === 1)
+        socket.send(JSON.stringify({ type: "audio", metrics }));
+    },
+    data(data) {
+      if (signal.aborted || typeof data !== "string") return;
+      let event;
+      try {
+        event = JSON.parse(data);
+      } catch {
+        return;
+      }
+      output.receive(event);
+      const assistantPlaying = output.playing && !output.silent;
+      if (assistantPlaying !== Boolean(snapshot.assistantPlaying)) publish({ assistantPlaying });
+      if (event?.type === "turn.created" && event.turn?.role === "assistant") {
+        assistantTurn = event.turn.id;
+      } else if (event?.type === "turn.done" && event.turn?.id === assistantTurn) {
+        assistantTurn = undefined;
+      }
+      if (
+        event?.type === "output_audio_buffer.started" ||
+        event?.type === "output_audio_buffer.stopped" ||
+        event?.type === "output_audio_buffer.cleared"
+      ) {
+        if (event.type === "output_audio_buffer.cleared") {
+          transcript.finish("assistant").forEach(save);
+          assistantTurn = undefined;
+        }
+        updateCue();
+      } else if (
+        event?.type === "turn.created" ||
+        event?.type === "turn.done" ||
+        event?.type === "turn.delta" ||
+        event?.type === "output_transcript.added" ||
+        event?.type === "input_transcript.added"
+      )
+        updateCue(true);
+      const final = transcript.receive(event, output.silent);
+      if (final) save(final);
+      if (event?.type === "delegation.created") {
+        publish({ investigating: true });
+        const item = event.item;
+        if (typeof item?.id === "string" && Array.isArray(item.content)) {
+          if (reportDelegation) {
+            // The app-server handoff_id is the WebRTC item ID, not its local handoff counter.
+            delegations.add(item.id);
+            if (delegations.size > 100) delegations.delete(delegations.keys().next().value!);
+          }
+          const parts: string[] = [];
+          for (const part of item.content) {
+            if (part?.type === "input_text" && typeof part.text === "string") parts.push(part.text);
+          }
+          record({ id: item.id, kind: "request", text: parts.join("\n") });
+        }
+      }
+      if (event?.type === "delegation.context.appended" || event?.type === "delegation.cancelled") {
+        const id = event.delegation_item_id;
+        const cancelled = event.type === "delegation.cancelled";
+        if (delegations.has(id) && socket?.readyState === 1) {
+          socket.send(JSON.stringify({ type: "delegation", id, cancelled }));
+          if (cancelled) delegations.delete(event.delegation_item_id);
+        }
+        // Context also arrives for intermediate tool updates. The host owns completion.
+        if (cancelled || !reportDelegation) publish({ investigating: false });
+      }
+      if (event?.type === "session.started") {
+        started = true;
+        ready();
+      }
+      if (!started || !connected) return;
+      const speechDelta =
+        snapshot.assistantPlaying === undefined &&
+        assistantTurn !== undefined &&
+        event?.type === "turn.delta" &&
+        event.turn_id === assistantTurn &&
+        typeof event.delta === "string" &&
+        event.delta.trim() !== "";
+      if (
+        speechDelta ||
+        event?.type === "output_transcript.added" ||
+        event?.type === "input_transcript.added"
+      ) {
+        const speaking = speechDelta || event.type === "output_transcript.added";
+        if (speaking && output.silent) return;
+        input.level?.(snapshot.muted ? 0 : 0.65);
+        if (speaking || !snapshot.muted) publish({ state: speaking ? "speaking" : "listening" });
+        clearTimeout(silence);
+        silence = setTimeout(() => {
+          input.level?.(0);
+          if (!signal.aborted) publish({ state: "listening" });
+        }, 950);
+      }
+    },
+  };
+  const received = new Set<string>();
+  async function receive(data: string) {
+    if (signal.aborted) return;
+    const msg = JSON.parse(data);
+    if (msg.type === "transfer_error") return publish({ error: String(msg.message) });
+    if (msg.type === "error") return stop(String(msg.message));
+    if (
+      parseScopedThreadKey(input.threadKey) &&
+      ((msg.type === "history" && msg.protocol !== 2) || (msg.type === "answer" && !companion))
+    ) {
+      return stop("Update T3 Code on the host to use live voice with conversation history.");
+    }
+    if (msg.type === "history" && Array.isArray(msg.items)) {
+      companion = true;
+      reportDelegation = msg.delegationReceipts === true;
+      return transcript.restore(msg.items);
+    }
+    if (msg.type === "delegate" && typeof msg.id === "string" && typeof msg.text === "string") {
+      if (msg.kind === "response") record({ kind: "response", id: msg.id, text: msg.text });
+      if (
+        msg.kind === "tool" &&
+        (msg.status === "running" || msg.status === "completed" || msg.status === "failed")
+      )
+        record({ kind: "tool", id: msg.id, text: msg.text, status: msg.status });
+      return;
+    }
+    if (
+      msg.type === "callback" &&
+      (msg.action === "schedule" || msg.action === "update") &&
+      typeof msg.id === "string"
+    )
+      return input.onCallbackScheduled?.();
+    if (msg.type === "investigating") return publish({ investigating: msg.active === true });
+    if (msg.type === "answer") return peer?.answer(msg.sdp);
+    if (msg.type !== "tool" || typeof msg.callId !== "string" || received.has(msg.callId)) return;
+    received.add(msg.callId);
+    if (msg.tool === "callback_after_hangup") {
+      const armed = input.onCallbackRequest?.() === true;
+      socket?.send(JSON.stringify({ type: "result", callId: msg.callId, ok: armed, armed }));
+      return;
+    }
+    if (msg.tool === "end_call") {
+      if (msg.transfer === true) input.onCallbackScheduled?.();
+      return stop(null, msg.callId);
+    }
+    let delivery: string | undefined;
+    let ok = false;
+    let queuedRunId: string | undefined;
+    let text = "Unsupported request.";
+    if (msg.tool === "current_thread") {
+      ok = true;
+      text = JSON.stringify({
+        running: thread.running,
+        latestReply: thread.replies.at(-1)?.markdown.slice(-6000),
+      });
+    } else if (
+      msg.tool === "send_to_agent" &&
+      (msg.mode === undefined ||
+        msg.mode === "auto" ||
+        msg.mode === "queue" ||
+        msg.mode === "steer") &&
+      typeof msg.message === "string" &&
+      msg.message.trim() &&
+      msg.message.length <= 8000
+    ) {
+      try {
+        if (msg.callback === true) input.onCallbackScheduled?.();
+        const receipt = await input.send(msg.message, msg.messageId, msg.mode ?? "auto");
+        const state = typeof receipt === "string" ? receipt : "queued";
+        if (typeof receipt !== "string") queuedRunId = receipt.queuedRunId;
+        delivery = state;
+        ok = state !== "failed";
+        text = {
+          started: "The coding agent started a new turn with the message.",
+          steered: "T3 steered the active coding turn with this message.",
+          queued: "Queued for a later turn. The active agent has not received it yet.",
+          submitted: "Submitted to T3. Delivery to the coding agent is not confirmed.",
+          failed:
+            "T3 could not deliver the message as requested. Check the thread. Do not retry in another mode.",
+        }[state];
+      } catch {
+        text = "Could not confirm delivery. Check the thread before retrying.";
+      }
+    }
+    if (!signal.aborted)
+      socket?.send(
+        JSON.stringify({ type: "result", callId: msg.callId, ok, text, delivery, queuedRunId }),
+      );
+  }
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async start(initial) {
+      thread = initial;
+      publish({ state: "preparing" });
+      timeout = setTimeout(() => stop("Voice connection timed out."), 30000);
+      try {
+        const connection = await input.connect(events, signal);
+        if (signal.aborted) {
+          connection.close();
+          return;
+        }
+        peer = connection;
+        peer.mute(snapshot.muted);
+        const url = new URL(await input.url());
+        if (signal.aborted) return;
+        url.searchParams.set("mode", "conversation");
+        url.searchParams.set("voiceControls", "1");
+        if (voiceCallbacks && input.transferFrom)
+          url.searchParams.set("transferFrom", input.transferFrom);
+        if (voiceCallbacks) url.searchParams.set("voiceCallbacks", "1");
+        if (input.onCallbackRequest) url.searchParams.set("timedCallback", "1");
+        const ref = parseScopedThreadKey(input.threadKey);
+        if (ref) url.searchParams.set("threadId", ref.threadId);
+        const ws = new WebSocket(url.toString());
+        socket = ws;
+        ws.onopen = () => {
+          if (signal.aborted) {
+            ws.close();
+            return;
+          }
+          ws.send(JSON.stringify({ type: "offer", sdp: connection.offer }));
+          heartbeat = setInterval(() => {
+            if (ws.readyState === 1) ws.send('{"type":"ping"}');
+          }, 10000);
+        };
+        ws.onmessage = (e) => {
+          void receive(e.data).catch(disconnect);
+        };
+        ws.onerror = ws.onclose = disconnect;
+      } catch (e) {
+        stop(e instanceof Error ? e.message : "Could not start voice.");
+      }
+    },
+    notifyCallback({ reason, summary, id }) {
+      if (!voiceCallbacks || !notified || signal.aborted || socket?.readyState !== 1) return false;
+      try {
+        socket.send(JSON.stringify({ type: "notify_callback", reason, summary, id }));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    stop: () => stop(),
+    setMuted(muted) {
+      peer?.mute(muted);
+      publish({ muted, state: snapshot.state === "preparing" ? "preparing" : "listening" });
+      if (!muted) ready();
+    },
+    updateThread(next) {
+      thread = next;
+    },
+  };
+}

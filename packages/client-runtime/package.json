@@ -171,6 +171,7 @@
     "./providerSkills": "./src/providerSkills.ts",
     "./providerUpdateRequiredModels": "./src/providerUpdateRequiredModels.ts",
     "./providerSubProviders": "./src/providerSubProviders.ts",
+    "./voice-note": "./src/voiceNote.ts",
     "./voice-input": "./src/voice-input/index.ts",
     "./live-voice": "./src/live-voice/index.ts",
     "./t3ToolSummary": "./src/t3ToolSummary.ts",

@@ -64,11 +64,12 @@ import {
 import { htmlRenderFromToolItem, sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type {
-  EnvironmentId,
+import { makeQueuedMessageMetadata } from "../../lib/commandMetadata";
+import {
+  type EnvironmentId,
   MessageId,
-  RuntimeRequestId,
-  RunId,
+  type RuntimeRequestId,
+  type RunId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
@@ -796,6 +797,9 @@ function ThreadDetailBody(
   const composerBottomInset = useComposerBottomInset();
   const composerKeyboardOffset = composerBottomInset;
   const contentPresentationKind = props.contentPresentation.kind;
+  const sendVoiceMessage = useAtomCommand(threadEnvironment.sendVoiceMessage, {
+    reportFailure: false,
+  });
   const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
@@ -2472,6 +2476,30 @@ function ThreadDetailBody(
                         onStopThread={props.onStopThread}
                         onResumeQueue={props.onResumeQueue}
                         onSendMessage={handleSendMessage}
+                        onLiveMessage={async (text, voiceId, voiceMode = "auto") => {
+                          const ref = props.selectedThreadDetailRef;
+                          if (!ref || !props.canOperateThread) throw new Error("No active thread");
+                          const metadata = makeQueuedMessageMetadata();
+                          const result = await sendVoiceMessage({
+                            environmentId: ref.environmentId,
+                            input: {
+                              threadId: ref.threadId,
+                              voiceMode,
+                              creationSource: "mobile",
+                              message: {
+                                messageId: MessageId.make(voiceId ?? metadata.messageId),
+                                role: "user",
+                                text,
+                                attachments: [],
+                              },
+                              runtimeMode: props.selectedThread.runtimeMode,
+                              interactionMode: "default",
+                              createdAt: metadata.createdAt,
+                            },
+                          });
+                          if (result._tag !== "Success") throw new Error("Message not confirmed");
+                          return result.value;
+                        }}
                         onShowUsageLimits={showUsageLimits}
                         canSwitchProvider={props.canSwitchThreadProvider}
                         onHeightChange={handleComposerHeightChange}

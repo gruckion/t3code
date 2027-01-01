@@ -224,8 +224,10 @@ import {
   ComposerSpeechControls,
   ComposerSpeechNotice,
 } from "./ComposerSpeechButton";
-import { LiveVoiceBar, useComposerLiveVoice } from "./ComposerLiveVoice";
-import { stopLiveVoice } from "../../speech/liveVoice";
+import { ComposerVoiceControls, LiveVoiceButton } from "./ComposerVoiceControls";
+import { VoiceCompanion, type VoiceCompanionHandle } from "./VoiceCompanion";
+import { useComposerLiveVoice } from "./ComposerLiveVoice";
+import { useLiveVoiceSnapshot } from "../../speech/liveVoice";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import {
   resolveChatShortcutCommand,
@@ -1537,7 +1539,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const hasMultilinePrompt = prompt.includes("\n") || hasWrappedPrompt;
   // A pending question stays expanded: its card moves into the banner dock,
   // so collapsing would leave the surface empty and squashed beneath it.
+  const voiceThreadKey = scopedThreadKey(routeThreadRef);
+  const liveSnapshot = useLiveVoiceSnapshot(voiceThreadKey);
+  const liveVoiceActive = liveSnapshot.state !== "off";
+  const [voiceTranscriptKey, setVoiceTranscriptKey] = useState<string | null>(null);
+  const voiceCompanionRef = useRef<VoiceCompanionHandle>(null);
   const isComposerCollapsedMobile =
+    !liveVoiceActive &&
     isMobileViewport &&
     keys.length === 0 &&
     !forceExpandedOnMobile &&
@@ -2603,11 +2611,50 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         : null;
   });
   const liveVoice = useComposerLiveVoice({
+    active: liveVoiceActive,
     threadRef: routeThreadRef,
-    enabled: routeKind === "server" && !dictationDisabled && !questionAttachmentTarget,
+    enabled:
+      !dictationDisabled &&
+      !questionAttachmentTarget &&
+      !voiceInputActive &&
+      !speechInput.preparing,
     runtimeMode,
-    projectName,
+    sendDraft:
+      routeKind === "draft"
+        ? (text) => {
+            if (
+              promptRef.current.trim() ||
+              composerDraftHasUserContent(getComposerDraft(composerDraftTarget))
+            )
+              throw new Error("Draft changed");
+            promptRef.current = text;
+            setPrompt(text);
+            if (!submitComposer()) throw new Error("Task not started");
+          }
+        : undefined,
   });
+  const showVoiceTranscript = useStableCallback(() => {
+    voiceCompanionRef.current?.expand();
+    // A call already shows its transcript.
+    if (liveVoiceActive) return;
+    setVoiceTranscriptKey(voiceThreadKey);
+    liveVoice.loadTranscript();
+  });
+  const openVoiceDelegate = useStableCallback(() =>
+    useRightPanelStore.getState().open(routeThreadRef, "astra"),
+  );
+  const startConversation =
+    !hasMessageToSend &&
+    !isEditingQueuedMessage &&
+    !showResumeAction &&
+    !composerSendHeld &&
+    !isSendBusy &&
+    !isPreparingWorktree &&
+    !liveVoiceActive &&
+    phase !== "connecting" &&
+    !activePendingProgress
+      ? liveVoice.start
+      : undefined;
   const submissionTarget = activePendingProgress ? "pending-user-input" : "provider-turn";
   const submissionBlocked = isComposerSubmissionBlocked({
     submissionTarget,
@@ -2681,7 +2728,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Another draft's recording dims this mic in place, so the footer keeps its width.
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
   const speechControls =
-    !liveVoice.active && (showMic || speechInput.state.phase === "error") ? (
+    !liveVoiceActive && (showMic || speechInput.state.phase === "error") ? (
       <>
         <ComposerSpeechNotice
           state={speechInput.state}
@@ -5268,6 +5315,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       )}
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
+          {(liveVoiceActive || voiceTranscriptKey === voiceThreadKey) && (
+            <ComposerBanner.Attachment>
+              <ComposerBanner.Root className="px-3 [--glass-opacity:100%]">
+                <VoiceCompanion
+                  ref={voiceCompanionRef}
+                  threadKey={voiceThreadKey}
+                  snapshot={liveSnapshot}
+                  speakerMuted={liveVoice.speakerMuted}
+                  onDismiss={liveVoiceActive ? undefined : () => setVoiceTranscriptKey(null)}
+                />
+              </ComposerBanner.Root>
+            </ComposerBanner.Attachment>
+          )}
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
           {showComposerTopDrawer ? (
@@ -5377,44 +5437,57 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onInterrupt={handleInterruptPrimaryActionStable}
                   stopRef={collapsedStopRef}
                 >
-                  <button
-                    type="button"
-                    data-chat-composer-transition-actions="true"
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
-                    disabled={collapsedComposerPrimaryActionDisabled}
-                    aria-label={collapsedComposerPrimaryActionLabel}
-                    aria-busy={composerSendHeld || isSendBusy || undefined}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (showResumeAction) onResume();
-                      else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
-                        expandMobileComposer();
-                      else submitComposer();
-                    }}
-                  >
-                    {composerSendHeld || isSendBusy ? (
-                      <Spinner size="sm" aria-hidden="true" />
-                    ) : showResumeAction ? (
-                      <PlayIcon className="size-4 fill-current" aria-hidden="true" />
-                    ) : (
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M8 3L8 13M8 3L4 7M8 3L12 7"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    )}
-                  </button>
+                  {startConversation ? (
+                    <LiveVoiceButton
+                      state="off"
+                      onShowTranscript={showVoiceTranscript}
+                      data-chat-composer-transition-actions="true"
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        startConversation();
+                      }}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      data-chat-composer-transition-actions="true"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
+                      disabled={collapsedComposerPrimaryActionDisabled}
+                      aria-label={collapsedComposerPrimaryActionLabel}
+                      aria-busy={composerSendHeld || isSendBusy || undefined}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (showResumeAction) onResume();
+                        else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
+                          expandMobileComposer();
+                        else submitComposer();
+                      }}
+                    >
+                      {composerSendHeld || isSendBusy ? (
+                        <Spinner size="sm" aria-hidden="true" />
+                      ) : showResumeAction ? (
+                        <PlayIcon className="size-4 fill-current" aria-hidden="true" />
+                      ) : (
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          aria-hidden="true"
+                        >
+                          <path
+                            d="M8 3L8 13M8 3L4 7M8 3L12 7"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
+                    </button>
+                  )}
                 </CollapsedComposerStopAction>
               </div>
             ) : null}
@@ -5499,9 +5572,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {composerAttachmentFileList}
               </div>
 
-              {liveVoice.active ? (
-                <LiveVoiceBar snapshot={liveVoice.snapshot} onEnd={stopLiveVoice} />
-              ) : null}
               <div
                 // Safari types at the text cursor, not at the focus, so the editor cannot wait
                 // for the thread's deferred inert when Settings or Usage opens.
@@ -5509,7 +5579,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 className={cn(
                   "relative transition-opacity duration-150",
                   composerSendHeld && "opacity-65",
-                  liveVoice.active && "hidden",
                 )}
               >
                 {previewFile && !speechInput.freezesEditor ? (
@@ -5721,6 +5790,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}
                     compact={isComposerPrimaryActionsCompact}
+                    onStartVoice={startConversation}
+                    onShowVoiceTranscript={showVoiceTranscript}
+                    onOpenVoiceDelegate={openVoiceDelegate}
+                    onStopVoice={liveVoice.stopLiveVoice}
+                    liveVoiceState={liveSnapshot.state}
+                    liveVoiceThinking={liveSnapshot.investigating === true}
                     canOperateThread={canOperateThread}
                     pendingAction={pendingPrimaryAction}
                     isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
@@ -5750,7 +5825,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {liveVoice.active ? null : speechControls}
+                    {liveVoiceActive ? (
+                      <ComposerVoiceControls snapshot={liveSnapshot} {...liveVoice} />
+                    ) : (
+                      speechControls
+                    )}
                     <VoiceInputSetup
                       environmentId={speechInput.transcriptionEnvironmentId}
                       open={speechInput.setup.open}

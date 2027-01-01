@@ -1,3 +1,4 @@
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
 import { CommandId, RunId } from "@t3tools/contracts/baseSchemas";
@@ -104,6 +105,8 @@ vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
 }));
 
 import "~/index.css";
+import { __setClientSettingsForTests } from "../../hooks/useSettings";
+import { readAloudController } from "../../speech/readAloud";
 import { ToastProvider } from "../ui/toast";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
 
@@ -133,6 +136,45 @@ const baseProps = {
 async function renderQueue(props: Partial<ComponentProps<typeof QueuedRunsControl>> = {}) {
   return renderUi(<QueuedRunsControl {...baseProps} {...props} />);
 }
+
+it("reads and stops each queued prompt independently and uses the saved edit", async () => {
+  setup();
+  const setQueue = (text: string) => {
+    state.workflow = {
+      activeRun: { id: "run:active" },
+      queuedRuns: ["First request", text, ""].map((body, index) => ({
+        run: { id: "run:" + index, userMessageId: "message:" + index },
+        text: body,
+        attachments: [],
+      })),
+    };
+  };
+  setQueue("Second request");
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" },
+  });
+  using speak = vi.spyOn(window.speechSynthesis, "speak").mockImplementation(() => {});
+  try {
+    await using screen = await renderQueue();
+    const read = page.getByRole("button", { name: "Read aloud" });
+    await expect.element(read.nth(1)).toBeVisible();
+    expect(read.elements()).toHaveLength(2);
+    await read.nth(1).click();
+    await vi.waitFor(() => expect(speak.mock.calls.at(-1)?.[0].text).toContain("Second request"));
+    await page.getByRole("button", { name: "Stop reading" }).click();
+    setQueue("Edited request with new details");
+    await screen.rerender(<QueuedRunsControl {...baseProps} />);
+    await read.nth(1).click();
+    await vi.waitFor(() => expect(speak.mock.calls.at(-1)?.[0].text).toContain("new details"));
+    await read.first().click();
+    await vi.waitFor(() => expect(speak.mock.calls.at(-1)?.[0].text).toContain("First request"));
+    expect(state.command).not.toHaveBeenCalled();
+  } finally {
+    readAloudController.stop();
+    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+  }
+});
 
 it("does not re-render while assistant text streams into the thread", async () => {
   setup();

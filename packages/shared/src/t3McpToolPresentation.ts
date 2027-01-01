@@ -246,6 +246,8 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Delete", "Deleting", "Requested deletion of", "a scheduled task"],
     "schedule-delete",
   ),
+  t3_voice_history: tool(["Read", "Reading", "Read", "voice history"], "thread-read"),
+  t3_callback: tool(["Manage", "Managing", "Managed", "a callback"], "schedule-update"),
   request_secret: tool(["Ask for", "Asking for", "Asked for", "a secret"], "secret-request"),
   create_threads: tool(["Create", "Creating", "Created", "T3 threads"], "thread-create"),
   t3_thread_start: tool(["Start", "Starting", "Started", "a T3 thread"], "thread-create"),

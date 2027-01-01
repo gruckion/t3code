@@ -3,7 +3,12 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
-import { ThreadScreenBinding, ThreadScreenHost } from "./ThreadScreenHost";
+import {
+  usePublishThreadVoiceButton,
+  useThreadVoiceButton,
+  useThreadVoiceMenu,
+} from "./ThreadVoiceButton";
+import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 
 const screen = vi.hoisted(() => ({
   renders: 0,
@@ -77,6 +82,51 @@ describe("ThreadScreenHost", () => {
     expect(screen.renders).toBe(2);
     expect(screen.props?.selectedThreadFeed).not.toBe(firstFeed);
     expect(screen.props?.selectedThreadFeed).toEqual(["a", "b", "c"]);
+  });
+
+  it("updates the call control without rebuilding the header and clears it on unmount", () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    using _globals = { [Symbol.dispose]: () => vi.unstubAllGlobals() };
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    using _root = { [Symbol.dispose]: () => act(() => root.unmount()) };
+    const headerRendered = vi.fn<(show: ReturnType<typeof useThreadVoiceMenu>) => void>();
+    const selected = vi.fn();
+    function Header() {
+      headerRendered(useThreadVoiceMenu());
+      return useThreadVoiceButton();
+    }
+    function Composer({ label }: { readonly label: string }) {
+      usePublishThreadVoiceButton(<button>{label}</button>, (view) => selected(label, view));
+      return null;
+    }
+    const header = <Header />;
+    const render = (label: string | null) =>
+      act(() =>
+        root.render(
+          <ThreadScreenHost>
+            <ThreadScreenFallback header={header}>
+              {label ? <Composer label={label} /> : null}
+            </ThreadScreenFallback>
+          </ThreadScreenHost>,
+        ),
+      );
+
+    render("Start");
+    const [show] = headerRendered.mock.calls[0]!;
+    show("transcript");
+    expect(selected).toHaveBeenCalledWith("Start", "transcript");
+    expect(container.textContent).toBe("Start");
+    headerRendered.mockClear();
+    render("End");
+    expect(container.textContent).toBe("End");
+    expect(headerRendered).not.toHaveBeenCalled();
+    show("work");
+    expect(selected).toHaveBeenLastCalledWith("End", "work");
+    render(null);
+    show("work");
+    expect(selected).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toBe("");
   });
 
   it("keeps a handler taken on one thread bound to that thread", () => {

@@ -62,7 +62,12 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subagentProjection";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
-import { readMessageMediaSizes, readViewedImageSize } from "../assets/MessageMediaSizes.ts";
+import { ServerConfig } from "../config.ts";
+import {
+  snapshotViewedImage,
+  readMessageMediaSizes,
+  readViewedImageSize,
+} from "../assets/MessageMediaSizes.ts";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -1020,6 +1025,7 @@ export const layer: Layer.Layer<
   | Path.Path
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem
+  | ServerConfig
 > = Layer.effect(
   RunExecutionServiceV2,
   Effect.gen(function* () {
@@ -1044,6 +1050,7 @@ export const layer: Layer.Layer<
     const path = yield* Path.Path;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const fileSystem = yield* FileSystem.FileSystem;
+    const serverConfig = yield* ServerConfig;
     // A stalled read (an unresponsive mount) must not hold the run's event stream.
     const readWithinDeadline = <A, E>(
       read: Effect.Effect<
@@ -2259,12 +2266,31 @@ export const layer: Layer.Layer<
             event.turnItem.viewedImagePath !== undefined &&
             event.turnItem.viewedImageDimensions === undefined
           ) {
-            const viewedImageDimensions = yield* readWithinDeadline(
-              readViewedImageSize(event.turnItem.viewedImagePath, input.checkpointScope.cwd),
+            const { viewedImagePath, threadId, id } = event.turnItem;
+            const cwd = input.checkpointScope.cwd;
+            const preview = yield* readWithinDeadline(
+              snapshotViewedImage(
+                viewedImagePath,
+                cwd,
+                threadId,
+                id,
+                input.runtimePolicy.runtimeMode === "full-access",
+              ).pipe(
+                Effect.provideService(ServerConfig, serverConfig),
+                Effect.filterOrElse(
+                  (snapshot) => snapshot !== undefined,
+                  () =>
+                    readViewedImageSize(viewedImagePath, cwd).pipe(
+                      Effect.map((viewedImageDimensions) =>
+                        viewedImageDimensions
+                          ? { viewedImagePath, viewedImageDimensions }
+                          : undefined,
+                      ),
+                    ),
+                ),
+              ),
             );
-            return viewedImageDimensions
-              ? { ...event, turnItem: { ...event.turnItem, viewedImageDimensions } }
-              : event;
+            return preview ? { ...event, turnItem: { ...event.turnItem, ...preview } } : event;
           }
           return event;
         });

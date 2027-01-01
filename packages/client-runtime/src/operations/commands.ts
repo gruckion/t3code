@@ -239,7 +239,10 @@ export interface StartThreadTurnInput extends ThreadCommandInput {
   readonly interactionMode: ProviderInteractionMode;
   readonly bootstrap?: StartThreadBootstrap;
   readonly sourceProposedPlan?: { readonly threadId: ThreadId; readonly planId: PlanId };
-  readonly dispatchMode?: "auto" | "queue" | "steer" | "restart" | "start";
+  readonly dispatchMode?:
+    | "queue"
+    | "start"
+    | Extract<OrchestrationV2Command, { type: "message.dispatch" }>["deliveryIntent"];
   /** Start a new provider session; needs the server's `freshContext` capability. */
   readonly freshContext?: boolean;
   /** Defaults to true. Callers with their own retry queue opt out so a dead socket fails fast. */
@@ -468,7 +471,13 @@ const dispatchMessage = Effect.fn("EnvironmentCommands.dispatchMessage")(functio
     }),
   );
   const send = resend ? resendAfterSocketLoss(attempt) : attempt;
-  if (command.deliveryIntent !== "steer" && command.deliveryIntent !== "auto") return yield* send;
+  if (
+    command.deliveryIntent !== "steer" &&
+    command.deliveryIntent !== "auto" &&
+    command.deliveryIntent !== "steer_only" &&
+    command.deliveryIntent !== "auto_no_restart"
+  )
+    return yield* send;
 
   // The host commits a native steer before the provider reads it. The run keeps
   // its original message ID. A restart has no provider turn on its steering item.
@@ -1115,7 +1124,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   }
 
   const dispatchMode =
-    requestedMode === "queue"
+    requestedMode === "queue" || requestedMode === "queue_only"
       ? ({ type: "queue_after_active" } as const)
       : ({ type: "start_immediately" } as const);
   return yield* dispatchMessage(
@@ -1139,6 +1148,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
         : { sourcePlanRef: input.sourceProposedPlan }),
       ...(input.freshContext ? { freshContext: true } : {}),
       ...(requestedMode !== "queue" ? { deliveryIntent: requestedMode } : {}),
+      ...(requestedMode === "queue_only" ? { explicitQueue: true } : {}),
       dispatchMode,
     },
     resend,

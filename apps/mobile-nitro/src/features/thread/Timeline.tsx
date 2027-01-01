@@ -7,6 +7,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import { VoiceTranscriptContext } from "./VoiceNoteBubble.tsx";
+import { addVoiceTranscript, voiceCopyText } from "@t3tools/client-runtime/voice-note";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { formatMessageTimestamp } from "@t3tools/shared/messageTimestamp";
 import { commandNotificationLabel } from "@t3tools/shared/toolActivity";
@@ -79,6 +81,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -432,6 +435,7 @@ const WORK_TOGGLE_ROW = {
   alignItems: "center",
   gap: 6,
 } as const;
+const WORK_NOTIFICATION_ROW = { ...WORK_TOGGLE_ROW, paddingTop: 4, paddingBottom: 4 } as const;
 const WORK_READ_OUTER = { flexDirection: "row", alignItems: "center" } as const;
 const WORK_READ_ROW = { ...WORK_TOGGLE_ROW, flex: 1 } as const;
 const ACTIVITY_GROUP_CONT = { paddingLeft: 20, paddingRight: 16, paddingBottom: 0 } as const;
@@ -853,6 +857,7 @@ const UserMessage = memo(function UserMessage(props: {
   const m = useMessages();
   const { threadRef } = useActions();
   const { message } = props.entry;
+  const [transcripts, report] = useReducer(addVoiceTranscript, new Map<string, string>());
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   // The column right of USER_OUTER_LAYOUT's 56 pt inset.
   const mediaWidth = Math.max(0, useTimelineEmbedWidth() - 40);
@@ -917,15 +922,23 @@ const UserMessage = memo(function UserMessage(props: {
       : // A referenced file reads as a plain label in the text, so its card stays to open it.
         attachments.filter((attachment) => !(standaloneMedia && isMediaAttachment(attachment)));
   const recordings = props.entry.pendingRecordings ?? [];
-  const hasAttachments = recordings.length > 0 || bubbleAttachments.length > 0;
-  const voiceOnly =
-    standaloneMedia &&
-    !props.entry.pendingFileLabel &&
-    !body.text.trim() &&
-    body.quotes.length === 0 &&
-    hasAttachments &&
-    bubbleAttachments.every((attachment) => voiceMessageDuration(attachment) !== null);
-  return (
+  const voiceCards = standaloneMedia
+    ? bubbleAttachments.filter(
+        (file) => !isImageAttachment(file) && voiceMessageDuration(file) !== null,
+      )
+    : [];
+  const inBubble = voiceCards.length
+    ? bubbleAttachments.filter((file) => voiceMessageDuration(file) === null)
+    : bubbleAttachments;
+  const hasAttachments = inBubble.length > 0 || Boolean(props.entry.pendingFileLabel);
+  const copy = transcripts.size
+    ? voiceCopyText(
+        bubbleAttachments.map((a) => a.id),
+        transcripts,
+        copied,
+      ) || copied
+    : copied;
+  const row = (
     <View>
       <View layout={USER_OUTER_LAYOUT}>
         {presentation.attribution === "t3code" ? (
@@ -957,13 +970,39 @@ const UserMessage = memo(function UserMessage(props: {
             download
           />
         ))}
-        <UserMessageCitationList citations={citations} />
-        {fileCards === null &&
-        (text.length > 0 || hasAttachments || body.quotes.length > 0) ? (
-          <View
-            layout={voiceOnly ? { gap: 8 } : USER_BUBBLE_LAYOUT}
-            style={voiceOnly ? undefined : styles.userBubble}
+        {recordings.map((recording, index) => (
+          <Pressable
+            key={recording.id}
+            layout={{ alignSelf: "flex-end" }}
+            onPress={() =>
+              navigation.push("ThreadAttachment", {
+                ...threadRef,
+                attachment: {
+                  messageId: message.id,
+                  recordingIndex: index,
+                  name: recording.name,
+                  mimeType: recording.mimeType,
+                  sizeBytes: recording.sizeBytes,
+                },
+              })
+            }
           >
+            <VoiceMessage duration={voiceMessageDuration(recording)!} />
+          </Pressable>
+        ))}
+        {voiceCards.map((file) =>
+          isImageAttachment(file) ? null : (
+            <AttachmentFileCard
+              key={file.id}
+              threadRef={threadRef}
+              attachment={file}
+              maxWidth={mediaWidth}
+            />
+          ),
+        )}
+        <UserMessageCitationList citations={citations} />
+        {fileCards === null && (text.length > 0 || hasAttachments || body.quotes.length > 0) ? (
+          <View layout={USER_BUBBLE_LAYOUT} style={styles.userBubble}>
             {presentation.attribution === "guest" ? <GuestBubbleTint /> : null}
             {props.entry.pendingFileLabel ? (
               <Text
@@ -975,29 +1014,9 @@ const UserMessage = memo(function UserMessage(props: {
                 {props.entry.pendingFileLabel}
               </Text>
             ) : null}
-            {recordings.map((recording, index) => (
-              <Pressable
-                key={recording.id}
-                layout={{ alignSelf: "flex-start" }}
-                onPress={() =>
-                  navigation.push("ThreadAttachment", {
-                    ...threadRef,
-                    attachment: {
-                      messageId: message.id,
-                      recordingIndex: index,
-                      name: recording.name,
-                      mimeType: recording.mimeType,
-                      sizeBytes: recording.sizeBytes,
-                    },
-                  })
-                }
-              >
-                <VoiceMessage duration={voiceMessageDuration(recording)!} />
-              </Pressable>
-            ))}
             <UserMessageBubbleContent
               threadRef={threadRef}
-              bubbleAttachments={bubbleAttachments}
+              bubbleAttachments={inBubble}
               inlineAttachmentIds={inlineAttachmentIds}
               bubbleViews={bubbleViews}
               mediaWidth={mediaWidth}
@@ -1020,11 +1039,12 @@ const UserMessage = memo(function UserMessage(props: {
           <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
             {formatMessageTime(message.createdAt)}
           </Text>
-          {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
+          {copy.trim().length > 0 ? <CopyButton text={copy} /> : null}
         </View>
       </View>
     </View>
   );
+  return <VoiceTranscriptContext value={report}>{row}</VoiceTranscriptContext>;
 });
 
 const noStreamingText = Atom.make<string | null>(null);
@@ -1088,7 +1108,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
           />
         ),
       )}
-      {props.showMeta ? (
+      {props.showMeta || (hasText && !message.streaming) ? (
         <View layout={ASSISTANT_META_LAYOUT}>
           <CopyButton text={text} size={30} />
           {canQuote && hasText ? (
@@ -1108,12 +1128,14 @@ const AssistantMessage = memo(function AssistantMessage(props: {
               <Icon name="text.bubble" size={13} color={theme.iconSubtle} />
             </Pressable>
           ) : null}
-          {message.projectedItem ? (
+          {props.showMeta && message.projectedItem ? (
             <ForkButton threadRef={threadRef} projectedItem={message.projectedItem} />
           ) : null}
-          <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
-            {formatMessageTime(message.updatedAt)}
-          </Text>
+          {props.showMeta ? (
+            <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
+              {formatMessageTime(message.updatedAt)}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -1811,7 +1833,13 @@ const WorkRow = memo(function WorkRow(props: {
           },
         );
       }}
-      layout={readTarget !== null && readTitle ? WORK_READ_ROW : WORK_TOGGLE_ROW}
+      layout={
+        notifiedThreadId !== undefined
+          ? WORK_NOTIFICATION_ROW
+          : readTarget !== null && readTitle
+            ? WORK_READ_ROW
+            : WORK_TOGGLE_ROW
+      }
     >
       {row.live && !expanded ? (
         <ShimmerWorkContent

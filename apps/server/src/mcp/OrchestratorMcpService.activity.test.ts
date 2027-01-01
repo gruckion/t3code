@@ -619,6 +619,81 @@ it.layer(layerBase)("OrchestratorMcpService activity", (it) => {
       }),
   );
 
+  it.effect("readThread counts every queued message and marks the wakes the queue hides", () => {
+    const shell = makeShell({ threadId: parentThreadId, title: "Parent" });
+    const queued = [28, 29, 30, 31, 32, 33].map((ordinal) =>
+      makeRun({ id: RunId.make(`run-queued-${ordinal}`), ordinal, status: "queued" }),
+    );
+    const projection = makeProjection(shell, {
+      runs: [makeRun({ id: activeRunId, ordinal: 27, status: "running" }), ...queued],
+      messages: queued.map((run) => ({
+        id: run.userMessageId,
+        threadId: parentThreadId,
+        runId: run.id,
+        nodeId: null,
+        createdBy: "user",
+        creationSource: "web",
+        role: "user",
+        text: "queued",
+        attachments: [],
+        streaming: false,
+        createdAt: now,
+        updatedAt: now,
+        ...(run.ordinal === 28
+          ? {
+              notification: {
+                source: { kind: "command" as const },
+                outcome: "completed",
+                summary: "Done",
+              },
+            }
+          : {}),
+        ...(run.ordinal === 33
+          ? { delegatedCompletion: { parentRunId: activeRunId, generation: 1, taskIds: [taskId] } }
+          : {}),
+      })),
+    });
+    return Effect.gen(function* () {
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const latest = yield* service.readThread(makeScope(), { threadId: parentThreadId });
+      expect(latest.thread.queuedMessageCount).toBe(4);
+      expect(latest.recentRuns.map((run) => run.ordinal)).toEqual([33]);
+      const all = yield* encodeThreadRead(
+        yield* service.readThread(makeScope(), { threadId: parentThreadId, runLimit: 10 }),
+      );
+      expect(all.thread.queuedMessageCount).toBe(4);
+      expect(all.recentRuns.map((run) => [run.ordinal, run.status, run.hiddenFromQueue])).toEqual([
+        [33, "queued", true],
+        [32, "queued", undefined],
+        [31, "queued", undefined],
+        [30, "queued", undefined],
+        [29, "queued", undefined],
+        [28, "queued", true],
+        [27, "running", undefined],
+      ]);
+    }).pipe(
+      Effect.provide(
+        layerService({
+          getTimelinePage: () =>
+            Effect.succeed({ items: [], totalItems: 0, hasMore: false, hasEarlier: false }),
+          getThreadRecords: () => Effect.succeed(projection),
+          // Applies the run filter, so a count over the page's runs alone would come out short.
+          getProjectThreadRecords: (_input, _fields, filter) =>
+            Effect.succeed({
+              ...projection,
+              runs: projection.runs.filter(
+                (run) =>
+                  filter?.runStatuses?.includes(run.status) === true ||
+                  run.ordinal > 33 - (filter?.latestRunLimit ?? 0),
+              ),
+            }),
+          getRunCount: () => Effect.succeed(33),
+          getThreadShell: () => Effect.succeed(shell),
+        }),
+      ),
+    );
+  });
+
   it.effect("readThread preserves emoji and pages the user reply before quoted excerpts", () =>
     Effect.gen(function* () {
       const replyId = TurnItemId.make("reply");

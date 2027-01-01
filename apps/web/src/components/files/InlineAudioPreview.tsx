@@ -71,10 +71,16 @@ export function InlineAudioPreview(props: {
     <span
       ref={container}
       data-markdown-copy={props.copyMarkdown}
-      className={props.voiceDuration ? "inline-flex max-w-full" : undefined}
+      className={props.voiceDuration ? "inline-flex max-w-full justify-end" : undefined}
     >
       <AudioPreview
         compact
+        attachmentId={resource?._tag === "attachment" ? resource.attachmentId : undefined}
+        transcriptUrl={
+          props.voiceDuration && resource?._tag === "attachment" && !props.onRemove
+            ? src
+            : undefined
+        }
         voice={
           props.voiceDuration
             ? { duration: props.voiceDuration, peaks: source.peaks, remove: props.onRemove }

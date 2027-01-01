@@ -1,5 +1,7 @@
 import "~/index.css";
+import { ComposerVoiceControls } from "./ComposerVoiceControls";
 
+import type { LiveVoiceState } from "@t3tools/client-runtime/live-voice";
 import { createRef, useState, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
@@ -314,4 +316,281 @@ it("a pen or touch tap aimed at Stop right after a send stops the turn", async (
   await tap("Stop generation", "pen", "right");
   expect(props.onInterrupt).toHaveBeenCalledTimes(2);
   frame.remove();
+});
+
+it("uses the empty Send slot for a conversation without submitting the form", async () => {
+  const onStartVoice = vi.fn();
+  const props = { ...setup(), isRunning: false, canInterrupt: false, onStartVoice };
+  await using screen = await render(<ComposerPrimaryActions {...props} />);
+  const button = screen.getByRole("button", { name: "Start live voice" });
+  expect(button.element()).toHaveAttribute("type", "button");
+  await button.click();
+  expect(onStartVoice).toHaveBeenCalledOnce();
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+  await screen.rerender(<ComposerPrimaryActions {...props} hasSendableContent />);
+  expect(screen.getByRole("button", { name: "Submit message" }).element()).toHaveAttribute(
+    "type",
+    "submit",
+  );
+  await screen.rerender(<ComposerPrimaryActions {...props} canResume />);
+  expect(screen.getByRole("button", { name: "Resume thread" }).element()).toBeEnabled();
+  await screen.rerender(<ComposerPrimaryActions {...props} isRunning canInterrupt />);
+  await screen.getByRole("button", { name: "Start live voice" }).click();
+  expect(onStartVoice).toHaveBeenCalledTimes(2);
+  expect(props.onSubmitMessage).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Stop generation" }).element()).toBeEnabled();
+});
+
+it("shows the voice transcript on a hold without starting a call", async () => {
+  const onStartVoice = vi.fn();
+  const onShowVoiceTranscript = vi.fn();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    onStartVoice,
+    onShowVoiceTranscript,
+  };
+  await using screen = await render(<ComposerPrimaryActions {...props} />);
+  const button = screen.getByRole("button", { name: "Start live voice" });
+  await button.click({ delay: 700 });
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+  expect(onStartVoice).not.toHaveBeenCalled();
+  await button.click();
+  expect(onStartVoice).toHaveBeenCalledOnce();
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+});
+
+it("keeps one Live voice button in place from start to cancel to end, beside Send and Stop", async () => {
+  const onStartVoice = vi.fn();
+  const onStopVoice = vi.fn();
+  const onShowVoiceTranscript = vi.fn();
+  const setLiveVoiceMuted = vi.fn();
+  const toggleVoiceSpeaker = vi.fn();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    onStartVoice,
+    onStopVoice,
+    onShowVoiceTranscript,
+  };
+  const view = (
+    state: LiveVoiceState,
+    overrides: Partial<ComponentProps<typeof ComposerPrimaryActions>> = {},
+    muted = false,
+  ) => (
+    <div className="flex items-center justify-end gap-2" style={{ width: 400 }}>
+      <ComposerPrimaryActions {...props} {...overrides} liveVoiceState={state}>
+        {state === "off" ? null : (
+          <ComposerVoiceControls
+            snapshot={{
+              state,
+              muted,
+              error: null,
+              interrupted: new Map(),
+              transcript: { committed: "", tentative: "" },
+            }}
+            speakerMuted={muted}
+            toggleVoiceSpeaker={toggleVoiceSpeaker}
+            setLiveVoiceMuted={setLiveVoiceMuted}
+          />
+        )}
+      </ComposerPrimaryActions>
+    </div>
+  );
+  await using screen = await render(view("off"));
+  const action = (name: string) => screen.getByRole("button", { name, exact: true });
+  const live = action("Start live voice").element();
+  const { x, y, width, height } = live.getBoundingClientRect();
+  const expectLive = (name: string) => {
+    expect(action(name).element()).toBe(live);
+    expect(live.getBoundingClientRect()).toMatchObject({ width, height });
+    expect(getComputedStyle(live).backgroundColor).toBe("rgb(49, 100, 237)");
+  };
+  expectLive("Start live voice");
+  await action("Start live voice").click();
+  expect(onStartVoice).toHaveBeenCalledOnce();
+
+  await screen.rerender(view("preparing"));
+  expectLive("Stop live voice");
+  expect(live).toHaveAttribute("aria-busy", "true");
+  expect(live.getBoundingClientRect()).toMatchObject({ x, y });
+  await action("Stop live voice").click();
+  expect(onStopVoice).toHaveBeenCalledOnce();
+
+  for (const state of ["listening", "working", "speaking", "interrupted"] as const) {
+    await screen.rerender(view(state));
+    expectLive("End live voice");
+    expect(live).not.toHaveAttribute("aria-busy");
+    expect(live.getBoundingClientRect()).toMatchObject({ x, y });
+  }
+  await action("End live voice").click({ delay: 700 });
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+  await action("End live voice").click({ button: "right" });
+  expect(onShowVoiceTranscript).toHaveBeenCalledTimes(2);
+  expect(onStopVoice).toHaveBeenCalledOnce();
+  await action("Mute speaker").click();
+  expect(toggleVoiceSpeaker).toHaveBeenCalledOnce();
+  await action("Mute microphone").click();
+  expect(setLiveVoiceMuted).toHaveBeenCalledWith(true);
+
+  await screen.rerender(view("listening", { hasSendableContent: true }, true));
+  expectLive("End live voice");
+  await action("Submit message").click();
+  expect(props.onSubmitMessage).toHaveBeenCalledOnce();
+  await action("Unmute microphone").click();
+  expect(setLiveVoiceMuted).toHaveBeenLastCalledWith(false);
+
+  await screen.rerender(view("listening", { isRunning: true, canInterrupt: true }));
+  expectLive("End live voice");
+  // Off centre: a click where Send just was counts as its double click.
+  await action("Stop generation").click({ position: { x: 3, y: 16 } });
+  expect(props.onInterrupt).toHaveBeenCalledOnce();
+  await action("End live voice").click();
+  expect(onStopVoice).toHaveBeenCalledTimes(2);
+  expect(onStartVoice).toHaveBeenCalledOnce();
+});
+
+it("a double click on Send does not end the call that slides into its place", async () => {
+  const props = { ...setup(), isRunning: false, canInterrupt: false };
+  const onStopVoice = vi.fn();
+  function Draft() {
+    const [draft, setDraft] = useState(true);
+    return (
+      <div className="flex justify-end gap-2">
+        <ComposerPrimaryActions
+          {...props}
+          liveVoiceState="listening"
+          onStopVoice={onStopVoice}
+          hasSendableContent={draft}
+          onSubmitMessage={() => setDraft(false)}
+        />
+      </div>
+    );
+  }
+  await using screen = await render(<Draft />);
+  await userEvent.dblClick(screen.getByRole("button", { name: "Submit message" }));
+  const end = screen.getByRole("button", { name: "End live voice" });
+  await expect.element(end).toBeVisible();
+  expect(onStopVoice).not.toHaveBeenCalled();
+  await userEvent.click(end, { position: { x: 3, y: 16 } });
+  expect(onStopVoice).toHaveBeenCalledOnce();
+});
+
+it("ends the call while thinking, mid animation, without moving the Live voice button", async () => {
+  const onStopVoice = vi.fn();
+  const onShowVoiceTranscript = vi.fn();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    onStartVoice: vi.fn(),
+    onStopVoice,
+    onShowVoiceTranscript,
+  };
+  const view = (liveVoiceState: LiveVoiceState, liveVoiceThinking: boolean) => (
+    <ComposerPrimaryActions
+      {...props}
+      liveVoiceState={liveVoiceState}
+      liveVoiceThinking={liveVoiceThinking}
+    />
+  );
+  await using screen = await render(view("listening", false));
+  const end = screen.getByRole("button", { name: "End live voice", exact: true });
+  const button = end.element();
+  const box = button.getBoundingClientRect();
+  const running = (name: string) =>
+    button
+      .getAnimations({ subtree: true })
+      .filter(
+        (animation) =>
+          animation instanceof CSSAnimation &&
+          animation.animationName === name &&
+          animation.playState === "running",
+      ).length;
+  expect(running("spin")).toBe(0);
+
+  await screen.rerender(view("working", true));
+  await expect.poll(() => running("spin")).toBe(1);
+  expect(end.element()).toBe(button);
+  expect(button.getBoundingClientRect()).toEqual(box);
+  await end.click();
+  expect(onStopVoice).toHaveBeenCalledOnce();
+  await end.click({ delay: 700 });
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+  expect(onStopVoice).toHaveBeenCalledOnce();
+
+  await screen.rerender(view("listening", false));
+  await expect.poll(() => running("spin")).toBe(0);
+  await end.click();
+  expect(onStopVoice).toHaveBeenCalledTimes(2);
+
+  // Connecting uses the same ring with the waveform, even if a stale thinking flag arrives.
+  await screen.rerender(view("preparing", false));
+  await expect.poll(() => running("spin")).toBe(1);
+  expect(button.querySelector("circle[stroke-dasharray]")).not.toBeNull();
+  await expect.poll(() => running("voice-connect")).toBe(1);
+  await screen.rerender(view("preparing", true));
+  expect(button.querySelector(".lucide-brain")).toBeNull();
+  await screen.rerender(view("off", true));
+  expect(button).toHaveAccessibleName("Start live voice");
+  expect(button.getAnimations({ subtree: true })).toEqual([]);
+});
+
+it("opens the delegate conversation from a hold or right click on End, and a tap still ends", async () => {
+  const onStopVoice = vi.fn();
+  const onShowVoiceTranscript = vi.fn();
+  const onOpenVoiceDelegate = vi.fn();
+  const escape = vi.fn();
+  const props = {
+    ...setup(),
+    isRunning: false,
+    canInterrupt: false,
+    onStartVoice: vi.fn(),
+    onStopVoice,
+    onShowVoiceTranscript,
+    onOpenVoiceDelegate,
+  };
+  const view = (liveVoiceState: LiveVoiceState) => (
+    <div style={{ padding: 200 }}>
+      <ComposerPrimaryActions {...props} liveVoiceState={liveVoiceState} />
+    </div>
+  );
+  await using screen = await render(view("listening"));
+  const end = screen.getByRole("button", { name: "End live voice", exact: true });
+  const item = screen.getByRole("menuitem", { name: "Show work" });
+
+  await end.click({ delay: 700 });
+  await item.click();
+  expect(onOpenVoiceDelegate).toHaveBeenCalledOnce();
+  await expect.element(item).not.toBeInTheDocument();
+  await end.click({ button: "right" });
+  await item.click();
+  expect(onOpenVoiceDelegate).toHaveBeenCalledTimes(2);
+  await expect.element(item).not.toBeInTheDocument();
+  expect(onStopVoice).not.toHaveBeenCalled();
+
+  // Escape on the page ends the call, so the menu has to keep its own.
+  await end.click({ button: "right" });
+  await expect.element(item).toBeVisible();
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && !event.defaultPrevented) escape();
+  };
+  window.addEventListener("keydown", onKeyDown);
+  await userEvent.keyboard("{Escape}");
+  window.removeEventListener("keydown", onKeyDown);
+  await expect.element(item).not.toBeInTheDocument();
+  expect(escape).not.toHaveBeenCalled();
+
+  await end.click({ button: "right" });
+  await expect.element(item).toBeVisible();
+  await end.click();
+  expect(onStopVoice).toHaveBeenCalledOnce();
+  await screen.rerender(view("off"));
+  await expect.element(item).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Start live voice" }).click({ delay: 700 });
+  expect(onShowVoiceTranscript).toHaveBeenCalledOnce();
+  await expect.element(item).not.toBeInTheDocument();
+  expect(onOpenVoiceDelegate).toHaveBeenCalledTimes(2);
 });

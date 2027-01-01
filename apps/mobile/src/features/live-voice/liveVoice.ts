@@ -1,41 +1,125 @@
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
+import { receiveServerCallbacks, type CallbackAnswer } from "./serverCallback";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
-  createLiveVoiceSession,
-  createLiveVoiceSynthesizer,
-  liveVoiceSpeechSettings,
-  openLiveVoiceStream,
-  prepareLiveVoiceModel,
-  type LiveVoiceSession,
+  createRealtimeSession,
+  type SendVoiceMessage,
   type LiveVoiceSnapshot,
   type LiveVoiceThread,
 } from "@t3tools/client-runtime/live-voice";
 import { getEnvironmentSpeechStreamUrl } from "@t3tools/client-runtime/voice-input";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
-import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts/speech";
+
+import { callAudio, holdVoiceAudioRoute } from "./voiceAudioRoute";
+import Constants from "expo-constants";
+import { File, Paths } from "expo-file-system";
+import { createVoiceCuePlayer } from "./livePlayer";
+import { listenForMineRestart, type SubscribeRestart } from "./mineRestart";
+import { randomUUID } from "expo-crypto";
+import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
 import { useSyncExternalStore } from "react";
-import { AppState } from "react-native";
-import { makeMutable } from "react-native-reanimated";
+import { AppState, Platform } from "react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
-import { environmentReadAloud, readAloudController } from "../read-aloud/playback";
+import { holdAudioSessionForCall } from "../../lib/audioSession";
+import { readAloudController } from "../read-aloud/playback";
 import { runSpeech } from "../voice-input/voiceDestination";
-import {
-  normalizeVoiceInputDecibels,
-  VOICE_WAVEFORM_SAMPLE_COUNT,
-} from "../voice-input/voiceInputMetering";
 import { createVoiceRecordingPermission } from "../voice-input/voiceRecordingPermission";
-import { createLiveAudioSource } from "./liveAudioSource";
-import { createLivePlayer } from "./livePlayer";
+import { watchVoiceCallback, type CallbackStatus, type VoiceCallbackWatch } from "./voiceCallback";
+
+const callbackModule =
+  typeof callAudio?.showVoiceCallback === "function" &&
+  typeof callAudio.endVoiceCallback === "function" &&
+  typeof callAudio.addListener === "function"
+    ? callAudio
+    : null;
 
 type ActiveLiveVoice = {
   readonly threadKey: string;
-  readonly session: LiveVoiceSession;
+  readonly session: ReturnType<typeof createRealtimeSession>;
   readonly release: () => void;
 };
 
 let active: ActiveLiveVoice | null = null;
+let callback: { threadKey: string; watch: ReturnType<typeof watchVoiceCallback> } | null = null;
+
+let receiver: ReturnType<typeof receiveServerCallbacks> | undefined;
+let callbackHost: string | undefined;
+
+export function installCallbackReceiver(
+  environmentId: string,
+  options: Pick<
+    Parameters<typeof receiveServerCallbacks>[0],
+    "post" | "ready" | "navigate" | "focusBlocked"
+  >,
+) {
+  if (
+    Platform.OS !== "ios" ||
+    Constants.expoConfig?.ios?.bundleIdentifier !== "com.gruckion.t3code" ||
+    !callbackModule
+  )
+    return;
+  callbackHost = environmentId;
+  const service = receiveServerCallbacks({
+    ...options,
+    native: callbackModule,
+    foreground: () => AppState.currentState === "active",
+    activeThread() {
+      if (!active) return null;
+      const ref = parseScopedThreadKey(active.threadKey);
+      return ref?.environmentId === environmentId ? ref.threadId : "";
+    },
+    busy: () => callback?.watch.pending ?? false,
+    clearPassiveWatch: () => clearVoiceCallback(),
+    speak: (context) => active?.session.notifyCallback(context) ?? false,
+    stop: stopLiveVoice,
+    mute: setLiveVoiceMuted,
+  });
+  receiver = service;
+  return {
+    poll: service.poll,
+    dispose() {
+      receiver = undefined;
+      callbackHost = undefined;
+      service.dispose();
+    },
+  };
+}
+
+export function bindServerCallback(threadKey: string, answer: (answer: CallbackAnswer) => boolean) {
+  if (!receiver) return;
+  const thread = parseScopedThreadKey(threadKey);
+  if (thread && thread.environmentId === callbackHost)
+    return receiver.bind(thread.threadId, answer);
+}
+
+export function hasPendingVoiceCallback() {
+  return !!receiver?.pending || !!callback?.watch.pending;
+}
+
+export function clearVoiceCallback(threadKey?: string, disconnect = false) {
+  if (!callback || (threadKey && callback.threadKey !== threadKey)) return;
+  callback.watch.clear(threadKey ? (disconnect ? "disconnect" : "leave") : undefined);
+}
+
+// The voice socket is gone before CallKit reports its result. Keep only times and outcomes.
+function reportCallback(status: CallbackStatus) {
+  if (Constants.expoConfig?.ios?.bundleIdentifier !== "com.gruckion.t3code") return;
+  const line = new Date().toISOString() + " " + status;
+  queueMicrotask(() => {
+    try {
+      const file = new File(Paths.cache, "mine-voice-callback.log");
+      const lines =
+        file.exists && file.size > 0 ? file.textSync().trimEnd().split("\n").slice(-63) : [];
+      file.writeSync([...lines, line, ""].join("\n"));
+    } catch {
+      // The cache can be unavailable while the phone is locked.
+    }
+  });
+}
+
 const listeners = new Set<() => void>();
 // Client-only: where each reply the user talked over stopped being read, kept after the session.
 let interrupted: ReadonlyMap<string, number> = new Map();
@@ -46,71 +130,134 @@ const OFF: LiveVoiceSnapshot = {
   error: null,
   interrupted: new Map(),
 };
-const SILENT_LEVELS: ReadonlyArray<number> = Array.from(
-  { length: VOICE_WAVEFORM_SAMPLE_COUNT },
-  () => 0,
-);
 
-/** Microphone level history for the Live bar's waveform. */
-export const liveVoiceLevels = makeMutable(SILENT_LEVELS);
+// Keep only the most recent call's visible work in memory, scoped to its thread.
+let lastWork: { threadKey: string; snapshot: LiveVoiceSnapshot } | undefined;
 
 const notify = () => {
   for (const listener of listeners) listener();
 };
 
-export type LiveVoiceStartInput = {
+export type LiveVoiceStartInput = VoiceCallbackWatch & {
+  readonly environmentId: string;
+  readonly callback?: true;
+  readonly serverCall?: CallbackAnswer;
   readonly threadKey: string;
-  /** The transcription environment chosen in Settings → Voice. */
   readonly prepared: PreparedConnection;
-  readonly environmentId: EnvironmentId;
-  readonly canSend: () => boolean;
   readonly readAloudSettings: () => ReadAloudSettings;
   readonly thread: LiveVoiceThread;
-  readonly send: (text: string) => Promise<void>;
+  readonly send: SendVoiceMessage;
   readonly onError: (message: string) => void;
   readonly resolve: MessageResolver;
 };
 
 export async function startLiveVoice(input: LiveVoiceStartInput) {
   stopLiveVoice();
-  // Android's permission screen backgrounds the app, so ask before watching for background.
-  const permission = createVoiceRecordingPermission(() => {});
-  try {
-    if (!(await permission.requestPermission()).granted) {
-      input.onError(input.resolve(msg("Allow microphone access to use Live voice.")));
-      return;
-    }
-  } finally {
-    permission.dispose();
-  }
-  // One voice at a time: a reply being read aloud would talk over the conversation.
-  readAloudController.stop();
-  liveVoiceLevels.value = SILENT_LEVELS;
-  const session = createLiveVoiceSession({
-    audioSource: createLiveAudioSource({
-      resolve: input.resolve,
-      backgroundAudio: () => input.readAloudSettings().backgroundPlayback,
-      onLevel: (rms) => {
-        const level = normalizeVoiceInputDecibels(rms > 0 ? 20 * Math.log10(rms) : undefined);
-        liveVoiceLevels.value = [...liveVoiceLevels.value.slice(1), level];
-      },
-      onInterrupted: (error) => {
-        input.onError(error.message);
-        stopLiveVoice();
+  if (!input.callback) clearVoiceCallback();
+  let connected = false;
+  let callbackRequested = false;
+  let serverScheduled = false;
+  let restart: SubscribeRestart | undefined;
+  let leave: (() => void) | undefined;
+  const session = createRealtimeSession({
+    ...(input.callback && { callback: true }),
+    ...(input.serverCall && { callbackContext: input.serverCall.context }),
+    ...(callbackHost === input.environmentId && {
+      transferFrom: "iphone",
+      onCallbackScheduled() {
+        serverScheduled = true;
       },
     }),
-    player: createLivePlayer(),
-    prepareModel: () => runSpeech(prepareLiveVoiceModel(input.prepared), undefined, input.canSend),
-    openStream: openLiveVoiceStream({
-      url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared), undefined, input.canSend),
-      options: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-      canSend: input.canSend,
-    }),
-    synthesize: createLiveVoiceSynthesizer({
-      readAloud: environmentReadAloud,
-      settings: () => liveVoiceSpeechSettings(input.readAloudSettings(), input.environmentId),
-    }),
+    threadKey: input.threadKey,
+    url: () => runSpeech(getEnvironmentSpeechStreamUrl(input.prepared)),
     send: input.send,
+    ...(callbackModule && {
+      onCallbackRequest() {
+        if (!connected || active !== entry) {
+          reportCallback("request-refused");
+          return false;
+        }
+        if (!callbackRequested) reportCallback("armed");
+        callbackRequested = true;
+        return true;
+      },
+    }),
+    onListening() {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    },
+    async connect(events, signal) {
+      const permission = createVoiceRecordingPermission(() => {});
+      try {
+        if (!(await permission.requestPermission()).granted)
+          throw new Error(input.resolve(msg("Allow microphone access to use Live voice.")));
+      } finally {
+        permission.dispose();
+      }
+      if (signal.aborted) throw new Error("Cancelled");
+      const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+      const pc = new RTCPeerConnection({});
+      const ready = createVoiceCuePlayer();
+      const thinking = createVoiceCuePlayer();
+      const releaseHold = Platform.OS === "ios" ? holdAudioSessionForCall() : undefined;
+      let route: ReturnType<typeof holdVoiceAudioRoute> | undefined;
+      const close = () => {
+        route?.release();
+        try {
+          pc.close();
+          stream.release();
+        } finally {
+          ready.release();
+          thinking.release();
+          releaseHold?.();
+        }
+      };
+      try {
+        let outputSilent = false;
+        const updateOutput = () => {
+          for (const { track } of pc.getReceivers()) {
+            if (track?.kind === "audio") track.enabled = !outputSilent;
+          }
+        };
+        pc.ontrack = updateOutput;
+        pc.onconnectionstatechange = () => {
+          if (signal.aborted) return;
+          if (pc.connectionState === "connected" && !route) {
+            route = holdVoiceAudioRoute();
+            void route.ready.then(() => {
+              if (!signal.aborted) events.connected();
+            });
+          }
+          if (pc.connectionState === "failed" || pc.connectionState === "disconnected")
+            events.disconnected();
+        };
+        const channel = pc.createDataChannel("oai-events");
+        channel.onmessage = (e) => {
+          if ("data" in e) events.data(e.data);
+        };
+        for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
+        const offer = await pc.createOffer();
+        if (!offer.sdp) throw new Error("No voice offer");
+        await pc.setLocalDescription(offer);
+        return {
+          offer: offer.sdp,
+          playReadyCue: ready.play,
+          playThinkingCue: thinking.play,
+          stopThinkingCue: thinking.stop,
+          answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
+          mute: (muted) => {
+            for (const t of stream.getAudioTracks()) t.enabled = !muted;
+          },
+          silenceOutput: (silent) => {
+            outputSilent = silent;
+            updateOutput();
+          },
+          close,
+        };
+      } catch (e) {
+        close();
+        throw e;
+      }
+    },
   });
   const appState = AppState.addEventListener("change", (state) => {
     if (state === "background" && !input.readAloudSettings().backgroundPlayback) stopLiveVoice();
@@ -118,6 +265,20 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
   let reportedError: string | null = null;
   const unsubscribe = session.subscribe(() => {
     const snapshot = session.getSnapshot();
+    readAloudController.setAssistantPlaying(Boolean(snapshot.assistantPlaying));
+    if (snapshot.state === "listening" && !connected) {
+      connected = true;
+      input.serverCall?.connected();
+      reportCallback(input.callback ? "callback-connected" : "manual-connected");
+      const config = Constants.expoConfig;
+      if (config?.ios?.bundleIdentifier === "com.gruckion.t3code" && callbackModule) {
+        leave = listenForMineRestart(config.updates?.url, input.environmentId, (subscribe) => {
+          if (active !== entry) return;
+          restart = subscribe;
+          stopLiveVoice();
+        });
+      }
+    }
     if (snapshot.interrupted.size) {
       const merged = new Map(interrupted);
       for (const [id, offset] of snapshot.interrupted)
@@ -137,7 +298,33 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     release: () => {
       appState.remove();
       unsubscribe();
-      liveVoiceLevels.value = SILENT_LEVELS;
+      clearVoiceCallback();
+      if (connected && !callbackModule) reportCallback("unavailable");
+      input.serverCall?.ended();
+      if (connected && callbackModule && (!serverScheduled || restart || callbackRequested)) {
+        callback = {
+          threadKey: input.threadKey,
+          watch: watchVoiceCallback({
+            report: reportCallback,
+            focusMessage: input.resolve(
+              msg("Focus blocked the callback. Turn off Focus and request another call."),
+            ),
+            onError: input.onError,
+            onFinish: () => {
+              callback = null;
+            },
+            native: callbackModule,
+            requested: callbackRequested,
+            ...(restart && { restart }),
+            uuid: randomUUID,
+            subscribeThread: input.subscribeThread,
+            answer: input.answer,
+            stop: stopLiveVoice,
+            mute: setLiveVoiceMuted,
+          }),
+        };
+      }
+      leave?.();
     },
   };
   active = entry;
@@ -148,9 +335,14 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
 export function stopLiveVoice() {
   const current = active;
   if (!current) return;
+  const { delegateActivity } = current.session.getSnapshot();
+  lastWork = delegateActivity?.length
+    ? { threadKey: current.threadKey, snapshot: { ...OFF, delegateActivity } }
+    : undefined;
   active = null;
   current.release();
   current.session.stop();
+  readAloudController.setAssistantPlaying(false);
   notify();
 }
 
@@ -177,7 +369,11 @@ const subscribe = (listener: () => void) => {
 /** The live session of `threadKey`, or the off snapshot while it has none. */
 export function useLiveVoiceSnapshot(threadKey: string | null): LiveVoiceSnapshot {
   return useSyncExternalStore(subscribe, () =>
-    active?.threadKey === threadKey ? active.session.getSnapshot() : OFF,
+    active?.threadKey === threadKey
+      ? active.session.getSnapshot()
+      : lastWork?.threadKey === threadKey
+        ? lastWork.snapshot
+        : OFF,
   );
 }
 

@@ -109,3 +109,16 @@ Correct outdated guidance in place. Most changes need no new docs.
 
 - Keep `docs/internals/` for durable decisions, cross-component constraints and traps the code can't explain. Link to source. Skip field lists, control flow, file catalogs and PR summaries. Comment only on a constraint the code cannot show (1–4 lines).
 - `docs/user/` helps users accomplish tasks. Maintainer runbooks belong in `docs/operations/`. Track work in issues or project items. Keep plans, research and scratch files outside the worktree.
+
+## Disk space on this Mac
+
+This section belongs to T3 Code (Mine), not to upstream. The disk is small. One checkout with its packages takes about 5 GB, and a mobile build adds 1.5 GB or more.
+
+- **Check first:** Run `df -g /` before you make a checkout or a native build. Below 60 GB free, tell the user and wait.
+- **Read without a checkout:** Use `git show`, `git grep <text> <branch>` and `git diff a...b` to read or review another branch. Use `git merge-tree` to test a merge.
+- **One checkout per task:** Run `git worktree list` first and reuse the checkout of the same task. Subagents share it unless they edit the same files. Never clone the repo again or copy a checkout with `cp`.
+- **Install only when needed:** Do not run `vp i` for work that only reads code or edits docs.
+- **Delete build output:** After the user has the build, delete what you built: `apps/mobile/ios`, `apps/mobile/android`, `native/*/target`, `dist` folders and test data in `.t3/userdata`. Check with `git ls-files` that a folder is not in git.
+- **Clean up at the end:** Commit, push the branch to the fork, then run `git worktree remove <path>`. The branch stays. Never use `--force`: if git refuses, save the work first.
+- **Do not touch:** `t3code` and `t3code-daily` next to each other in the work folder. The daily build needs both.
+- **Report it:** If you leave a checkout behind, give its path, size and reason in your last message.

@@ -1,3 +1,4 @@
+import { encodeSpeechWav } from "@t3tools/shared/speech";
 import { AudioPreview } from "../files/AudioPreview";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 import { RegistryContext } from "@effect/atom-react";
@@ -60,6 +61,7 @@ import { thoughtPreviewMarkdown } from "./TimelineWorkEntryRow.logic";
 import { wordsHast } from "~/markdown/wordsHast";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { collectThreadFindRanges } from "./threadFindHighlights";
+import { readAloudController } from "../../speech/readAloud";
 import { __setClientSettingsForTests } from "../../hooks/useSettings";
 import { rememberTimelinePosition } from "./timelineScrollAnchoring";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
@@ -372,7 +374,8 @@ describe("MessagesTimeline work rows", () => {
     const initialInset = 500;
     const shrunkInset = 275;
     const timeline = (inset: number) => (
-      <div style={{ height: 748, width: 900, display: "flex", flexDirection: "column" }}>
+      // Fit the progress updates and their actions, with the earlier reply just outside the rendered rows.
+      <div style={{ height: 1138, width: 900, display: "flex", flexDirection: "column" }}>
         <MessagesTimeline
           {...props}
           timelineEntries={entries}
@@ -391,6 +394,7 @@ describe("MessagesTimeline work rows", () => {
       expect(viewport.scrollTop).toBeGreaterThan(0);
       expect(distance()).toBeLessThanOrEqual(1);
     });
+    expect(viewport.textContent).not.toContain("Previous result.");
     const shortfalls: number[] = [];
     // Scroll events dispatch a frame late, so one can read the content after the revealed reply
     // grew it but before Legend pins the end. Skip the two positions that were the end when set:
@@ -1098,7 +1102,111 @@ describe("MessagesTimeline work rows", () => {
   });
 });
 
+function observeVisibleAudio() {
+  const NativeObserver = IntersectionObserver;
+  return stubGlobal(
+    "IntersectionObserver",
+    class extends NativeObserver {
+      constructor(
+        private readonly notify: IntersectionObserverCallback,
+        options?: IntersectionObserverInit,
+      ) {
+        super(notify, options);
+      }
+      override observe(target: Element) {
+        this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
+      }
+    },
+  );
+}
+
 describe("MessagesTimeline messages", () => {
+  it.each([
+    { label: "alone", caption: "", image: false },
+    { label: "with text", caption: "Here is the recording.", image: false },
+    { label: "with an image", caption: "", image: true },
+    { label: "with an image and text", caption: "Take a look.", image: true },
+  ])(
+    "keeps a voice note aligned to the right $label after transcription",
+    async ({ caption, image }) => {
+      using _observer = observeVisibleAudio();
+      const transcript =
+        "Testing the recording and its caption with a long transcript that wraps to several lines and should remain aligned with the rest of this message.";
+      const pending = Promise.withResolvers<Response>();
+      stubbedAsset.url = "https://example.test/voice.wav";
+      onTestFinished(() => {
+        stubbedAsset.url = "";
+      });
+      using _request = vi
+        .spyOn(window, "fetch")
+        .mockImplementation(async (url) =>
+          String(url).includes("voice-transcript")
+            ? pending.promise.then((response) => response.clone())
+            : new Response(
+                new Blob([encodeSpeechWav(new Float32Array(64000))], { type: "audio/wav" }),
+              ),
+        );
+      await using screen = await renderTimeline([
+        message(caption, {
+          attachments: [
+            {
+              type: "file",
+              id: "attachment-voice",
+              name: "recording-1700000000000.wav",
+              mimeType: "audio/wav",
+              sizeBytes: 128044,
+            },
+            ...(image
+              ? [
+                  {
+                    type: "image" as const,
+                    id: "shot",
+                    name: "shot.png",
+                    mimeType: "image/png",
+                    sizeBytes: 70,
+                    previewUrl:
+                      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+                  },
+                ]
+              : []),
+          ],
+        }),
+      ]);
+      await vi.waitFor(() => expect(screen.text()).toContain("Transcribing…"));
+      const pendingRight = screen.container
+        .querySelector<HTMLElement>(".voice-note")!
+        .getBoundingClientRect().right;
+      pending.resolve(
+        Response.json({
+          phrases: [{ start: 0, text: transcript }],
+          peaks: Array.from({ length: 60 }, (_, i) => 0.15 + Math.sin(i / 7) ** 2 * 0.7),
+        }),
+      );
+      await vi.waitFor(() => expect(screen.text()).toContain(transcript));
+      await vi.waitFor(() =>
+        expect(screen.button("Play recording")).toHaveProperty("disabled", false),
+      );
+      const bubble = screen.container.querySelector<HTMLElement>("[data-user-message-bubble]")!;
+      const note = screen.container.querySelector<HTMLElement>(".voice-note")!;
+      expect(note.getBoundingClientRect().width).toBeLessThanOrEqual(420);
+      if (caption) {
+        expect(bubble.textContent).toContain(caption);
+        expect(bubble.contains(note)).toBe(false);
+        expect(note.getBoundingClientRect().bottom).toBeLessThan(
+          bubble.getBoundingClientRect().top,
+        );
+      } else {
+        expect(getComputedStyle(bubble).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      }
+      expect(Math.abs(note.getBoundingClientRect().right - pendingRight)).toBeLessThan(2);
+      expect(screen.buttons("Copy message")).toHaveLength(1);
+      expect(screen.buttons("Playback speed.")).toHaveLength(1);
+      expect(
+        Math.abs(note.getBoundingClientRect().right - bubble.getBoundingClientRect().right),
+      ).toBeLessThan(2);
+    },
+  );
+
   it("settles when equally long messages have very different rendered heights", async () => {
     const props = baseProps();
     const tall = message("a\n\n".repeat(6000), { role: "assistant" }, "tall");
@@ -1330,6 +1438,90 @@ describe("MessagesTimeline messages", () => {
     });
     expect(button.getAttribute("aria-describedby")).toBe(popup.id);
     expect(getComputedStyle(actions).opacity).toBe("1");
+  });
+
+  it("reads the user's own words and replies to the chosen intermediate response", async () => {
+    setup();
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" },
+    });
+    using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const speak = vi.spyOn(window.speechSynthesis, "speak").mockImplementation(() => {});
+    try {
+      const at = DateTime.makeUnsafe(CREATED_AT);
+      const replies: ResponseContextRecord[] = [];
+      const timelineEntries = deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: [
+          v2Item("user_message", {
+            id: "prompt",
+            messageId: MessageId.make("prompt"),
+            text: "Listen to this paragraph.",
+            startedAt: at,
+            updatedAt: at,
+            createdBy: "user",
+            inputIntent: "turn_start",
+          }),
+          ...["Checking the **first** result.", "Everything passed."].map((text, index) =>
+            v2Item("assistant_message", {
+              id: "reply-" + index,
+              ordinal: index + 1,
+              messageId: MessageId.make("reply-" + index),
+              text,
+              streaming: false,
+              startedAt: at,
+              completedAt: at,
+              updatedAt: at,
+            }),
+          ),
+        ],
+        optimisticMessages: [],
+      });
+      await using screen = await renderElement(
+        <SharedTooltipProvider>
+          <MessagesTimeline
+            {...baseProps()}
+            timelineEntries={timelineEntries}
+            onReplyToResponse={(record) => {
+              replies.push(record);
+              return true;
+            }}
+          />
+        </SharedTooltipProvider>,
+      );
+      await screen.getByRole("button", { name: /^Worked for/ }).click();
+      await vi.waitFor(() => expect(screen.buttons("Read aloud")).toHaveLength(3));
+      await userEvent.hover(page.getByText("Listen to this paragraph."));
+      await click(screen.button("Read aloud"));
+      await vi.waitFor(() => expect(speak).toHaveBeenCalled());
+      const utterance = speak.mock.calls[0]![0];
+      expect(utterance.text).toContain("Listen to this paragraph");
+      await act(() => {
+        utterance.dispatchEvent(
+          new SpeechSynthesisEvent("boundary", {
+            utterance,
+            name: "word",
+            charIndex: utterance.text.indexOf("this"),
+          }),
+        );
+      });
+      expect([...(CSS.highlights.get("t3-read-aloud-word") ?? [])].map(String)).toEqual(["this"]);
+      await click(screen.button("Stop reading"));
+      await userEvent.hover(page.getByText("Checking the first result."));
+      expect(screen.buttons("Copy message")).toHaveLength(3);
+      expect(screen.buttons("Reply to this response")).toHaveLength(2);
+      await click(screen.buttons("Copy message")[1]!);
+      await vi.waitFor(() => expect(write).toHaveBeenCalledWith("Checking the **first** result."));
+      await click(screen.button("Reply to this response"));
+      expect(replies[0]?.citation).toMatchObject({
+        messageId: "reply-0",
+        text: "Checking the first result.",
+      });
+    } finally {
+      readAloudController.stop();
+      speak.mockRestore();
+      __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    }
   });
 
   it("renders unsafe user HTML as inert source text", async () => {
@@ -2129,21 +2321,7 @@ describe("MessagesTimeline attachments", () => {
   );
 
   it.each(["pause"])("unpins audio after %s", async (event) => {
-    const NativeObserver = IntersectionObserver;
-    using _observer = stubGlobal(
-      "IntersectionObserver",
-      class extends NativeObserver {
-        constructor(
-          private readonly notify: IntersectionObserverCallback,
-          options?: IntersectionObserverInit,
-        ) {
-          super(notify, options);
-        }
-        override observe(target: Element) {
-          this.notify([{ target, isIntersecting: true } as IntersectionObserverEntry], this);
-        }
-      },
-    );
+    using _observer = observeVisibleAudio();
     const src =
       "data:audio/wav;base64,UklGRiUAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQEAAACA";
     stubbedAsset.url = src;

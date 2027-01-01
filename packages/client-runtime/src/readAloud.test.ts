@@ -867,3 +867,53 @@ it("keeps file ids apart from reply ids", () => {
   expect(isFileReadAloudId(fileReadAloudId("env", "/repo", "a.md"))).toBe(true);
   expect(isFileReadAloudId("env:thread:message")).toBe(false);
 });
+
+it("holds new speech while the assistant answers and only resumes the current reading", async () => {
+  const heard: string[] = [];
+  const controller = createReadAloudController(async (text) => {
+    const done = deferred<void>();
+    return {
+      play: async () => {
+        heard.push(text);
+      },
+      pause: () => {},
+      stop: () => done.resolve(),
+      finished: done.promise,
+    };
+  });
+  const settings = { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system" as const };
+  const playing = () =>
+    new Promise<void>((resolve) => {
+      const off = controller.subscribe(() => {
+        if (controller.getSnapshot().status === "playing") {
+          off();
+          resolve();
+        }
+      });
+    });
+  const ready = playing();
+  const first = controller.start("1", "First.", settings);
+  await ready;
+  controller.setAssistantPlaying(true);
+  expect(controller.getSnapshot().status).toBe("paused");
+  const second = controller.start("2", "Second.", settings);
+  await first;
+  expect(controller.getSnapshot()).toEqual({ id: "2", status: "paused" });
+  await controller.resume();
+  expect(heard).toEqual(["First."]);
+  const resumed = playing();
+  controller.setAssistantPlaying(false);
+  await resumed;
+  expect(heard).toEqual(["First.", "Second."]);
+  controller.pause();
+  controller.setAssistantPlaying(true);
+  controller.setAssistantPlaying(false);
+  expect(controller.getSnapshot().status).toBe("paused");
+  await controller.resume();
+  controller.setAssistantPlaying(true);
+  controller.stop();
+  controller.setAssistantPlaying(false);
+  await second;
+  expect(heard).toEqual(["First.", "Second.", "Second."]);
+  expect(controller.getSnapshot().status).toBe("idle");
+});

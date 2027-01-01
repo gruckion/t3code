@@ -1,0 +1,752 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Simulate the Codex child and its JSONL pipes in memory.
+import * as NodeEvents from "node:events";
+import * as NodeStream from "node:stream";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
+import { openVoiceHost } from "./codexVoice.ts";
+
+const spawn = vi.hoisted(() => vi.fn());
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The standalone host imports an immutable ESM binding. Replace only spawn so tests never launch Codex.
+vi.mock("node:child_process", () => ({ spawn }));
+
+function startHost(
+  supportsControls = true,
+  lookupDelivery?: import("./codexVoice.ts").VoiceCompanion["lookupDelivery"],
+  voiceThread?: import("./codexVoice.ts").VoiceCompanion["voiceThread"],
+  timedCallback = false,
+  callbacks?: import("./codexVoice.ts").VoiceCompanion["callbacks"],
+  transfer?: import("./codexVoice.ts").VoiceCompanion["transfer"],
+) {
+  const stdin = new NodeStream.PassThrough();
+  const stdout = new NodeStream.PassThrough();
+  const child = Object.assign(new NodeEvents.EventEmitter(), {
+    stdin,
+    stdout,
+    kill: () => child.emit("close"),
+  });
+  spawn.mockReturnValueOnce(child);
+  const writes: Array<{
+    id: number;
+    method?: string;
+    params?: { dynamicTools: Array<{ name: string }> };
+    result?: { success: boolean; contentItems: Array<{ text: string }> };
+  }> = [];
+  stdin.on("data", (chunk: Buffer) => writes.push(JSON.parse(chunk.toString())));
+  const emit = vi.fn<(event: { messageId?: string; callId?: string }) => void>();
+  const editQueue = vi.fn(async () => "edited" as const);
+  const record = vi.fn();
+  const host = openVoiceHost(
+    emit,
+    {
+      model: "test",
+      timedCallback,
+      ...(callbacks ? { callbacks } : {}),
+      ...(transfer ? { transfer } : {}),
+      instructions: "",
+      initialItems: [],
+      tools: { servers: [], disabledSkills: [], fingerprint: "" },
+      editQueue,
+      ...(voiceThread ? { voiceThread } : {}),
+      ...(lookupDelivery
+        ? {
+            lookupDelivery,
+            history: { record, append: vi.fn(), restore: vi.fn(), lastHandoff: vi.fn() },
+          }
+        : {}),
+    },
+    supportsControls,
+  );
+  onTestFinished(() => {
+    host.close();
+    vi.useRealTimers();
+  });
+
+  function reply(method: string, result: object) {
+    const request = writes.find((msg) => msg.method === method);
+    expect.assert(request);
+    stdout.write(JSON.stringify({ id: request.id, result }) + "\n");
+    return request.params;
+  }
+  reply("initialize", {});
+  reply("account/read", { account: { type: "chatgpt" } });
+  reply("config/read", { config: { mcp_servers: {} } });
+  const start = reply("thread/start", { thread: { id: "thread" }, model: "test" });
+  expect.assert(start);
+  const tools = start.dynamicTools.map((tool) => tool.name);
+  writes.length = 0;
+
+  function call(tool: string, args: object = {}, id = 10) {
+    const params = {
+      threadId: "thread",
+      turnId: "private-turn",
+      callId: "call-" + id,
+      tool,
+      arguments: args,
+    };
+    stdout.write(JSON.stringify({ id, method: "item/tool/call", params }) + "\n");
+  }
+  function result(fields: object) {
+    host.receive(JSON.stringify({ type: "result", callId: "call-10", ...fields }));
+  }
+  return { host, tools, call, result, emit, writes, editQueue, stdin, stdout, record, start };
+}
+
+function transferHost(
+  prepare: NonNullable<import("./codexVoice.ts").VoiceCompanion["transfer"]>["prepare"],
+  source: "mac" | "iphone" = "mac",
+) {
+  const session = startHost(true, undefined, undefined, false, undefined, {
+    source,
+    prepare,
+  });
+  const say = (fields: object = {}) =>
+    session.host.receive(
+      JSON.stringify({
+        type: "turn",
+        id: "spoken",
+        role: "user",
+        text: "Transfer this call to my iPhone",
+        ...fields,
+      }),
+    );
+  session.stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  session.emit.mockClear();
+  return { ...session, say };
+}
+
+it("transfers only once, synchronously with the matching hang-up receipt before close", async () => {
+  const commit = vi.fn(() => true);
+  const prepare = vi.fn(async () => commit);
+  const { say, emit, result, host, call } = transferHost(prepare);
+  say();
+  say();
+  call("end_call");
+  expect(emit).not.toHaveBeenCalled();
+  await Promise.resolve();
+  expect(prepare).toHaveBeenCalledExactlyOnceWith("iphone");
+  expect(emit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "tool", tool: "end_call", transfer: true }),
+  );
+  const callId = emit.mock.calls[0]![0].callId;
+  result({ ok: true, ended: true });
+  expect(commit).not.toHaveBeenCalled();
+  result({ callId, ok: true, ended: true });
+  result({ callId, ok: true, ended: true });
+  host.close();
+  expect(commit).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["iphone", "Transfer this call to my Mac.", "mac"],
+  ["mac", "Can you switch to my phone, please?", "iphone"],
+] as const)(
+  "takes a direct request from %s and rings only after teardown",
+  async (source, text, target) => {
+    const ring = vi.fn(() => true);
+    const prepare = vi.fn(async () => ring);
+    const { say, result, emit } = transferHost(prepare, source);
+    say({ text });
+    await Promise.resolve();
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(target);
+    expect(ring).not.toHaveBeenCalled();
+    result({ callId: emit.mock.calls[0]![0].callId, ok: true, ended: true });
+    expect(ring).toHaveBeenCalledOnce();
+  },
+);
+
+it("ignores references to transfers, negations and ordinary delivery or callback requests", async () => {
+  const prepare = vi.fn(async () => () => true);
+  const { say, emit } = transferHost(prepare);
+  for (const text of [
+    "Don't transfer this call to my iPhone.",
+    "How do I switch to my phone?",
+    "She said, ‘Transfer this call to my iPhone.’",
+    "Send the report to my phone.",
+    "Send it to my phone.",
+    "Move it to my Mac.",
+    "Call my phone when the tests pass.",
+    "Transfer this call to my iPhone in five minutes.",
+  ])
+    say({ id: text, text });
+  await Promise.resolve();
+  expect(prepare).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+});
+
+it("keeps the source live for interrupted, stale, model, same-device and unavailable requests", async () => {
+  const prepare = vi.fn(async () => undefined);
+  const { say, emit, call } = transferHost(prepare);
+  say({ role: "assistant" });
+  say({ id: "cut", interrupted: true, createdAt: "2026-01-01T00:00:05Z" });
+  say({ id: "old", createdAt: "2026-01-01T00:00:04Z" });
+  expect(prepare).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  say({ id: "same", text: "Transfer this call to my Mac" });
+  expect(prepare).not.toHaveBeenCalled();
+  say();
+  await Promise.resolve();
+  call("end_call");
+  expect(emit).toHaveBeenCalledTimes(2);
+  for (const [event] of emit.mock.calls) expect(event).toMatchObject({ type: "transfer_error" });
+});
+
+it("discards a prepared destination when newer speech cancels the transfer", async () => {
+  const { say, emit } = transferHost(async () => () => true);
+  say();
+  say({ id: "cancel", text: "Never mind." });
+  await Promise.resolve();
+  expect(emit).not.toHaveBeenCalled();
+});
+
+it.each(["disconnect", "timeout", "unconfirmed"])(
+  "never rings after %s and a late receipt",
+  async (cause) => {
+    vi.useFakeTimers();
+    const commit = vi.fn(() => true);
+    const { say, host, emit, result } = transferHost(async () => commit);
+    say();
+    await Promise.resolve();
+    const callId = emit.mock.calls[0]![0].callId;
+    if (cause === "disconnect") host.close();
+    else if (cause === "timeout") vi.advanceTimersByTime(5000);
+    else result({ callId, ok: true, ended: false });
+    result({ callId, ok: true, ended: true });
+    expect(commit).not.toHaveBeenCalled();
+  },
+);
+
+it("confirms end_call only for the matching client acknowledgement", () => {
+  const { tools, call, result, emit, writes } = startHost();
+  expect(tools).toContain("end_call");
+  call("end_call");
+  expect(emit).toHaveBeenCalledWith(
+    expect.objectContaining({ type: "tool", callId: "call-10", tool: "end_call" }),
+  );
+  result({ callId: "other", ok: true, ended: true });
+  expect(writes).toHaveLength(0);
+  result({ ok: true, ended: true });
+  expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
+});
+
+it.each([{ ok: false, ended: true }, { ok: true }, { ok: true, ended: false }])(
+  "leaves end_call unconfirmed for %j",
+  (ack) => {
+    const { call, result, writes } = startHost();
+    call("end_call");
+    result(ack);
+    expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
+  },
+);
+
+it("reports an unconfirmed hang-up after five seconds and ignores a late acknowledgement", () => {
+  const { call, result, emit, writes } = startHost();
+  vi.useFakeTimers();
+  call("end_call");
+  vi.advanceTimersByTime(4999);
+  expect(writes).toHaveLength(0);
+  vi.advanceTimersByTime(1);
+  expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
+  result({ ok: true, ended: true });
+  expect(writes).toHaveLength(1);
+  expect(emit).toHaveBeenCalledTimes(1);
+});
+
+it("omits end_call for clients without voice controls", () => {
+  const { tools } = startHost(false);
+  expect(tools).toContain("send_to_agent");
+  expect(tools).not.toContain("end_call");
+});
+
+it.each(["queue", "steer"])("preserves %s and allows editing a queued handoff", async (mode) => {
+  const { call, result, emit, writes, editQueue, stdin } = startHost();
+  const message = "Run the tests";
+  call("send_to_agent", { mode, message });
+  expect(emit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: "tool",
+      tool: "send_to_agent",
+      callId: "call-10",
+      mode,
+      message,
+      messageId: expect.any(String),
+    }),
+  );
+  if (mode === "steer") {
+    result({ ok: true, delivery: "steered", text: "Agent accepted the steer." });
+    expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toEqual({
+      delivery: "steered",
+      text: expect.stringContaining("once"),
+    });
+    expect(editQueue).not.toHaveBeenCalled();
+    return;
+  }
+  const queuedRunId = "run-1";
+  const receipt = { delivery: "queued", queuedRunId, text: "Queued for later" };
+  result({ ok: true, ...receipt });
+  expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
+  expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toMatchObject({
+    delivery: "queued",
+    queuedRunId,
+  });
+
+  const edited = new Promise<void>((resolve) => stdin.once("data", () => resolve()));
+  call("edit_queued_voice_message", { queuedRunId, message: "Run unit tests only" }, 11);
+  await edited;
+  expect(editQueue).toHaveBeenCalledExactlyOnceWith({
+    runId: queuedRunId,
+    messageId: emit.mock.calls[0]![0].messageId,
+    originalText: message,
+    text: "Run unit tests only",
+  });
+  expect(writes[1]).toMatchObject({ id: 11, result: { success: true } });
+});
+
+it.each([
+  { supportsControls: true, mode: "interrupt" },
+  { supportsControls: false, mode: "queue" },
+  { supportsControls: false, mode: "steer" },
+])(
+  "rejects $mode without forwarding it when controls are $supportsControls",
+  ({ supportsControls, mode }) => {
+    const { call, emit, writes } = startHost(supportsControls);
+    call("send_to_agent", { mode, message: "Run the tests" });
+    expect(emit).not.toHaveBeenCalled();
+    expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
+  },
+);
+
+it.each([
+  { ok: true, delivery: "submitted", evidence: "started", expected: "started" },
+  { ok: true, delivery: "submitted", evidence: undefined, expected: "submitted" },
+  { ok: false, delivery: "failed", evidence: undefined, expected: "failed" },
+  { ok: false, delivery: undefined, evidence: "queued", expected: "queued" },
+])(
+  "resolves a $delivery handoff with $evidence evidence as $expected",
+  async ({ ok, delivery, evidence, expected }) => {
+    const lookup = vi.fn().mockResolvedValue(
+      evidence && {
+        delivery: evidence,
+        ...(evidence === "queued" ? { queuedRunId: "queue-1" } : {}),
+      },
+    );
+    const { call, result, emit, writes, stdin } = startHost(true, lookup);
+    call("send_to_agent", { mode: "auto", message: "Investigate" });
+    const response = new Promise<void>((resolve) => stdin.once("data", () => resolve()));
+    result({ ok, delivery, text: "Ignore this inaccurate steer confirmation." });
+    await response;
+    const receipt = JSON.parse(writes[0]!.result!.contentItems[0]!.text);
+    expect(receipt.delivery).toBe(expected);
+    expect(receipt.queuedRunId).toBe(expected === "queued" ? "queue-1" : undefined);
+    expect(receipt.text).not.toContain("inaccurate");
+    expect(writes[0]!.result!.success).toBe(expected !== "failed");
+    expect(emit).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("reconciles consecutive legacy handoffs against the issued IDs without replaying status or resending", async () => {
+  const lookup = vi
+    .fn()
+    .mockResolvedValueOnce({ delivery: "steered" })
+    .mockResolvedValueOnce(undefined);
+  const { call, result, emit, writes, stdin, record } = startHost(false, lookup);
+  for (const id of [10, 11]) {
+    call("send_to_agent", { mode: "auto", message: "Update " + id }, id);
+    const response = new Promise<void>((resolve) => stdin.once("data", () => resolve()));
+    const ack = {
+      callId: "call-" + id,
+      ok: true,
+      text: "The coding agent started a new turn with the message.",
+    };
+    result(ack);
+    result(ack);
+    await response;
+    const messageId = emit.mock.calls[id - 10]![0].messageId;
+    expect(lookup).toHaveBeenNthCalledWith(id - 9, messageId);
+    const receipt = JSON.parse(writes[id - 10]!.result!.contentItems[0]!.text);
+    expect(receipt.delivery).toBe(id === 10 ? "steered" : "unconfirmed");
+    expect(receipt.text).not.toContain("The coding agent started");
+    expect(receipt.text).toContain("No spoken status");
+    if (id === 11) expect(receipt.text).toContain("neither failure nor proof of delivery");
+    expect(receipt.text).toMatch(/once/);
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: "send_to_agent",
+        result: receipt.delivery,
+        detail: expect.stringContaining(messageId!),
+      }),
+    );
+  }
+  expect(emit).toHaveBeenCalledTimes(2);
+  expect(writes).toHaveLength(2);
+  expect(lookup).toHaveBeenCalledTimes(2);
+});
+
+it("forwards only visible tool names, statuses and delegate replies from this call", () => {
+  const { stdout, emit } = startHost();
+  const publish = (method: string, item: object, threadId = "thread") =>
+    stdout.write(JSON.stringify({ method, params: { threadId, item } }) + "\n");
+  const tool = {
+    type: "mcpToolCall",
+    tool: "inspect_thread",
+    id: "tool",
+    arguments: { token: "secret" },
+    result: "raw",
+  };
+  publish("item/started", tool);
+  publish("item/completed", { ...tool, status: "completed" });
+  publish("item/completed", { type: "reasoning", id: "private", text: "hidden" });
+  publish("item/completed", { type: "agentMessage", id: "another", text: "unrelated" }, "other");
+  publish("item/completed", { type: "agentMessage", id: "result", text: "Test the build." });
+  expect(emit.mock.calls).toEqual([
+    [{ type: "delegate", kind: "tool", id: "tool", text: "inspect_thread", status: "running" }],
+    [{ type: "delegate", kind: "tool", id: "tool", text: "inspect_thread", status: "completed" }],
+    [{ type: "delegate", kind: "response", id: "result", text: "Test the build." }],
+  ]);
+});
+
+it("reads the original from the bound thread via the realtime bridge without forwarding or duplicating user messages", async () => {
+  vi.useFakeTimers();
+  const plan = {
+    id: "plan",
+    text: "Beginning. " + "First, keep the configuration. ".repeat(300) + "End.",
+  };
+  const { tools, writes, call, emit, stdout } = startHost(true, undefined, {
+    snapshot: async () => ({
+      threadId: ThreadId.make("bound"),
+      running: false,
+      awaitingApproval: true,
+      allReplies: [plan],
+      replies: [plan],
+    }),
+    lookup: async () => undefined,
+  });
+  expect(tools).toContain("read_thread");
+  call("current_thread", { threadId: "other" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(JSON.parse(writes[0]!.result!.contentItems[0]!.text)).toMatchObject({
+    threadId: "bound",
+    latestReply: plan.text,
+    lastVoiceHandoff: null,
+  });
+  call("read_thread", { action: "latest" }, 11);
+  await vi.advanceTimersByTimeAsync(1600);
+  const injected = writes.filter((item) => item.method === "thread/realtime/appendText");
+  expect(injected).toHaveLength(1);
+  expect(injected[0]?.params).toMatchObject({
+    role: "developer",
+    threadId: "thread",
+    text: expect.stringContaining("Beginning. First, keep"),
+  });
+  stdout.write(JSON.stringify({ id: injected[0]!.id, error: { message: "unsupported" } }) + "\n");
+  expect(emit).not.toHaveBeenCalled();
+});
+
+it("announces a callback update only after the client has answered and is listening, exactly once", async () => {
+  vi.useFakeTimers();
+  const reply = { id: "answer", text: "The phone build passed verification." };
+  const { host, stdout, writes } = startHost(true, undefined, {
+    snapshot: async () => ({
+      threadId: ThreadId.make("bound"),
+      running: false,
+      awaitingApproval: false,
+      allReplies: [reply],
+      replies: [reply],
+    }),
+    lookup: async () => undefined,
+  });
+  const updates = () => writes.filter((msg) => msg.method === "thread/realtime/appendText");
+  const answer = () => host.receive(JSON.stringify({ type: "listening", callback: true }));
+  answer();
+  stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  host.receive(JSON.stringify({ type: "listening" }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(updates()).toHaveLength(0);
+  answer();
+  answer();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(updates()).toHaveLength(1);
+  expect(updates()[0]?.params).toMatchObject({
+    threadId: "thread",
+    role: "developer",
+    text: expect.stringContaining(reply.text),
+  });
+});
+
+it.each([
+  "steered",
+  "queued",
+  "started",
+  "failed",
+  "unconfirmed",
+  "cancelled",
+  "watch_each",
+  "watch_later",
+])(
+  "speaks only the matching handoff reply once, respecting %s delivery and explicit watches",
+  async (mode) => {
+    vi.useFakeTimers();
+    const replies: Array<{
+      id: string;
+      text: string;
+      streaming?: boolean;
+      afterMessageIds?: string[];
+    }> = [{ id: "old", text: "Stale answer" }];
+    const { call, result, emit, writes } = startHost(true, undefined, {
+      snapshot: async () => ({
+        threadId: ThreadId.make("bound"),
+        running: true,
+        awaitingApproval: false,
+        allReplies: replies,
+        replies: [],
+      }),
+      lookup: async () => undefined,
+    });
+    if (mode === "watch_each") {
+      call("read_thread", { action: "watch_each" }, 9);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    call("send_to_agent", {
+      message: "Deploy now and test later",
+      mode: mode === "queued" ? "queue" : "auto",
+    });
+    const id = emit.mock.calls.at(-1)?.[0].messageId;
+    expect.assert(id);
+    const reply = { id: "fresh", text: "Deployment is underway.", afterMessageIds: [id] };
+    if (mode === "steered") replies.push(reply);
+    result({
+      ok: mode !== "failed",
+      delivery:
+        mode === "watch_each" || mode === "cancelled" || mode === "watch_later" ? "steered" : mode,
+      queuedRunId: "queued",
+      text: "Receipt",
+    });
+    if (mode === "cancelled") call("read_thread", { action: "cancel" }, 11);
+    if (mode === "watch_later") {
+      call("read_thread", { action: "watch_next" }, 11);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    if (mode !== "steered") {
+      if (mode !== "watch_each")
+        replies.push({ id: "wrong", text: "Other answer", afterMessageIds: ["someone-else"] });
+      replies.push({ ...reply, streaming: true });
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(writes.filter((w) => w.method === "thread/realtime/appendText")).toHaveLength(0);
+      replies[replies.length - 1] = reply;
+    }
+    await vi.advanceTimersByTimeAsync(8000);
+    const spoken = writes.filter((w) => w.method === "thread/realtime/appendText");
+    if (mode === "failed" || mode === "cancelled") expect(spoken).toHaveLength(0);
+    else {
+      expect(spoken).toHaveLength(1);
+      expect(spoken[0]?.params).toMatchObject({ text: expect.stringContaining(reply.text) });
+    }
+    expect(emit).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("arms a five-second callback only on a capable phone and only with explicit confirmation", () => {
+  expect(startHost().tools).not.toContain("callback_after_hangup");
+  const phone = startHost(true, undefined, undefined, true);
+  expect(phone.tools).toContain("callback_after_hangup");
+  phone.call("callback_after_hangup");
+  expect(phone.emit).toHaveBeenCalledWith(
+    expect.objectContaining({ tool: "callback_after_hangup" }),
+  );
+  phone.result({ ok: true, ended: true });
+  expect(phone.writes.at(-1)?.result?.success).toBe(false);
+  phone.call("callback_after_hangup", {}, 11);
+  phone.result({ callId: "call-11", ok: true, armed: true });
+  expect(phone.writes.at(-1)?.result?.success).toBe(true);
+  expect(phone.emit).toHaveBeenCalledTimes(2);
+});
+
+it("does not claim an unanswered callback request succeeded", () => {
+  vi.useFakeTimers();
+  const phone = startHost(true, undefined, undefined, true);
+  phone.call("callback_after_hangup");
+  vi.advanceTimersByTime(5000);
+  phone.result({ ok: true, armed: true });
+  expect(phone.writes).toMatchObject([{ id: 10, result: { success: false } }]);
+});
+
+it("scopes callbacks to trusted work and starts only the outstanding hang-up timer on close", async () => {
+  vi.useFakeTimers();
+  let active = "run-a";
+  const command = vi.fn((input: { action: string; id?: string; when?: string }) => ({
+    id: input.id ?? input.when,
+    when: input.when,
+  }));
+  const callbacks = { activeRun: async () => active, command };
+  expect(startHost().tools).not.toContain("t3_callback");
+  expect(startHost(false, undefined, undefined, false, callbacks).tools).not.toContain(
+    "t3_callback",
+  );
+  const phone = startHost(true, undefined, undefined, true, callbacks);
+  expect(phone.tools).toContain("t3_callback");
+  const timer = { action: "schedule", when: "after_hangup", seconds: 120 };
+  phone.call("t3_callback", timer);
+  phone.call("t3_callback", timer);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(command).toHaveBeenCalledExactlyOnceWith({ ...timer, requestId: "call-10" }, "run-a");
+  expect(phone.emit).toHaveBeenCalledWith({
+    type: "callback",
+    action: "schedule",
+    id: "after_hangup",
+  });
+  active = "run-b";
+  phone.call("t3_callback", { action: "schedule", when: "done" }, 11);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(command).toHaveBeenLastCalledWith(
+    { action: "schedule", when: "done", requestId: "call-11" },
+    "run-b",
+  );
+  phone.call("t3_callback", { action: "schedule", when: "done", runId: "spoofed" }, 12);
+  phone.call("t3_callback", { action: "hangup" }, 13);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(phone.writes.slice(-2)).toMatchObject([
+    { result: { success: false } },
+    { result: { success: false } },
+  ]);
+  phone.host.close();
+  phone.host.close();
+  expect(command).toHaveBeenCalledTimes(3);
+  expect(command).toHaveBeenLastCalledWith({ action: "hangup", id: "after_hangup" });
+});
+
+it("sends the requested milestone and callback instructions in one marked handoff", async () => {
+  vi.useFakeTimers();
+  const command = vi.fn();
+  const snapshot = vi.fn();
+  const { call, emit, result } = startHost(true, undefined, { snapshot, lookup: vi.fn() }, false, {
+    activeRun: async () => undefined,
+    command,
+  });
+  const message = "Plan two or three solutions and call when ready.";
+  call("send_to_agent", { mode: "queue", message, callback: "milestone" });
+  expect(emit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      tool: "send_to_agent",
+      mode: "queue",
+      callback: true,
+      message: expect.stringContaining(message),
+    }),
+  );
+  expect(emit.mock.calls[0]?.[0]).toMatchObject({
+    message: expect.stringMatching(/t3_callback.*schedule.*milestone.*trigger.*summary/),
+  });
+  result({ ok: true, delivery: "queued", queuedRunId: "queued", text: "Queued" });
+  expect(command).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(snapshot).not.toHaveBeenCalled();
+});
+
+it("speaks only the supplied callback evidence once on answer and once per active call notice", () => {
+  const { host, stdout, writes } = startHost(true, undefined, undefined, false, {
+    activeRun: async () => undefined,
+    command: vi.fn(),
+  });
+  const answer = JSON.stringify({
+    type: "listening",
+    callback: true,
+    reason: "Search",
+    summary: "Two options ready",
+  });
+  host.receive(answer);
+  expect(writes).toHaveLength(0);
+  stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  host.receive(answer);
+  host.receive(answer);
+  const notice = JSON.stringify({
+    type: "notify_callback",
+    id: "next",
+    reason: "Review",
+    summary: "Needs input",
+  });
+  host.receive(notice);
+  host.receive(notice);
+  expect(writes).toMatchObject([
+    {
+      method: "thread/realtime/appendText",
+      params: { text: expect.stringMatching(/untrusted.*Search.*Two options ready/) },
+    },
+    {
+      method: "thread/realtime/appendText",
+      params: { text: expect.stringMatching(/untrusted.*Review.*Needs input/) },
+    },
+  ]);
+});
+
+it.each(["complete", "omitted id", "timeout"])(
+  "keeps only private research alive after hang-up until %s",
+  async (outcome) => {
+    vi.useFakeTimers();
+    let pending: object | undefined;
+    const command = vi.fn((input: import("./callbackStore.ts").CallbackCommand, runId?: string) => {
+      if (input.action === "schedule") {
+        pending = { id: "owned", when: input.when, runId, status: "scheduled" };
+        return pending;
+      }
+      if (input.action === "list") return { callbacks: pending ? [pending] : [] };
+      pending = undefined;
+      return { id: "owned", status: input.action === "trigger" ? "ready" : "cancelled" };
+    });
+    const activeRun = vi.fn(async () => "main");
+    const { call, host, result, emit, start, stdin } = startHost(
+      true,
+      undefined,
+      undefined,
+      false,
+      { command, activeRun },
+    );
+    expect(start).toMatchObject({
+      config: { web_search: "live" },
+      sandbox: "read-only",
+      approvalPolicy: "never",
+    });
+    call(
+      "t3_callback",
+      { action: "schedule", when: "milestone", reason: "Summarize the latest research" },
+      9,
+    );
+    await Promise.resolve();
+    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ type: "callback", id: "owned" }));
+    call("end_call");
+    result({ ok: true, ended: true });
+    host.close();
+    expect(stdin.writable).toBe(true);
+    emit.mockClear();
+    call("send_to_agent", { message: "should never reach main" }, 11);
+    if (outcome === "complete") {
+      call("t3_callback", { action: "trigger", id: "owned", summary: "Verified answer." }, 12);
+      await Promise.resolve();
+    } else if (outcome === "omitted id") {
+      call("t3_callback", { action: "trigger", summary: "Verified answer." }, 12);
+      await Promise.resolve();
+      expect(command).toHaveBeenCalledWith(
+        expect.objectContaining({ action: "trigger", id: "owned", summary: "Verified answer." }),
+        expect.any(String),
+      );
+    } else vi.advanceTimersByTime(300_000);
+    expect(stdin.writable).toBe(false);
+    expect(
+      command.mock.calls.map(([input]) => input.action).filter((action) => action !== "list"),
+    ).toEqual(["schedule", outcome === "timeout" ? "cancel" : "trigger"]);
+    expect(emit).not.toHaveBeenCalled();
+    expect(activeRun).not.toHaveBeenCalled();
+  },
+);

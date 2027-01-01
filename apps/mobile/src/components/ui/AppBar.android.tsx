@@ -263,8 +263,13 @@ function AppBarView(props: AppBarProps & { readonly searchState?: SearchState })
           : actions
       }
       trailing={
-        menuView?.length || props.trailing || props.confirm || closeInspector ? (
+        menuView?.length ||
+        props.beforeMenus ||
+        props.trailing ||
+        props.confirm ||
+        closeInspector ? (
           <>
+            {props.beforeMenus}
             {menuView}
             {props.trailing}
             {confirmButton}

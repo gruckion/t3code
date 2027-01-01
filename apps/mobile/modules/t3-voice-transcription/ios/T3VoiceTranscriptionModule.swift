@@ -4,12 +4,51 @@ import ExpoModulesCore
 import Foundation
 
 public class T3VoiceTranscriptionModule: Module {
+  private let callAudio = LiveVoiceAudio()
   private var live: LivePcmStream?
+  private let callback = VoiceCallback.shared
 
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
 
-    Events("onLivePcm", "onLivePcmError")
+    Events("onLivePcm", "onLivePcmError", "onVoiceCallback", "voiceCallbackPush")
+
+    OnCreate {
+      DispatchQueue.main.async { [weak self, callAudio, callback] in
+        callback.attach(
+          callAudio,
+          onAction: { self?.sendEvent("onVoiceCallback", $0) },
+          onPush: { self?.sendEvent("voiceCallbackPush", $0) })
+      }
+    }
+
+    AsyncFunction("getVoicePushToken") { (promise: Promise) in
+      VoicePush.shared.token { promise.resolve($0 as Any?) }
+    }.runOnQueue(.main)
+
+    AsyncFunction("getPendingVoicePush") { () -> [String: String]? in
+      self.callback.takePendingPush()
+    }.runOnQueue(.main)
+
+    AsyncFunction("setLiveVoiceAudio") { (enabled: Bool) in
+      self.callAudio.setEnabled(enabled)
+    }.runOnQueue(.main)
+
+    AsyncFunction("scheduleVoiceCallback") { (id: String, promise: Promise) in
+      self.callback.schedule(id) { error in
+        if let error { promise.reject(error) } else { promise.resolve() }
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("showVoiceCallback") { (id: String, promise: Promise) in
+      self.callback.show(id) { error in
+        if let error { promise.reject(error) } else { promise.resolve() }
+      }
+    }.runOnQueue(.main)
+
+    AsyncFunction("endVoiceCallback") { (id: String) in
+      self.callback.end(id)
+    }.runOnQueue(.main)
 
     AsyncFunction("startLivePcm") { [weak self] () throws -> Void in
       guard let self else { return }
@@ -38,6 +77,10 @@ public class T3VoiceTranscriptionModule: Module {
     }.runOnQueue(.main)
 
     OnDestroy {
+      DispatchQueue.main.async { [callAudio, callback] in
+        callback.detach(callAudio)
+        callAudio.setEnabled(false)
+      }
       live?.stop()
     }
 

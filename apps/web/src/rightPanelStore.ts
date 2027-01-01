@@ -35,6 +35,7 @@ const RIGHT_PANEL_KINDS = [
   "linked-thread",
   "workflow-run",
   "mod-pane",
+  "astra",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -95,6 +96,7 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "subagents"; kind: "subagents" }
+  | { id: "astra"; kind: "astra"; threadKey: string }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -385,6 +387,7 @@ const singletonSurface = (
     | "linked-thread"
     | "workflow-run"
     | "mod-pane"
+    | "astra"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -545,10 +548,10 @@ const withoutReveal = (surface: RightPanelSurface): RightPanelSurface => {
   return rest;
 };
 
-/** Mod panes live as long as their CLI; a reload must not bring back their tabs. */
+/** Mod panes and the voice delegate belong only to their live sessions. */
 const withoutLiveSurfaces = (threadState: ThreadRightPanelState): ThreadRightPanelState => {
   const surfaces = threadState.surfaces
-    .filter((surface) => surface.kind !== "mod-pane")
+    .filter((surface) => surface.kind !== "mod-pane" && surface.kind !== "astra")
     .map(withoutReveal);
   const activeSurfaceId = surfaces.some((surface) => surface.id === threadState.activeSurfaceId)
     ? threadState.activeSurfaceId
@@ -1280,6 +1283,16 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               const existing = current.surfaces.find((surface) => surface.kind === "preview");
               return upsertSurface(current, existing ?? browserSurface(null));
             }
+            if (kind === "astra") {
+              // A side chat shares the parent panel, but owns its own live call.
+              const threadKey = scopedThreadKey(ref);
+              const surface = { id: "astra", kind, threadKey } as const;
+              const next = upsertSurface(current, surface);
+              return {
+                ...next,
+                surfaces: next.surfaces.map((tab) => (tab.kind === "astra" ? surface : tab)),
+              };
+            }
             return upsertSurface(current, singletonSurface(kind));
           }),
         ),
@@ -1978,6 +1991,7 @@ useRightPanelStore.subscribe((next, previous) => {
     for (const surface of closedInOrder.map(withoutReveal)) {
       if (
         surface.kind === "terminal" ||
+        surface.kind === "astra" ||
         (surface.kind === "preview" && surface.resourceId !== null)
       )
         continue;

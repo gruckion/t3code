@@ -388,6 +388,7 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
           const separator = suffix.indexOf("/");
           const token = suffix.slice(0, separator);
           const asset = yield* resolveAsset(token, suffix.slice(separator + 1));
+          expect(yield* resolveAsset(token, "recording-1798646252897.wav", true)).toBeNull();
           expect(asset).toMatchObject({
             kind: "file",
             download: true,
@@ -1477,6 +1478,9 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
           fileName: `report.${extension}`,
           mimeType,
         });
+        expect(
+          yield* resolveAsset(suffix.slice(0, separatorIndex), "recording-1798646252897.wav", true),
+        ).toBeNull();
       }
     }).pipe(Effect.provide(layerTest)),
   );

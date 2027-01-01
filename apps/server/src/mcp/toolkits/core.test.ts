@@ -87,6 +87,17 @@ const declaredFailure = (result: McpSchema.CallToolResult) => {
 };
 
 const decodeMcpAttachmentInput = Schema.decodeUnknownEffect(McpAttachmentInput);
+const decodeCallbackList = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    result: Schema.Struct({
+      callbacks: Schema.Array(
+        Schema.StructWithRest(Schema.Struct({ id: Schema.String }), [
+          Schema.Record(Schema.String, Schema.Unknown),
+        ]),
+      ),
+    }),
+  }),
+);
 const decodeThreadReadResult = Schema.decodeUnknownEffect(OrchestratorMcpThreadReadResult);
 
 const scope: McpInvocationContext.McpInvocationScope = {
@@ -601,6 +612,68 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
     ),
   ),
 );
+
+it.effect("schedules and triggers callbacks for the calling thread and its current run", () => {
+  const otherThreadId = ThreadId.make("mcp-core-other-thread");
+  const shell = McpToolAccessTestkit.liveThreadShell(threadId);
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const callback = (args: Record<string, unknown>, callingThread = threadId) =>
+      server.callTool({ name: "t3_callback", arguments: args }).pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, {
+          ...scope,
+          thread: { ...scope.thread!, threadId: callingThread },
+        }),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    const listed = (callingThread = threadId) =>
+      callback({ action: "list" }, callingThread).pipe(Effect.map((r) => r.structuredContent));
+
+    yield* callback({ action: "schedule", when: "milestone", requestId: "one" });
+    yield* callback({ action: "schedule", when: "done", runId: "explicit-run" });
+    const { result } = yield* decodeCallbackList(yield* listed());
+    expect(result.callbacks).toMatchObject([
+      { threadId, when: "milestone", runId: shell.activeRunId },
+      { threadId, when: "done", runId: "explicit-run" },
+    ]);
+    const id = result.callbacks[0]!.id;
+
+    const foreign = yield* callback({ action: "trigger", id, summary: "Wrong" }, otherThreadId);
+    expect(declaredFailure(foreign)).toMatchObject({ code: "invalid_request" });
+    expect(yield* listed(otherThreadId)).toEqual({ result: { callbacks: [] } });
+
+    const triggered = yield* callback({ action: "trigger", id, summary: "Two options ready" });
+    expect(triggered.isError).not.toBe(true);
+    expect(yield* listed()).toMatchObject({
+      result: { callbacks: [{ id, summary: "Two options ready" }, {}] },
+    });
+
+    const outside = yield* server
+      .callTool({ name: "t3_callback", arguments: { action: "list" } })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, clientScope("auto")),
+        Effect.provideService(McpSchema.McpServerClient, client),
+        Effect.flip,
+      );
+    expect(outside).toMatchObject({ _tag: "InvalidParams" });
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerCallbackToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provide(
+          layerCoreSupport({
+            seedThreads: [
+              shell,
+              McpToolAccessTestkit.liveThreadShell(otherThreadId, {
+                activeRunId: RunId.make("run:mcp-other"),
+              }),
+            ],
+          }),
+        ),
+      ),
+    ),
+  );
+});
 
 it.effect("rejects an unknown organize target instead of archiving the calling thread", () => {
   const dispatched: Array<unknown> = [];

@@ -1,0 +1,439 @@
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- Shared with the standalone Node voice host.
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+
+export type CallbackCommand = {
+  action: "schedule" | "update" | "cancel" | "list" | "trigger" | "hangup";
+  id?: string;
+  when?:
+    | "delay"
+    | "after_hangup"
+    | "at"
+    | "done"
+    | "blocked"
+    | "done_or_blocked"
+    | "milestone"
+    | "still_running";
+  seconds?: number;
+  at?: string;
+  reason?: string;
+  summary?: string;
+  runId?: string;
+  requestId?: string;
+};
+
+const delivery = ["claimed", "ringing", "answered", "connected"] as const;
+const outcomes = ["missed", "failed", "declined", "blocked", "spoken"] as const;
+const stages = [...delivery, ...outcomes];
+type Status =
+  | "scheduled"
+  | "ready"
+  | "cancelled"
+  | "expired"
+  | (typeof delivery)[number]
+  | (typeof outcomes)[number];
+type Callback = {
+  id: string;
+  threadId: string;
+  runId: string | null;
+  when: NonNullable<CallbackCommand["when"]>;
+  seconds: number | null;
+  dueAt: number | null;
+  reason: string;
+  summary: string;
+  status: Status;
+  updatedAt: number;
+  requests: { key: string; action: CallbackCommand["action"] }[];
+  deviceId: string | null;
+  transferTo?: string;
+};
+
+const day = 86_400_000;
+const deliveryWindow = 10 * 60_000;
+const stores = new Map<string, ReturnType<typeof openStore>>();
+
+export function callbackStore(dir: string) {
+  const path = NodePath.resolve(dir, "callbacks.json");
+  let store = stores.get(path);
+  if (!store) {
+    store = openStore(path);
+    stores.set(path, store);
+  }
+  return store;
+}
+
+function receipt(call: Callback) {
+  const { id, threadId, runId, when, seconds, dueAt, reason, summary, status } = call;
+  return {
+    id,
+    threadId,
+    runId,
+    when,
+    seconds,
+    dueAt: dueAt === null ? null : new Date(dueAt).toISOString(),
+    reason,
+    summary,
+    status,
+  };
+}
+
+function text(value: string, limit = 512) {
+  if (typeof value !== "string" || !value.trim() || value.length > limit)
+    throw new Error("Invalid callback text or identifier");
+  return value;
+}
+
+function context({ id, threadId, reason, summary }: Callback) {
+  return { id, threadId, reason, summary };
+}
+
+function runCondition(when: Callback["when"]) {
+  return (
+    when === "done" || when === "blocked" || when === "done_or_blocked" || when === "still_running"
+  );
+}
+
+function timing(input: CallbackCommand, now: number, runId: string | null, old?: Callback) {
+  const when = input.when ?? old?.when;
+  if (when === undefined) throw new Error("Missing callback condition");
+  const timed = when === "delay" || when === "after_hangup" || when === "still_running";
+  if ((!timed && input.seconds !== undefined) || (when !== "at" && input.at !== undefined)) {
+    throw new Error("Unexpected time for callback condition");
+  }
+  if (runCondition(when) && !runId) {
+    throw new Error("Callback needs an active run");
+  }
+  if (old && old.when === when && input.seconds === undefined && input.at === undefined) {
+    return { when, seconds: old.seconds, dueAt: old.dueAt };
+  }
+  if (timed) {
+    const seconds = input.seconds;
+    if (
+      typeof seconds !== "number" ||
+      !Number.isSafeInteger(seconds) ||
+      seconds <= 0 ||
+      seconds > 8_640_000_000
+    ) {
+      throw new Error("Expected a positive delay in seconds");
+    }
+    return {
+      when,
+      seconds,
+      dueAt:
+        when === "after_hangup" && (old?.when !== "after_hangup" || old.dueAt === null)
+          ? null
+          : now + seconds * 1000,
+    };
+  }
+  if (when === "at") {
+    const at = input.at ?? "";
+    const dueAt = Date.parse(at);
+    if (
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/i.test(at) ||
+      !(dueAt > now) ||
+      new Date(at.slice(0, 10)).toISOString().slice(0, 10) !== at.slice(0, 10)
+    ) {
+      throw new Error("Expected a future ISO timestamp with a time zone");
+    }
+    return { when, seconds: null, dueAt };
+  }
+  if (!["done", "blocked", "done_or_blocked", "milestone"].includes(when))
+    throw new Error("Invalid callback condition");
+  return { when, seconds: null, dueAt: null };
+}
+
+function pending(call: Callback) {
+  return call.status === "scheduled" || call.status === "ready";
+}
+
+function advance(call: Callback, now: number): Callback | null {
+  if (pending(call)) {
+    // Anchor offline expiry to the original due time, never to the first poll after restart.
+    const expires =
+      call.dueAt === null
+        ? call.updatedAt + (call.when === "after_hangup" ? day : 30 * day)
+        : call.dueAt + (call.transferTo ? 30_000 : deliveryWindow);
+    if (now >= expires) return { ...call, status: "expired", updatedAt: now };
+    if (call.status === "scheduled" && call.dueAt !== null && call.dueAt <= now) {
+      return { ...call, status: "ready", updatedAt: now };
+    }
+  } else if (call.status !== "connected" && delivery.some((status) => status === call.status)) {
+    if (now - call.updatedAt >= deliveryWindow) {
+      const answered = call.status === "answered";
+      return { ...call, status: answered ? "failed" : "missed", updatedAt: now };
+    }
+  } else if (now - call.updatedAt >= 7 * day) return null;
+  return call;
+}
+
+function openStore(path: string) {
+  let calls: Callback[] = NodeFS.existsSync(path)
+    ? JSON.parse(NodeFS.readFileSync(path, "utf8"))
+    : [];
+  if (!Array.isArray(calls)) throw new Error("Invalid callback store");
+
+  function save(next: Callback[]) {
+    if (next.length === calls.length && next.every((call, index) => call === calls[index])) return;
+    NodeFS.mkdirSync(NodePath.dirname(path), { recursive: true, mode: 0o700 });
+    const tmp = path + "." + NodeCrypto.randomUUID() + ".tmp";
+    try {
+      NodeFS.writeFileSync(tmp, JSON.stringify(next), { flag: "wx", mode: 0o600, flush: true });
+      NodeFS.renameSync(tmp, path);
+      calls = next;
+    } finally {
+      NodeFS.rmSync(tmp, { force: true });
+    }
+  }
+
+  function refresh() {
+    const now = Date.now();
+    save(calls.map((call) => advance(call, now)).filter((call) => call !== null));
+    return now;
+  }
+
+  // A poll only demonstrates recent reachability. Never persist presence across restarts.
+  let phone: { session: string; key: string; seen: number } | undefined;
+  function availablePhone() {
+    return phone && Date.now() - phone.seen < 8000 ? phone : undefined;
+  }
+
+  return {
+    notePhone(session: string, key: string) {
+      phone = { session, key, seen: Date.now() };
+    },
+    isCurrentPhone(session: string) {
+      return availablePhone()?.session === session;
+    },
+    preparePhoneTransfer(threadId: string) {
+      const target = availablePhone();
+      if (!target) return;
+      let consumed = false;
+      return () => {
+        if (consumed || availablePhone()?.key !== target.key) return false;
+        consumed = true;
+        const now = refresh();
+        save([
+          ...calls,
+          {
+            id: NodeCrypto.randomUUID(),
+            threadId,
+            runId: null,
+            when: "delay",
+            seconds: 0,
+            dueAt: now,
+            reason: "Live Voice transfer from Mac",
+            summary: "Continue the same conversation on this phone.",
+            status: "ready",
+            updatedAt: now,
+            requests: [],
+            deviceId: null,
+            transferTo: target.key,
+          },
+        ]);
+        return true;
+      };
+    },
+    command(threadId: string, input: CallbackCommand, runId?: string): unknown {
+      text(threadId);
+      const now = refresh();
+      const { action, id, requestId } = input;
+      const scoped = calls.filter((call) => call.threadId === threadId);
+      if (action === "list") return { callbacks: scoped.map(receipt) };
+      if (requestId !== undefined) {
+        text(requestId);
+        const prior = scoped.filter((call) =>
+          call.requests.some((request) => request.key === requestId),
+        );
+        if (prior.length > 0) {
+          const first = prior[0]!;
+          if (
+            (id !== undefined && id !== first.id) ||
+            !first.requests.some(
+              (request) => request.key === requestId && request.action === action,
+            )
+          ) {
+            throw new Error("Callback request id already used");
+          }
+          return action === "hangup" ? { callbacks: prior.map(receipt) } : receipt(first);
+        }
+      }
+      function remember(call: Callback): Callback {
+        return requestId
+          ? { ...call, requests: [...call.requests, { key: requestId, action }] }
+          : call;
+      }
+      const old = scoped.find((call) => call.id === id);
+      if (action === "hangup") {
+        if (id !== undefined && old?.when !== "after_hangup")
+          throw new Error("Invalid hangup callback for this thread");
+        const armed: Callback[] = [];
+        save(
+          calls.map((call) => {
+            if (
+              call.threadId !== threadId ||
+              (id !== undefined && id !== call.id) ||
+              call.when !== "after_hangup" ||
+              call.dueAt !== null ||
+              !pending(call)
+            )
+              return call;
+            const next = remember({ ...call, dueAt: now + call.seconds! * 1000, updatedAt: now });
+            armed.push(next);
+            return next;
+          }),
+        );
+        return { callbacks: armed.map(receipt) };
+      }
+      if (action === "schedule" ? id !== undefined : !old)
+        throw new Error("Invalid callback id for this thread");
+      if (old && !pending(old)) {
+        if (action === "cancel" && old.status === "cancelled") return receipt(old);
+        throw new Error("Callback is no longer pending");
+      }
+      let next: Callback;
+      if (action === "schedule" || action === "update") {
+        const bound = input.runId ?? old?.runId ?? runId;
+        const boundId = bound === undefined ? null : text(bound);
+        next = {
+          id: old?.id ?? NodeCrypto.randomUUID(),
+          threadId,
+          runId: boundId,
+          ...timing(input, now, boundId, old),
+          reason: text(input.reason ?? old?.reason ?? "Requested callback", 1024),
+          summary: input.summary === undefined ? (old?.summary ?? "") : text(input.summary, 8000),
+          status:
+            old?.status === "ready" &&
+            (input.when ?? old.when) === old.when &&
+            input.seconds === undefined &&
+            input.at === undefined
+              ? "ready"
+              : "scheduled",
+          updatedAt: now,
+          requests: old?.requests ?? [],
+          deviceId: null,
+          ...(old?.transferTo && { transferTo: old.transferTo }),
+        };
+        const duplicate = scoped.find(
+          (call) =>
+            pending(call) &&
+            call.id !== next.id &&
+            call.when === next.when &&
+            call.runId === next.runId &&
+            call.reason === next.reason &&
+            call.summary === next.summary &&
+            call.seconds === next.seconds &&
+            (call.when !== "at" || call.dueAt === next.dueAt),
+        );
+        if (duplicate) {
+          if (old) throw new Error("Duplicate callback");
+          next = duplicate;
+        }
+      } else if (old && action === "cancel") {
+        next = { ...old, status: "cancelled", updatedAt: now };
+      } else if (old && action === "trigger" && old.when === "milestone") {
+        if (old.status === "ready") return receipt(old);
+        next = {
+          ...old,
+          status: "ready",
+          dueAt: now,
+          updatedAt: now,
+          summary: text(input.summary ?? old.summary, 8000),
+        };
+      } else throw new Error("Invalid callback action");
+      next = remember(next);
+      save(
+        calls.some((call) => call.id === next.id)
+          ? calls.map((call) => (call.id === next.id ? next : call))
+          : [...calls, next],
+      );
+      return receipt(next);
+    },
+    signal(
+      threadId: string,
+      runId: string,
+      kind: "done" | "blocked" | "failed",
+      summary: string,
+    ): void {
+      const now = refresh();
+      save(
+        calls.map((call) => {
+          if (call.threadId !== threadId || call.runId !== runId || !pending(call)) return call;
+          if (call.when === "still_running")
+            return { ...call, status: "cancelled", updatedAt: now };
+          if (call.status === "ready" || !runCondition(call.when)) return call;
+          if (
+            call.when === kind ||
+            call.when === "done_or_blocked" ||
+            (kind === "failed" && call.when === "blocked")
+          ) {
+            const message = kind === "failed" ? "Run failed. " + summary : summary;
+            return {
+              ...call,
+              status: "ready",
+              dueAt: now,
+              updatedAt: now,
+              summary: message.slice(0, 8000),
+            };
+          }
+          return kind === "blocked" ? call : { ...call, status: "cancelled", updatedAt: now };
+        }),
+      );
+    },
+    bound() {
+      refresh();
+      return calls.flatMap(({ id, threadId, runId, when, status }) =>
+        runId !== null &&
+        runCondition(when) &&
+        (status === "scheduled" || (when === "still_running" && status === "ready"))
+          ? [{ id, threadId, runId }]
+          : [],
+      );
+    },
+    claimed(id: string, deviceId: string) {
+      refresh();
+      const call = calls.find((item) => item.id === id && item.deviceId === deviceId);
+      return call && delivery.some((stage) => stage === call.status) ? context(call) : undefined;
+    },
+    due(deviceId?: string) {
+      refresh();
+      return calls
+        .filter(
+          (call) => call.status === "ready" && (!call.transferTo || call.transferTo === deviceId),
+        )
+        .map(context);
+    },
+    claim(id: string, deviceId: string): boolean {
+      const now = refresh();
+      const call = calls.find((item) => item.id === id);
+      if (
+        !call ||
+        call.status !== "ready" ||
+        !deviceId.trim() ||
+        (call.transferTo && call.transferTo !== deviceId)
+      )
+        return false;
+      save(
+        calls.map((item) =>
+          item === call
+            ? { ...item, deviceId: text(deviceId), status: "claimed", updatedAt: now }
+            : item,
+        ),
+      );
+      return true;
+    },
+    report(id: string, deviceId: string, status: string): void {
+      const now = refresh();
+      const target = stages.find((value) => value === status && value !== "claimed");
+      if (!target) throw new Error("Invalid callback report");
+      save(
+        calls.map((call) => {
+          if (call.id !== id || call.deviceId !== deviceId) return call;
+          const stage = delivery.findIndex((value) => value === call.status);
+          if (stage < 0 || stages.indexOf(target) <= stage) return call;
+          return { ...call, status: target, updatedAt: now };
+        }),
+      );
+    },
+  };
+}

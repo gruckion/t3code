@@ -12,10 +12,21 @@ import { useReadAloudSettings } from "./useReadAloudSettings";
  * The block and word being read in message `id` (the button's id), as markdown ranges of the
  * text that message renders plus text cues, or null while another message or none is read.
  */
-export function useReadAloudHighlight(id: string): ReadAloudHighlight | null {
+export function useReadAloudHighlight(
+  id: string,
+  start?: number,
+  length?: number,
+): ReadAloudHighlight | null {
   return useSyncExternalStore(readAloudController.subscribeHighlight, () => {
     const highlight = readAloudController.getHighlight();
-    return highlight?.id === id ? highlight : null;
+    if (highlight?.id !== id) return null;
+    if (
+      start !== undefined &&
+      length !== undefined &&
+      (highlight.word.start < start || highlight.word.start >= start + length)
+    )
+      return null;
+    return highlight;
   });
 }
 

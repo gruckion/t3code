@@ -1,0 +1,34 @@
+import { encodeSpeechWav } from "@t3tools/shared/speech";
+
+let wav: Uint8Array<ArrayBuffer> | undefined;
+
+/** A soft double tap with a quieter echo. Bake in the level and gap so both players sound alike. */
+export function thinkingCueWav() {
+  if (wav) return wav;
+  const rate = 16_000;
+  const samples = new Float32Array(rate * 0.56);
+  for (let i = 0; i < rate * 0.22; i++) {
+    const t = i / rate;
+    const phase = 2 * Math.PI * 330 * t;
+    const envelope = (1 - Math.exp(-100 * t)) * Math.exp(-25 * t);
+    const tone = 0.032 * envelope * (Math.sin(phase) + 0.12 * Math.sin(2 * phase));
+    samples[i] = tone;
+    samples[i + rate * 0.34] = tone * 0.7;
+  }
+  wav = encodeSpeechWav(samples);
+  return wav;
+}
+
+/** A short upward chirp, distinct from the low, repeated thinking cue. */
+export function readyCueWav() {
+  const rate = 16_000;
+  const duration = 0.24;
+  const samples = new Float32Array(rate * duration);
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / rate;
+    const envelope = (1 - Math.exp(-160 * t)) * Math.exp(-18 * t) * (1 - t / duration);
+    const phase = 2 * Math.PI * (560 * t + 800 * t * t);
+    samples[i] = 0.18 * envelope * Math.sin(phase);
+  }
+  return encodeSpeechWav(samples);
+}

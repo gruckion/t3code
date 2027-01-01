@@ -41,6 +41,7 @@ import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
+import { voiceHistory } from "../speech/voiceHistory.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import { CodexOrchestratorReplayHarness } from "../orchestration-v2/Adapters/CodexAdapter.testkit.ts";
 import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
@@ -440,6 +441,17 @@ describe("orchestrator MCP toolkit", () => {
             (run) => run.status === "running",
           ),
         ).toBe(true);
+
+        const { stateDir } = yield* ServerConfig.ServerConfig;
+        voiceHistory(stateDir, parentThreadId).append({ role: "user", text: "Review the call." });
+        const history = yield* invoke("t3_voice_history", {});
+        expect(history.structuredContent).toMatchObject({
+          threadId: parentThreadId,
+          entries: [{ role: "user", text: "Review the call." }],
+          before: null,
+        });
+        const missing = yield* invoke("t3_voice_history", { threadId: "missing-thread" });
+        expect(missing.isError).toBe(true);
 
         const beforeSelfRead = threadRecordReads.length;
         yield* invoke("t3_thread_read", { threadId: parentThreadId, limit: 1 });
