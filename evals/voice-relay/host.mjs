@@ -26,10 +26,13 @@ const voiceThread = saved && {
 };
 const sent = new Map();
 let callback;
+let acceptingHandoff = false;
 const host = openVoiceHost(
   (event) => {
     if (event.tool === "send_to_agent" && event.messageId) sent.set(event.callId, event.messageId);
-    console.log(JSON.stringify(event));
+    // Distinguish a host hang-up during receipt processing from a later model tool call.
+    if (event.tool === "end_call") console.log(JSON.stringify({ ...event, acceptingHandoff }));
+    else console.log(JSON.stringify(event));
   },
   {
     model: voiceDelegateModel,
@@ -106,10 +109,12 @@ lines.on("line", (line) => {
     ).unref();
   }
   // The probe asks for thread text by tool, so the fixture stays in one place.
+  acceptingHandoff = message.tool === "send_to_agent" && message.ok;
   host.receive(
     message.tool === "current_thread"
       ? JSON.stringify({ type: "result", callId: message.callId, ok: true, text: thread })
       : line,
   );
+  acceptingHandoff = false;
 });
 lines.on("close", () => host.close());

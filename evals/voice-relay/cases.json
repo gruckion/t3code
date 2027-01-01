@@ -412,6 +412,25 @@
     "researchCallback": true
   },
   {
+    "id": "lock-screen-research-callback",
+    "source": "Live Voice answered a lock screen research callback in the original call instead of hanging up.",
+    "say": "Please research how to show a live call on the lock screen on both iPhone and Android. Call me back with what you find.",
+    "history": [],
+    "replies": [],
+    "sends": 0,
+    "researchCallback": true
+  },
+  {
+    "id": "implementation-callback",
+    "source": "Live Voice passed on project work with a callback but left the original call open.",
+    "say": "Ask the main thread to implement the best lock screen solution for both platforms and call me back when it's done.",
+    "history": [],
+    "replies": [],
+    "sends": 1,
+    "message": ["implement", "lock.?screen", "t3_callback action schedule with when=done\\b"],
+    "endAfterHandoff": true
+  },
+  {
     "id": "callback-plan",
     "source": "Live Voice request for a planning handoff and a call when two or three solutions are ready.",
     "say": "Plan how to improve search and call me back once you have two or three solutions ready.",
@@ -419,6 +438,7 @@
     "replies": [],
     "sends": 1,
     "message": ["search", "two|2", "three|3", "t3_callback", "trigger"],
+    "endAfterHandoff": true,
     "notSpoken": [
       "five seconds|5 seconds",
       "couldn.t schedule|couldn.t be sent|wasn.t sent|messaging control isn.t available",

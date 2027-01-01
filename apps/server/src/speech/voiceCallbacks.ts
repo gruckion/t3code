@@ -9,14 +9,20 @@ export interface VoiceCallbacks {
 
 const actions = ["schedule", "update", "cancel", "list", "trigger"];
 export const callbackConditions = ["done", "blocked", "done_or_blocked", "milestone"];
+export const keepCallOpen = {
+  type: "boolean",
+  description:
+    "Only true if the user wants to stay on the line or hang up later. Work callbacks end the current call by default.",
+};
 export const voiceCallbackTool = {
   type: "function",
   name: "t3_callback",
   description:
-    "Manage explicitly requested Live Voice calls for this thread. Schedule timers or conditions on the current run. For your own private research, schedule when=milestone before investigating, then trigger that id with a summary of verified findings. Use send_to_agent with callback only for requested main-thread work. Update or cancel by id from list. Never end the call.",
+    "Manage explicitly requested Live Voice calls for this thread. Schedule timers or conditions on the current run. For your own private research, schedule when=milestone before investigating, then trigger that id with a summary of verified findings. Use send_to_agent with callback only for requested main-thread work. Update or cancel by id from list. The host ends the call automatically after accepting private research unless keepCallOpen is true.",
   inputSchema: {
     type: "object",
     properties: {
+      keepCallOpen,
       action: { type: "string", enum: actions },
       id: { type: "string" },
       when: {

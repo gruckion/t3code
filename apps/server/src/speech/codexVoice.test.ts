@@ -750,3 +750,130 @@ it.each(["complete", "omitted id", "timeout"])(
     expect(activeRun).not.toHaveBeenCalled();
   },
 );
+
+function callbackHost() {
+  vi.useFakeTimers();
+  let pending: object | undefined;
+  const command = vi.fn((input: import("./callbackStore.ts").CallbackCommand, runId?: string) => {
+    if (input.action === "list") return { callbacks: pending ? [pending] : [] };
+    if (input.action !== "schedule") {
+      pending = undefined;
+      return { id: "owned", status: input.action === "trigger" ? "ready" : "cancelled" };
+    }
+    pending = { id: "owned", when: input.when, runId, status: "scheduled" };
+    return pending;
+  });
+  const session = startHost(true, undefined, undefined, false, {
+    command,
+    activeRun: async () => "main",
+  });
+  const hangUps = () =>
+    session.emit.mock.calls
+      .map(([event]) => event)
+      .filter((event) => "tool" in event && event.tool === "end_call");
+  return { ...session, command, hangUps };
+}
+
+it("hangs up after scheduling private research, which still triggers from the same turn", async () => {
+  const { call, command, hangUps, host, result, stdin, writes } = callbackHost();
+  call("t3_callback", { action: "schedule", when: "milestone", reason: "Research" });
+  expect(hangUps()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
+  expect(hangUps()).toEqual([{ type: "tool", tool: "end_call", callId: expect.any(String) }]);
+  const callId = hangUps()[0]?.callId;
+  expect(callId).not.toBe("call-10");
+  result({ callId, ok: true, ended: true });
+  await vi.advanceTimersByTimeAsync(5000);
+  // The model never requested this hang-up, so Codex must not receive a tool response for it.
+  expect(writes).toHaveLength(1);
+  expect(hangUps()).toHaveLength(1);
+  host.close();
+  expect(stdin.writable).toBe(true);
+  call("t3_callback", { action: "trigger", id: "owned", summary: "Verified answer." }, 11);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(command).toHaveBeenCalledWith(
+    expect.objectContaining({ action: "trigger", id: "owned", summary: "Verified answer." }),
+    expect.any(String),
+  );
+  expect(stdin.writable).toBe(false);
+});
+
+it.each([
+  { delivery: "started" },
+  { delivery: "steered" },
+  { delivery: "queued", queuedRunId: "queued" },
+])("hangs up once the agent accepts a callback request as $delivery", async (receipt) => {
+  const { call, hangUps, result, writes } = callbackHost();
+  call("send_to_agent", { mode: "auto", message: "Plan the change", callback: "milestone" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(hangUps()).toEqual([]);
+  result({ ok: true, text: "Accepted", ...receipt });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(hangUps()).toEqual([{ type: "tool", tool: "end_call", callId: expect.any(String) }]);
+  const callId = hangUps()[0]?.callId;
+  expect(callId).not.toBe("call-10");
+  result({ callId, ok: true, ended: true });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(hangUps()).toHaveLength(1);
+  expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
+});
+
+it.each([
+  ["failed", { callback: "milestone" }, { ok: false, delivery: "failed" }],
+  ["unconfirmed", { callback: "milestone" }, { ok: false }],
+  ["submitted", { callback: "milestone" }, { ok: true, delivery: "submitted" }],
+  [
+    "keepCallOpen",
+    { callback: "milestone", keepCallOpen: true },
+    { ok: true, delivery: "started" },
+  ],
+  ["no callback", {}, { ok: true, delivery: "started" }],
+])("keeps the call open after a handoff with %s", async (_name, args, receipt) => {
+  const { call, hangUps, result, writes } = callbackHost();
+  call("send_to_agent", { mode: "auto", message: "Plan the change", ...args });
+  result({ text: "Receipt", ...receipt });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(writes[0]).toMatchObject({ id: 10, result: expect.any(Object) });
+  expect(hangUps()).toEqual([]);
+});
+
+it.each([
+  { when: "milestone", keepCallOpen: true },
+  { when: "delay", seconds: 120 },
+  { when: "after_hangup", seconds: 120 },
+  { when: "done" },
+])("keeps the call open after scheduling %j", async (args) => {
+  const { call, hangUps, writes } = callbackHost();
+  call("t3_callback", { action: "schedule", ...args });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(writes).toMatchObject([{ id: 10, result: { success: true } }]);
+  expect(hangUps()).toEqual([]);
+});
+
+it("keeps the call open when the private callback cannot be scheduled", async () => {
+  const { call, command, hangUps, writes } = callbackHost();
+  command.mockImplementation(() => {
+    throw new Error("Store unavailable");
+  });
+  call("t3_callback", { action: "schedule", when: "milestone" });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
+  expect(hangUps()).toEqual([]);
+});
+
+it("does not issue another hang-up or retry the callback if confirmation never arrives", async () => {
+  const { call, hangUps, result, writes } = callbackHost();
+  call("send_to_agent", { mode: "auto", message: "Implement and call back", callback: "done" });
+  result({ ok: true, delivery: "steered", text: "Accepted" });
+  await vi.advanceTimersByTimeAsync(0);
+  call("end_call", {}, 11);
+  expect(hangUps()).toHaveLength(1);
+  expect(writes[1]).toMatchObject({ id: 11, result: { success: false } });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(writes[2]).toMatchObject({
+    method: "thread/realtime/appendText",
+    params: { text: expect.stringContaining("tap End") },
+  });
+  expect(hangUps()).toHaveLength(1);
+});

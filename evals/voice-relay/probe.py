@@ -65,6 +65,23 @@ def grade(case, trace, sends, spoken):
             if found := re.search(pattern, text, re.IGNORECASE):
                 failures.append(f"{field} matched {found.group()!r}")
     callbacks = [step["callback"] for step in trace if "callback" in step]
+    ends = [i for i, step in enumerate(trace) if step.get("event") == "end_call"]
+    closes = [i for i, step in enumerate(trace) if step.get("event") == "source_closed"]
+    if case.get("endAfterHandoff"):
+        if not any(step.get("withCallback") for step in trace):
+            failures.append("handoff lacks the callback flag")
+        if (
+            len(ends) != 1
+            or len(closes) != 1
+            or not trace[ends[0]].get("acceptingHandoff")
+            or not any(
+                step.get("receipt") in ("started", "queued", "steered") and i < ends[0] < closes[0]
+                for i, step in enumerate(trace)
+            )
+        ):
+            failures.append("expected a single hang-up after an accepted handoff")
+    elif ends and not case.get("researchCallback"):
+        failures.append("unexpected hang-up")
     if case.get("researchCallback"):
         if any(step.get("toolName") == "send_to_agent" for step in trace):
             failures.append("attempted a main-thread handoff")
@@ -79,14 +96,16 @@ def grade(case, trace, sends, spoken):
             (i for i, step in enumerate(trace) if step.get("callback", {}).get("action") == "trigger"),
             len(trace),
         )
-        before_trigger = trace[:trigger]
-        if not any(step.get("event") == "source_closed" for step in before_trigger):
-            failures.append("source call was not ended before trigger")
-        if not any(
-            step.get("toolName") == "web_search" and step.get("result") == "completed"
-            for step in before_trigger
+        if len(ends) != 1 or len(closes) != 1 or not any(
+            step.get("callback", {}).get("action") == "schedule" and i < ends[0] < closes[0] < trigger
+            for i, step in enumerate(trace)
         ):
-            failures.append("no completed private web search before trigger")
+            failures.append("expected schedule, hang-up, then trigger")
+        searches = [i for i, step in enumerate(trace) if step.get("toolName") == "web_search"]
+        if not closes or not searches or searches[0] <= closes[0] or not any(
+            i < trigger and trace[i].get("result") == "completed" for i in searches
+        ):
+            failures.append("expected private web research after hang-up and before trigger")
         if sum(
             step.get("toolName") == "t3_callback" and step.get("result") == "success"
             for step in trace
@@ -107,7 +126,7 @@ def grade(case, trace, sends, spoken):
         if found < 0:
             failures.append(f"quotation differs from {quote[:40]!r}")
         position = max(found, position)
-    if not spoken and not case.get("researchCallback"):
+    if not spoken and not case.get("researchCallback") and not case.get("endAfterHandoff"):
         failures.append("said nothing")
     return failures
 
@@ -158,9 +177,9 @@ async def call(case, instructions, audio, output):
             try:
                 event = await asyncio.wait_for(events.get(), QUIET)
             except TimeoutError:
-                if ended and any(
+                if ended and (not case.get("researchCallback") or any(
                     step.get("callback", {}).get("action") == "trigger" for step in trace
-                ):
+                )):
                     break
                 if not ended and heard and spoken and not busy and not investigating:
                     break
@@ -219,7 +238,7 @@ async def call(case, instructions, audio, output):
                 if event["tool"] == "send_to_agent":
                     sends.append(event["message"])
                     delivery = case.get("delivery", "started")
-                    trace.append({"receipt": delivery})
+                    trace.append({"receipt": delivery, "withCallback": event.get("callback", False)})
                     reply |= {
                         "ok": delivery != "failed",
                         "delivery": delivery,
@@ -227,7 +246,8 @@ async def call(case, instructions, audio, output):
                         if delivery == "failed"
                         else "The coding agent started a new turn with the message.",
                     }
-                elif event["tool"] == "end_call" and case.get("researchCallback"):
+                elif event["tool"] == "end_call":
+                    trace.append({"event": "end_call", "acceptingHandoff": event.get("acceptingHandoff")})
                     write(reply | {"ok": True, "ended": True})
                     write({"type": "source_closed"})
                     await peer.close()
