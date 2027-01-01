@@ -1131,7 +1131,8 @@ it("keeps partial speech in a read-only worker and binds its results to one voic
     threadId: "classifier",
     turn: { id: "classification", status: "completed" },
   });
-  await new Promise<void>((resolve) => queueMicrotask(resolve));
+  // The status joins the snapshot and the open questions, which takes several microtasks.
+  for (let i = 0; i < 10; i++) await Promise.resolve();
   expect(emit.mock.calls.flat().some((e) => "tool" in e)).toBe(false);
   host.receive(
     JSON.stringify({

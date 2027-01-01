@@ -883,7 +883,10 @@ export function openVoiceHost(
         if (method === "turn/started" || method === "turn/completed")
           reader?.activity(method === "turn/started", params.turn?.status === "failed");
         if (method === "thread/realtime/transcript/delta") {
-          reader?.speaking();
+          reader?.speaking(
+            params.role,
+            typeof params.delta === "string" ? params.delta : undefined,
+          );
           if (params.role === "user" && typeof params.delta === "string")
             preparation?.delta(params.delta);
         }

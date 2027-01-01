@@ -171,6 +171,7 @@ it.each([
     { questions: [{ ...free, id: "0", question: "What is your database password?" }] },
     "denied",
   ],
+  ["a question already answered on screen", { request: { status: "resolved" } }, "changed"],
   ["a dismissed question", { request: { status: "cancelled" } }, "changed"],
   ["a thread that lost full access", { shell: { runtimeMode: "approval-required" } }, "denied"],
   ["a thread in plan mode", { shell: { interactionMode: "plan" } }, "denied"],

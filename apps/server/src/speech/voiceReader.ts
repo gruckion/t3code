@@ -171,8 +171,7 @@ export function createVoiceReader(
     schedule();
   }
   async function status() {
-    const snap = await source.snapshot();
-    const pendingQuestions = questions.pending();
+    const [snap, pendingQuestions] = await Promise.all([source.snapshot(), questions.pending()]);
     const last = history?.lastHandoff();
     const message = last?.messageId
       ? await source.lookup(last.messageId).catch(() => undefined)
@@ -268,7 +267,9 @@ export function createVoiceReader(
       record("handoff_watch", messageId);
       schedule();
     },
-    speaking() {
+    speaking(role?: string, delta = "") {
+      if (role === "assistant") questions.startedSpeaking();
+      else if (role === "user") questions.userWords(delta);
       questions.quiet();
       if (waiting || reader.isWatching || handoffs.size) schedule();
     },
