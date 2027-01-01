@@ -271,7 +271,7 @@ it("folds the agent's work between the spoken turns and keeps the reader's place
   await expect.element(working).toHaveAttribute("aria-expanded", "false");
   await working.click();
   await expect.element(screen.getByRole("button", { name: /lookup.build/i })).toBeDisabled();
-  expect(screen.container.textContent?.match(/what broke the build/gi)).toHaveLength(1);
+  expect(screen.container.textContent?.match(/what broke the build/gi)).toHaveLength(2);
   await working.click();
 
   const completedAt = at(4);

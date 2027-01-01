@@ -30,6 +30,7 @@ export {
   type VoiceMessage,
   fetchVoiceTranscript,
   subscribeVoiceMessages,
+  voiceActivity,
   voiceMessages,
 } from "./transcript.ts";
 export { createVoiceAudioStats } from "./audioStats.ts";

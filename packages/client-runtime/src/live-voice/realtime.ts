@@ -1,9 +1,15 @@
 // oxlint-disable effecttsgo/global-timers -- WebRTC callbacks run outside an Effect runtime.
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import { parseScopedThreadKey } from "../environment/scoped.ts";
 import { createOutputGate } from "./outputGate.ts";
 import { readyCueWav, thinkingCueWav } from "./thinkingCue.ts";
-import { createVoiceTranscript, voiceMessages } from "./transcript.ts";
+import {
+  createVoiceTranscript,
+  decodeVoiceActivity,
+  restoreActivity,
+  voiceMessages,
+} from "./transcript.ts";
 import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./session.ts";
 
 type Peer = {
@@ -70,6 +76,7 @@ export function createRealtimeSession(input: {
   let peer: Peer | undefined;
   let companion = false;
   let reportDelegation = false;
+  let reportRequests = false;
   const delegations = new Set<string>();
   let socket: WebSocket | undefined;
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -101,9 +108,14 @@ export function createRealtimeSession(input: {
     const delegateActivity = snapshot.delegateActivity?.map((item) =>
       !item.completedAt && (!id || item.groupId === id) ? { ...item, completedAt } : item,
     );
+    if (delegateActivity) transcript.recordActivity(delegateActivity);
     publish({ investigating: pending.size > 0, ...(delegateActivity && { delegateActivity }) });
   };
-  const record = (item: Activity, group = latest ?? item.id) => {
+  const record = (
+    item: Activity,
+    group = latest ?? item.id,
+    anchor: Pick<Activity, "createdAt" | "afterMessageId"> = {},
+  ) => {
     if (!item.text.trim()) return;
     const items = snapshot.delegateActivity?.slice() ?? [];
     const index = items.findIndex(
@@ -114,9 +126,11 @@ export function createRealtimeSession(input: {
     else {
       const createdAt = DateTime.formatIso(DateTime.nowUnsafe());
       const afterMessageId = voiceMessages(input.threadKey).at(-1)?.id ?? null;
-      items.push({ ...item, groupId: group, createdAt, afterMessageId });
+      items.push({ ...item, groupId: group, createdAt, afterMessageId, ...anchor });
     }
-    publish({ delegateActivity: items.slice(-200) });
+    const delegateActivity = items.slice(-200);
+    transcript.recordActivity(delegateActivity);
+    publish({ delegateActivity });
   };
   const save = (turn: NonNullable<ReturnType<typeof transcript.receive>>) => {
     if (companion && socket?.readyState === 1) {
@@ -145,7 +159,8 @@ export function createRealtimeSession(input: {
         error = "Could not confirm that voice stopped.";
       }
       input.level?.(0);
-      if (snapshot.investigating) finish();
+      if (snapshot.investigating || snapshot.delegateActivity?.some((item) => !item.completedAt))
+        finish();
       publish({ state: "off", muted: false, assistantPlaying: false, error });
       try {
         if (callId && socket?.readyState === 1)
@@ -280,6 +295,22 @@ export function createRealtimeSession(input: {
             if (part?.type === "input_text" && typeof part.text === "string") parts.push(part.text);
           }
           record({ id: item.id, kind: "request", text: parts.join("\n") });
+          const request = snapshot.delegateActivity?.find(
+            (work) => work.kind === "request" && work.id === item.id,
+          );
+          // Hosts without this flag end the call on a message type they do not know.
+          if (request && reportRequests && socket?.readyState === 1) {
+            const { id, text, afterMessageId, createdAt } = request;
+            socket.send(
+              JSON.stringify({
+                type: "delegation_request",
+                id,
+                text: text.slice(0, 6000),
+                afterMessageId,
+                createdAt,
+              }),
+            );
+          }
         }
       }
       if (event?.type === "delegation.context.appended" || event?.type === "delegation.cancelled") {
@@ -336,9 +367,26 @@ export function createRealtimeSession(input: {
     if (msg.type === "history" && Array.isArray(msg.items)) {
       companion = true;
       reportDelegation = msg.delegationReceipts === true;
+      reportRequests = msg.workHistory === true;
+      // Older hosts send no activity, which leaves the cached work in place.
+      const activity = decodeVoiceActivity(msg.activity);
+      if (Option.isSome(activity)) restoreActivity(input.threadKey, activity.value);
       return transcript.restore(msg.items);
     }
     if (msg.type === "delegate" && typeof msg.id === "string" && typeof msg.text === "string") {
+      if (msg.kind === "request") {
+        const { id, text, groupId, createdAt, afterMessageId } = msg;
+        return record(
+          { kind: "request", id, text },
+          typeof groupId === "string" ? groupFor(groupId) : id,
+          {
+            ...(typeof createdAt === "string" && { createdAt }),
+            ...((typeof afterMessageId === "string" || afterMessageId === null) && {
+              afterMessageId,
+            }),
+          },
+        );
+      }
       const group = groupFor(msg.groupId);
       if (msg.kind === "response") record({ kind: "response", id: msg.id, text: msg.text }, group);
       if (

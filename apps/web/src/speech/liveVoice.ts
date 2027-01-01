@@ -24,8 +24,6 @@ type ActiveLiveVoice = {
 };
 
 let active: ActiveLiveVoice | null = null;
-// The last call's work stays in its transcript after hang-up.
-let ended: { readonly threadKey: string; readonly snapshot: LiveVoiceSnapshot } | null = null;
 const listeners = new Set<() => void>();
 const latestThreads = new Map<string, LiveVoiceThread>();
 // Client-only: what each reply the user talked over left unread, kept after the session ends.
@@ -217,11 +215,6 @@ export function startLiveVoice(input: LiveVoiceStartInput) {
       input.onError(snapshot.error);
     }
     if (snapshot.state === "off") {
-      if (snapshot.delegateActivity)
-        ended = {
-          threadKey: input.threadKey,
-          snapshot: { ...OFF, delegateActivity: snapshot.delegateActivity },
-        };
       if (active === entry) active = null;
     }
     notify();
@@ -256,11 +249,7 @@ const subscribe = (listener: () => void) => {
 /** The live session of `threadKey`, or the off snapshot while it has none. */
 export function useLiveVoiceSnapshot(threadKey: string | null): LiveVoiceSnapshot {
   return useSyncExternalStore(subscribe, () =>
-    active?.threadKey === threadKey
-      ? active.session.getSnapshot()
-      : ended?.threadKey === threadKey
-        ? ended.snapshot
-        : OFF,
+    active?.threadKey === threadKey ? active.session.getSnapshot() : OFF,
   );
 }
 

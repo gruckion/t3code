@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 
 import { parseScopedThreadKey } from "../environment/scoped.ts";
+import type { VoiceActivity } from "./session.ts";
 
 const VoiceTurn = Schema.Struct({
   role: Schema.Literals(["user", "assistant"]),
@@ -13,12 +14,27 @@ const VoiceTurn = Schema.Struct({
   createdAt: Schema.optionalKey(Schema.String),
   interrupted: Schema.optionalKey(Schema.Boolean),
 });
+const SavedActivity = Schema.Array(
+  Schema.Struct({
+    id: Schema.String,
+    kind: Schema.Literals(["request", "tool", "response"]),
+    text: Schema.String,
+    status: Schema.optionalKey(Schema.String),
+    detail: Schema.optionalKey(Schema.String),
+    groupId: Schema.optionalKey(Schema.String),
+    afterMessageId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    createdAt: Schema.optionalKey(Schema.String),
+    completedAt: Schema.optionalKey(Schema.String),
+  }),
+);
+export const decodeVoiceActivity = Schema.decodeUnknownOption(SavedActivity);
 const decodeHistory = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       type: Schema.Literal("history"),
       protocol: Schema.Literal(2),
       items: Schema.Array(VoiceTurn),
+      activity: Schema.optionalKey(SavedActivity),
     }),
   ),
 );
@@ -37,8 +53,11 @@ export type VoiceMessage = {
 // Spoken history stays separate from the coding timeline. Only send_to_agent can start a coding turn.
 const histories = new Map<string, readonly VoiceMessage[]>();
 const empty: readonly VoiceMessage[] = [];
+const activities = new Map<string, readonly VoiceActivity[]>();
+const noActivity: readonly VoiceActivity[] = [];
 const listeners = new Set<() => void>();
 
+/** Notifies for both spoken messages and voice work. */
 export function subscribeVoiceMessages(listener: () => void) {
   listeners.add(listener);
   return () => {
@@ -48,6 +67,46 @@ export function subscribeVoiceMessages(listener: () => void) {
 
 export function voiceMessages(threadKey: string) {
   return histories.get(threadKey) ?? empty;
+}
+
+/** Work from every call the client knows about, kept after hang-up and while offline. */
+export function voiceActivity(threadKey: string) {
+  return activities.get(threadKey) ?? noActivity;
+}
+
+const activityKey = (item: VoiceActivity) => item.kind + ":" + item.id;
+
+function publishActivity(threadKey: string, items: readonly VoiceActivity[]) {
+  activities.delete(threadKey);
+  activities.set(threadKey, items.slice(-200));
+  if (activities.size > 32) activities.delete(activities.keys().next().value!);
+  for (const listener of listeners) listener();
+}
+
+/**
+ * The host marks unfinished work as interrupted, even while this client's call still runs it.
+ * So unfinished cached work wins, and the saved copy wins once that work has ended here.
+ */
+export function restoreActivity(threadKey: string, saved: readonly VoiceActivity[]) {
+  if (!saved.length) return;
+  const merged = new Map(
+    voiceActivity(threadKey).map((item) => [activityKey(item), { item, at: item.createdAt ?? "" }]),
+  );
+  for (const item of saved) {
+    const key = activityKey(item);
+    const cached = merged.get(key)?.item;
+    merged.set(key, {
+      item: cached && !cached.completedAt ? cached : { ...cached, ...item },
+      // Order by the host's clock where it has one, so a job's request stays ahead of its tools.
+      at: item.createdAt ?? cached?.createdAt ?? "",
+    });
+  }
+  publishActivity(
+    threadKey,
+    Array.from(merged.values())
+      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+      .map(({ item }) => item),
+  );
 }
 
 // Voice can join two speech segments at a period. Require prose on both sides
@@ -96,10 +155,12 @@ export function fetchVoiceTranscript(
     socket.onmessage = ({ data }) => {
       if (signal.aborted) return;
       finish();
-      if (voiceMessages(threadKey) !== cached) return;
       const history = decodeHistory(data);
-      if (Option.isSome(history) && history.value.items.length >= cached.length) {
-        transcript.restore(history.value.items);
+      if (Option.isNone(history)) return;
+      const { items, activity } = history.value;
+      if (activity) restoreActivity(threadKey, activity);
+      if (voiceMessages(threadKey) === cached && items.length >= cached.length) {
+        transcript.restore(items);
       }
     };
   }
@@ -138,6 +199,15 @@ export function createVoiceTranscript(threadKey: string) {
           streaming: false,
         })),
       );
+    },
+    /** Adds or updates this call's own work. */
+    recordActivity(items: readonly VoiceActivity[]) {
+      const merged = new Map(voiceActivity(threadKey).map((item) => [activityKey(item), item]));
+      for (const item of items) {
+        const key = activityKey(item);
+        merged.set(key, { ...merged.get(key), ...item });
+      }
+      publishActivity(threadKey, Array.from(merged.values()));
     },
     receive(event: unknown, silent = false) {
       if (!event || typeof event !== "object" || !("type" in event)) return;

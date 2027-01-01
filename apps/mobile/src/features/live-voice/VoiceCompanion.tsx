@@ -1,6 +1,7 @@
 import {
   buildVoiceTimeline,
   subscribeVoiceMessages,
+  voiceActivity,
   voiceMessages,
   type LiveVoiceSnapshot,
   type VoiceTimelineEntry,
@@ -214,11 +215,12 @@ export function VoiceCompanion({
     [],
   );
   const { height } = useWindowDimensions();
+  const workHistory = useSyncExternalStore(subscribeVoiceMessages, () => voiceActivity(threadKey));
   const messages = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
-  const { delegateActivity, investigating } = snapshot;
+  const { investigating } = snapshot;
   const timeline = useMemo(
-    () => buildVoiceTimeline(messages, delegateActivity, investigating),
-    [messages, delegateActivity, investigating],
+    () => buildVoiceTimeline(messages, workHistory, investigating),
+    [messages, workHistory, investigating],
   );
 
   // The keyboard covers the bottom inset, so only the taller of the two takes room.

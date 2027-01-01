@@ -1,6 +1,6 @@
 // oxlint-disable effecttsgo/global-timers -- Only a requested readout owns a timer, released with the voice socket.
 import { voiceReadout, type VoiceReply } from "./voiceReadout.ts";
-import type { makeVoiceThread } from "./voiceThread.ts";
+import type { makeVoiceThread, VoiceAnswer } from "./voiceThread.ts";
 import type { voiceHistory, VoiceTurn } from "./voiceHistory.ts";
 
 type Source = ReturnType<typeof makeVoiceThread>;
@@ -36,6 +36,8 @@ export function createVoiceReader(
   source: Source,
   history: History | undefined,
   speak: (text: string) => void,
+  /** Runs once per followed message. Cancel, speech failure and close end it, like the readout. */
+  onAnswer?: (answer: VoiceAnswer) => void,
 ) {
   const reader = voiceReadout();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +47,8 @@ export function createVoiceReader(
   let busy = false;
   let watchMode: "watch_next" | "watch_each" | undefined;
   let approval = false;
-  const handoffs = new Set<string>();
+  // Each followed message, with the first reply read for it. Progress never ends the watch.
+  const handoffs = new Map<string, string | undefined>();
   let failures = 0;
   let waiting: VoiceReply | undefined;
   const record = (result: string, id?: string) =>
@@ -106,18 +109,27 @@ export function createVoiceReader(
     }
     if (!reader.isWatching && !handoffs.size) return;
     try {
-      const snap = await source.snapshot();
+      const [snap, answers] = await Promise.all([
+        source.snapshot(),
+        handoffs.size ? source.answers([...handoffs.keys()]) : [],
+      ]);
       if (version !== generation || closed) return;
       failures = 0;
       const replies = selected(snap);
-      const matches = snap.allReplies.filter((reply) => {
+      // Providers without phases can end on the reply already read as progress.
+      const unread = answers.filter((answer) => handoffs.get(answer.messageId) !== answer.id);
+      for (const answer of answers) handoffs.delete(answer.messageId);
+      const progress = snap.allReplies.filter((reply) => {
         if (reply.streaming || !reply.afterMessageIds) return false;
         let matched = false;
         for (const id of reply.afterMessageIds) {
-          if (handoffs.delete(id)) matched = true;
+          if (!handoffs.has(id) || handoffs.get(id)) continue;
+          handoffs.set(id, reply.id);
+          matched = true;
         }
         return matched;
       });
+      const matches = [...progress, ...unread];
       const next = reader.update(replies, !busy, matches);
       if (next) {
         waiting = next;
@@ -137,6 +149,7 @@ export function createVoiceReader(
         if (watchMode === "watch_next") stop(true);
       }
       if (!busy) approval = snap.awaitingApproval;
+      if (onAnswer) for (const answer of answers) onAnswer(answer);
     } catch {
       if (version !== generation || closed) return;
       if (++failures >= 3) {
@@ -237,7 +250,7 @@ export function createVoiceReader(
     act,
     follow(messageId: string) {
       if (closed) return;
-      handoffs.add(messageId);
+      if (!handoffs.has(messageId)) handoffs.set(messageId, undefined);
       record("handoff_watch", messageId);
       schedule();
     },

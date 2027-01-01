@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { MessageId, PlanId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type {
   OrchestrationV2ConversationMessage,
+  OrchestrationV2Run,
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
@@ -48,7 +49,11 @@ const reply = (id: string, text: string) =>
     text,
   }) as const;
 
-function source(items: OrchestrationV2TurnItem[], owner = threadId) {
+function source(
+  items: OrchestrationV2TurnItem[],
+  owner = threadId,
+  statuses: Record<string, OrchestrationV2Run["status"]> = {},
+) {
   const sent: OrchestrationV2ConversationMessage = {
     ...user,
     threadId: owner,
@@ -85,7 +90,21 @@ function source(items: OrchestrationV2TurnItem[], owner = threadId) {
       },
       getMessagesById: (id, ids) => {
         expect(id).toBe(threadId);
-        return Effect.succeed(new Map(ids.includes(sent.id) ? [[sent.id, sent]] : []));
+        const messages = items.flatMap((item) =>
+          item.type === "user_message"
+            ? [{ ...sent, id: item.messageId, runId: item.runId, createdBy: item.createdBy }]
+            : [],
+        );
+        return Effect.succeed(
+          new Map([sent, ...messages].filter((m) => ids.includes(m.id)).map((m) => [m.id, m])),
+        );
+      },
+      getThreadRecords: (id, _fields, filter) => {
+        expect(id).toBe(threadId);
+        return Effect.succeed({
+          runs: Object.entries(statuses).map(([run, status]) => ({ id: run, status })),
+          turnItems: items.filter((item) => filter?.turnItemRunIds?.includes(item.runId)),
+        } as never);
       },
     },
     threadId,
@@ -163,4 +182,89 @@ it("binds the first spoken reply to the right user message even across interleav
     ["ota"],
     undefined,
   ]);
+});
+
+describe("answers by sent message", () => {
+  const a = RunId.make("a");
+  const b = RunId.make("b");
+  const sent = (id: string, runId: RunId) => ({
+    ...user,
+    id: TurnItemId.make("item-" + id),
+    messageId: MessageId.make(id),
+    inputIntent: "turn_start" as const,
+    startedAt: updatedAt,
+    runId,
+  });
+  const answers = (
+    items: OrchestrationV2TurnItem[],
+    statuses: Record<string, OrchestrationV2Run["status"]>,
+    ids: string[],
+  ) => source(items, threadId, statuses).answers(ids);
+
+  it("skips progress and keeps concurrent requests apart", async () => {
+    const items = [
+      sent("m-a", a),
+      sent("m-b", b),
+      { ...reply("note", "Checking."), runId: a, phase: "commentary" as const },
+      { ...reply("async", "Halfway."), runId: a, delivery: "async" as const },
+      { ...reply("plain", "Looking."), runId: b },
+    ];
+    const running = { a: "running", b: "running" } as const;
+    expect(await answers(items, running, ["m-a", "m-b"])).toEqual([]);
+    const done = [
+      ...items,
+      { ...reply("final-b", "B done."), runId: b },
+      { ...reply("final-a", "A done."), runId: a, phase: "final_answer" as const },
+    ];
+    // An unmarked reply is only final once its run completes.
+    expect(await answers(done, running, ["m-a", "m-b"])).toEqual([
+      { messageId: "m-a", id: "final-a", text: "A done.", type: "answer" },
+    ]);
+    expect(await answers(done, { a: "completed", b: "completed" }, ["m-b", "gone", "m-b"])).toEqual(
+      [{ messageId: "m-b", id: "final-b", text: "B done.", type: "answer" }],
+    );
+    expect(await answers(done, { b: "interrupted" }, ["m-b"])).toEqual([]);
+  });
+
+  it("returns a proposed plan while its run still waits for approval", async () => {
+    const plan = {
+      ...base,
+      runId: a,
+      type: "proposed_plan",
+      id: TurnItemId.make("item-plan"),
+      planId: PlanId.make("plan"),
+      markdown: "1. Ship.",
+      streaming: false,
+    } as const;
+    expect(await answers([sent("m", a), plan], { a: "waiting" }, ["m"])).toEqual([
+      { messageId: "m", id: "plan", text: "1. Ship.", type: "plan" },
+    ]);
+  });
+
+  it("does not give a steer the answer to the message before it", async () => {
+    const later = (seconds: number) => DateTime.add(updatedAt, { seconds });
+    const steer = { ...sent("m2", a), inputIntent: "steer" as const, startedAt: later(5) };
+    const final = { phase: "final_answer" as const, runId: a };
+    const items = [
+      sent("m1", a),
+      steer,
+      { ...reply("one", "First answer."), ...final, completedAt: later(6) },
+    ];
+    expect((await answers(items, { a: "running" }, ["m1", "m2"])).map((x) => x.messageId)).toEqual([
+      "m1",
+    ]);
+    const done = [...items, { ...reply("two", "Second answer."), runId: a, completedAt: later(9) }];
+    expect(
+      (await answers(done, { a: "completed" }, ["m1", "m2"])).map((x) => [x.messageId, x.id]),
+    ).toEqual([
+      ["m1", "one"],
+      ["m2", "two"],
+    ]);
+    const unanswered = [
+      sent("m1", a),
+      steer,
+      { ...reply("one", "First answer."), ...final, completedAt: later(1) },
+    ];
+    expect(await answers(unanswered, { a: "completed" }, ["m2"])).toEqual([]);
+  });
 });

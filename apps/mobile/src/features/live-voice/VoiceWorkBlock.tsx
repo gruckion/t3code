@@ -1,4 +1,4 @@
-import type { VoiceActivity } from "@t3tools/client-runtime/live-voice";
+import type { VoiceTimelineEntry } from "@t3tools/client-runtime/live-voice";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
@@ -21,7 +21,7 @@ import {
   ThreadWorkLog,
 } from "../threads/thread-work-log";
 import type { ThreadWorkGroupScrollPosition } from "../threads/thread-feed-scroll-position";
-import { voiceWorkActivity } from "./voiceWorkActivity";
+import { voiceWorkActivity, type VoiceTool } from "./voiceWorkActivity";
 
 // ThreadWorkLog keeps these for grouped calls and media. Voice work has neither.
 const NO_SCROLL_POSITIONS = new Map<string, ThreadWorkGroupScrollPosition>();
@@ -55,7 +55,7 @@ const VoiceWorkTool = memo(function VoiceWorkTool({
   environmentId,
   onToggle,
 }: {
-  readonly item: VoiceActivity;
+  readonly item: VoiceTool;
   readonly environmentId: EnvironmentId;
   readonly onToggle: () => void;
 }) {
@@ -107,7 +107,7 @@ export function VoiceWorkBlock({
   onToggleResult,
 }: {
   readonly threadKey: string;
-  readonly items: readonly VoiceActivity[];
+  readonly items: Extract<VoiceTimelineEntry, { kind: "work" }>["items"];
   readonly running: boolean;
   readonly durationMs: number | null;
   readonly expanded: boolean;
@@ -118,7 +118,6 @@ export function VoiceWorkBlock({
   const resolve = useMessages();
   const iconSubtleColor = useIconSubtleColor();
   const owner = parseScopedThreadKey(threadKey);
-  // A request the user already spoke can be all there is until the first step arrives.
   const canExpand = items.length > 0;
   if (!owner || (!canExpand && !running)) return null;
   const label = running

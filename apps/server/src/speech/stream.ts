@@ -13,7 +13,7 @@ import { makeVoiceThread } from "./voiceThread.ts";
 import { isDirectLoopbackRequest } from "../auth/utils.ts";
 import { makeMacTransfers } from "./macTransfer.ts";
 import { callbackStore } from "./callbackStore.ts";
-import { voiceHistory } from "./voiceHistory.ts";
+import { voiceHistory, type VoiceActivity, type VoiceTurn } from "./voiceHistory.ts";
 import {
   AuthFilesystemReadScope,
   AuthStandardClientScopes,
@@ -37,7 +37,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Socket from "effect/socket/Socket";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
-import { runRealtimeSocket } from "./realtime.ts";
+import { restoreWork, runRealtimeSocket } from "./realtime.ts";
 import * as SpeechService from "./SpeechService.ts";
 
 // A recording client streams audio continuously; behind a proxy a vanished
@@ -145,13 +145,14 @@ export const runSpeechSocket = Effect.fn("speech.runSocket")(function* (
 
 export const sendVoiceHistory = Effect.fn("speech.sendVoiceHistory")(function* (
   socket: Socket.Socket,
-  items: ReadonlyArray<import("./voiceHistory.ts").VoiceTurn>,
+  items: ReadonlyArray<VoiceTurn>,
+  activity: ReadonlyArray<VoiceActivity>,
 ) {
   const writer = yield* socket.writer;
   // Acquiring the reader opens the socket even though history needs no input.
   yield* socket.reader;
   yield* writer.write(
-    yield* encodeSnapshot({ type: "history", protocol: 2, items }).pipe(Effect.orDie),
+    yield* encodeSnapshot({ type: "history", protocol: 2, items, activity }).pipe(Effect.orDie),
   );
   yield* writer.write(new Socket.CloseEvent(1000));
 });
@@ -200,7 +201,13 @@ export const speechStreamRouteLayer = Layer.unwrap(
           Effect.gen(function* () {
             if (receiver) return yield* macTransfers.listen(socket);
             if (historyOnly && id) {
-              return yield* sendVoiceHistory(socket, voiceHistory(stateDir, id).restore());
+              const history = voiceHistory(stateDir, id);
+              const source = makeVoiceThread(projections, ThreadId.make(id));
+              return yield* sendVoiceHistory(
+                socket,
+                history.restore(),
+                yield* restoreWork(history, source),
+              );
             }
             if (!realtime) return yield* runSpeechSocket(socket, speech);
             if (!id) return yield* runRealtimeSocket(socket, undefined, supportsControls);

@@ -4,8 +4,34 @@ import * as Socket from "effect/socket/Socket";
 
 import * as Schema from "effect/Schema";
 import { openVoiceHost, type VoiceCompanion } from "./codexVoice.ts";
+import { restoreVoiceWork } from "./voiceWork.ts";
 const encodeEvent = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 let hosts = 0;
+
+// Late answers come from the thread. If it cannot be read, saved work must still open the call.
+export const restoreWork = (
+  history: NonNullable<VoiceCompanion["history"]>,
+  source: VoiceCompanion["voiceThread"],
+) =>
+  Effect.tryPromise({
+    try: () => restoreVoiceWork(history, source),
+    catch: () => "Voice thread unavailable",
+  }).pipe(Effect.orElseSucceed(() => history.restoreActivity()));
+
+export const callHistory = Effect.fn("speech.callHistory")(function* (
+  companion: Pick<VoiceCompanion, "history" | "initialItems" | "voiceThread">,
+) {
+  const { history, voiceThread } = companion;
+  return {
+    type: "history",
+    protocol: 2,
+    delegationReceipts: true,
+    workHistory: true,
+    items: history?.restore() ?? companion.initialItems,
+    activity: history ? yield* restoreWork(history, voiceThread) : [],
+  };
+});
+
 export const runRealtimeSocket = Effect.fn("speech.runRealtimeSocket")(function* (
   socket: Socket.Socket,
   companion?: VoiceCompanion,
@@ -15,15 +41,7 @@ export const runRealtimeSocket = Effect.fn("speech.runRealtimeSocket")(function*
   const reader = yield* socket.reader;
   if (hosts >= 3) return yield* writer.write(new Socket.CloseEvent(1013, "Voice busy"));
   const queue = yield* Queue.bounded<object>(16);
-  if (companion)
-    yield* writer.write(
-      yield* encodeEvent({
-        type: "history",
-        protocol: 2,
-        delegationReceipts: true,
-        items: companion.history?.restore() ?? companion.initialItems,
-      }),
-    );
+  if (companion) yield* writer.write(yield* encodeEvent(yield* callHistory(companion)));
   const host = yield* Effect.acquireRelease(
     Effect.sync(() => {
       const host = openVoiceHost(

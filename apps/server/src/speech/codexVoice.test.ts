@@ -35,6 +35,7 @@ function startHost(
   const emit = vi.fn<(event: { messageId?: string; callId?: string }) => void>();
   const editQueue = vi.fn(async () => "edited" as const);
   const record = vi.fn();
+  const recordActivity = vi.fn();
   const host = openVoiceHost(
     emit,
     {
@@ -50,7 +51,14 @@ function startHost(
       ...(lookupDelivery
         ? {
             lookupDelivery,
-            history: { record, append: vi.fn(), restore: vi.fn(), lastHandoff: vi.fn() },
+            history: {
+              record,
+              recordActivity,
+              restoreActivity: () => [],
+              append: vi.fn(),
+              restore: vi.fn(),
+              lastHandoff: vi.fn(),
+            },
           }
         : {}),
     },
@@ -88,7 +96,20 @@ function startHost(
   function result(fields: object) {
     host.receive(JSON.stringify({ type: "result", callId: "call-10", ...fields }));
   }
-  return { host, tools, call, result, emit, writes, editQueue, stdin, stdout, record, start };
+  return {
+    host,
+    tools,
+    call,
+    result,
+    emit,
+    writes,
+    editQueue,
+    stdin,
+    stdout,
+    record,
+    recordActivity,
+    start,
+  };
 }
 
 function transferHost(
@@ -549,6 +570,7 @@ it("reads the original from the bound thread via the realtime bridge without for
       replies: [plan],
     }),
     lookup: async () => undefined,
+    answers: async () => [],
   });
   expect(tools).toContain("read_thread");
   call("current_thread", { threadId: "other" });
@@ -583,6 +605,7 @@ it("announces a callback update only after the client has answered and is listen
       replies: [reply],
     }),
     lookup: async () => undefined,
+    answers: async () => [],
   });
   const updates = () => writes.filter((msg) => msg.method === "thread/realtime/appendText");
   const answer = () => host.receive(JSON.stringify({ type: "listening", callback: true }));
@@ -635,6 +658,7 @@ it.each([
         replies: [],
       }),
       lookup: async () => undefined,
+      answers: async () => [],
     });
     if (mode === "watch_each") {
       call("read_thread", { action: "watch_each" }, 9);
@@ -752,10 +776,16 @@ it("sends the requested milestone and callback instructions in one marked handof
   vi.useFakeTimers();
   const command = vi.fn();
   const snapshot = vi.fn();
-  const { call, emit, result } = startHost(true, undefined, { snapshot, lookup: vi.fn() }, false, {
-    activeRun: async () => undefined,
-    command,
-  });
+  const { call, emit, result } = startHost(
+    true,
+    undefined,
+    { snapshot, lookup: vi.fn(), answers: vi.fn() },
+    false,
+    {
+      activeRun: async () => undefined,
+      command,
+    },
+  );
   const message = "Plan two or three solutions and call when ready.";
   call("send_to_agent", { mode: "queue", message, callback: "milestone" });
   expect(emit).toHaveBeenCalledExactlyOnceWith(
@@ -1001,4 +1031,48 @@ it("does not issue another hang-up or retry the callback if confirmation never a
     params: { text: expect.stringContaining("tap End") },
   });
   expect(hangUps()).toHaveLength(1);
+});
+
+it("keeps the handoff request and its visible result attached across a later utterance", () => {
+  const { host, stdout, recordActivity } = startHost(true, async () => undefined);
+  const publish = (method: string, params: object) =>
+    stdout.write(JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n");
+  host.receive(
+    JSON.stringify({
+      type: "delegation_request",
+      id: "job",
+      text: "Count to five",
+      afterMessageId: "voice:q",
+      createdAt: "2027-01-01T10:16:35.000Z",
+    }),
+  );
+  publish("thread/realtime/itemAdded", { item: { type: "handoff_request", handoff_id: "job" } });
+  publish("turn/started", { turn: { id: "private-turn" } });
+  host.receive(
+    JSON.stringify({ type: "turn", id: "voice:next", role: "user", text: "Another question" }),
+  );
+  publish("item/completed", {
+    turnId: "private-turn",
+    item: { id: "secret", type: "reasoning", text: "private" },
+  });
+  publish("item/completed", {
+    turnId: "private-turn",
+    item: { id: "result", type: "agentMessage", text: "One to five." },
+  });
+  publish("turn/completed", { turn: { id: "private-turn", status: "completed" } });
+  expect(recordActivity).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: "request",
+      groupId: "job",
+      text: "Count to five",
+      afterMessageId: "voice:q",
+    }),
+  );
+  expect(recordActivity).toHaveBeenCalledWith(
+    expect.objectContaining({ kind: "response", groupId: "job", text: "One to five." }),
+  );
+  expect(recordActivity).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "job", kind: "request", completedAt: expect.any(String) }),
+  );
+  expect(JSON.stringify(recordActivity.mock.calls)).not.toContain('"private"');
 });

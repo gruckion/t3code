@@ -1,7 +1,8 @@
+import { mSource } from "gt-i18n";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { createRealtimeSession, type VoiceEvents } from "./realtime.ts";
 import { buildVoiceTimeline } from "./timeline.ts";
-import { voiceMessages } from "./transcript.ts";
+import { voiceActivity, voiceMessages } from "./transcript.ts";
 
 async function start(
   threadKey: string,
@@ -446,7 +447,7 @@ describe("createRealtimeSession", () => {
       data({ type: "turn.done", turn: { role: "user", id, transcript: "Check " + id } });
       data({
         type: "delegation.created",
-        item: { id, content: [{ type: "input_text", text: "Look up " + id }] },
+        item: { id, content: [{ type: "input_text", text: "check " + id }] },
       });
       live.receive({ type: "investigating", active: true, groupId: "turn-" + id, handoffId: id });
       live.receive({
@@ -476,8 +477,9 @@ describe("createRealtimeSession", () => {
       running: false,
       durationMs: expect.any(Number),
       items: [
-        { kind: "request" },
-        { kind: "tool", detail: "Found a" },
+        // Shown even though the user also spoke it.
+        { kind: "request", text: "check a" },
+        { kind: "tool", text: "search", label: "Search", detail: "Found a" },
         { kind: "response", text: "A" },
       ],
     });
@@ -487,6 +489,160 @@ describe("createRealtimeSession", () => {
     live.session.stop();
     expect(rows()).toHaveLength(4);
     expect(JSON.stringify(rows())).not.toContain("secret");
+  });
+
+  it.each([true, undefined])(
+    "sends a request with its anchor only to a host that saves work (workHistory=%s)",
+    async (workHistory) => {
+      const key = "env:request-" + workHistory;
+      const live = await start(key);
+      live.receive({ type: "history", protocol: 2, items: [], workHistory });
+      const data = (event: object) => live.events.data(JSON.stringify(event));
+      data({ type: "turn.done", turn: { role: "user", id: "ask", transcript: "Check it" } });
+      data({
+        type: "delegation.created",
+        item: {
+          id: "job",
+          content: [
+            { type: "input_text", text: "Look it up" },
+            { type: "private", text: "hidden" },
+          ],
+        },
+      });
+      const requests = live.sent.filter((message) =>
+        JSON.stringify(message).includes("delegation_request"),
+      );
+      const [local] = voiceActivity(key);
+      expect(requests).toEqual(
+        workHistory
+          ? [
+              {
+                type: "delegation_request",
+                id: "job",
+                text: "Look it up",
+                afterMessageId: "voice:ask",
+                createdAt: local?.createdAt,
+              },
+            ]
+          : [],
+      );
+
+      const anchor = { createdAt: "2026-01-01T00:00:00.000Z", afterMessageId: null };
+      const request = { type: "delegate", kind: "request", ...anchor };
+      live.receive({ ...request, id: "job", groupId: "job", text: "Look it up [redacted]" });
+      live.receive({ ...request, id: "host", groupId: "host", text: "From the host" });
+      expect(voiceActivity(key)).toEqual([
+        { ...local, text: "Look it up [redacted]" },
+        { id: "host", kind: "request", text: "From the host", groupId: "host", ...anchor },
+      ]);
+    },
+  );
+
+  it("keeps work after hang-up, and on rejoin merges saved work without duplicates or losing live items", async () => {
+    const key = "env:rejoin";
+    const tool = { type: "delegate", kind: "tool", id: "tool-a", text: "search" };
+    const delegate = (live: Awaited<ReturnType<typeof start>>, id: string) =>
+      live.events.data(
+        JSON.stringify({
+          type: "delegation.created",
+          item: { id, content: [{ type: "input_text", text: "Look up " + id }] },
+        }),
+      );
+    const first = await start(key);
+    first.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+    delegate(first, "a");
+    first.receive({ ...tool, status: "running" });
+    first.session.stop();
+    const kept = voiceActivity(key);
+    expect(kept).toMatchObject([
+      { id: "a", groupId: "a", completedAt: expect.any(String) },
+      { id: "tool-a", groupId: "a", status: "running" },
+    ]);
+    expect(voiceActivity("other:rejoin")).toEqual([]);
+
+    const old = await start(key);
+    old.receive({ type: "history", protocol: 2, items: [], delegationReceipts: true });
+    expect(voiceActivity(key)).toBe(kept);
+    old.session.stop();
+
+    const next = await start(key);
+    const history = {
+      type: "history",
+      protocol: 2,
+      items: [],
+      delegationReceipts: true,
+      activity: [
+        {
+          id: "before",
+          kind: "request",
+          text: "Cut short",
+          groupId: "before",
+          afterMessageId: null,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          completedAt: "2026-01-01T00:00:01.000Z",
+        },
+        { ...kept[0], text: "Saved copy" },
+        { ...kept[1], status: "completed", detail: "Found a", arguments: "secret" },
+      ],
+    };
+    next.receive(history);
+    expect(next.session.getSnapshot().delegateActivity).toBeUndefined();
+    delegate(next, "b");
+    next.receive({ ...tool, id: "tool-b", status: "completed", detail: "Found b" });
+    const live = voiceActivity(key);
+    next.receive({
+      ...history,
+      activity: [
+        ...history.activity,
+        ...live.slice(-2).map((item) => ({
+          ...item,
+          status: "interrupted",
+          completedAt: "2026-01-01T00:00:02.000Z",
+        })),
+      ],
+    });
+    expect(voiceActivity(key)).toMatchObject([
+      { id: "before" },
+      { id: "a", text: "Saved copy" },
+      { id: "tool-a", status: "completed", detail: "Found a" },
+      { id: "b" },
+      { id: "tool-b", status: "completed", detail: "Found b" },
+    ]);
+    expect(voiceActivity(key)).toHaveLength(5);
+    expect(JSON.stringify(voiceActivity(key))).not.toContain("secret");
+    expect(next.session.getSnapshot().delegateActivity?.map((item) => item.id)).toEqual([
+      "b",
+      "tool-b",
+    ]);
+    expect(
+      buildVoiceTimeline(voiceMessages(key), voiceActivity(key), true).map(
+        (row) => row.kind === "work" && [row.id, row.running],
+      ),
+    ).toEqual([
+      ["work:before", false],
+      ["work:a", false],
+      ["work:b", true],
+    ]);
+  });
+
+  it.each([
+    ["send_to_agent", "Send message"],
+    ["web_search", "Web search"],
+    ["inspect_source", "Inspect source"],
+    ["mcp__linear__list_issues", "List issues"],
+    ["linear.getIssue", "Get issue"],
+    ["mcp__t3-code__t3_thread_read", "Read a T3 thread"],
+  ])("labels the %s tool and keeps its key", (text, label) => {
+    const tool = { id: "tool", kind: "tool", text } as const;
+    const item = () => {
+      const [row] = buildVoiceTimeline([], [tool]);
+      if (row?.kind !== "work" || row.items[0]?.kind !== "tool") throw new Error("No tool row");
+      return row.items[0];
+    };
+    expect(item().text).toBe(text);
+    expect(mSource(item().label)).toBe(label);
+    // A transcript update must not re-render unchanged rows.
+    expect(item()).toBe(item());
   });
 
   it("keeps delegate requests, tool updates and responses separate from regular turns", async () => {

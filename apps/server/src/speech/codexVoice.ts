@@ -18,6 +18,7 @@ import { voiceTransferTarget } from "./voiceTransferTarget.ts";
 import { isVoiceTurn, type voiceHistory, type VoiceTurn } from "./voiceHistory.ts";
 import { createVoiceReader, readTool, readerInstructions } from "./voiceReader.ts";
 import { inspectVoiceSource, voiceSourceTool } from "./voiceSource.ts";
+import { voiceWork } from "./voiceWork.ts";
 import { voiceToolDetail } from "./voiceToolDetail.ts";
 import { voiceFindings } from "./voiceFindings.ts";
 import { investigatorInstructions } from "./voiceInstructions.ts";
@@ -108,7 +109,10 @@ export interface VoiceCompanion {
   tools?: McpProviderSessionTools;
   mcp?: { endpoint: string; authorizationHeader: string };
   voiceThread?: ReturnType<typeof makeVoiceThread>;
-  history?: Pick<ReturnType<typeof voiceHistory>, "append" | "record" | "restore" | "lastHandoff">;
+  history?: Pick<
+    ReturnType<typeof voiceHistory>,
+    "append" | "record" | "restore" | "lastHandoff" | "recordActivity" | "restoreActivity"
+  >;
   pendingFindings?: ReadonlyArray<{ id: string; text: string }>;
   initialItems: ReadonlyArray<{ role: "user" | "assistant"; text: string }>;
   timedCallback?: boolean;
@@ -233,11 +237,19 @@ export function openVoiceHost(
       commitTransfer?: () => boolean;
       tool: string;
       timer?: ReturnType<typeof setTimeout>;
-      issued?: { messageId: string; text: string; callback: boolean; keepCallOpen: boolean };
+      issued?: {
+        turnId: string;
+        original: string;
+        messageId: string;
+        text: string;
+        callback: boolean;
+        keepCallOpen: boolean;
+      };
     }
   >();
   const handled = new Set<string>();
   const history = companion?.history;
+  const work = voiceWork(history, emit);
   let audioWindow = -Infinity;
   let samples = 0;
   history?.record({ type: "session", result: "opening" });
@@ -276,12 +288,17 @@ export function openVoiceHost(
     });
   const reader =
     source &&
-    createVoiceReader(source, history, (text) => {
-      if (!closed && threadId) {
-        reading.add(++speechId);
-        request(speechId, "thread/realtime/appendText", { threadId, role: "developer", text });
-      }
-    });
+    createVoiceReader(
+      source,
+      history,
+      (text) => {
+        if (!closed && threadId) {
+          reading.add(++speechId);
+          request(speechId, "thread/realtime/appendText", { threadId, role: "developer", text });
+        }
+      },
+      work.answered,
+    );
   const seenTurns = new Set<string>();
   let latestTurnTime = -Infinity;
   let transferCallId: string | undefined;
@@ -450,7 +467,7 @@ export function openVoiceHost(
       ) {
         const status = method === "item/started" ? "running" : "completed";
         history?.record({ type: "tool", id: params.item.id, tool: "web_search", result: status });
-        emit({
+        work.visible({
           type: "delegate",
           kind: "tool",
           id: params.item.id,
@@ -679,6 +696,8 @@ export function openVoiceHost(
             params.tool === "send_to_agent" &&
             typeof message === "string"
               ? {
+                  turnId: params.turnId,
+                  original: params.arguments.message,
                   messageId: NodeCrypto.randomUUID(),
                   text: message,
                   callback: Boolean(condition),
@@ -814,6 +833,10 @@ export function openVoiceHost(
           findings?.final(params.turnId, item.text);
         if (method === "turn/completed" && typeof params.turn?.id === "string")
           findings?.finish(params.turn.id, params.turn.status);
+        if (method === "turn/started" && typeof params.turn?.id === "string")
+          work.start(params.turn.id, handoffId);
+        if (method === "turn/completed" && typeof params.turn?.id === "string")
+          work.finish(params.turn.id);
         if (method === "thread/realtime/transcript/delta") findings?.schedule();
         if (supportsControls && typeof item?.id === "string") {
           if (
@@ -822,7 +845,7 @@ export function openVoiceHost(
             typeof item.text === "string" &&
             item.text.trim()
           ) {
-            emit({
+            work.visible({
               type: "delegate",
               kind: "response",
               id: item.id,
@@ -836,7 +859,7 @@ export function openVoiceHost(
             typeof item.tool === "string"
           ) {
             const succeeded = item.status === "completed" && item.success !== false;
-            emit({
+            work.visible({
               type: "delegate",
               kind: "tool",
               id: item.id,
@@ -944,6 +967,11 @@ export function openVoiceHost(
         findings?.schedule();
         return;
       }
+      if (msg.type === "delegation_request") {
+        if (supportsControls && typeof msg.id === "string" && typeof msg.text === "string")
+          work.request(msg.id, msg.text, msg.afterMessageId, msg.createdAt);
+        return;
+      }
       if (
         msg.type === "delegation" &&
         typeof msg.id === "string" &&
@@ -992,6 +1020,8 @@ export function openVoiceHost(
         if (tool === "send_to_agent") {
           voiceDeliveryResult(msg, issued?.messageId, companion?.lookupDelivery, (receipt) => {
             const { delivery } = receipt;
+            if (issued && delivery !== "failed" && history && typeof issued.turnId === "string")
+              work.handedOff(issued.turnId, issued.messageId, issued.original);
             if (issued && !issued.callback && delivery !== "failed")
               reader?.follow(issued.messageId);
             const editable =

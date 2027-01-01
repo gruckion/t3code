@@ -147,9 +147,6 @@ const OFF: LiveVoiceSnapshot = {
   interrupted: new Map(),
 };
 
-// Keep only the most recent call's visible work in memory, scoped to its thread.
-let lastWork: { threadKey: string; snapshot: LiveVoiceSnapshot } | undefined;
-
 const notify = () => {
   for (const listener of listeners) listener();
 };
@@ -391,10 +388,6 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
 export function stopLiveVoice() {
   const current = active;
   if (!current) return;
-  const { delegateActivity } = current.session.getSnapshot();
-  lastWork = delegateActivity?.length
-    ? { threadKey: current.threadKey, snapshot: { ...OFF, delegateActivity } }
-    : undefined;
   active = null;
   current.release();
   current.session.stop();
@@ -429,11 +422,7 @@ const subscribe = (listener: () => void) => {
 /** The live session of `threadKey`, or the off snapshot while it has none. */
 export function useLiveVoiceSnapshot(threadKey: string | null): LiveVoiceSnapshot {
   return useSyncExternalStore(subscribe, () =>
-    active?.threadKey === threadKey
-      ? active.session.getSnapshot()
-      : lastWork?.threadKey === threadKey
-        ? lastWork.snapshot
-        : OFF,
+    active?.threadKey === threadKey ? active.session.getSnapshot() : OFF,
   );
 }
 

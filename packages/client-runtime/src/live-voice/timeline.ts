@@ -1,21 +1,56 @@
+import { resolveT3McpToolPresentation } from "@t3tools/shared/t3McpToolPresentation";
+import { msg } from "gt-i18n";
+
 import type { VoiceActivity } from "./session.ts";
 import type { VoiceMessage } from "./transcript.ts";
+
+/** `text` stays the tool's key, which icons and T3 tool copy resolve from. Render `label` through GT. */
+type VoiceWorkItem =
+  | (VoiceActivity & { readonly kind: "request" | "response" })
+  | (VoiceActivity & { readonly kind: "tool"; readonly label: string });
 
 export type VoiceTimelineEntry =
   | { kind: "message"; id: string; message: VoiceMessage }
   | {
       kind: "work";
       id: string;
-      items: readonly VoiceActivity[];
+      items: readonly VoiceWorkItem[];
       running: boolean;
       durationMs: number | null;
     };
 
-const spoken = (text: string) =>
-  text
-    .toLowerCase()
+const TOOL_LABELS = new Map([
+  ["current_thread", msg("Current thread")],
+  ["send_to_agent", msg("Send message")],
+  ["web_search", msg("Web search")],
+]);
+
+function toolLabel(key: string): string {
+  const known = TOOL_LABELS.get(key) ?? resolveT3McpToolPresentation(key)?.displayName;
+  if (known) return known;
+  const words = key
+    .replace(/^mcp__.+?__/i, "")
+    .replace(/^.*[./:](?=[^./:]*[\p{L}\p{N}])/u, "")
+    .replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+    .trim()
+    .toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : msg("Tool call");
+}
+
+// Transcript updates rebuild the timeline, so an unchanged activity keeps its row's identity.
+const workItems = new WeakMap<VoiceActivity, VoiceWorkItem>();
+
+function workItem(item: VoiceActivity): VoiceWorkItem {
+  const cached = workItems.get(item);
+  if (cached) return cached;
+  const row: VoiceWorkItem =
+    item.kind === "tool"
+      ? { ...item, kind: item.kind, label: toolLabel(item.text) }
+      : { ...item, kind: item.kind };
+  workItems.set(item, row);
+  return row;
+}
 
 /** Keep each job at its first event. A late tool result must not move the block below a newer question. */
 export function buildVoiceTimeline(
@@ -29,9 +64,6 @@ export function buildVoiceTimeline(
     message,
   }));
   if (!activity.length) return rows;
-  const spokenRequests = new Set(
-    messages.filter((message) => message.role === "user").map((message) => spoken(message.text)),
-  );
   const groups = new Map<string, VoiceActivity[]>();
   let key: string | undefined;
   for (const item of activity) {
@@ -63,9 +95,7 @@ export function buildVoiceTimeline(
     rows.splice(insertAt, 0, {
       kind: "work",
       id: "work:" + id,
-      items: items.filter(
-        (item) => item.kind !== "request" || !spokenRequests.has(spoken(item.text)),
-      ),
+      items: items.map(workItem),
       running,
       durationMs: !running && end >= start ? end - start : null,
     });

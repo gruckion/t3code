@@ -95,12 +95,19 @@ function liveReader() {
   };
   const snapshot = vi.fn<Source["snapshot"]>().mockResolvedValue(snap);
   const speak = vi.fn<(text: string) => void>();
-  const reader = createVoiceReader({ snapshot, lookup: vi.fn() }, undefined, speak);
+  const answers = vi.fn<Source["answers"]>().mockResolvedValue([]);
+  const onAnswer = vi.fn();
+  const reader = createVoiceReader(
+    { snapshot, answers, lookup: vi.fn() },
+    undefined,
+    speak,
+    onAnswer,
+  );
   onTestFinished(() => {
     reader.close();
     vi.useRealTimers();
   });
-  return { reader, snap, snapshot, speak };
+  return { reader, snap, snapshot, answers, onAnswer, speak };
 }
 
 it("keeps watching same-run commentary after a delayed user transcript precedes the full readout", async () => {
@@ -375,4 +382,44 @@ it("reads the original after a failed investigation without another prompt or du
   reader.activity(false, true);
   await vi.advanceTimersByTimeAsync(5000);
   expect(speak).toHaveBeenCalledTimes(1);
+});
+
+it("keeps following a handoff after progress and reports each message's answer once", async () => {
+  const { reader, snap, answers, onAnswer, speak } = liveReader();
+  reader.follow("a");
+  reader.follow("b");
+  snap.allReplies.push({ ...first, afterMessageIds: ["a"] });
+  await vi.advanceTimersToNextTimerAsync();
+  expect(speak).toHaveBeenCalledExactlyOnceWith(
+    expect.stringContaining(JSON.stringify(first.text)),
+  );
+  expect(onAnswer).not.toHaveBeenCalled();
+  reader.turn({ role: "assistant", text: first.text });
+  // Re-arming forgets what was read, but must not repeat the progress.
+  await reader.act("watch_next");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(speak).toHaveBeenCalledTimes(1);
+
+  const answer = { ...second, type: "answer" } as const;
+  const shared = ["a", "b"].map((messageId) => ({ ...answer, messageId }));
+  answers.mockResolvedValue(shared);
+  await vi.advanceTimersToNextTimerAsync();
+  reader.turn({ role: "assistant", text: second.text });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(speak).toHaveBeenCalledTimes(2);
+  expect(speak).toHaveBeenLastCalledWith(expect.stringContaining(JSON.stringify(second.text)));
+  expect(onAnswer.mock.calls).toEqual(shared.map((item) => [item]));
+});
+
+it("does not reread a reply that was progress and then became the answer", async () => {
+  const { reader, snap, answers, onAnswer, speak } = liveReader();
+  reader.follow("a");
+  snap.allReplies.push({ ...first, afterMessageIds: ["a"] });
+  await vi.advanceTimersToNextTimerAsync();
+  reader.turn({ role: "assistant", text: first.text });
+  await reader.act("watch_next");
+  answers.mockResolvedValue([{ ...first, messageId: "a", type: "answer" }]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(speak).toHaveBeenCalledTimes(1);
+  expect(onAnswer).toHaveBeenCalledTimes(1);
 });

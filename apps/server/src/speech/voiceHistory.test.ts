@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeCrypto from "node:crypto";
 import { expect, it, vi } from "vite-plus/test";
+import { restoreVoiceWork, voiceWork } from "./voiceWork.ts";
 import { voiceFindings } from "./voiceFindings.ts";
 import { isVoiceTurn, voiceHistory } from "./voiceHistory.ts";
 
@@ -202,5 +203,149 @@ it("corrects an unsupported handoff promise without recording a fake send or rep
     jobs.close();
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it("restores merged work after a cold reopen, never as running and only in its own thread", () => {
+  vi.useFakeTimers({ now: 1767268800000 });
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-"));
+  try {
+    const live = voiceHistory(dir, "main");
+    const anchor = { groupId: "job-1", afterMessageId: "speech-1" };
+    live.recordActivity({ id: "job-1", kind: "request", text: "Check CI", ...anchor });
+    live.recordActivity({
+      id: "search",
+      kind: "tool",
+      text: "web_search",
+      status: "running",
+      ...anchor,
+    });
+    live.recordActivity({ id: "stuck", kind: "tool", text: "t3_thread_read", status: "running" });
+    vi.advanceTimersByTime(5000);
+    live.recordActivity({
+      id: "search",
+      kind: "tool",
+      status: "completed",
+      detail: "token=verysecret",
+      messageId: "sent-1",
+      groupId: "job-2",
+      afterMessageId: null,
+      createdAt: "2026-01-01T13:00:00.000Z",
+    });
+    live.recordActivity({
+      id: "unknown",
+      kind: "request",
+      completedAt: "2026-01-01T12:00:09.000Z",
+    });
+    const folder = NodePath.join(dir, "voice-companions");
+    const log = NodeFS.readdirSync(folder).find((name) => name.endsWith(".jsonl"));
+    NodeFS.appendFileSync(NodePath.join(folder, log ?? "missing"), '\n{"entryId":"cut');
+
+    const start = "2026-01-01T12:00:00.000Z";
+    const end = "2026-01-01T12:00:05.000Z";
+    const reopened = voiceHistory(dir, "main");
+    expect(reopened.restoreActivity()).toEqual([
+      {
+        id: "job-1",
+        kind: "request",
+        text: "Check CI",
+        ...anchor,
+        createdAt: start,
+        completedAt: end,
+      },
+      {
+        id: "search",
+        kind: "tool",
+        text: "web_search",
+        status: "completed",
+        detail: "token=[redacted]",
+        messageId: "sent-1",
+        ...anchor,
+        createdAt: start,
+        completedAt: end,
+      },
+      {
+        id: "stuck",
+        kind: "tool",
+        text: "t3_thread_read",
+        status: "interrupted",
+        createdAt: start,
+        completedAt: start,
+      },
+    ]);
+    expect(reopened.page({}).entries).toEqual([]);
+    expect(voiceHistory(dir, "other").restoreActivity()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("keeps the newest work within limits without losing a job's first row or any speech", () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-"));
+  try {
+    const history = voiceHistory(dir, "main");
+    history.append({ role: "user", text: "Hi" });
+    history.recordActivity({ id: "old", kind: "request", text: "Old job", groupId: "old" });
+    history.recordActivity({ id: "big", kind: "request", text: "Big job", groupId: "big" });
+    for (let index = 0; index < 250; index++)
+      history.recordActivity({ id: "t" + index, kind: "tool", text: "tool", groupId: "big" });
+    const many = history.restoreActivity();
+    expect(many).toHaveLength(200);
+    expect(many[0]?.id).toBe("big");
+    expect(many.at(-1)?.id).toBe("t249");
+    for (let index = 0; index < 250; index++)
+      history.recordActivity({ id: "r" + index, kind: "request", text: "x".repeat(6000) });
+    const large = history.restoreActivity();
+    expect(large.at(-1)?.id).toBe("r249");
+    expect(Buffer.byteLength(JSON.stringify(large))).toBeLessThan(65000);
+    expect(history.restore()).toMatchObject([{ text: "Hi" }]);
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("joins a reply after hang-up to the saved request, never the next spoken question", async () => {
+  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-"));
+  try {
+    const first = voiceHistory(dir, "thread");
+    const work = voiceWork(first, vi.fn());
+    first.append({ role: "user", text: "Ask for the count", id: "voice:q" });
+    work.request("job", "Count to five", "voice:q", "2027-01-01T10:16:35.000Z");
+    work.start("turn", "job");
+    work.visible({
+      type: "delegate",
+      kind: "tool",
+      id: "tool",
+      groupId: "turn",
+      text: "send_to_agent",
+      status: "completed",
+    });
+    work.handedOff("turn", "sent", "Count to five");
+    work.finish("turn");
+    first.append({ role: "user", text: "Next question", id: "voice:next" });
+    const reply = {
+      messageId: "sent",
+      id: "final",
+      text: "One, two, three, four, five.",
+      type: "answer",
+    } as const;
+    const answers = vi.fn(async () => [reply]);
+    const restored = await restoreVoiceWork(voiceHistory(dir, "thread"), { answers });
+    expect(answers).toHaveBeenCalledWith(["sent"]);
+    expect(restored.map((row) => [row.groupId, row.kind, row.text])).toEqual([
+      ["job", "request", "Count to five"],
+      ["job", "tool", "send_to_agent"],
+      ["job", "response", reply.text],
+    ]);
+    expect(restored[0]?.afterMessageId).toBe("voice:q");
+    expect(await restoreVoiceWork(voiceHistory(dir, "other"), { answers })).toEqual([]);
+    work.answered(reply);
+    work.answered(reply);
+    const again = await restoreVoiceWork(voiceHistory(dir, "thread"), { answers });
+    expect(again.filter((row) => row.kind === "response")).toHaveLength(1);
+    expect(answers).toHaveBeenCalledTimes(1);
+  } finally {
+    NodeFS.rmSync(dir, { recursive: true, force: true });
   }
 });

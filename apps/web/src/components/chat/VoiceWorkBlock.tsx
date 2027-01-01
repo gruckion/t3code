@@ -1,5 +1,6 @@
-import type { VoiceActivity, VoiceTimelineEntry } from "@t3tools/client-runtime/live-voice";
+import type { VoiceTimelineEntry } from "@t3tools/client-runtime/live-voice";
 import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
+import { resolveWorkEntryToolPresentation } from "@t3tools/client-runtime/work-log/presentation";
 import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, XIcon } from "lucide-react";
@@ -9,13 +10,14 @@ import { cn } from "~/lib/utils";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import type { WorkLogEntry } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
-import { workEntryDisplayLabel } from "./MessagesTimeline.logic";
 import { ActivityShimmerOverlay } from "./TimelineRowParts";
 import { failedToolIconClassName, ToolActivityIconView } from "./TimelineToolActivityIcon";
 import { toolCallExpandedBodyClassName } from "./TimelineWorkEntryRow";
 import { WorkDisclosure } from "./TimelineWorkGroupRows";
 import { WorkLogButton, WorkLogDetails } from "./WorkLog";
 
+type VoiceWork = Extract<VoiceTimelineEntry, { kind: "work" }>;
+type VoiceTool = Extract<VoiceWork["items"][number], { kind: "tool" }>;
 type ToggleInPlace = (header: HTMLElement, toggle: () => void) => void;
 
 /** What the agent did between two spoken turns, folded under how long it took. */
@@ -25,7 +27,7 @@ export function VoiceWorkBlock({
   onToggle,
   toggleInPlace,
 }: {
-  work: Extract<VoiceTimelineEntry, { kind: "work" }>;
+  work: VoiceWork;
   expanded: boolean;
   onToggle: () => void;
   toggleInPlace: ToggleInPlace;
@@ -88,14 +90,14 @@ function VoiceToolRow({
   running,
   toggleInPlace,
 }: {
-  item: VoiceActivity;
+  item: VoiceTool;
   running: boolean;
   toggleInPlace: ToggleInPlace;
 }) {
   const gt = useGT();
   const m = useMessages();
   const [expanded, setExpanded] = useState(false);
-  const failed = item.status === "failed";
+  const failed = item.status === "failed" || item.status === "interrupted";
   const entry: WorkLogEntry = {
     id: item.id,
     createdAt: "",
@@ -105,7 +107,7 @@ function VoiceToolRow({
     itemType: "dynamic_tool",
     toolLifecycleStatus: running ? "inProgress" : failed ? "failed" : "completed",
   };
-  const label = workEntryDisplayLabel(entry, undefined, m);
+  const label = resolveWorkEntryToolPresentation(entry, undefined, m)?.displayName ?? m(item.label);
   const detail = item.detail?.trim();
   return (
     <div className="min-w-0">

@@ -13,6 +13,22 @@ export interface VoiceTurn {
   text: string;
 }
 
+// Same shape as VoiceActivity in client-runtime, which the server does not depend on.
+export type VoiceActivity = {
+  readonly id: string;
+  readonly kind: "request" | "tool" | "response";
+  readonly text: string;
+  readonly status?: string;
+  readonly detail?: string;
+  readonly groupId?: string;
+  readonly afterMessageId?: string | null;
+  readonly createdAt?: string;
+  readonly completedAt?: string;
+  /** The thread message this row sent, so its reply can join the same job. */
+  readonly messageId?: string;
+};
+export type VoiceActivityUpdate = Pick<VoiceActivity, "id" | "kind"> & Partial<VoiceActivity>;
+
 export function isVoiceTurn(item: unknown): item is VoiceTurn {
   return (
     typeof item === "object" &&
@@ -48,6 +64,7 @@ export function recentTurns(items: readonly VoiceTurn[]) {
 }
 
 type VoiceEvent = Omit<VoiceHistoryEntry, "role" | "text" | "entryId" | "sessionId">;
+type SavedEntry = VoiceHistoryEntry & { activity?: VoiceActivityUpdate };
 
 function clean(value: string, limit: number) {
   return value
@@ -68,6 +85,13 @@ export function voiceHistory(stateDir: string, threadId: string) {
   const file = base + ".jsonl";
   const previous = file + ".previous";
   const sessionId: string = NodeCrypto.randomUUID();
+
+  function save(entry: SavedEntry) {
+    NodeFS.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if ((NodeFS.statSync(file, { throwIfNoEntry: false })?.size ?? 0) >= 2 * 1024 * 1024)
+      NodeFS.renameSync(file, previous);
+    NodeFS.appendFileSync(file, "\n" + JSON.stringify(entry), { mode: 0o600 });
+  }
 
   // One write per completed utterance or diagnostic. Never rewrite the conversation on audio ticks.
   function write(event: VoiceEvent, turn?: VoiceTurn) {
@@ -104,20 +128,17 @@ export function voiceHistory(stateDir: string, threadId: string) {
       ...(event.detail ? { detail: clean(event.detail, 1000) } : {}),
       ...(Object.keys(metrics).length ? { metrics } : {}),
     };
-    NodeFS.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if ((NodeFS.statSync(file, { throwIfNoEntry: false })?.size ?? 0) >= 2 * 1024 * 1024)
-      NodeFS.renameSync(file, previous);
-    NodeFS.appendFileSync(file, "\n" + JSON.stringify(entry), { mode: 0o600 });
+    save(entry);
   }
 
-  function* newest(): Generator<VoiceHistoryEntry> {
+  function* newest(): Generator<SavedEntry> {
     for (const path of [file, previous]) {
       if (!NodeFS.existsSync(path)) continue;
       const lines = NodeFS.readFileSync(path, "utf8").split("\n");
       for (const line of lines.reverse()) {
         if (!line) continue;
         try {
-          const entry: VoiceHistoryEntry = JSON.parse(line);
+          const entry: SavedEntry = JSON.parse(line);
           if (entry && typeof entry.entryId === "string" && typeof entry.type === "string") {
             yield entry;
           }
@@ -161,9 +182,72 @@ export function voiceHistory(stateDir: string, threadId: string) {
     }
     return turns;
   }
+  function restoreActivity(): VoiceActivity[] {
+    const rows = new Map<string, VoiceActivityUpdate>();
+    const lastSeen = new Map<string, string>();
+    const entries = [...newest()].filter((entry) => entry.type === "activity").reverse();
+    for (const { activity: item, createdAt: at } of entries) {
+      if (!item || !at) continue;
+      const key = item.kind + ":" + item.id;
+      const first = rows.get(key);
+      const row = {
+        ...first,
+        ...item,
+        ...(first?.groupId !== undefined ? { groupId: first.groupId } : {}),
+        ...(first?.afterMessageId !== undefined ? { afterMessageId: first.afterMessageId } : {}),
+        createdAt: first?.createdAt ?? item.createdAt ?? at,
+      };
+      rows.set(key, row);
+      lastSeen.set(row.groupId ?? row.id, at);
+    }
+    const items: VoiceActivity[] = [];
+    for (const row of rows.values()) {
+      if (!row.text) continue;
+      const key = row.groupId ?? row.id;
+      const completedAt = row.completedAt ?? lastSeen.get(key);
+      // The call that ran this work is gone, so nothing restored can still be running.
+      const item: VoiceActivity = {
+        ...row,
+        text: row.text,
+        ...(row.status === "running" ? { status: "interrupted" } : {}),
+        ...(completedAt ? { completedAt } : {}),
+      };
+      items.push(item);
+    }
+    return recentActivity(items);
+  }
   return {
     sessionId,
     restore,
+    restoreActivity,
+    /** Updates merge by kind and id. The first group, anchor and start time are kept. */
+    recordActivity(item: VoiceActivityUpdate) {
+      const text = item.text?.trim();
+      try {
+        save({
+          entryId: NodeCrypto.randomUUID(),
+          sessionId,
+          type: "activity",
+          createdAt: new Date().toISOString(),
+          activity: {
+            id: clean(item.id, 160),
+            kind: item.kind,
+            ...(text ? { text: clean(text, 6000) } : {}),
+            ...(item.status ? { status: clean(item.status, 80) } : {}),
+            ...(item.detail ? { detail: clean(item.detail, 1000) } : {}),
+            ...(item.groupId ? { groupId: clean(item.groupId, 160) } : {}),
+            ...(item.afterMessageId !== undefined
+              ? { afterMessageId: item.afterMessageId && clean(item.afterMessageId, 160) }
+              : {}),
+            ...(item.createdAt ? { createdAt: clean(item.createdAt, 40) } : {}),
+            ...(item.completedAt ? { completedAt: clean(item.completedAt, 40) } : {}),
+            ...(item.messageId ? { messageId: clean(item.messageId, 160) } : {}),
+          },
+        });
+      } catch {
+        // Like diagnostics, work rows must not end a live call on disk failure.
+      }
+    },
     pendingFindings() {
       const done = new Set<string>();
       const interrupted = new Set<string>();
@@ -248,6 +332,8 @@ export function voiceHistory(stateDir: string, threadId: string) {
       let seeking = input.before !== undefined;
       let remaining = 64000;
       for (const entry of newest()) {
+        // Work rows are for the transcript. Tool and investigation entries already tell the model.
+        if (entry.type === "activity") continue;
         if (seeking) {
           seeking = entry.entryId !== input.before;
           continue;
@@ -261,4 +347,25 @@ export function voiceHistory(stateDir: string, threadId: string) {
       return { entries, before: null };
     },
   };
+}
+
+export function recentActivity(items: VoiceActivity[]) {
+  const groups = new Map<string, VoiceActivity[]>();
+  for (const item of items) {
+    const key = item.groupId ?? item.id;
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  // Keep the newest jobs. The first row of a job holds its anchor and timing, so it goes in first.
+  const kept = new Set<VoiceActivity>();
+  let budget = 64000;
+  trim: for (const [head, ...rest] of [...groups.values()].reverse()) {
+    for (const item of head ? [head, ...rest.reverse()] : []) {
+      budget -= Buffer.byteLength(JSON.stringify(item));
+      if (budget < 0 || kept.size === 200) break trim;
+      kept.add(item);
+    }
+  }
+  return items.filter((item) => kept.has(item));
 }

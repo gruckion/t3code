@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { createVoiceTranscript, fetchVoiceTranscript, voiceMessages } from "./transcript.ts";
+import {
+  createVoiceTranscript,
+  fetchVoiceTranscript,
+  voiceActivity,
+  voiceMessages,
+} from "./transcript.ts";
 
 const ticket = async () => "wss://host.test/ws/voice?wsTicket=once";
 const turn = { id: "voice:one", role: "user", text: "Hello" } as const;
@@ -118,6 +123,42 @@ describe("fetchVoiceTranscript", () => {
     socket.receive(history);
     expect(voiceMessages(next)).toEqual([]);
     expect(socket.close).toHaveBeenCalledOnce();
+  });
+
+  it("restores saved work beside a longer local transcript and keeps it when a host sends none", async () => {
+    const key = "env:work";
+    createVoiceTranscript(key).restore([turn, { role: "assistant", text: "Hi" }]);
+    const recent = voiceMessages(key);
+    const work = {
+      id: "job",
+      kind: "request",
+      text: "Check",
+      groupId: "job",
+      afterMessageId: turn.id,
+    };
+    for (const message of [{ ...history, activity: [work] }, history]) {
+      fetchVoiceTranscript(key, ticket);
+      await vi.advanceTimersByTimeAsync(0);
+      Socket.opened.at(-1)!.receive(message);
+      expect(voiceActivity(key)).toEqual([work]);
+    }
+    fetchVoiceTranscript(key, async () => {
+      throw new Error("offline");
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(voiceActivity(key)).toEqual([work]);
+    expect(voiceMessages(key)).toBe(recent);
+  });
+
+  it("replaces work another device saved mid-call with its later result", async () => {
+    const key = "env:other-device";
+    const tool = { id: "t", kind: "tool", text: "search", completedAt: "2026-01-01T00:00:00Z" };
+    for (const status of ["interrupted", "completed"]) {
+      fetchVoiceTranscript(key, ticket);
+      await vi.advanceTimersByTimeAsync(0);
+      Socket.opened.at(-1)!.receive({ ...history, activity: [{ ...tool, status }] });
+      expect(voiceActivity(key)).toEqual([{ ...tool, status }]);
+    }
   });
 
   it("preserves live updates made while loading, including turns that already finished", async () => {

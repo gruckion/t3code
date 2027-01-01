@@ -1,6 +1,7 @@
 import {
   buildVoiceTimeline,
   subscribeVoiceMessages,
+  voiceActivity,
   voiceMessages,
   type LiveVoiceSnapshot,
 } from "@t3tools/client-runtime/live-voice";
@@ -59,10 +60,11 @@ export function VoiceCompanion({
   const dragOrigin = useRef<number | null>(null);
   const [{ compact, max }, setBounds] = useState({ compact: 0, max: 0 });
   const auto = size === "normal";
+  const workHistory = useSyncExternalStore(subscribeVoiceMessages, () => voiceActivity(threadKey));
   const messages = useSyncExternalStore(subscribeVoiceMessages, () => voiceMessages(threadKey));
   const timeline = buildVoiceTimeline(
     messages,
-    snapshot.delegateActivity,
+    workHistory.length ? workHistory : snapshot.delegateActivity,
     snapshot.investigating === true && snapshot.state !== "off",
   );
   const isOpen = (id: string) => work.has(id);

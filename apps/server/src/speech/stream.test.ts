@@ -14,6 +14,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { SpeechStreamEvent, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts/speech";
 import type { SpeechService, SpeechStream } from "./SpeechService.ts";
 import { recentTurns, isVoiceTurn } from "./voiceHistory.ts";
+import { callHistory } from "./realtime.ts";
 import { runSpeechSocket, sendVoiceHistory } from "./stream.ts";
 import type * as NetAddress from "effect/net/NetAddress";
 
@@ -59,10 +60,14 @@ const withServer = Effect.fn("test.speech.withServer")(function* (
       const request = yield* HttpServerRequest.HttpServerRequest;
       const socket = yield* request.upgrade;
       if (request.url.endsWith("?mode=voice-history")) {
-        yield* sendVoiceHistory(socket, [
-          { role: "user", text: "Hi" },
-          { role: "assistant", text: "Hello" },
-        ]).pipe(Effect.scoped);
+        yield* sendVoiceHistory(
+          socket,
+          [
+            { role: "user", text: "Hi" },
+            { role: "assistant", text: "Hello" },
+          ],
+          [{ id: "job", kind: "request", text: "Check CI" }],
+        ).pipe(Effect.scoped);
       } else yield* runSpeechSocket(socket, { startStream }).pipe(Effect.scoped);
       return HttpServerResponse.empty();
     }),
@@ -299,8 +304,37 @@ it.live("returns both speakers then closes without requesting audio", () =>
             { role: "user", text: "Hi" },
             { role: "assistant", text: "Hello" },
           ],
+          activity: [{ id: "job", kind: "request", text: "Check CI" }],
         }),
       ]);
     },
   ).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect("opens a call with saved work when its thread cannot be read", () =>
+  Effect.gen(function* () {
+    const unreadable = () => Promise.reject(new Error("Voice thread unavailable."));
+    const frame = yield* callHistory({
+      initialItems: [],
+      voiceThread: { snapshot: unreadable, answers: unreadable, lookup: unreadable },
+      history: {
+        append: () => {},
+        record: () => {},
+        recordActivity: () => {},
+        lastHandoff: () => undefined,
+        restore: () => [{ role: "user", text: "Hi" }],
+        restoreActivity: () => [
+          { id: "send", kind: "tool", text: "send_to_agent", messageId: "sent-1" },
+        ],
+      },
+    });
+    expect(frame).toEqual({
+      type: "history",
+      protocol: 2,
+      delegationReceipts: true,
+      workHistory: true,
+      items: [{ role: "user", text: "Hi" }],
+      activity: [{ id: "send", kind: "tool", text: "send_to_agent", messageId: "sent-1" }],
+    });
+  }),
 );
