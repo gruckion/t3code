@@ -446,6 +446,7 @@ const due = { id: "abc", threadId: "origin", reason: "Build", summary: "Tests pa
 function receiver(
   options: {
     pushed?: "answer" | "ringing";
+    prepare?: boolean;
     foreground?: () => boolean;
     answer?: (call: CallbackAnswer) => boolean;
     claimed?: boolean;
@@ -458,6 +459,7 @@ function receiver(
   vi.useFakeTimers();
   const event = new Map<string, (event: CallbackEvent) => void>();
   const native = {
+    ...(options.prepare && { prepareVoiceCallback: vi.fn(async () => true) }),
     showVoiceCallback: vi.fn(options.show ?? (async () => {})),
     endVoiceCallback: vi.fn(),
     getPendingVoicePush: async () =>
@@ -525,6 +527,52 @@ function receiver(
       event.get("voiceCallbackPush")?.({ id: due.id, action, ...(status && { status }) }),
   };
 }
+
+it.each(["push", "poll"])("prepares during the %s ring and accepts exactly once", async (path) => {
+  const accepted = vi.fn();
+  const answer = vi.fn((call: CallbackAnswer) => {
+    void call.accepted?.then((yes) => {
+      accepted(yes);
+      if (yes) call.connected();
+    });
+    return true;
+  });
+  const phone = receiver({ prepare: true, answer, ...(path === "push" && { pushed: "ringing" }) });
+  await phone.poll();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(answer).toHaveBeenCalledOnce();
+  expect(phone.navigate).not.toHaveBeenCalled();
+  expect(accepted).not.toHaveBeenCalled();
+  expect(phone.reports()).toEqual(["ringing"]);
+  const event = path === "push" ? phone.push : phone.event;
+  event("answer");
+  event("answer");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(accepted).toHaveBeenCalledExactlyOnceWith(true);
+  expect(answer).toHaveBeenCalledOnce();
+  expect(phone.reports()).toEqual(["ringing", "answered", "connected"]);
+  phone.dispose();
+});
+
+it("releases a declined warm connection without enabling audio", async () => {
+  const accepted = vi.fn();
+  const phone = receiver({
+    prepare: true,
+    pushed: "ringing",
+    answer: (call) => {
+      void call.accepted?.then(accepted);
+      return true;
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  phone.push("end", "declined");
+  phone.push("answer");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(accepted).toHaveBeenCalledExactlyOnceWith(false);
+  expect(phone.stop).toHaveBeenCalledOnce();
+  expect(phone.reports()).toEqual(["ringing", "declined"]);
+  phone.dispose();
+});
 
 it("connects a locked push answer once without opening a screen, then reveals it on unlock", async () => {
   let unlocked = false;

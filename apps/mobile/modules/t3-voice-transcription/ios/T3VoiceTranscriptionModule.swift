@@ -48,6 +48,10 @@ public class T3VoiceTranscriptionModule: Module {
       }
     }.runOnQueue(.main)
 
+    AsyncFunction("prepareVoiceCallback") { (id: String) -> Bool in
+      self.callback.prepare(id)
+    }.runOnQueue(.main)
+
     AsyncFunction("voiceCallbackMediaConnected") { (id: String, promise: Promise) in
       self.callback.mediaConnected(id) { error in
         if let error { promise.reject(error) } else { promise.resolve() }

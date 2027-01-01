@@ -266,6 +266,7 @@ export function openVoiceHost(
   };
   let threadId: string | undefined;
   let offer: string | undefined;
+  let ringing = false;
   let ready = false;
   let answered = false;
   let callbackHandled = false;
@@ -1307,7 +1308,7 @@ export function openVoiceHost(
         }
         if (method === "thread/realtime/sdp" && !answered) {
           answered = true;
-          reader?.start();
+          if (!ringing) reader?.start();
           history?.record({ type: "session", result: "negotiated" });
           emit({ type: "answer", sdp: params.sdp });
         }
@@ -1327,12 +1328,19 @@ export function openVoiceHost(
       if (disconnected || closed) return;
       const msg = JSON.parse(data);
       if (msg.type === "offer" && typeof msg.sdp === "string" && !offer) {
+        ringing = msg.ringing === true;
         offer = msg.sdp;
         begin();
         return;
       }
       if (msg.type === "ping") return;
       if (msg.type === "listening" || msg.type === "notify_callback") {
+        // A phone can negotiate before the user picks up. Keep pending questions private until then.
+        if (ringing) {
+          if (msg.type !== "listening" || !answered) return;
+          ringing = false;
+          reader?.start();
+        }
         const reason = typeof msg.reason === "string" ? msg.reason.trim().slice(0, 300) : "";
         const summary = typeof msg.summary === "string" ? msg.summary.trim().slice(0, 1200) : "";
         // The existing question reader fetches the live card and enables its voice answer.

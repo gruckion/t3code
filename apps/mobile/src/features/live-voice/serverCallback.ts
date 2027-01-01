@@ -21,6 +21,7 @@ type Response = {
 };
 type Push = Omit<CallbackEvent, "action"> & { action: "ringing" | "answer" | "end" };
 export type CallbackNative = VoiceCallbackModule & {
+  prepareVoiceCallback?(id: string): Promise<boolean>;
   voiceCallbackMediaConnected?(id: string): Promise<void>;
   getVoicePushToken?(): Promise<string | null>;
   getPendingVoicePush?(): Promise<Push | null>;
@@ -28,6 +29,7 @@ export type CallbackNative = VoiceCallbackModule & {
 };
 export type CallbackAnswer = {
   context: Callback;
+  accepted?: Promise<boolean>;
   connected(): void;
   ended(): void;
 };
@@ -37,6 +39,7 @@ type Call = {
   since: number;
   answered: boolean;
   started: boolean;
+  accept?: (accepted: boolean) => void;
   reveal: boolean;
   connected: boolean;
   muted: boolean;
@@ -90,6 +93,7 @@ export function receiveServerCallbacks(input: {
   function finish(current: Call, event?: CallbackEvent | Push) {
     if (call !== current) return;
     call = undefined;
+    current.accept?.(false);
     if (!current.connected) {
       const status = current.answered
         ? "failed"
@@ -97,22 +101,46 @@ export function receiveServerCallbacks(input: {
       report(current.context, status);
     }
     if (!event) dismiss(current.context.id);
-    else if (current.started) input.stop();
+    if ((event || disposed) && current.started) input.stop();
   }
   function reveal(current: Call) {
     if (!current.reveal || !input.foreground()) return;
     current.reveal = false;
     if (screen?.threadId !== current.context.threadId) input.navigate(current.context.threadId);
   }
-  function connect(current: Call) {
+  function ringing(current: Call) {
+    const id = current.context.id;
+    report(current.context, "ringing");
+    // Only a native build that can silence WebRTC before CallKit activation may warm the peer.
+    void input.native
+      .prepareVoiceCallback?.(id)
+      .then((ready) => {
+        if (
+          !ready ||
+          current !== call ||
+          current.answered ||
+          current.started ||
+          input.activeThread() !== null ||
+          !input.ready()
+        )
+          return;
+        const accepted = new Promise<boolean>((resolve) => {
+          current.accept = resolve;
+        });
+        connect(current, accepted);
+      })
+      .catch(() => {});
+  }
+  function connect(current: Call, accepted?: Promise<boolean>) {
     if (input.activeThread() !== null || !input.ready()) return finish(current);
     current.started = true;
     // CallKit can answer with React Navigation suspended or before the composer exists.
     const answer = screen?.threadId === current.context.threadId ? screen.answer : input.answer;
     const started = answer({
       context: current.context,
+      ...(accepted && { accepted }),
       connected: () => {
-        if (current === call && !current.connected) {
+        if (current === call && current.answered && !current.connected) {
           current.connected = true;
           report(current.context, "connected");
         }
@@ -129,7 +157,8 @@ export function receiveServerCallbacks(input: {
     if (event.action === "answer" && !current.answered) {
       current.answered = true;
       report(current.context, "answered");
-      connect(current);
+      if (current.accept) current.accept(true);
+      else connect(current);
       if (current === call) reveal(current);
     } else if (event.action === "mute" || event.action === "unmute") {
       current.muted = event.action === "mute";
@@ -156,14 +185,15 @@ export function receiveServerCallbacks(input: {
     };
     call = current;
     if (push) {
-      if (push.action !== "end") report(context, "ringing");
+      if (push.action === "ringing") ringing(current);
+      else if (push.action === "answer") report(context, "ringing");
       action(push);
       return;
     }
     void input.native
       .showVoiceCallback(context.id)
       .then(() => {
-        if (call === current && !current.answered) report(context, "ringing");
+        if (call === current && !current.answered) ringing(current);
       })
       .catch((error: unknown) => {
         if (call !== current || current.answered) return;
@@ -224,7 +254,7 @@ export function receiveServerCallbacks(input: {
   }
   function onPush(event: Push) {
     if (disposed) return;
-    if (event.id === call?.context.id) return action(event);
+    if (event.id.toLowerCase() === call?.context.id.toLowerCase()) return action(event);
     if (event.id === lastPush) return;
     if (pushed?.id === event.id && (pushed.action === "end" || event.action === "ringing")) return;
     pushed = event;

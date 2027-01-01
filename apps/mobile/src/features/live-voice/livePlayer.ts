@@ -10,20 +10,31 @@ export function createVoiceCuePlayer(
 ) {
   let player: CuePlayer | undefined;
   let request = 0;
+  let played = false;
+  function prepare(wav: Uint8Array<ArrayBuffer>) {
+    if (player) return;
+    try {
+      player = createPlayer(`data:audio/wav;base64,${Base64.encode(wav)}`, {
+        keepAudioSessionActive: true,
+        allowsExternalPlayback: false,
+      });
+    } catch {
+      // The first play can retry if the audio session was not available yet.
+    }
+  }
   return {
+    prepare,
     async play(wav: Uint8Array<ArrayBuffer>) {
       const current = ++request;
       try {
-        if (!player) {
-          player = createPlayer(`data:audio/wav;base64,${Base64.encode(wav)}`, {
-            keepAudioSessionActive: true,
-            allowsExternalPlayback: false,
-          });
-        } else {
+        prepare(wav);
+        if (!player) return;
+        if (played) {
           await player.seekTo(0);
           if (current !== request) return;
         }
         player.play();
+        played = true;
       } catch {
         // A failed cue must never interrupt the call.
       }
@@ -40,6 +51,7 @@ export function createVoiceCuePlayer(
         player?.release();
       } catch {}
       player = undefined;
+      played = false;
     },
   };
 }

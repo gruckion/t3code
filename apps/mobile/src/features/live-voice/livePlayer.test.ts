@@ -6,7 +6,10 @@ it("keeps the call audio session active and cancels a cue stopped during rewind"
   const create = vi.fn(() => player);
   const cue = createVoiceCuePlayer(create);
   const wav = new Uint8Array([1, 2]);
+  cue.prepare(wav);
+  expect(player.play).not.toHaveBeenCalled();
   await cue.play(wav);
+  expect(player.seekTo).not.toHaveBeenCalled();
   expect(create).toHaveBeenCalledWith("data:audio/wav;base64,AQI=", {
     keepAudioSessionActive: true,
     allowsExternalPlayback: false,

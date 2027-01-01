@@ -14,6 +14,7 @@ import type { LiveVoiceSession, LiveVoiceSnapshot, LiveVoiceThread } from "./ses
 
 type Peer = {
   offer: string;
+  prepareReadyCue?: (wav: Uint8Array<ArrayBuffer>) => void;
   answer: (sdp: string) => Promise<void>;
   mute: (muted: boolean) => void;
   silenceOutput: (silent: boolean) => void;
@@ -59,6 +60,7 @@ export function createRealtimeSession(input: {
   level?: (level: number) => void;
   onListening?: () => void;
   callback?: boolean;
+  ringing?: boolean;
   onCallbackRequest?: () => boolean;
   voiceCallbacks?: boolean;
   transferFrom?: "iphone" | "mac";
@@ -580,10 +582,13 @@ export function createRealtimeSession(input: {
     async start(initial) {
       thread = initial;
       publish({ state: "preparing" });
-      timeout = setTimeout(() => {
-        diagnose({ connectTimeout: 1 });
-        stop("Voice connection timed out.");
-      }, 30000);
+      timeout = setTimeout(
+        () => {
+          diagnose({ connectTimeout: 1 });
+          stop("Voice connection timed out.");
+        },
+        input.ringing ? 50_000 : 30_000,
+      );
       try {
         const connection = await input.connect(events, signal);
         if (signal.aborted) {
@@ -591,6 +596,7 @@ export function createRealtimeSession(input: {
           return;
         }
         peer = connection;
+        peer.prepareReadyCue?.(readyCueWav());
         peer.mute(snapshot.muted);
         const url = new URL(await input.url());
         if (signal.aborted) return;
@@ -609,7 +615,7 @@ export function createRealtimeSession(input: {
             ws.close();
             return;
           }
-          ws.send(JSON.stringify({ type: "offer", sdp: connection.offer }));
+          ws.send(JSON.stringify({ type: "offer", sdp: connection.offer, ringing: input.ringing }));
           heartbeat = setInterval(() => {
             if (ws.readyState === 1) ws.send('{"type":"ping"}');
           }, 10000);

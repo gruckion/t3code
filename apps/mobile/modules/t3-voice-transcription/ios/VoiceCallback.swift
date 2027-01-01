@@ -33,6 +33,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     let pushed: Bool
     /// The person started this call in the app, so nobody has to answer it.
     var outgoing = false
+    var preparing = false
     var answered = false
     var announced = false
   }
@@ -206,6 +207,21 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     }
   }
 
+  // Negotiate transport while ringing. Only CallKit's didActivate may enable the audio unit.
+  func prepare(_ id: String) -> Bool {
+    guard let call, call.uuid == UUID(uuidString: id), !call.outgoing, !call.answered,
+          !call.preparing else { return false }
+    self.call?.preparing = true
+    rtc.useManualAudio = true
+    rtc.isAudioEnabled = false
+    setupTask = UIApplication.shared.beginBackgroundTask(withName: "Live voice ringing") {
+      [weak self] in
+      guard let self, self.call?.uuid == call.uuid, self.call?.answered == false else { return }
+      self.finishSetup(nil)
+    }
+    return true
+  }
+
   /// Shows a mute change from the app in the system call UI. Completes when CallKit applied it,
   /// or at once when the call is already gone.
   func setMuted(_ id: String, _ muted: Bool, completion: @escaping (Error?) -> Void) {
@@ -312,7 +328,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     let started = starting
     starting = nil
     defer { started?(error) }
-    guard ended.answered else { return }
+    guard ended.answered || ended.preparing else { return }
     audio?.systemCall = false
     rtc.isAudioEnabled = false
     // While the system still holds the session, didDeactivate hands audio back to WebRTC.
@@ -323,7 +339,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
     audioActive = false
     rtc.isAudioEnabled = false
     rtc.audioSessionDidDeactivate(AVAudioSession.sharedInstance())
-    if call?.answered != true { rtc.useManualAudio = false }
+    if call?.answered != true && call?.preparing != true { rtc.useManualAudio = false }
   }
 
   func providerDidReset(_ provider: CXProvider) {
@@ -371,6 +387,7 @@ final class VoiceCallback: NSObject, CXProviderDelegate {
       return
     }
     // Keep CallKit connecting while WebRTC negotiates with its audio unit disabled.
+    finishSetup(nil)
     answering = action
     setupTask = UIApplication.shared.beginBackgroundTask(withName: "Live voice answer") {
       [weak self] in

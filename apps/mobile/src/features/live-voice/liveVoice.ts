@@ -189,7 +189,9 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
     });
   };
   const callbackContext = input.serverCall?.context ?? callback?.watch.answeredContext;
+  const accepted = input.serverCall?.accepted;
   const session = createRealtimeSession({
+    ...(accepted && { ringing: true }),
     ...(input.callback && { callback: true }),
     ...(callbackContext && { callbackContext }),
     ...(callbackHost === input.environmentId && {
@@ -216,14 +218,17 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     },
     async connect(events, signal) {
-      const permission = createVoiceRecordingPermission(() => {});
-      try {
-        if (!(await permission.requestPermission()).granted)
-          throw new Error(input.resolve(msg("Allow microphone access to use Live voice.")));
-      } finally {
-        permission.dispose();
-      }
-      if (signal.aborted) throw new Error("Cancelled");
+      const requestMicrophone = async () => {
+        const permission = createVoiceRecordingPermission(() => {});
+        try {
+          if (!(await permission.requestPermission()).granted)
+            throw new Error(input.resolve(msg("Allow microphone access to use Live voice.")));
+        } finally {
+          permission.dispose();
+        }
+        if (signal.aborted) throw new Error("Cancelled");
+      };
+      if (!accepted) await requestMicrophone();
       // An answered callback already has its CallKit call. Without background audio, locking the
       // phone ends the call, so there is nothing to control there.
       if (!input.callback && input.readAloudSettings().backgroundPlayback) {
@@ -242,9 +247,8 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         }
         if (signal.aborted) throw new Error("Cancelled");
       }
-      const stream = await mediaDevices
-        .getUserMedia({ audio: true, video: false })
-        .catch((error: unknown) => {
+      const openMic = () =>
+        mediaDevices.getUserMedia({ audio: true, video: false }).catch((error: unknown) => {
           if (error instanceof Error) {
             if (error.name === "NotReadableError")
               throw new Error(input.resolve(msg("Another app or recording took the microphone.")), {
@@ -255,6 +259,11 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           }
           throw error;
         });
+      let stream = accepted ? undefined : await openMic();
+      if (signal.aborted) {
+        stream?.release();
+        throw new Error("Cancelled");
+      }
       const pc = new RTCPeerConnection({});
       peer = pc;
       const ready = createVoiceCuePlayer(createAudioPlayer);
@@ -287,7 +296,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         route?.release();
         try {
           pc.close();
-          stream.release();
+          stream?.release();
         } finally {
           ready.release();
           thinking.release();
@@ -295,17 +304,18 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
         }
       };
       try {
+        let micReady = !!stream;
         let outputSilent = false;
         const updateOutput = () => {
           for (const { track } of pc.getReceivers()) {
-            if (track?.kind === "audio") track.enabled = !outputSilent;
+            if (track?.kind === "audio") track.enabled = micReady && !outputSilent;
           }
         };
         pc.ontrack = updateOutput;
-        pc.onconnectionstatechange = () => {
+        const updateConnection = () => {
           if (signal.aborted) return;
           if (pc.connectionState === "connected") events.unstable?.(false);
-          if (pc.connectionState === "connected" && !route) {
+          if (pc.connectionState === "connected" && micReady && !route) {
             stopAudioStats = watchVoiceAudio(
               () => pc.getStats(),
               (metrics) => events.audio?.(metrics),
@@ -331,16 +341,45 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
             events.disconnected();
           }
         };
+        pc.onconnectionstatechange = updateConnection;
         const channel = pc.createDataChannel("oai-events");
         channel.onmessage = (e) => {
           if ("data" in e) events.data(e.data);
         };
-        for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
+        // A trackless sender lets ICE start without requesting or capturing microphone audio.
+        const sender = accepted
+          ? pc.addTransceiver("audio", { direction: "sendrecv" }).sender
+          : undefined;
+        if (stream) for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
         const offer = await pc.createOffer();
         if (!offer.sdp) throw new Error("No voice offer");
         await pc.setLocalDescription(offer);
+        if (accepted && sender) {
+          void accepted
+            .then(async (answered) => {
+              if (!answered || signal.aborted) return;
+              await requestMicrophone();
+              const opened = await openMic();
+              if (signal.aborted) return opened.release();
+              stream = opened;
+              const track = opened.getAudioTracks()[0];
+              if (!track) throw new Error("No audio track");
+              track.enabled = !session.getSnapshot().muted;
+              await sender.replaceTrack(track);
+              if (signal.aborted) return;
+              if (sender.track?.id !== track.id) throw new Error("Microphone attachment failed");
+              micReady = true;
+              listenWhileMuted(session.getSnapshot().muted);
+              updateOutput();
+              updateConnection();
+            })
+            .catch(() => {
+              if (!signal.aborted) events.disconnected();
+            });
+        }
         return {
           offer: offer.sdp,
+          prepareReadyCue: ready.prepare,
           playReadyCue: ready.play,
           playThinkingCue(wav) {
             // The cue lasts 560 ms and can start late.
@@ -350,7 +389,7 @@ export async function startLiveVoice(input: LiveVoiceStartInput) {
           stopThinkingCue: thinking.stop,
           answer: (sdp) => pc.setRemoteDescription({ type: "answer", sdp }),
           mute: (muted) => {
-            for (const t of stream.getAudioTracks()) t.enabled = !muted;
+            for (const t of stream?.getAudioTracks() ?? []) t.enabled = !muted;
             listenWhileMuted(muted);
           },
           silenceOutput: (silent) => {

@@ -87,11 +87,22 @@ final class Phone {
 let uuid = UUID()
 let id = uuid.uuidString.lowercased()
 
+let rtc = RTCAudioSession.sharedInstance()
+let declined = Phone()
+declined.loadJavaScript()
+declined.push(id)
+expect(declined.callback.prepare(id), "a ringing push can negotiate")
+expect(!declined.callback.prepare(id), "only prepare once")
+expect(rtc.useManualAudio && !rtc.isAudioEnabled, "ringing cannot use the audio unit")
+declined.hangUp(uuid)
+expect(!rtc.useManualAudio && !declined.callback.prepare(id), "declining releases audio")
+
 // JavaScript is loaded: the push rings, then the normal call actions work.
 var phone = Phone()
 phone.loadJavaScript()
 phone.push(id)
 expect(phone.pushes == ["ringing \(id)"] && phone.pending == "ringing \(id)", "the push rings")
+expect(phone.callback.prepare(id), "warm an incoming call")
 phone.answer(uuid)
 phone.callback.provider(phone.provider, perform: CXSetMutedCallAction(call: uuid, muted: true))
 phone.hangUp(uuid)
@@ -186,7 +197,6 @@ expect(phone.actions == ["answer \(id)"], "a direct call still works")
 expect(phone.pushes.isEmpty && phone.pending == nil, "a direct call is not a push")
 
 // A call started in the app gets the system UI, without ringing or an answer event.
-let rtc = RTCAudioSession.sharedInstance()
 phone = Phone()
 phone.loadJavaScript()
 phone.start(id)

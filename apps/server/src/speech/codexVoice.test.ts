@@ -603,6 +603,38 @@ it("reads the original from the bound thread via the realtime bridge without for
   expect(emit).not.toHaveBeenCalled();
 });
 
+it("negotiates a ringing callback without reading questions before the phone answers", async () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const questions = vi.fn(async () => []);
+  const { host, stdout } = startHost(true, undefined, {
+    snapshot: async () => ({
+      threadId: ThreadId.make("bound"),
+      running: false,
+      awaitingApproval: false,
+      allReplies: [],
+      replies: [],
+    }),
+    lookup: async () => undefined,
+    questions,
+    answers: async () => [],
+  });
+  host.receive(JSON.stringify({ type: "offer", sdp: "offer", ringing: true }));
+  stdout.write(
+    JSON.stringify({
+      method: "thread/realtime/sdp",
+      params: { threadId: "thread", sdp: "answer" },
+    }) + "\n",
+  );
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(questions).not.toHaveBeenCalled();
+  host.receive(JSON.stringify({ type: "listening", callback: true }));
+  await vi.advanceTimersByTimeAsync(1600);
+  expect(questions).toHaveBeenCalledOnce();
+});
+
 it("greets a context-free callback once without replaying the previous thread answer", async () => {
   vi.useFakeTimers();
   const reply = { id: "answer", text: "The phone build passed verification." };
