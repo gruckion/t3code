@@ -71,14 +71,14 @@ const defaultTools = (callbacks: boolean, prepare: boolean, canEnd: boolean) => 
         message: {
           type: "string",
           description:
-            "Only the intended message. Omit the request to relay it and any phone controls.",
+            "Exactly what the coding agent should read. The host sends it unchanged. Leave out words addressed to you, such as where to send it or whether to end the call. Keep everything the caller wants passed on, including dictated or quoted text that mentions sending or hanging up.",
         },
         ...(canEnd
           ? {
               endAfterSend: {
                 type: "boolean",
                 description:
-                  "True only if the caller explicitly asks to end this call after delivery without a callback. The host waits for acceptance and hangs up.",
+                  "What the caller finally wants for this live call. True only if they ask you to end it once this message is delivered, with no return call. The host then waits for acceptance and hangs up. False if they do not ask, take it back, or only mention hanging up inside the message. With callback use false, because keepCallOpen decides.",
               },
             }
           : {}),
@@ -100,7 +100,7 @@ const defaultTools = (callbacks: boolean, prepare: boolean, canEnd: boolean) => 
             "queue waits behind active work. steer directs the current turn immediately. auto only when neither was requested.",
         },
       },
-      required: ["message", "mode"],
+      required: ["message", "mode", ...(canEnd ? ["endAfterSend"] : [])],
       additionalProperties: false,
     },
   },
@@ -160,8 +160,18 @@ const endTool = {
   type: "function",
   name: "end_call",
   description:
-    "End only this live voice call, only on the user's explicit request. Wait for client confirmation.",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    "End only this live voice call, only on the user's explicit request. If a message is still on its way, the host ends the call once it is accepted. Wait for client confirmation.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      withoutConfirmation: {
+        type: "boolean",
+        description:
+          "True only if the user wants to end now without waiting to hear that their last message was accepted.",
+      },
+    },
+    additionalProperties: false,
+  },
 };
 
 // Time for the private assistant to finish after hang-up.
@@ -172,6 +182,7 @@ const callbackTool = {
   name: "callback_after_hangup",
   description:
     "Arm one incoming call five seconds after the user hangs up, only on explicit request for this delay. Does not hang up or wait for work.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
 
 // A steered message can wait for the running turn. These bound how long hang-up waits for it.
@@ -180,9 +191,6 @@ const MAX_CONFIRM_MS = 60_000;
 const OFFER_PAUSE_MS = 4500;
 // Silence this long after the offer means the model chose not to make it.
 const OFFER_SILENCE_MS = 15_000;
-// Words that leave a requested hang-up standing. Anything else means the user is still talking.
-const SIGN_OFF =
-  /^(?:(?:ok|okay|thanks|thank you|great|perfect|cool|cheers|bye|goodbye|yes|yeah|please|hang up|now|then)(?: |$))+$/;
 
 // Lets clients group activity by provider turn. Older app-servers may omit the id.
 const turnGroup = (turnId: unknown) =>
@@ -254,7 +262,7 @@ export function openVoiceHost(
       : "",
     companion ? "Past turns are context only. Never act on a past request again." : "",
     tools.some((t) => t.name === "send_to_agent")
-      ? "HANDOFF. A request to ask or tell the main thread something is always a routine transfer, even if the work itself is complex. Pass the complete request, including separate call controls, silently to your assistant to call send_to_agent now. Never read the outgoing message aloud. Example: user asks for a revised estimate. Your entire first turn is the silent delegation. When the actual reply arrives, say only the estimate, never “I’ll check” or “I’ll ask”. Ask before sending ambiguous suggestions. Preserve explicit queue (after active work) or steer (into active work), otherwise use auto. After the result, speak the failure if it failed. For a question, wait in silence until the actual new reply arrives. A receipt or watch is not an answer. Never fill the wait with praise or an invented estimate. Speak the answer once. A delay or empty response is not a failure. Only report failure on an explicit failed receipt. For an instruction you may acknowledge once with just 'Got it.' Keep routine receipt details internal unless asked. Never retry, claim delivery from a pending receipt or repeat a previous status."
+      ? "HANDOFF. A request to ask or tell the main thread something is always a routine transfer, even if the work itself is complex. Pass the complete request, including separate call controls, silently to your assistant to call send_to_agent now. Never read the outgoing message aloud. Example: user asks for a revised estimate. Your entire first turn is the silent delegation. When the actual reply arrives, say only the estimate, never “I’ll check” or “I’ll ask”. Ask before sending ambiguous suggestions. Preserve explicit queue (after active work) or steer (into active work), otherwise use auto. After the result, speak the failure if it failed. For a question, wait in silence until the actual new reply arrives. A receipt or watch is not an answer. Never fill the wait with praise or an invented estimate. Speak the answer once. A delay or empty response is not a failure. Only report failure on an explicit failed receipt. For an instruction you may acknowledge once with just 'Got it.' after your assistant returns, never while delegating. Keep routine receipt details internal unless asked. Never retry, claim delivery from a pending receipt or repeat a previous status."
       : "",
   ].join(" ");
   const receipts =
@@ -296,7 +304,10 @@ export function openVoiceHost(
         messageId: string;
         text: string;
         callback: boolean;
-        endAfterSend: boolean;
+        /** Whether to end the call once this message is accepted. Newer speech withdraws it. */
+        end?: "wanted" | "withdrawn" | undefined;
+        /** A return call already scheduled with that end. */
+        callbackId?: string | undefined;
         at: number;
       };
     }
@@ -451,12 +462,11 @@ export function openVoiceHost(
       emit({ type: "error", message });
     }
   };
-  const requestHangupReminder = (threadId: string) =>
-    request(speechId, "thread/realtime/appendText", {
-      threadId,
-      role: "developer",
-      text: "Hang-up was not confirmed. Ask the user to tap End. Do not schedule or send again.",
-    });
+  const remind = (text: string) => {
+    if (closed || disconnected || !threadId) return;
+    reminders.add(++speechId);
+    request(speechId, "thread/realtime/appendText", { threadId, role: "developer", text });
+  };
   const finishControl = (callId: string, confirmed: boolean) => {
     const request = pending.get(callId);
     if (request?.tool !== endTool.name && request?.tool !== callbackTool.name) return;
@@ -480,10 +490,10 @@ export function openVoiceHost(
       return;
     }
     if (request.id === null) {
-      if (!confirmed && !disconnected && threadId) {
-        reminders.add(++speechId);
-        requestHangupReminder(threadId);
-      }
+      if (!confirmed)
+        remind(
+          "Hang-up was not confirmed. Ask the user to tap End. Do not schedule or send again.",
+        );
       return;
     }
     const text =
@@ -499,34 +509,90 @@ export function openVoiceHost(
       result: { success: confirmed, contentItems: [{ type: "inputText", text }] },
     });
   };
-  let confirming: { timer?: ReturnType<typeof setTimeout> } | undefined;
-  // When the user last said something other than goodbye. That withdraws a hang-up still waiting.
+  type Issued = NonNullable<NonNullable<ReturnType<typeof pending.get>>["issued"]>;
+  let confirming: { issued: Issued; timer?: ReturnType<typeof setTimeout> } | undefined;
+  // Between the client's receipt and the host's own lookup of the message.
+  let settling: Issued | undefined;
+  // Each private turn answers the last request it has read. A newer request can reach the host while
+  // the turn is still acting on the older one. Codex echoes the request text but not its id, and can
+  // report the read before the request itself, so match them only when a time is needed. Never count
+  // them in order: one request that is never read would shift every later one.
+  const answering = new Map<string, { request?: string | undefined; read?: string }>();
+  const requests: Array<{ id: string; echo: string }> = [];
+  // Both times use the client's clock when it sends one. Speech is timed from its first words, so
+  // a request always comes before its own delegation.
+  const requestedAt = new Map<string, number>();
+  const askedAt = (turnId: string) => {
+    const turn = answering.get(turnId);
+    // The newest of identical requests. Repeating one restates the wish.
+    const echoed = requests.findLast(({ echo }) => echo && turn?.read?.includes(echo));
+    const request = echoed?.id ?? turn?.request;
+    const at = request === undefined ? undefined : requestedAt.get(request);
+    return at ?? DateTime.toEpochMillis(DateTime.nowUnsafe());
+  };
   let talkedAt = -Infinity;
+  // The phone must not ring with the reply to a relay that the caller wanted to end on.
+  let quietEnd = false;
   const stopConfirming = () => {
     clearTimeout(confirming?.timer);
     confirming = undefined;
   };
+  const undelivered = () =>
+    [...pending.values()].findLast((entry) => entry.issued)?.issued ??
+    settling ??
+    confirming?.issued;
+  // Newer speech can be a goodbye or a change of mind. Only the model can tell, so ask it again.
+  const withdrawn = (at: number, issued?: Pick<Issued, "callback" | "callbackId">) => {
+    if (talkedAt <= at) return false;
+    const cancel = issued?.callbackId
+      ? `use t3_callback with action cancel and id ${JSON.stringify(issued.callbackId)}.`
+      : issued?.callback &&
+        "use t3_callback with action list and cancel the one for this request. If it is not listed yet, send the coding agent one message that the call is no longer wanted.";
+    remind(
+      "The caller spoke after asking to end this call, so the host has not ended it. Decide from what they said. If they still want to end it, silently delegate to your assistant to invoke end_call now. Otherwise keep the call open and respond to them. Never send an earlier message again." +
+        (cancel
+          ? " The return call they asked for still stands. Staying on the line or changing the subject does not cancel it. Only if they also no longer want that call, silently have your assistant " +
+            cancel
+          : ""),
+    );
+    return true;
+  };
+  // Returns why the call cannot end yet. A message on its way takes over the end.
+  const holdEnd = (at: number, callbackId?: string) => {
+    if (withdrawn(at, { callback: false, callbackId })) return "withdrawn";
+    const issued = undelivered();
+    if (!issued) return;
+    issued.end = "wanted";
+    issued.at = at;
+    if (callbackId) issued.callbackId = callbackId;
+    return "waiting";
+  };
+  const endCall = (at: number, callbackId?: string) => {
+    if (!holdEnd(at, callbackId)) requestHangup(NodeCrypto.randomUUID());
+  };
   // Read the existing message until the agent has it. This never sends anything.
-  const hangUpOnceAccepted = (
-    callId: string,
-    messageId: string,
-    at: number,
-    suppressReplyCallback: boolean,
-  ) => {
+  const confirmDelivery = (callId: string, issued: Issued) => {
     const lookup = companion?.lookupDelivery;
     if (!lookup || closed || disconnected) return;
     stopConfirming();
-    const wait: NonNullable<typeof confirming> = {};
+    const wait: NonNullable<typeof confirming> = { issued };
     confirming = wait;
     const expires = performance.now() + MAX_CONFIRM_MS;
+    const { messageId } = issued;
     const check = async () => {
       const receipt = await lookup(messageId).catch(() => undefined);
       if (confirming !== wait) return;
-      if (talkedAt > at) return stopConfirming();
       const delivery = receipt?.delivery;
       if (!delivery || delivery === "submitted" || delivery === "unconfirmed") {
-        if (performance.now() < expires) wait.timer = setTimeout(check, CONFIRM_INTERVAL_MS);
-        else stopConfirming();
+        if (performance.now() < expires) {
+          wait.timer = setTimeout(check, CONFIRM_INTERVAL_MS);
+          return;
+        }
+        stopConfirming();
+        if (issued.end === "wanted")
+          remind(
+            "The host could not confirm that the last message was accepted, so this call is still open. Tell the caller once. If they still want to end it, silently delegate to your assistant to invoke end_call. Never send the message again.",
+          );
         return;
       }
       stopConfirming();
@@ -537,33 +603,49 @@ export function openVoiceHost(
         result: delivery,
         detail: JSON.stringify({ messageId, delivery }),
       });
-      if (delivery !== "failed")
-        requestHangup(NodeCrypto.randomUUID(), undefined, suppressReplyCallback);
+      if (delivery === "failed")
+        remind(
+          "The last message was not delivered, so this call is still open. Tell the caller once. Do not send it again unless they ask.",
+        );
+      else if (issued.end === "wanted") endCall(issued.at, issued.callbackId);
     };
     wait.timer = setTimeout(check, CONFIRM_INTERVAL_MS);
   };
   const noteTalking = (turn: VoiceTurn) => {
     if (turn.role !== "user") return;
-    const words = turn.text.toLowerCase().match(/[\p{L}\p{N}'’]+/gu) ?? [];
-    if (SIGN_OFF.test(words.join(" "))) return;
-    // The request itself can be transcribed after its handoff, so use when it was spoken.
     const spoken = turn.createdAt
       ? Date.parse(turn.createdAt)
       : DateTime.toEpochMillis(DateTime.nowUnsafe());
     talkedAt = Math.max(talkedAt, spoken);
+    const issued = undelivered();
+    if (issued?.end !== "wanted" || !withdrawn(issued.at, issued)) return;
+    issued.end = "withdrawn";
+    // The caller stays, so read them the reply. An unfinished send starts this with its receipt.
+    if (issued === confirming?.issued && !issued.callback) reader?.follow(issued.messageId);
   };
-  const finishSend = (callId: string, msg: Parameters<typeof voiceDeliveryResult>[0]) => {
+  const finishSend = (
+    callId: string,
+    msg: Parameters<typeof voiceDeliveryResult>[0],
+    overdue = false,
+  ) => {
     const request = pending.get(callId);
     if (!request) return;
     pending.delete(callId);
+    clearTimeout(request.timer);
     const { id, issued } = request;
     const respond = (success: boolean, text: string) =>
       write({ id, result: { success, contentItems: [{ type: "inputText", text }] } });
+    settling = issued;
     voiceDeliveryResult(msg, issued?.messageId, companion?.lookupDelivery, (receipt) => {
+      if (settling === issued) settling = undefined;
       const { delivery } = receipt;
       if (issued && delivery !== "failed" && history && typeof issued.turnId === "string")
         work.handedOff(issued.turnId, issued.messageId, issued.original);
-      const follow = issued && !issued.callback && !issued.endAfterSend && delivery !== "failed";
+      // The caller can also speak between asking and the assistant's send.
+      if (issued?.end === "wanted" && delivery !== "failed" && withdrawn(issued.at, issued))
+        issued.end = "withdrawn";
+      const ending = issued?.end === "wanted";
+      const follow = issued && !issued.callback && !ending && delivery !== "failed";
       if (issued && follow) reader?.follow(issued.messageId);
       const editable =
         receipt.delivery === "queued" &&
@@ -578,47 +660,36 @@ export function openVoiceHost(
         result: delivery,
         detail: JSON.stringify({ messageId: issued?.messageId, delivery, ...editable }),
       });
+      const unknown =
+        overdue && (delivery === "unconfirmed" || (delivery === "submitted" && ending));
       const text =
         delivery === "failed"
           ? "Delivery failed. Tell the user. Do not resend."
-          : delivery === "unconfirmed" || delivery === "submitted"
-            ? "Internal pending receipt. This is neither failure nor proof of delivery. Do not retry or say it was sent, steered, queued or failed. Finish with the final answer 'Got it.' in the user's language. Never finish empty."
-            : issued?.endAfterSend
-              ? "Request accepted. The host is handling hang-up. Stay silent."
-              : issued?.callback
-                ? "Only the request was accepted. The callback is not confirmed. Say only 'I passed on your request for a callback' in the user's language."
-                : "Request accepted. Do not resend or claim failure. Finish with the final answer 'Got it.' in the user's language. Never finish empty or add a delivery status unless explicitly requested.";
+          : unknown
+            ? "The host could not confirm that this message was accepted. Tell the user that once. Do not say it was sent or failed, and do not resend. The call is still open. If they still want to end it, use end_call."
+            : delivery === "unconfirmed" || delivery === "submitted"
+              ? "Internal pending receipt. This is neither failure nor proof of delivery. Do not retry or say it was sent, steered, queued or failed. Finish with the final answer 'Got it.' in the user's language. Never finish empty."
+              : ending
+                ? "Request accepted. The host is handling hang-up. Stay silent."
+                : issued?.callback
+                  ? "Only the request was accepted. The callback is not confirmed. Say only 'I passed on your request for a callback' in the user's language."
+                  : "Request accepted. Do not resend or claim failure. Finish with the final answer 'Got it.' in the user's language. Never finish empty or add a delivery status unless explicitly requested.";
       const watch =
         reader && !disconnected && follow
           ? "The host is watching this handoff and will speak the reply itself. Do not poll current_thread or supply the reply."
           : undefined;
       respond(delivery !== "failed", JSON.stringify({ delivery, text, watch, ...editable }));
-      if (!issued?.endAfterSend || delivery === "failed") return;
-      if (delivery === "submitted" || delivery === "unconfirmed")
-        hangUpOnceAccepted(callId, issued.messageId, issued.at, !issued.callback);
-      else requestHangup(NodeCrypto.randomUUID(), undefined, !issued.callback);
+      if (!issued?.end || delivery === "failed" || unknown) return;
+      if (delivery === "submitted" || delivery === "unconfirmed") confirmDelivery(callId, issued);
+      else if (ending) endCall(issued.at, issued.callbackId);
     });
   };
-  const handleCallControl = async (turn: VoiceTurn) => {
-    if (!canEnd || !answered || closed || turn.role !== "user" || !turn.id) return;
+  const handleTransfer = async (turn: VoiceTurn) => {
+    if (!transfer || !answered || closed || turn.role !== "user" || !turn.id) return;
     const time = turn.createdAt ? Date.parse(turn.createdAt) : latestTurnTime;
     if (time < latestTurnTime || seenTurns.has(turn.id)) return;
     latestTurnTime = time;
     seenTurns.add(turn.id);
-    // Only a complete, standalone command can bypass the assistant. Compound requests
-    // still need their work accepted before the call is allowed to end.
-    if (
-      !turn.interrupted &&
-      /^(?:(?:ok(?:ay)?|thanks|please|can you|could you)[, ]+)*(?:hang up(?: (?:the|this) call)?|end (?:the|this) call)(?:,? (?:please|now))?[.!?]*$/i.test(
-        turn.text.trim(),
-      )
-    ) {
-      stopConfirming();
-      transferCallId = undefined;
-      requestHangup(NodeCrypto.randomUUID());
-      return;
-    }
-    if (!transfer) return;
     if (
       transferCallId &&
       !turn.interrupted &&
@@ -644,11 +715,7 @@ export function openVoiceHost(
     if (!commitTransfer) return transferError("The other device is unavailable.");
     requestHangup(callId, commitTransfer);
   };
-  const requestHangup = (
-    callId: string,
-    commitTransfer?: () => boolean,
-    suppressReplyCallback = false,
-  ) => {
+  const requestHangup = (callId: string, commitTransfer?: () => boolean) => {
     if (
       closed ||
       disconnected ||
@@ -669,7 +736,7 @@ export function openVoiceHost(
       callId,
       tool: endTool.name,
       ...(commitTransfer ? { transfer: true } : {}),
-      ...(suppressReplyCallback ? { suppressReplyCallback: true } : {}),
+      ...(quietEnd ? { suppressReplyCallback: true } : {}),
     });
   };
   const begin = () => {
@@ -680,6 +747,8 @@ export function openVoiceHost(
       version: "v3",
       transport: { type: "webrtc", sdp: offer },
       outputModality: "audio",
+      // The API otherwise says "Got it." as it delegates, before the message is sent or has failed.
+      delegationAckFiller: false,
       includeStartupContext: false,
       prompt: instructions,
       // V3 needs its own context. Base instructions also guide the private assistant during delegated turns.
@@ -868,6 +937,31 @@ export function openVoiceHost(
             });
             return;
           }
+          if (params.tool === endTool.name) {
+            const at = askedAt(params.turnId);
+            const skip = params.arguments?.withoutConfirmation === true;
+            const held = skip ? withdrawn(at) && "withdrawn" : holdEnd(at);
+            if (skip && !held) {
+              // The client finishes a send it has started even after the call closes.
+              const issued = undelivered();
+              if (issued) issued.end = undefined;
+              stopConfirming();
+            }
+            if (held) {
+              const text =
+                held === "waiting"
+                  ? "Not ended yet. The host ends the call once the last message is accepted. Do not call end_call again or resend. Stay silent."
+                  : "Not ended. The caller has spoken since asking. Stay silent.";
+              write({
+                id,
+                result: {
+                  success: held === "waiting",
+                  contentItems: [{ type: "inputText", text }],
+                },
+              });
+              return;
+            }
+          }
           if (params.tool === answerQuestionTool.name && answerQuestion) {
             findings?.control(params.turnId, params.tool);
             const input: unknown = params.arguments;
@@ -982,6 +1076,7 @@ export function openVoiceHost(
             // Only this explicit action couples a timer to a host-initiated hang-up.
             const endAfterTimer =
               command.action === "schedule" && command.when === "hang_up_and_call_back";
+            const at = askedAt(params.turnId);
             if (command.when === "milestone") routed.add(params.turnId);
             void callbacks.run(command, params.callId, params.turnId).then(
               (result) => {
@@ -998,7 +1093,7 @@ export function openVoiceHost(
                   (command.when === "milestone" || endAfterTimer) &&
                   !stay
                 ) {
-                  requestHangup(NodeCrypto.randomUUID());
+                  endCall(at, result.event.id);
                 }
                 if (disconnected && !hasPendingWork()) dispose();
               },
@@ -1017,18 +1112,8 @@ export function openVoiceHost(
           const endAfterSend =
             canEnd &&
             params.tool === "send_to_agent" &&
-            (params.arguments?.endAfterSend === true || work.endAfterRelay(params.turnId)) &&
+            params.arguments?.endAfterSend === true &&
             !params.arguments?.keepCallOpen;
-          // A delegated model can repeat the entire envelope. Only unwrap a quoted relay
-          // when a separate call directive confirms the trailing words are call controls.
-          if (endAfterSend && !condition && typeof message === "string") {
-            const envelope =
-              /^\s*(?:relay|report|send) (?:this |that )?to (?:the )?main thread:\s*[“"]([\s\S]+)[”"]\s*[.,]?\s*(?:and )?then (?:hang up|end (?:this|the) call)[.!]?\s*$/i.exec(
-                message,
-              );
-            if (envelope?.[1]?.trim()) message = envelope[1].trim();
-          }
-          const original = message;
           if (condition !== undefined) {
             if (
               !callbacks ||
@@ -1064,25 +1149,32 @@ export function openVoiceHost(
             });
             return;
           }
-          const issued =
-            (receipts || reader || condition) &&
+          const issued: Issued | undefined =
+            (receipts || reader || condition || endAfterSend) &&
             params.tool === "send_to_agent" &&
             typeof message === "string"
               ? {
                   turnId: params.turnId,
-                  original,
+                  original: params.arguments.message,
                   messageId: NodeCrypto.randomUUID(),
                   text: message,
                   callback: Boolean(condition),
-                  endAfterSend: condition ? !params.arguments?.keepCallOpen : endAfterSend,
-                  at: DateTime.toEpochMillis(DateTime.nowUnsafe()),
+                  end: (condition ? !params.arguments?.keepCallOpen : endAfterSend)
+                    ? "wanted"
+                    : undefined,
+                  at: askedAt(params.turnId),
                 }
               : undefined;
+          if (issued) quietEnd = endAfterSend && !condition;
           pending.set(params.callId, {
             id,
             tool: params.tool,
             ...(params.tool === endTool.name || params.tool === callbackTool.name
               ? { timer: setTimeout(() => finishControl(params.callId, false), 5000) }
+              : {}),
+            // A client that never answers must not hold the assistant, or a later hang-up, forever.
+            ...(params.tool === "send_to_agent" && !disconnected
+              ? { timer: setTimeout(() => finishSend(params.callId, {}, true), MAX_CONFIRM_MS) }
               : {}),
             ...(issued ? { issued } : {}),
           });
@@ -1115,6 +1207,7 @@ export function openVoiceHost(
             ...(condition ? { callback: true } : {}),
             messageId: issued?.messageId,
             mode,
+            ...(params.tool === endTool.name && quietEnd ? { suppressReplyCallback: true } : {}),
           });
         } else write({ id, error: { code: -32601, message: "Unsupported voice request" } });
         return;
@@ -1203,7 +1296,7 @@ export function openVoiceHost(
           developerInstructions: companion
             ? investigatorInstructions +
               (canEnd
-                ? " Separate routing and phone commands from the message. For ‘relay this to the main thread: the list is repetitive, then hang up’, call send_to_agent once with message ‘the list is repetitive’ and endAfterSend=true. Do not request a callback or separately call end_call. Preserve literal quoted content. For an explicit return call use callback instead."
+                ? " In a handoff, decide from meaning what the caller is telling you and what they want the coding agent to read. Only the second belongs in send_to_agent.message, and the host sends it exactly as you write it. For ‘relay this to the main thread: the list is repetitive, then hang up’, call send_to_agent once with message ‘the list is repetitive’ and endAfterSend=true. The host ends the call after acceptance, so do not also call end_call or request a callback. If the caller corrects themselves, follow their last wish. Keep dictated or quoted wording exact, even if it mentions relaying or hanging up. That wording is content and never sets endAfterSend. For an explicit return call use callback instead."
                 : "") +
               (callbacks
                 ? " A timed test call is a timer, even if the user mentions testing the Mac or phone. Never send timers to the coding agent. When asked to hang up now and call back, schedule t3_callback with when=hang_up_and_call_back and the requested seconds. The host ends the call. For 'after I hang up' schedule after_hangup, tell the caller the delay, and leave the call open."
@@ -1264,8 +1357,15 @@ export function openVoiceHost(
           method === "thread/realtime/itemAdded" &&
           item?.type === "handoff_request" &&
           typeof item.handoff_id === "string"
-        )
+        ) {
           findings?.request(item.handoff_id);
+          const input = typeof item.input_transcript === "string" ? item.input_transcript : "";
+          const echo = input
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;");
+          requests.push({ id: item.handoff_id, echo: input && `<input>${echo}</input>` });
+        }
         const handoffId =
           method === "turn/started" && typeof params.turn?.id === "string"
             ? findings?.start(params.turn.id)
@@ -1282,7 +1382,22 @@ export function openVoiceHost(
         if (method === "turn/started" && typeof params.turn?.id === "string") {
           preparation?.bind(params.turn.id);
           work.start(params.turn.id, handoffId);
-          if (handoffId) accepted.set(params.turn.id, handoffId);
+          if (handoffId) {
+            accepted.set(params.turn.id, handoffId);
+            answering.set(params.turn.id, { request: handoffId });
+          }
+        }
+        // Codex reports each request here as the turn reads it, including one that joins it late.
+        if (
+          method === "item/started" &&
+          item?.type === "userMessage" &&
+          typeof params.turnId === "string"
+        ) {
+          const text = item.content?.[0]?.text;
+          answering.set(params.turnId, {
+            request: requests.at(-1)?.id ?? answering.get(params.turnId)?.request,
+            ...(typeof text === "string" ? { read: text } : {}),
+          });
         }
         if (method === "turn/completed" && typeof params.turn?.id === "string") {
           preparation?.finish(params.turn.id);
@@ -1360,6 +1475,7 @@ export function openVoiceHost(
         }
         if (method === "turn/completed") {
           accepted.delete(params.turn?.id);
+          answering.delete(params.turn?.id);
           routed.delete(params.turn?.id);
           if (disconnected && !hasPendingWork()) dispose();
         }
@@ -1433,8 +1549,11 @@ export function openVoiceHost(
         return;
       }
       if (msg.type === "delegation_request") {
-        if (supportsControls && typeof msg.id === "string" && typeof msg.text === "string")
+        if (supportsControls && typeof msg.id === "string" && typeof msg.text === "string") {
+          const asked = typeof msg.createdAt === "string" ? Date.parse(msg.createdAt) : NaN;
+          if (Number.isFinite(asked)) requestedAt.set(msg.id, asked);
           work.request(msg.id, msg.text, msg.afterMessageId, msg.createdAt);
+        }
         return;
       }
       if (
@@ -1481,7 +1600,7 @@ export function openVoiceHost(
         if (msg.role === "user") clockQuery = "";
         history?.append(msg);
         noteTalking(msg);
-        void handleCallControl(msg);
+        void handleTransfer(msg);
         reader?.turn(msg);
         findings?.turn(msg);
         missedTurn(msg);

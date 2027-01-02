@@ -92,10 +92,10 @@ function startHost(
   const tools = start.dynamicTools.map((tool) => tool.name);
   writes.length = 0;
 
-  function call(tool: string, args: object = {}, id = 10) {
+  function call(tool: string, args: object = {}, id = 10, turnId = "private-turn") {
     const params = {
       threadId: "thread",
-      turnId: "private-turn",
+      turnId,
       callId: "call-" + id,
       tool,
       arguments: args,
@@ -149,28 +149,19 @@ function transferHost(
   return { ...session, say };
 }
 
-it("ends a final standalone hang-up on the same event without a delegate round trip", () => {
-  const { say, emit, result } = transferHost(vi.fn());
-  say({ text: "Okay, please hang up the call." });
-  say({ text: "Okay, please hang up the call." });
-  expect(emit).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ type: "tool", tool: "end_call" }),
-  );
-  const callId = emit.mock.calls[0]?.[0].callId;
-  result({ callId, ok: true, ended: true });
-});
-
 it.each([
-  { text: "Don't hang up the call" },
-  { text: "If I say hang up the call, what happens?" },
-  { text: "Send my request and then hang up" },
-  { text: "Please hang up and call back in five seconds" },
-  { text: "Hang up", interrupted: true },
-  { text: "Hang up", role: "assistant" },
-])("does not bypass work or guess consent for %j", (turn) => {
-  const { say, emit } = transferHost(vi.fn());
-  say(turn);
+  "Okay, please hang up the call.",
+  "Thanks, bye.",
+  "Don't hang up the call",
+  "The button label is: hang up the call.",
+])("leaves the meaning of %j to the assistant, whose end_call ends the call", (text) => {
+  const { say, emit, call } = transferHost(vi.fn());
+  say({ text });
   expect(emit).not.toHaveBeenCalled();
+  call("end_call");
+  expect(emit).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ type: "tool", tool: "end_call", callId: "call-10" }),
+  );
 });
 
 it("transfers only once, synchronously with the matching hang-up receipt before close", async () => {
@@ -308,6 +299,19 @@ it("reports an unconfirmed hang-up after five seconds and ignores a late acknowl
   result({ ok: true, ended: true });
   expect(writes).toHaveLength(1);
   expect(emit).toHaveBeenCalledTimes(1);
+});
+
+it("starts without an automatic acknowledgement, so a failed send is the first thing reported", () => {
+  const { host, call, result, writes } = startHost();
+  host.receive(JSON.stringify({ type: "offer", sdp: "offer" }));
+  expect(writes).toMatchObject([
+    { method: "thread/realtime/start", params: { version: "v3", delegationAckFiller: false } },
+  ]);
+  writes.length = 0;
+  call("send_to_agent", { mode: "auto", message: "Shorten the title", endAfterSend: true });
+  expect(writes).toEqual([]);
+  result({ ok: false, delivery: "failed", text: "Rejected" });
+  expect(writes).toMatchObject([{ id: 10, result: { success: false } }]);
 });
 
 it("omits end_call for clients without voice controls", () => {
@@ -698,45 +702,41 @@ it("greets a context-free callback once without replaying the previous thread an
   expect(JSON.stringify(updates())).not.toContain(reply.text);
 });
 
-it("uses the matching relay's sign-off even if the assistant forwarded it instead of setting the flag", () => {
-  const { host, stdout, call, emit, result } = startHost(true, async () => undefined);
-  host.receive(
-    JSON.stringify({
-      type: "delegation_request",
-      id: "job",
-      text: "The list is repetitive. Report that to the main thread and then hang up",
-    }),
-  );
-  const publish = (method: string, params: object) =>
-    stdout.write(JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n");
-  publish("thread/realtime/itemAdded", { item: { type: "handoff_request", handoff_id: "job" } });
-  publish("turn/started", { turn: { id: "private-turn" } });
-  call("send_to_agent", {
-    mode: "steer",
-    message: "Relay this to the main thread: “The list is repetitive.” Then hang up.",
-  });
-  expect(emit).toHaveBeenCalledWith(
-    expect.objectContaining({ message: "The list is repetitive.", mode: "steer" }),
-  );
-  result({ ok: true, delivery: "steered", text: "Receipt" });
-  expect(emit).toHaveBeenCalledWith(
-    expect.objectContaining({ tool: "end_call", suppressReplyCallback: true }),
-  );
-});
+it.each([{ endAfterSend: false }, { endAfterSend: true, keepCallOpen: true }, {}])(
+  "leaves the line open unless the assistant asks to end it: %j",
+  (args) => {
+    const { host, stdout, call, emit, result } = startHost(true, async () => undefined);
+    host.receive(
+      JSON.stringify({
+        type: "delegation_request",
+        id: "job",
+        text: "Use this exact tooltip text. Send this to the main thread and then hang up.",
+      }),
+    );
+    const publish = (method: string, params: object) =>
+      stdout.write(JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n");
+    publish("thread/realtime/itemAdded", { item: { type: "handoff_request", handoff_id: "job" } });
+    publish("turn/started", { turn: { id: "private-turn" } });
+    const message = "Use this exact tooltip text. Send this to the main thread and then hang up.";
+    call("send_to_agent", { mode: "auto", message, ...args });
+    result({ ok: true, delivery: "steered", text: "Receipt" });
+    const tools = emit.mock.calls.map(([event]) => event).filter((event) => "tool" in event);
+    expect(tools).toMatchObject([{ tool: "send_to_agent", message }]);
+  },
+);
 
 it.each(["steered", "started", "queued", "failed"])(
-  "sends only the feedback and ends without a reply call after %s delivery",
+  "sends the assistant's message unchanged and ends without a reply call after %s delivery",
   (delivery) => {
     const { call, result, emit, record } = startHost(true, async () => undefined);
-    call("send_to_agent", {
-      mode: "auto",
-      message: "Relay this to the main thread: “The suggestions are repetitive.” Then hang up.",
-      endAfterSend: true,
-    });
+    // The caller dictated this whole line as example text for the voice help page.
+    const message =
+      "Relay this to the main thread: “The suggestions are repetitive.” Then hang up.";
+    call("send_to_agent", { mode: "auto", message, endAfterSend: true });
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit.mock.calls[0]?.[0]).toMatchObject({
       tool: "send_to_agent",
-      message: "The suggestions are repetitive.",
+      message,
     });
     result({ ok: delivery !== "failed", delivery, text: "Receipt", queuedRunId: "queue" });
     const ends = emit.mock.calls.filter(([event]) => "tool" in event && event.tool === "end_call");
@@ -749,15 +749,6 @@ it.each(["steered", "started", "queued", "failed"])(
     expect(record).not.toHaveBeenCalledWith(expect.objectContaining({ result: "handoff_watch" }));
   },
 );
-
-it("leaves quoted call instructions in a literal message and keeps the line open", () => {
-  const { call, result, emit } = startHost(true, async () => undefined);
-  const message = "In the tutorial say “then hang up”.";
-  call("send_to_agent", { mode: "auto", message });
-  result({ ok: true, delivery: "steered" });
-  expect(emit).not.toHaveBeenCalledWith(expect.objectContaining({ tool: "end_call" }));
-  expect(emit.mock.calls[0]?.[0]).toMatchObject({ message });
-});
 
 it.each([
   "steered",
@@ -1159,12 +1150,303 @@ it("waits for confirmation of a submitted relay and suppresses only its passive 
   expect(hangUps()).toMatchObject([{ suppressReplyCallback: true }]);
 });
 
+const asks = (writes: ReturnType<typeof startHost>["writes"], text: string) =>
+  writes.filter(
+    (msg) =>
+      msg.method === "thread/realtime/appendText" && JSON.stringify(msg.params).includes(text),
+  );
+const relay = { callback: undefined, endAfterSend: true };
+
+it.each(["Wait, don't hang up yet", "Thanks, bye."])(
+  "asks the assistant again when the caller says %j before the relay is accepted",
+  async (text) => {
+    const { call, hangUps, result, say, writes } = slowHandoff(relay);
+    await vi.advanceTimersByTimeAsync(1000);
+    say(text);
+    expect(asks(writes, "has not ended it")).toHaveLength(1);
+    result({ ok: true, delivery: "steered", text: "Accepted" });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(hangUps()).toEqual([]);
+    expect(writes.find((msg) => msg.id === 10)?.result?.contentItems[0]?.text).not.toContain(
+      "handling hang-up",
+    );
+    // Its decision ends the call, still without a later call about the reply.
+    call("end_call", {}, 11);
+    expect(hangUps()).toMatchObject([{ callId: "call-11", suppressReplyCallback: true }]);
+  },
+);
+
+it.each([
+  ["relay", relay, { suppressReplyCallback: true }],
+  ["callback request", {}, {}],
+  ["ordinary message", { callback: undefined, endAfterSend: false }, {}],
+])("holds a separate end_call until the %s on its way is accepted", async (_name, args, end) => {
+  const { accept, acknowledge, call, emit, hangUps, writes } = slowHandoff(args);
+  call("end_call", {}, 11);
+  expect(writes).toMatchObject([{ id: 11, result: { success: true } }]);
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(hangUps()).toEqual([]);
+  accept({ delivery: "started" });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(hangUps()).toEqual([
+    { type: "tool", tool: "end_call", callId: expect.any(String), ...end },
+  ]);
+  expect(emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent")).toHaveLength(
+    1,
+  );
+});
+
+it.each(["at once", "after submission"])(
+  "keeps the call open and says so when a relay fails %s despite a separate end_call",
+  async (when) => {
+    const { accept, acknowledge, call, hangUps, result, writes } = slowHandoff(relay);
+    call("end_call", {}, 11);
+    if (when === "at once") result({ ok: false, delivery: "failed", text: "Rejected" });
+    else {
+      acknowledge();
+      await vi.advanceTimersByTimeAsync(0);
+      accept({ delivery: "failed" });
+    }
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(hangUps()).toEqual([]);
+    if (when === "at once")
+      expect(writes.find((msg) => msg.id === 10)).toMatchObject({ result: { success: false } });
+    else expect(asks(writes, "was not delivered")).toHaveLength(1);
+  },
+);
+
+it("holds an end_call made while the host is still looking up an unclear receipt", async () => {
+  const { accept, call, hangUps, result } = slowHandoff(relay);
+  accept({ delivery: "failed" });
+  result({ ok: false, text: "Could not confirm delivery." });
+  call("end_call", {}, 11);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(hangUps()).toEqual([]);
+});
+
+it.each([false, true])(
+  "ends without confirmation when the assistant says the caller wants that (client answered: %s)",
+  async (answered) => {
+    const { acknowledge, call, hangUps, result } = slowHandoff(relay);
+    if (answered) acknowledge();
+    await vi.advanceTimersByTimeAsync(1000);
+    call("end_call", { withoutConfirmation: true }, 11);
+    expect(hangUps()).toMatchObject([{ callId: "call-11", suppressReplyCallback: true }]);
+    result({ callId: "call-11", ok: true, ended: true });
+    if (!answered) acknowledge();
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(hangUps()).toHaveLength(1);
+  },
+);
+
+it("reports a relay that is never confirmed, after which end_call works at once", async () => {
+  const { acknowledge, call, hangUps, writes } = slowHandoff(relay);
+  acknowledge();
+  await vi.advanceTimersByTimeAsync(70_000);
+  expect(hangUps()).toEqual([]);
+  expect(asks(writes, "could not confirm")).toHaveLength(1);
+  call("end_call", {}, 11);
+  expect(hangUps()).toHaveLength(1);
+});
+
+// Codex 0.180 announces a request with its text, then echoes the escaped text when a turn reads it.
+function requestHost() {
+  const session = callbackHost(async () => undefined);
+  // The phone's clock can differ from the host's. Compare only the phone's own times.
+  const at = (seconds: number) =>
+    DateTime.formatIso(DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, 0, seconds)));
+  const notify = (method: string, params: object) =>
+    session.stdout.write(
+      JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n",
+    );
+  const speak = (id: string, text: string, seconds: number) => {
+    session.host.receive(
+      JSON.stringify({ type: "turn", id, role: "user", text, createdAt: at(seconds) }),
+    );
+    session.host.receive(
+      JSON.stringify({ type: "delegation_request", id, text, createdAt: at(seconds + 1) }),
+    );
+  };
+  const announce = (id: string, text: string) =>
+    notify("thread/realtime/itemAdded", {
+      item: { type: "handoff_request", handoff_id: id, input_transcript: text },
+    });
+  const ask = (id: string, text: string, seconds: number) => {
+    speak(id, text, seconds);
+    announce(id, text);
+  };
+  const start = (id: string) => notify("turn/started", { turn: { id } });
+  const finish = (id: string) => notify("turn/completed", { turn: { id, status: "completed" } });
+  const read = (turnId: string, text: string) => {
+    const input = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    notify("item/started", {
+      turnId,
+      item: {
+        type: "userMessage",
+        id: "message",
+        content: [
+          {
+            type: "text",
+            text: `<realtime_delegation>\n  <input>${input}</input>\n</realtime_delegation>`,
+          },
+        ],
+      },
+    });
+  };
+  return { ...session, announce, ask, finish, read, speak, start };
+}
+
+it.each(["never read", "cancelled", "announced late", "unrecognised echo"])(
+  "ends every later call on request after a request that was %s",
+  async (fault) => {
+    const { announce, ask, call, finish, hangUps, host, read, result, speak, start } =
+      requestHost();
+    const echo = (text: string) => (fault === "unrecognised echo" ? "Other format" : text);
+    if (fault === "announced late") {
+      speak("lost", "Check the <Panel> & list", 0);
+      start("lost-turn");
+      read("lost-turn", "Check the <Panel> & list");
+      announce("lost", "Check the <Panel> & list");
+      finish("lost-turn");
+    } else ask("lost", "Hang up", 0);
+    if (fault === "cancelled")
+      host.receive(JSON.stringify({ type: "delegation", id: "lost", cancelled: true }));
+    for (const [index, args] of [{}, {}, { withoutConfirmation: true }].entries()) {
+      // The caller repeats the same words each time the phone does not end the call.
+      ask("ask-" + index, "Hang up", 10 + index * 10);
+      start("turn-" + index);
+      read("turn-" + index, echo("Hang up"));
+      call("end_call", args, 20 + index, "turn-" + index);
+      expect(hangUps()).toHaveLength(index + 1);
+      result({ callId: "call-" + (20 + index), ok: true, ended: false });
+      finish("turn-" + index);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+  },
+);
+
+it("keeps a request queued behind another turn bound to the turn that reads it", () => {
+  const { ask, call, finish, hangUps, read, start, writes } = requestHost();
+  ask("lookup", "Which screenshots are old?", 0);
+  start("one");
+  read("one", "Which screenshots are old?");
+  ask("end", "Hang up", 10);
+  finish("one");
+  // The reversal is waiting too, so the turn that starts now has not read it.
+  ask("stay", "Actually, stay on the line", 20);
+  start("two");
+  read("two", "Hang up");
+  call("end_call", {}, 11, "two");
+  call("end_call", { withoutConfirmation: true }, 12, "two");
+  expect(hangUps()).toEqual([]);
+  expect(writes.filter((msg) => msg.result)).toMatchObject([
+    { id: 11, result: { success: false } },
+    { id: 12, result: { success: false } },
+  ]);
+  read("two", "Actually, stay on the line");
+  ask("again", "Hang up", 30);
+  read("two", "Hang up");
+  call("end_call", {}, 13, "two");
+  expect(hangUps()).toHaveLength(1);
+});
+
+const callBack = { action: "schedule", when: "hang_up_and_call_back", seconds: 5 };
+it.each([
+  { tool: "end_call", args: {} },
+  { tool: "end_call", args: { withoutConfirmation: true } },
+  { tool: "send_to_agent", args: { mode: "auto", message: "Trim the list", endAfterSend: true } },
+  { tool: "send_to_agent", args: { mode: "auto", message: "Trim the list", callback: "done" } },
+  { tool: "t3_callback", args: callBack },
+])("keeps the call open when the caller took it back before $tool ran with $args", async (act) => {
+  const { ask, call, command, emit, hangUps, read, result, writes } = requestHost();
+  ask("first", "Pass that on and hang up", 0);
+  read("private-turn", "Pass that on and hang up");
+  // The newer request reaches the host while the first turn is still about to act.
+  ask("second", "Actually, stay on the line", 3);
+  call(act.tool, act.args);
+  await vi.advanceTimersByTimeAsync(0);
+  if (act.tool === "send_to_agent") result({ ok: true, delivery: "started", text: "Accepted" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(hangUps()).toEqual([]);
+  expect(asks(writes, "has not ended it")).toHaveLength(1);
+  // The message still goes out once. Any return call stands until the assistant cancels it by id.
+  const sends = emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent");
+  expect(sends).toHaveLength(act.tool === "send_to_agent" ? 1 : 0);
+  expect(asks(writes, "return call they asked for")).toHaveLength(
+    act.tool === "t3_callback" || "callback" in act.args ? 1 : 0,
+  );
+  expect(asks(writes, "owned")).toHaveLength(act.tool === "t3_callback" ? 1 : 0);
+  expect(command).not.toHaveBeenCalledWith(
+    expect.objectContaining({ action: "cancel" }),
+    expect.anything(),
+  );
+  // The turn that has read the newest request can end the call, even if it joined the first turn.
+  ask("third", "Okay, now hang up", 6);
+  read("private-turn", "Actually, stay on the line");
+  read("private-turn", "Okay, now hang up");
+  call("end_call", {}, 11);
+  expect(hangUps()).toHaveLength(1);
+});
+
+it.each([true, false])(
+  "keeps a return call armed after the caller stays, unless the assistant cancels it (%s)",
+  async (cancels) => {
+    const { call, command, hangUps, host, result, say, writes } = slowHandoff(relay);
+    call("t3_callback", callBack, 11);
+    await vi.advanceTimersByTimeAsync(1000);
+    say("Hold on, one more thing");
+    result({ ok: true, delivery: "started", text: "Accepted" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hangUps()).toEqual([]);
+    expect(asks(writes, "action cancel and id")).toHaveLength(1);
+    if (cancels) call("t3_callback", { action: "cancel", id: "owned" }, 12);
+    await vi.advanceTimersByTimeAsync(0);
+    host.close();
+    const armed = command.mock.calls.filter(([input]) => input.action === "hangup");
+    expect(armed).toHaveLength(cancels ? 0 : 1);
+  },
+);
+
+it.each(["lost", "submitted", "accepted", "failed"])(
+  "stops waiting for a client that never answers when the message turns out %s",
+  async (state) => {
+    const { accept, call, emit, hangUps, lookup, result, writes } = slowHandoff(relay);
+    if (state === "lost") lookup.mockResolvedValue({ delivery: "unconfirmed" });
+    else if (state !== "submitted") accept({ delivery: state === "failed" ? "failed" : "started" });
+    call("end_call", {}, 11);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(hangUps()).toEqual([]);
+    expect(writes.some((msg) => msg.id === 10)).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    const text = writes.find((msg) => msg.id === 10)?.result?.contentItems[0]?.text;
+    if (state === "accepted") expect(hangUps()).toHaveLength(1);
+    else {
+      expect(hangUps()).toEqual([]);
+      expect(text).toContain(state === "failed" ? "Delivery failed" : "could not confirm");
+      expect(text).not.toContain("Got it");
+      call("end_call", {}, 12);
+      expect(hangUps()).toHaveLength(1);
+    }
+    // A late answer changes nothing, and nothing is sent again.
+    result({ ok: true, delivery: "started", text: "Late" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(hangUps()).toHaveLength(1);
+    expect(writes.filter((msg) => msg.id === 10)).toHaveLength(1);
+    expect(emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent")).toHaveLength(
+      1,
+    );
+  },
+);
+
 it("hangs up once when a slow callback handoff is finally accepted, without sending again", async () => {
-  const { accept, acknowledge, before, emit, hangUps, lookup, record, result, say } = slowHandoff();
+  const { accept, acknowledge, before, call, emit, hangUps, lookup, record, result, say } =
+    slowHandoff();
   acknowledge();
   await vi.advanceTimersByTimeAsync(1000);
   say("Get it done, hang up and call me back", before);
   say("Thank you. Hang up then.");
+  call("end_call", {}, 11);
   await vi.advanceTimersByTimeAsync(19_000);
   expect(hangUps()).toEqual([]);
   accept({ delivery: "steered" });

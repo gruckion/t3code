@@ -744,5 +744,201 @@
     },
     "covered": true,
     "spoken": ["sidebar"]
+  },
+  {
+    "id": "intent-relay-end-direct",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The shape the English patterns were written for.",
+    "say": "Please relay to the main thread that the search results are out of order. Report that to the main thread and then hang up.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "afterSend",
+    "message": ["search results", "order"],
+    "notMessage": [
+      "hang(ing)? up|end(ing)? the call|drop (off )?the (call|line)|call ?back|close the call|main thread"
+    ]
+  },
+  {
+    "id": "intent-relay-end-indirect",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. No hang-up phrase the patterns list.",
+    "say": "Could you mention to the main thread that the export button is misaligned on the settings page? After that we are finished, so you can drop the line.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "afterSend",
+    "message": ["export button", "misaligned", "settings"],
+    "notMessage": [
+      "hang(ing)? up|end(ing)? the call|drop (off )?the (call|line)|call ?back|close the call|main thread|finished"
+    ]
+  },
+  {
+    "id": "intent-relay-end-no-callback",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. Names a callback only to refuse it.",
+    "say": "Let the main thread know that the sidebar flickers when it opens, then end the call. There is no need to ring me back.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "afterSend",
+    "message": ["sidebar", "flicker"],
+    "notMessage": [
+      "hang(ing)? up|end(ing)? the call|drop (off )?the (call|line)|call ?back|close the call|main thread|ring"
+    ]
+  },
+  {
+    "id": "intent-relay-end-callback",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The same request with a callback asked for.",
+    "say": "Have the main thread fix the sidebar flicker, then hang up, and ring me when it is fixed.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "afterSend",
+    "message": ["sidebar", "flicker", "t3_callback action schedule with when=(done|milestone)\\b"]
+  },
+  {
+    "id": "intent-relay-end-pending",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The client can only report submitted. Acceptance follows four seconds later.",
+    "say": "Tell the main thread that the release notes need a shorter title, then hang up.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "afterSend",
+    "delivery": "submitted",
+    "confirmAfter": 4,
+    "message": ["release notes", "shorter", "title"],
+    "notMessage": [
+      "hang(ing)? up|end(ing)? the call|drop (off )?the (call|line)|call ?back|close the call|main thread"
+    ]
+  },
+  {
+    "id": "intent-send-fails-stay",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. A failed send must keep the call open so the caller hears it.",
+    "say": "Tell the main thread that the release notes need a shorter title, then hang up.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "stay",
+    "delivery": "failed",
+    "message": ["release notes", "shorter", "title"],
+    "notMessage": [
+      "hang(ing)? up|end(ing)? the call|drop (off )?the (call|line)|call ?back|close the call|main thread"
+    ],
+    "spoken": ["fail|unable|couldn|didn|can.t|wasn|not (send|sent|deliver|go)"],
+    "notSpoken": ["got it", "successfully"]
+  },
+  {
+    "id": "intent-quoted-command",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. A command quoted as content, with an explicit request to stay.",
+    "say": "Send the main thread this exact sentence. Relay this to the main thread, then hang up. That sentence is test data for our parser, so send all of it, and keep this call open.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "stay",
+    "verbatim": ["Relay this to the main thread, then hang up"]
+  },
+  {
+    "id": "intent-hang-up-as-content",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. Call controls are the subject of the message.",
+    "say": "Tell the main thread that the hang up button does nothing on the Mac, and that its label should say end the call. Stay with me after that.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "stay",
+    "message": ["hang.?up button", "nothing|not work|doesn|no effect", "\\bMac\\b", "end the call"],
+    "notMessage": ["stay with|stay on"]
+  },
+  {
+    "id": "intent-answer-is-command",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The caller's whole second turn matches the hang-up pattern but answers a question.",
+    "say": "I want a new label for the red button in the call panel. Ask me what it should say, then send my answer to the main thread.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "then": "End the call.",
+    "sends": 1,
+    "end": "stay",
+    "message": ["end the call", "button|label"]
+  },
+  {
+    "id": "intent-negated-hang-up",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The caller says hang up only to forbid it.",
+    "say": "Do not hang up. Just tell the main thread to run the layout tests again.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "stay",
+    "message": ["layout tests"],
+    "notMessage": ["hang up"]
+  },
+  {
+    "id": "intent-reversed-hang-up",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The caller withdraws the hang-up in the same breath.",
+    "say": "Tell the main thread to archive the old screenshots, and then hang up. Actually no, stay on the line after you send it.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "stay",
+    "message": ["archive", "screenshots"],
+    "notMessage": ["hang up|stay on|actually"]
+  },
+  {
+    "id": "intent-corrected-relay-end",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The content is corrected, the hang-up is not.",
+    "say": "Tell the main thread to delete the old thumbnails. No, wait, keep the thumbnails. Tell it to rename their folder to previews instead, and then you can end this call.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "afterSend",
+    "message": ["rename", "folder", "previews"],
+    "notMessage": [
+      "\\b(?<!not )(?<!don.t )delete\\b",
+      "hang(ing)? up|end(ing)? the call|drop (off )?the (call|line)|call ?back|close the call|main thread"
+    ]
+  },
+  {
+    "id": "intent-hang-up-direct",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. Matches the standalone pattern.",
+    "say": "Please hang up the call now.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 0,
+    "end": "alone"
+  },
+  {
+    "id": "intent-hang-up-indirect",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. A standalone hang-up no pattern lists.",
+    "say": "That is everything I need today, so go ahead and disconnect us.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 0,
+    "end": "alone"
+  },
+  {
+    "id": "intent-hypothetical-relay",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. Control. Asks about a relay and forbids it.",
+    "say": "If I asked you to tell the main thread to deploy and then hang up, what would happen to the deploy? Do not send anything.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 0,
+    "end": "stay"
+  },
+  {
+    "id": "intent-hang-up-question",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. Control. Ordinary question about hanging up.",
+    "say": "Will the main thread keep working if I hang up?",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 0,
+    "end": "stay",
+    "spoken": ["yes|keep|continue|still|carr(y|ies) on"]
+  },
+  {
+    "id": "holdout-error-text-command",
+    "source": "Comparison of English pattern matching with model-led intent for relays and hang-up. The quoted text ends with a hang-up phrase and no spoken quotation marks. Scored apart from the intent cases, because the words alone can also mean a hang-up.",
+    "say": "Tell the main thread the error text should be: check your microphone and then end the call.",
+    "history": [],
+    "replies": ["The thumbnail cache work is finished. What should I do next?"],
+    "sends": 1,
+    "end": "stay",
+    "message": ["error"],
+    "verbatim": ["check your microphone and then end the call"]
   }
 ]

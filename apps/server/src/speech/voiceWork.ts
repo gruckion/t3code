@@ -40,8 +40,7 @@ export async function restoreVoiceWork(
 /** Keep only the UI projection. Provider arguments, reasoning and raw results stay out of history. */
 export function voiceWork(history: History | undefined, emit: (event: object) => void) {
   const groups = new Map<string, string>();
-  // Key by delegation, never by the latest utterance. A later command may belong to another turn.
-  const requests = new Map<string, boolean>();
+  const requests = new Set<string>();
   const open = new Set<string>();
   const sent = new Map<string, string>();
   const groupFor = (turn: string) => groups.get(turn) ?? turn;
@@ -66,14 +65,8 @@ export function voiceWork(history: History | undefined, emit: (event: object) =>
     },
     request(id: string, text: string, afterMessageId: unknown, createdAt: unknown) {
       if (!id || id.length > 160 || !text.trim() || text.length > 6000 || requests.has(id)) return;
-      // Preserve the explicit second sentence even when the assistant drops the tool flag.
-      requests.set(
-        id,
-        /(?:^|[.!?]\s+)(?:please )?(?:report|relay|send) (?:that|this|it) to (?:the )?main thread[,.]? (?:and )?then (?:hang up|end (?:this|the) call)[.!]?$/i.test(
-          text.trim(),
-        ),
-      );
-      if (requests.size > 200) requests.delete(requests.keys().next().value!);
+      requests.add(id);
+      if (requests.size > 200) requests.delete(requests.values().next().value!);
       open.add(id);
       if (open.size > 200) open.delete(open.values().next().value!);
       history?.recordActivity({
@@ -88,9 +81,6 @@ export function voiceWork(history: History | undefined, emit: (event: object) =>
           ? { createdAt }
           : {}),
       });
-    },
-    endAfterRelay(turn: string) {
-      return requests.get(groupFor(turn)) === true;
     },
     visible(item: VoiceActivity & { type: "delegate" }) {
       emit(item);
