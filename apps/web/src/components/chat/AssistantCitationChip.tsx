@@ -44,7 +44,10 @@ import { observeAssistantCitationCommentSource } from "./AssistantCitationSource
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { textDirection } from "~/textDirection";
 
-function useCitationSourceLinkProps(citation: AssistantCitation) {
+function useCitationSourceLinkProps(
+  citation: AssistantCitation,
+  threadRef: ScopedThreadRef | null,
+) {
   const navigate = useNavigate();
   const parentThreadId = useSideChatParentId(
     scopeThreadRef(citation.environmentId, citation.threadId),
@@ -57,7 +60,7 @@ function useCitationSourceLinkProps(citation: AssistantCitation) {
         return;
       }
       event.preventDefault();
-      openAssistantCitation(navigate, citation, parentThreadId);
+      openAssistantCitation(navigate, citation, threadRef);
     },
   };
 }
@@ -103,10 +106,16 @@ export function CitationCardTitle({ children }: { children: ReactNode }) {
   );
 }
 
-function CitationPreview({ reference }: { reference: AssistantCitationReference }) {
+function CitationPreview({
+  reference,
+  threadRef,
+}: {
+  reference: AssistantCitationReference;
+  threadRef: ScopedThreadRef | null;
+}) {
   const gt = useGT();
   const { citation, number } = reference;
-  const source = useCitationSourceLinkProps(citation);
+  const source = useCitationSourceLinkProps(citation, threadRef);
   return (
     <article className="min-w-0 space-y-3">
       <header className="flex items-center justify-between gap-3">
@@ -177,7 +186,7 @@ export function AssistantCitationReferenceLink({
         {label}
       </PopoverTrigger>
       <PopoverPopup aria-label={label} width="lg" sideOffset={7} touchBackdrop>
-        <CitationPreview reference={reference} />
+        <CitationPreview reference={reference} threadRef={threadRef} />
       </PopoverPopup>
     </Popover>
   );
@@ -185,8 +194,10 @@ export function AssistantCitationReferenceLink({
 
 export function AssistantCitationList({
   citations,
+  threadRef,
 }: {
   citations: ReadonlyArray<AssistantCitationReference>;
+  threadRef: ScopedThreadRef | null;
 }) {
   const gt = useGT();
   const count = citations.length;
@@ -209,7 +220,7 @@ export function AssistantCitationList({
         <PopoverTitle className="mb-3">{label}</PopoverTitle>
         <div className="space-y-4 divide-y divide-border [&>article:not(:last-child)]:pb-4">
           {citations.map((reference) => (
-            <CitationPreview key={reference.href} reference={reference} />
+            <CitationPreview key={reference.href} reference={reference} threadRef={threadRef} />
           ))}
         </div>
       </PopoverPopup>
@@ -223,6 +234,7 @@ export function AssistantCitationList({
  */
 function ResponseCard({
   citation,
+  threadRef,
   copyMarkdown,
   cardCopyMarkdown = copyMarkdown,
   label,
@@ -233,6 +245,7 @@ function ResponseCard({
   trailing,
 }: {
   citation: AssistantCitation;
+  threadRef: ScopedThreadRef | null;
   copyMarkdown: string;
   cardCopyMarkdown?: string;
   label: string;
@@ -242,7 +255,7 @@ function ResponseCard({
   leading: boolean;
   trailing: boolean;
 }) {
-  const linkProps = useCitationSourceLinkProps(citation);
+  const linkProps = useCitationSourceLinkProps(citation, threadRef);
   return (
     // One copy boundary for the card and its comment, so a copied card carries the comment once.
     <span
@@ -276,10 +289,13 @@ function ResponseCard({
 /** A passage quoted from a response, with its surrounding context and the user's comment. */
 export function AssistantCitationEmbed({
   citation,
+  threadRef,
   leading,
   trailing,
 }: {
   citation: AssistantCitation;
+  /** The thread the quote shows in. */
+  threadRef: ScopedThreadRef | null;
   leading: boolean;
   trailing: boolean;
 }) {
@@ -289,6 +305,7 @@ export function AssistantCitationEmbed({
   return (
     <ResponseCard
       citation={citation}
+      threadRef={threadRef}
       copyMarkdown={serializeAssistantCitation(citation)}
       cardCopyMarkdown={serializeAssistantCitation(quoted)}
       label={gt`Go to quoted response: ${{ label: assistantCitationLabel(quoted) }}`}
@@ -315,11 +332,14 @@ export function AssistantCitationEmbed({
 /** The response a message replies to: its subagents, when it had any, and how it starts. */
 export function ResponseReplyCard({
   record,
+  threadRef,
   copyMarkdown,
   leading,
   trailing,
 }: {
   record: ResponseContextRecord;
+  /** The thread the reply shows in. */
+  threadRef: ScopedThreadRef | null;
   copyMarkdown: string;
   leading: boolean;
   trailing: boolean;
@@ -328,6 +348,7 @@ export function ResponseReplyCard({
   return (
     <ResponseCard
       citation={record.citation}
+      threadRef={threadRef}
       copyMarkdown={copyMarkdown}
       label={gt`Go to the response this replies to: ${{ label: record.label }}`}
       title={record.subagents?.map((subagent) => subagent.title).join(", ")}
@@ -341,9 +362,12 @@ export function ResponseReplyCard({
 /** The citation chip in the composer, with its comment editor. */
 export function AssistantCitationChip({
   citation,
+  threadRef,
   commentEditor,
 }: {
   citation: AssistantCitation;
+  /** The thread the chip shows in. */
+  threadRef: ScopedThreadRef | null;
   commentEditor?: {
     open: boolean;
     sourceAnchor?: AssistantCitationSourceAnchor | undefined;
@@ -358,7 +382,7 @@ export function AssistantCitationChip({
 }) {
   const gt = useGT();
   const view = useOwnerWindow();
-  const sourceLinkProps = useCitationSourceLinkProps(citation);
+  const sourceLinkProps = useCitationSourceLinkProps(citation, threadRef);
   const commentInputRef = useRef<HTMLTextAreaElement>(null);
   const commentPopupRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);

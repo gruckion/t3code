@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ClientSettingsPatch } from "@t3tools/contracts/settings";
 
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
-import { updateClientSettings,useClientSettings } from "../../hooks/useSettings";
+import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import {

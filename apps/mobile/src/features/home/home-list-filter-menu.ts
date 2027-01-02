@@ -51,6 +51,7 @@ export interface HomeListFilterMenuProject {
   readonly key: string;
   readonly label: string;
   readonly counts: ProjectThreadCounts;
+  readonly offline?: boolean | undefined;
 }
 
 export function homeListFilterProjects(input: {
@@ -64,6 +65,7 @@ export function homeListFilterProjects(input: {
     projects: input.scopes.map((scope) => ({
       key: scope.key,
       label: scope.title,
+      offline: scope.offline,
       counts: sumProjectThreadCounts(
         counts,
         scope.projectRefs.map((ref) => `${ref.environmentId}:${ref.projectId}`),
@@ -81,6 +83,18 @@ export function projectThreadCountsLabel(
   return resolve(
     msg`${{ working: counts.working }} working, ${{ unsettled: counts.unsettled }} unsettled`,
   );
+}
+
+/** A project row's second line: whether its environment is away, then its thread counts. */
+export function projectFilterSubtitle(
+  project: HomeListFilterMenuProject,
+  resolve: MessageResolver = mSource,
+): string | null {
+  const labels = [
+    project.offline ? resolve(msg({ context: "connection status" })`Offline`) : null,
+    projectThreadCountsLabel(project.counts, resolve),
+  ].filter((label) => label !== null);
+  return labels.length === 0 ? null : labels.join(" · ");
 }
 
 export function buildHomeListFilterMenuItems(
@@ -142,11 +156,11 @@ export function buildHomeListFilterMenuItems(
           onPress: () => props.onProjectChange(null),
         },
         ...props.projects.map((project) => {
-          const countsLabel = projectThreadCountsLabel(project.counts, resolve);
+          const subtitle = projectFilterSubtitle(project, resolve);
           return {
             id: `project:${project.key}`,
             title: project.label,
-            ...(countsLabel === null ? {} : { subtitle: countsLabel }),
+            ...(subtitle === null ? {} : { subtitle }),
             selected: props.selectedProjectKey === project.key,
             onPress: () => props.onProjectChange(project.key),
           };

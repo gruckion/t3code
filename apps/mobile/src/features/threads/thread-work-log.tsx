@@ -480,6 +480,11 @@ function workLogChildThreadId(row: ThreadFeedActivity) {
   return item.type === "notification" ? notificationChildThreadId(item.source) : undefined;
 }
 
+/** A finished agent's notice shows its whole label, so its row is as tall as its text. */
+export function workRowWraps(row: ThreadFeedActivity): boolean {
+  return workLogChildThreadId(row) !== undefined;
+}
+
 export function collapsedWorkLogHeight(
   activities: ReadonlyArray<ThreadFeedActivity>,
   continues = false,
@@ -920,7 +925,7 @@ function ThreadWorkGroupList(props: {
     };
   }, [handleMetricsChange]);
   const getFixedItemSize = (row: ThreadFeedActivity, index: number) =>
-    props.expandedRows[row.id] || props.rowSizing.fixedRowHeight === undefined
+    props.expandedRows[row.id] || workRowWraps(row) || props.rowSizing.fixedRowHeight === undefined
       ? heightsFixed
         ? initialHeights.get(row.id)
         : undefined
@@ -950,7 +955,10 @@ function ThreadWorkGroupList(props: {
         showImmediately={
           initialScrollIndex === undefined &&
           props.rowSizing.fixedRowHeight !== undefined &&
-          !props.activities.some((row) => props.expandedRows[row.id] && !initialHeights.has(row.id))
+          !props.activities.some(
+            (row) =>
+              (props.expandedRows[row.id] || workRowWraps(row)) && !initialHeights.has(row.id),
+          )
         }
         getFixedItemSize={getFixedItemSize}
         initialScrollIndex={initialScrollIndex}

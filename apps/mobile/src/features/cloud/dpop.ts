@@ -11,10 +11,11 @@ import { msg } from "gt-react-native";
 
 import { MarkedText, translatableError, translatableMessage } from "@t3tools/client-runtime/errors";
 import * as SecureStore from "expo-secure-store";
-import { DPOP_PROOF_KEY_STORAGE_KEY } from "../../persistence/mobile-secure-storage";
 import { DpopProof } from "@t3tools/client-runtime/relay";
 import { DpopPublicJwk } from "@t3tools/shared/dpopCommon";
 import * as Layer from "effect/Layer";
+
+import { DPOP_PROOF_KEY_STORAGE_KEY, readSecureItem } from "../../lib/launchReads";
 
 export class CloudDpopError extends Schema.TaggedError<CloudDpopError>()("CloudDpopError", {
   message: Schema.String,
@@ -147,7 +148,7 @@ export const generateDpopProofKeyPair = Effect.fn("dpop.generateDpopProofKeyPair
 const loadStoredDpopProofKeyPair = Effect.fn("dpop.loadStoredDpopProofKeyPair")(
   function* (): Effect.fn.Return<DpopProofKeyPair | null, CloudDpopError> {
     const stored = yield* Effect.tryPromise({
-      try: () => SecureStore.getItemAsync(DPOP_PROOF_KEY_STORAGE_KEY),
+      try: () => readSecureItem(DPOP_PROOF_KEY_STORAGE_KEY),
       catch: cloudDpopError(msg("Could not read the DPoP proof key.")),
     });
     if (!stored) return null;

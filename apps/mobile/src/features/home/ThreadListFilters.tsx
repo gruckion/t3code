@@ -13,6 +13,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProjectThreadCounts } from "@t3tools/client-runtime/state/thread-list";
 import {
+  projectFilterSubtitle,
   projectThreadCountsLabel,
   type HomeListFilterMenuEnvironment,
   type HomeListFilterMenuProject,
@@ -37,6 +38,10 @@ export function ThreadListFilters(props: {
   const messages = useMessages();
   const countsSubtitle = (counts: ProjectThreadCounts) => {
     const label = projectThreadCountsLabel(counts, messages);
+    return label === null ? {} : { subtitle: label };
+  };
+  const projectSubtitle = (project: HomeListFilterMenuProject) => {
+    const label = projectFilterSubtitle(project, messages);
     return label === null ? {} : { subtitle: label };
   };
   const { themeAppearance } = useAppearancePreferences();
@@ -106,7 +111,7 @@ export function ThreadListFilters(props: {
             ...props.projects.map((project) => ({
               id: JSON.stringify(project.key),
               title: project.label,
-              ...countsSubtitle(project.counts),
+              ...projectSubtitle(project),
               state: project.key === props.selectedProjectKey ? ("on" as const) : ("off" as const),
             })),
           ]}
