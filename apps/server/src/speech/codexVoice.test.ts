@@ -1,11 +1,14 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Simulate the Codex child and its JSONL pipes in memory.
 import * as NodeEvents from "node:events";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 import * as NodeStream from "node:stream";
-import * as DateTime from "effect/DateTime";
 import { RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, onTestFinished, vi } from "vite-plus/test";
 import { voicePreparation } from "./voicePreparation.ts";
 import { openVoiceHost } from "./codexVoice.ts";
+import { callbackStore, type CallbackCommand } from "./callbackStore.ts";
 
 const spawn = vi.hoisted(() => vi.fn());
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- The standalone host imports an immutable ESM binding. Replace only spawn so tests never launch Codex.
@@ -1032,7 +1035,7 @@ it.each(["complete", "omitted id", "timeout"])(
 function callbackHost(lookup?: import("./codexVoice.ts").VoiceCompanion["lookupDelivery"]) {
   vi.useFakeTimers();
   let pending: object | undefined;
-  const command = vi.fn((input: import("./callbackStore.ts").CallbackCommand, runId?: string) => {
+  const command = vi.fn((input: CallbackCommand, runId?: string): unknown => {
     if (input.action === "list") return { callbacks: pending ? [pending] : [] };
     if (input.action !== "schedule") {
       pending = undefined;
@@ -1049,7 +1052,14 @@ function callbackHost(lookup?: import("./codexVoice.ts").VoiceCompanion["lookupD
     session.emit.mock.calls
       .map(([event]) => event)
       .filter((event) => "tool" in event && event.tool === "end_call");
-  return { ...session, command, hangUps };
+  const hear = (delta: string, role = "user") =>
+    session.stdout.write(
+      JSON.stringify({
+        method: "thread/realtime/transcript/delta",
+        params: { threadId: "thread", role, delta },
+      }) + "\n",
+    );
+  return { ...session, command, hangUps, hear };
 }
 
 it("hangs up after scheduling private research, which still triggers from the same turn", async () => {
@@ -1123,10 +1133,6 @@ function slowHandoff(args: object = {}) {
   let delivery: Delivery = { delivery: "submitted" };
   const lookup = vi.fn(async () => delivery);
   const session = callbackHost(lookup);
-  const say = (text: string, createdAt = DateTime.formatIso(DateTime.nowUnsafe())) =>
-    session.host.receive(JSON.stringify({ type: "turn", id: text, role: "user", text, createdAt }));
-  const before = DateTime.formatIso(DateTime.nowUnsafe());
-  vi.advanceTimersByTime(1000);
   session.call("send_to_agent", {
     mode: "auto",
     message: "Finish it",
@@ -1137,7 +1143,7 @@ function slowHandoff(args: object = {}) {
   const accept = (next: Delivery) => {
     delivery = next;
   };
-  return { ...session, accept, acknowledge, before, lookup, say };
+  return { ...session, accept, acknowledge, lookup };
 }
 
 it("waits for confirmation of a submitted relay and suppresses only its passive return call", async () => {
@@ -1160,12 +1166,12 @@ const relay = { callback: undefined, endAfterSend: true };
 it.each(["Wait, don't hang up yet", "Thanks, bye."])(
   "asks the assistant again when the caller says %j before the relay is accepted",
   async (text) => {
-    const { call, hangUps, result, say, writes } = slowHandoff(relay);
+    const { call, hangUps, hear, result, writes } = slowHandoff(relay);
     await vi.advanceTimersByTimeAsync(1000);
-    say(text);
-    expect(asks(writes, "has not ended it")).toHaveLength(1);
+    for (const word of text.split(" ")) hear(word + " ");
     result({ ok: true, delivery: "steered", text: "Accepted" });
     await vi.advanceTimersByTimeAsync(5000);
+    expect(asks(writes, "has not ended it")).toHaveLength(1);
     expect(hangUps()).toEqual([]);
     expect(writes.find((msg) => msg.id === 10)?.result?.contentItems[0]?.text).not.toContain(
       "handling hang-up",
@@ -1253,27 +1259,16 @@ it("reports a relay that is never confirmed, after which end_call works at once"
 // Codex 0.180 announces a request with its text, then echoes the escaped text when a turn reads it.
 function requestHost() {
   const session = callbackHost(async () => undefined);
-  // The phone's clock can differ from the host's. Compare only the phone's own times.
-  const at = (seconds: number) =>
-    DateTime.formatIso(DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, 0, seconds)));
   const notify = (method: string, params: object) =>
     session.stdout.write(
       JSON.stringify({ method, params: { threadId: "thread", ...params } }) + "\n",
     );
-  const speak = (id: string, text: string, seconds: number) => {
-    session.host.receive(
-      JSON.stringify({ type: "turn", id, role: "user", text, createdAt: at(seconds) }),
-    );
-    session.host.receive(
-      JSON.stringify({ type: "delegation_request", id, text, createdAt: at(seconds + 1) }),
-    );
-  };
   const announce = (id: string, text: string) =>
     notify("thread/realtime/itemAdded", {
       item: { type: "handoff_request", handoff_id: id, input_transcript: text },
     });
-  const ask = (id: string, text: string, seconds: number) => {
-    speak(id, text, seconds);
+  const ask = (id: string, text: string) => {
+    session.hear(text);
     announce(id, text);
   };
   const start = (id: string) => notify("turn/started", { turn: { id } });
@@ -1294,27 +1289,26 @@ function requestHost() {
       },
     });
   };
-  return { ...session, announce, ask, finish, read, speak, start };
+  return { ...session, announce, ask, finish, read, start };
 }
 
 it.each(["never read", "cancelled", "announced late", "unrecognised echo"])(
   "ends every later call on request after a request that was %s",
   async (fault) => {
-    const { announce, ask, call, finish, hangUps, host, read, result, speak, start } =
-      requestHost();
+    const { announce, ask, call, finish, hangUps, hear, host, read, result, start } = requestHost();
     const echo = (text: string) => (fault === "unrecognised echo" ? "Other format" : text);
     if (fault === "announced late") {
-      speak("lost", "Check the <Panel> & list", 0);
+      hear("Check the <Panel> & list");
       start("lost-turn");
       read("lost-turn", "Check the <Panel> & list");
       announce("lost", "Check the <Panel> & list");
       finish("lost-turn");
-    } else ask("lost", "Hang up", 0);
+    } else ask("lost", "Hang up");
     if (fault === "cancelled")
       host.receive(JSON.stringify({ type: "delegation", id: "lost", cancelled: true }));
     for (const [index, args] of [{}, {}, { withoutConfirmation: true }].entries()) {
       // The caller repeats the same words each time the phone does not end the call.
-      ask("ask-" + index, "Hang up", 10 + index * 10);
+      ask("ask-" + index, "Hang up");
       start("turn-" + index);
       read("turn-" + index, echo("Hang up"));
       call("end_call", args, 20 + index, "turn-" + index);
@@ -1326,15 +1320,92 @@ it.each(["never read", "cancelled", "announced late", "unrecognised echo"])(
   },
 );
 
+const relayRequest = "Tell the main thread that the map legend is cut off, then hang up.";
+const acts = {
+  send: [
+    "send_to_agent",
+    { mode: "auto", message: "The map legend is cut off.", endAfterSend: true },
+  ],
+  callback: ["t3_callback", { action: "schedule", when: "hang_up_and_call_back", seconds: 120 }],
+  end: ["end_call", {}],
+} as const;
+
+// Event orders from recorded calls. The phone never reports the correction as a second request.
+it.each([
+  { act: "send", correction: "before the act" },
+  { act: "send", correction: "before the receipt" },
+  { act: "callback", correction: "before the act" },
+  { act: "end", correction: "before the act" },
+] as const)("lets the model decide when more speech follows a request: %j", async (run) => {
+  const { announce, ask, call, command, emit, hangUps, hear, read, result, start, writes } =
+    requestHost();
+  const correct = () => {
+    for (const word of ["Actually", ", stay", " on the"]) hear(word);
+  };
+  ask("first", relayRequest);
+  start("one");
+  read("one", relayRequest);
+  if (run.correction === "before the act") correct();
+  const [tool, args] = acts[run.act];
+  call(tool, args, 10, "one");
+  if (run.correction === "before the receipt") {
+    correct();
+    // The model is asked once the end is due, not in the middle of the sentence.
+    expect(asks(writes, "has not ended it")).toEqual([]);
+  }
+  if (run.act === "send") result({ ok: true, delivery: "started", text: "Accepted" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(hangUps()).toEqual([]);
+  expect(asks(writes, "has not ended it")).toHaveLength(1);
+  const sends = emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent");
+  expect(sends).toHaveLength(run.act === "send" ? 1 : 0);
+  expect(command.mock.calls.map(([input]) => input.action)).toEqual(
+    run.act === "callback" ? ["schedule"] : [],
+  );
+  // A later request to end the call works at once, even in the same turn.
+  hear("Hang up now");
+  announce("later", "Hang up now");
+  read("one", "Hang up now");
+  call("end_call", {}, 11, "one");
+  expect(hangUps()).toHaveLength(1);
+});
+
+it.each(["send", "callback", "end"] as const)(
+  "ends at once after a %s when nothing but the request was said",
+  async (act) => {
+    const { announce, call, hangUps, hear, host, read, result, start, writes } = requestHost();
+    const phone = (fields: object) =>
+      host.receive(JSON.stringify({ text: relayRequest, ...fields }));
+    // The phone can report the request before Codex has sent its last words.
+    hear("Tell the main thread that the map legend is cut off,");
+    phone({ type: "delegation_request", id: "first", createdAt: "2026-01-01T00:00:03Z" });
+    hear(" then hang up");
+    hear(".");
+    announce("first", relayRequest);
+    start("one");
+    read("one", relayRequest);
+    hear(" ");
+    hear("\n");
+    hear("Okay, passing that on.", "assistant");
+    phone({ type: "turn", id: "speech", role: "user", createdAt: "2026-01-01T00:00:09Z" });
+    const [tool, args] = acts[act];
+    call(tool, args, 10, "one");
+    if (act === "send") result({ ok: true, delivery: "started", text: "Accepted" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hangUps()).toHaveLength(1);
+    expect(asks(writes, "has not ended it")).toEqual([]);
+  },
+);
+
 it("keeps a request queued behind another turn bound to the turn that reads it", () => {
   const { ask, call, finish, hangUps, read, start, writes } = requestHost();
-  ask("lookup", "Which screenshots are old?", 0);
+  ask("lookup", "Which screenshots are old?");
   start("one");
   read("one", "Which screenshots are old?");
-  ask("end", "Hang up", 10);
+  ask("end", "Hang up");
   finish("one");
   // The reversal is waiting too, so the turn that starts now has not read it.
-  ask("stay", "Actually, stay on the line", 20);
+  ask("stay", "Actually, stay on the line");
   start("two");
   read("two", "Hang up");
   call("end_call", {}, 11, "two");
@@ -1345,7 +1416,7 @@ it("keeps a request queued behind another turn bound to the turn that reads it",
     { id: 12, result: { success: false } },
   ]);
   read("two", "Actually, stay on the line");
-  ask("again", "Hang up", 30);
+  ask("again", "Hang up");
   read("two", "Hang up");
   call("end_call", {}, 13, "two");
   expect(hangUps()).toHaveLength(1);
@@ -1360,10 +1431,10 @@ it.each([
   { tool: "t3_callback", args: callBack },
 ])("keeps the call open when the caller took it back before $tool ran with $args", async (act) => {
   const { ask, call, command, emit, hangUps, read, result, writes } = requestHost();
-  ask("first", "Pass that on and hang up", 0);
+  ask("first", "Pass that on and hang up");
   read("private-turn", "Pass that on and hang up");
   // The newer request reaches the host while the first turn is still about to act.
-  ask("second", "Actually, stay on the line", 3);
+  ask("second", "Actually, stay on the line");
   call(act.tool, act.args);
   await vi.advanceTimersByTimeAsync(0);
   if (act.tool === "send_to_agent") result({ ok: true, delivery: "started", text: "Accepted" });
@@ -1382,7 +1453,7 @@ it.each([
     expect.anything(),
   );
   // The turn that has read the newest request can end the call, even if it joined the first turn.
-  ask("third", "Okay, now hang up", 6);
+  ask("third", "Okay, now hang up");
   read("private-turn", "Actually, stay on the line");
   read("private-turn", "Okay, now hang up");
   call("end_call", {}, 11);
@@ -1392,10 +1463,10 @@ it.each([
 it.each([true, false])(
   "keeps a return call armed after the caller stays, unless the assistant cancels it (%s)",
   async (cancels) => {
-    const { call, command, hangUps, host, result, say, writes } = slowHandoff(relay);
+    const { call, command, hangUps, hear, host, result, writes } = slowHandoff(relay);
     call("t3_callback", callBack, 11);
     await vi.advanceTimersByTimeAsync(1000);
-    say("Hold on, one more thing");
+    hear("Hold on, one more thing");
     result({ ok: true, delivery: "started", text: "Accepted" });
     await vi.advanceTimersByTimeAsync(0);
     expect(hangUps()).toEqual([]);
@@ -1405,6 +1476,57 @@ it.each([true, false])(
     host.close();
     const armed = command.mock.calls.filter(([input]) => input.action === "hangup");
     expect(armed).toHaveLength(cancels ? 0 : 1);
+  },
+);
+
+it.each(["stays", "stays and cancels", "cancels after the call"])(
+  "saves only the assistant's own decision about a return call when the caller %s",
+  async (decision) => {
+    const { announce, ask, call, command, hangUps, hear, host, read, start, writes } =
+      requestHost();
+    const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-voice-callbacks-"));
+    onTestFinished(() => NodeFS.rmSync(dir, { recursive: true, force: true }));
+    const store = callbackStore(dir);
+    command.mockImplementation((input, runId) => store.command("thread", input, runId));
+    const saved = () => store.command("thread", { action: "list" });
+    const request = "Hang up and call me back in two minutes.";
+    ask("first", request);
+    start("one");
+    read("one", request);
+    // The callback is saved after the correction, as in the recorded calls.
+    hear("Actually, stay on the line");
+    call(...acts.callback, 10, "one");
+    await vi.advanceTimersByTimeAsync(0);
+    const receipt = writes.find((msg) => msg.id === 10)?.result?.contentItems[0]?.text;
+    expect.assert(receipt);
+    const { id } = JSON.parse(receipt);
+    expect(hangUps()).toEqual([]);
+    expect(asks(writes, id)).toHaveLength(1);
+    // More speech alone never changes the saved callback.
+    hear(" and forget the callback");
+    announce("second", "Actually, stay on the line and forget the callback");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(saved()).toMatchObject({ callbacks: [{ id, status: "scheduled", dueAt: null }] });
+    const cancel = async () => {
+      call("t3_callback", { action: "cancel", id }, 11, "one");
+      await vi.advanceTimersByTimeAsync(0);
+      return writes.find((msg) => msg.id === 11);
+    };
+    if (decision === "stays and cancels") {
+      expect(await cancel()).toMatchObject({ result: { success: true } });
+      expect(saved()).toMatchObject({ callbacks: [{ id, status: "cancelled" }] });
+      expect(hangUps()).toEqual([]);
+    }
+    host.close();
+    if (decision === "cancels after the call")
+      expect(await cancel()).toMatchObject({ error: { message: "Voice call ended" } });
+    expect(saved()).toMatchObject({
+      callbacks: [
+        decision === "stays and cancels"
+          ? { id, status: "cancelled" }
+          : { id, status: "scheduled", dueAt: expect.any(String) },
+      ],
+    });
   },
 );
 
@@ -1440,12 +1562,10 @@ it.each(["lost", "submitted", "accepted", "failed"])(
 );
 
 it("hangs up once when a slow callback handoff is finally accepted, without sending again", async () => {
-  const { accept, acknowledge, before, call, emit, hangUps, lookup, record, result, say } =
-    slowHandoff();
+  const { accept, acknowledge, call, emit, hangUps, hear, lookup, record, result } = slowHandoff();
   acknowledge();
   await vi.advanceTimersByTimeAsync(1000);
-  say("Get it done, hang up and call me back", before);
-  say("Thank you. Hang up then.");
+  hear("Thank you. Hang up then.");
   call("end_call", {}, 11);
   await vi.advanceTimersByTimeAsync(19_000);
   expect(hangUps()).toEqual([]);
@@ -1473,14 +1593,14 @@ it.each([
   "closes",
   "never confirmed",
 ])("does not hang up after a slow handoff when it %s", async (reason) => {
-  const { accept, acknowledge, hangUps, host, lookup, say } = slowHandoff(
+  const { accept, acknowledge, hangUps, hear, host, lookup } = slowHandoff(
     reason === "stays open by request" ? { keepCallOpen: true } : {},
   );
   await vi.advanceTimersByTimeAsync(1000);
-  if (reason === "talks before the receipt") say("Wait, don't hang up yet");
+  if (reason === "talks before the receipt") hear("Wait, don't hang up yet");
   acknowledge();
   await vi.advanceTimersByTimeAsync(1000);
-  if (reason === "talks on") say("Wait, don't hang up yet");
+  if (reason === "talks on") hear("Wait, don't hang up yet");
   if (reason === "closes") host.close();
   if (reason === "never confirmed") await vi.advanceTimersByTimeAsync(70_000);
   accept({ delivery: reason === "fails" ? "failed" : "steered" });

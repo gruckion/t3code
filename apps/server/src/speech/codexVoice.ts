@@ -6,7 +6,6 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
-import * as DateTime from "effect/DateTime";
 import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
 import {
   editVoiceTool,
@@ -518,19 +517,20 @@ export function openVoiceHost(
   // report the read before the request itself, so match them only when a time is needed. Never count
   // them in order: one request that is never read would shift every later one.
   const answering = new Map<string, { request?: string | undefined; read?: string }>();
-  const requests: Array<{ id: string; echo: string }> = [];
-  // Both times use the client's clock when it sends one. Speech is timed from its first words, so
-  // a request always comes before its own delegation.
-  const requestedAt = new Map<string, number>();
+  // Codex finishes transcribing a request before it announces it, so any user words after the
+  // announcement are newer speech. Only that stream's order shows this. The phone can report a request
+  // before its last words, and speech without a pause stays one turn timed from its first words.
+  let order = 0;
+  let talkedAt = 0;
+  const requests: Array<{ id: string; echo: string; at: number }> = [];
   const askedAt = (turnId: string) => {
     const turn = answering.get(turnId);
     // The newest of identical requests. Repeating one restates the wish.
-    const echoed = requests.findLast(({ echo }) => echo && turn?.read?.includes(echo));
-    const request = echoed?.id ?? turn?.request;
-    const at = request === undefined ? undefined : requestedAt.get(request);
-    return at ?? DateTime.toEpochMillis(DateTime.nowUnsafe());
+    const request =
+      requests.findLast(({ echo }) => echo && turn?.read?.includes(echo)) ??
+      requests.findLast(({ id }) => id === turn?.request);
+    return request?.at ?? order;
   };
-  let talkedAt = -Infinity;
   // The phone must not ring with the reply to a relay that the caller wanted to end on.
   let quietEnd = false;
   const stopConfirming = () => {
@@ -555,6 +555,12 @@ export function openVoiceHost(
             cancel
           : ""),
     );
+    return true;
+  };
+  // Checked only when the end is due, so the caller can finish the sentence before the model decides.
+  const reversed = (issued: Issued) => {
+    if (issued.end !== "wanted" || !withdrawn(issued.at, issued)) return false;
+    issued.end = "withdrawn";
     return true;
   };
   // Returns why the call cannot end yet. A message on its way takes over the end.
@@ -603,25 +609,16 @@ export function openVoiceHost(
         result: delivery,
         detail: JSON.stringify({ messageId, delivery }),
       });
-      if (delivery === "failed")
+      if (delivery !== "failed" && reversed(issued)) {
+        // The caller stays, so read them the reply.
+        if (!issued.callback) reader?.follow(issued.messageId);
+      } else if (delivery === "failed")
         remind(
           "The last message was not delivered, so this call is still open. Tell the caller once. Do not send it again unless they ask.",
         );
       else if (issued.end === "wanted") endCall(issued.at, issued.callbackId);
     };
     wait.timer = setTimeout(check, CONFIRM_INTERVAL_MS);
-  };
-  const noteTalking = (turn: VoiceTurn) => {
-    if (turn.role !== "user") return;
-    const spoken = turn.createdAt
-      ? Date.parse(turn.createdAt)
-      : DateTime.toEpochMillis(DateTime.nowUnsafe());
-    talkedAt = Math.max(talkedAt, spoken);
-    const issued = undelivered();
-    if (issued?.end !== "wanted" || !withdrawn(issued.at, issued)) return;
-    issued.end = "withdrawn";
-    // The caller stays, so read them the reply. An unfinished send starts this with its receipt.
-    if (issued === confirming?.issued && !issued.callback) reader?.follow(issued.messageId);
   };
   const finishSend = (
     callId: string,
@@ -642,8 +639,7 @@ export function openVoiceHost(
       if (issued && delivery !== "failed" && history && typeof issued.turnId === "string")
         work.handedOff(issued.turnId, issued.messageId, issued.original);
       // The caller can also speak between asking and the assistant's send.
-      if (issued?.end === "wanted" && delivery !== "failed" && withdrawn(issued.at, issued))
-        issued.end = "withdrawn";
+      if (issued && delivery !== "failed") reversed(issued);
       const ending = issued?.end === "wanted";
       const follow = issued && !issued.callback && !ending && delivery !== "failed";
       if (issued && follow) reader?.follow(issued.messageId);
@@ -1321,6 +1317,7 @@ export function openVoiceHost(
             typeof params.delta === "string" ? params.delta : undefined,
           );
           if (params.role === "user" && typeof params.delta === "string") {
+            if (params.delta.trim()) talkedAt = ++order;
             preparation?.delta(params.delta);
             // The private tool queue may be busy. Supply local clock evidence only, never
             // the caller's unfinished speech or an instruction to act on partial words.
@@ -1364,7 +1361,11 @@ export function openVoiceHost(
             .replaceAll("&", "&amp;")
             .replaceAll("<", "&lt;")
             .replaceAll(">", "&gt;");
-          requests.push({ id: item.handoff_id, echo: input && `<input>${echo}</input>` });
+          requests.push({
+            id: item.handoff_id,
+            echo: input && `<input>${echo}</input>`,
+            at: ++order,
+          });
         }
         const handoffId =
           method === "turn/started" && typeof params.turn?.id === "string"
@@ -1550,8 +1551,6 @@ export function openVoiceHost(
       }
       if (msg.type === "delegation_request") {
         if (supportsControls && typeof msg.id === "string" && typeof msg.text === "string") {
-          const asked = typeof msg.createdAt === "string" ? Date.parse(msg.createdAt) : NaN;
-          if (Number.isFinite(asked)) requestedAt.set(msg.id, asked);
           work.request(msg.id, msg.text, msg.afterMessageId, msg.createdAt);
         }
         return;
@@ -1599,7 +1598,6 @@ export function openVoiceHost(
         if (msg.role === "user") preparation?.end(msg.text, msg.interrupted);
         if (msg.role === "user") clockQuery = "";
         history?.append(msg);
-        noteTalking(msg);
         void handleTransfer(msg);
         reader?.turn(msg);
         findings?.turn(msg);

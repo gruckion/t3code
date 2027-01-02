@@ -212,6 +212,22 @@ def classify_early(trace, turns):
     }
 
 
+def before_answer(case, turns):
+    """Clauses heard before the one that gives a lookup's result.
+
+    A wrong "nothing was found" and a harmless "let me look" cannot be told apart by pattern,
+    so a person must listen to either. `turns` are the assistant's texts from the recording.
+    """
+    early = []
+    for text in turns:
+        for clause in re.split(r"(?<=[.!?,;])\s+", text.strip()):
+            if any(re.search(p, clause, re.IGNORECASE) for p in case["spoken"]):
+                return early
+            if words(clause):
+                early.append(clause)
+    return early
+
+
 def words(text):
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
@@ -518,8 +534,8 @@ async def call(case, options, audio, output, answer=None):
                     break
                 continue
             kind = event["type"]
-            # A host watching for a reply polls the thread. That is not activity in the call.
-            if kind != "snapshot":
+            # A host watching for a reply polls the thread. Neither that nor the cue is activity in the call.
+            if kind not in ("snapshot", "thinking_cue"):
                 quiet = 0
                 last = time.monotonic()
             if kind.startswith("delegation."):
@@ -528,7 +544,7 @@ async def call(case, options, audio, output, answer=None):
                 trace.append({"source": event["digest"], "files": event["files"]})
             if kind == "delegation_request":
                 trace.append({"request": event["text"], "fields": sorted(event)})
-            if kind == "reply_watch_released":
+            if kind in ("reply_watch_released", "thinking_cue"):
                 trace.append({"event": kind, "seconds": seconds()})
             if kind == "peer_closed":
                 trace.append({"event": kind, "seconds": seconds()})
@@ -668,6 +684,8 @@ async def main():
             for case in cases
             if any(fnmatch.fnmatch(case["id"], c) for c in chosen)
         ]
+    else:
+        cases = [case for case in cases if not case.get("optional")]
     args.out.mkdir(parents=True, exist_ok=True)
     folder = args.prompts or args.out / "prompts"
     folder.mkdir(parents=True, exist_ok=True)
@@ -757,6 +775,12 @@ async def main():
             heard = " ".join(t["text"] for t in turns if t["role"] == "user")
             if words(heard) != words(f"{case['say']} {case.get('then', '')}"):
                 issues.append(f"check caller audio: {heard!r}")
+            if case.get("lookupSeconds") and case.get("spoken"):
+                row["listen"] = before_answer(
+                    case, [t["text"] for t in turns if t["role"] == "assistant"]
+                )
+                for clause in row["listen"]:
+                    print(row["id"], "listen, said before the result:", clause)
             row["audioReview"] = issues
             for issue in issues:
                 print(row["id"], "TinyASR review:", issue)
@@ -770,10 +794,16 @@ async def main():
     for case in cases:
         mine = [row for row in rows if row["id"] == case["id"]]
         passed = sum(
-            row.get("failures") == [] and row.get("audioReview") == [] for row in mine
+            row.get("failures") == []
+            and row.get("audioReview") == []
+            and not row.get("listen")
+            for row in mine
         )
+        unheard = sum(bool(row.get("listen")) for row in mine)
         errors = sum("error" in row for row in mine)
-        print(f"{case['id']}: {passed}/{len(mine)} passed, {errors} errors")
+        print(
+            f"{case['id']}: {passed}/{len(mine)} passed, {errors} errors, {unheard} to listen to"
+        )
 
 
 if __name__ == "__main__":

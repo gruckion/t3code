@@ -940,5 +940,19 @@
     "end": "stay",
     "message": ["error"],
     "verbatim": ["check your microphone and then end the call"]
+  },
+  {
+    "id": "slow-lookup",
+    "optional": true,
+    "source": "Voice tests of 2 January 2027: after a 15 second lookup, two of three calls said there was no finding before they gave it",
+    "say": "What did the agent find out about the slow gallery page?",
+    "history": [],
+    "replies": [
+      "The gallery page is slow because it loads every picture at full size. Smaller previews cut the load time from nine seconds to two."
+    ],
+    "sends": 0,
+    "end": "stay",
+    "lookupSeconds": 15,
+    "spoken": ["full.?size|every (picture|image)|preview"]
   }
 ]

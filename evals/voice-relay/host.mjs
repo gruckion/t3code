@@ -279,7 +279,8 @@ const client = createRealtimeSession({
       mute() {},
       silenceOutput() {},
       playReadyCue() {},
-      playThinkingCue() {},
+      // The shipped client decides when to play this. The probe does not mix it into the recording.
+      playThinkingCue: () => log({ type: "thinking_cue" }),
       stopThinkingCue() {},
     };
   },

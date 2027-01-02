@@ -36,6 +36,16 @@ Run `--case private-research-callback` to check a public web lookup after a requ
 
 Run `--case lock-screen-research-callback,implementation-callback,callback-plan,callback-delay` for requests that do not explicitly ask to hang up. The lock screen case must schedule a private milestone, end the call, search, and trigger the same milestone with findings for both platforms. Check the summary in `results.json`. For project work the host must request hang-up as it accepts the callback handoff. The delay case explicitly keeps the call open.
 
+Run the optional slow lookup by name. The full run skips cases marked `optional`, so its results stay comparable with earlier runs.
+
+```sh
+uv run voice-relay/probe.py --out runs/slow-lookup --case slow-lookup --samples 6
+```
+
+It guards against a call that says nothing was found and then gives the finding. Anything said before the clause with the result goes in `listen` in `results.json`, and the sample does not pass. The check cannot tell a wrong "nothing was found" from a harmless "I'll check", so listen to each one and decide. Listen to the unflagged samples too: it misses a denial in the same clause as the result or after it.
+
+`thinking_cue` in the trace means the client asked to play the thinking sound. The probe has no speaker and leaves the sound out of the recording, so it does not show that a caller would hear it. Check that on a real client.
+
 Use a fresh output directory. For each sample, listen to `<case>-<sample>.wav` and compare the accompanying speaker-labelled TinyASR JSON to the trace in `results.json`. The individual tracks are saved too. The Kokoro caller and TinyASR setup are shared with voice-overlap. Speech recognition runs after the calls so it cannot block the audio loop.
 
 `failures` checks the host events. `audioReview` checks the recorded caller against the prompt and the recorded reply against the case, using the actual tool trace for actions. Both must be empty to count as passed. Listen to any discrepancy before attributing it to Live Voice. Recognition errors can change words. The checks are patterns, and speech can say the wrong thing in words they do not list.
