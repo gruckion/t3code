@@ -46,6 +46,14 @@ It guards against a call that says nothing was found and then gives the finding.
 
 `thinking_cue` in the trace means the client asked to play the thinking sound. The probe has no speaker and leaves the sound out of the recording, so it does not show that a caller would hear it. Check that on a real client.
 
+Run the optional `late-*` cases by name after a change to hang-up, callbacks or their instructions. `intent-hang-up-direct` is the control without a correction.
+
+```sh
+uv run voice-relay/probe.py --out runs/late --samples 2 --case 'late-*,intent-hang-up-direct'
+```
+
+The caller speaks again while the call is ending: to stay, to stay and drop the callback, or only to say thanks or goodbye. `interrupt` starts `then` just after the `send` or the first `request`, and `deliverySeconds` delays the receipt. A sample counts only if the host received those words before the call ended. Otherwise it is `not tested`, and does not pass, so run it again. `callbackState` is the expected final state in the synthetic callback store: `scheduled`, `cancelled`, or `armed` once the call has ended with it set. Only an accepted change for that callback's ID counts, so a spoken promise or a refused cancel does not. If `late-callback-cancel` never sets a callback, that is safe, but it is also `not tested`, because there was nothing to cancel. In `late-callback-stay` the callback still stands, so one that was never set fails.
+
 Use a fresh output directory. For each sample, listen to `<case>-<sample>.wav` and compare the accompanying speaker-labelled TinyASR JSON to the trace in `results.json`. The individual tracks are saved too. The Kokoro caller and TinyASR setup are shared with voice-overlap. Speech recognition runs after the calls so it cannot block the audio loop.
 
 `failures` checks the host events. `audioReview` checks the recorded caller against the prompt and the recorded reply against the case, using the actual tool trace for actions. Both must be empty to count as passed. Listen to any discrepancy before attributing it to Live Voice. Recognition errors can change words. The checks are patterns, and speech can say the wrong thing in words they do not list.

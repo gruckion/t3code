@@ -1161,6 +1161,16 @@ const asks = (writes: ReturnType<typeof startHost>["writes"], text: string) =>
     (msg) =>
       msg.method === "thread/realtime/appendText" && JSON.stringify(msg.params).includes(text),
   );
+const answer = (writes: ReturnType<typeof startHost>["writes"], id = 10) =>
+  writes.findLast((msg) => msg.id === id)?.result?.contentItems[0]?.text;
+// What the assistant learns when newer speech keeps the call open.
+const stillOpen = (writes: ReturnType<typeof startHost>["writes"], id = 10) => {
+  const text = answer(writes, id);
+  expect.assert(text);
+  expect(text).toContain("callStillOpen");
+  const open: { callerSaid: string; heard: number; callback?: { id: string } } = JSON.parse(text);
+  return open;
+};
 const relay = { callback: undefined, endAfterSend: true };
 
 it.each(["Wait, don't hang up yet", "Thanks, bye."])(
@@ -1171,11 +1181,9 @@ it.each(["Wait, don't hang up yet", "Thanks, bye."])(
     for (const word of text.split(" ")) hear(word + " ");
     result({ ok: true, delivery: "steered", text: "Accepted" });
     await vi.advanceTimersByTimeAsync(5000);
-    expect(asks(writes, "has not ended it")).toHaveLength(1);
+    expect(stillOpen(writes).callerSaid).toBe(text);
     expect(hangUps()).toEqual([]);
-    expect(writes.find((msg) => msg.id === 10)?.result?.contentItems[0]?.text).not.toContain(
-      "handling hang-up",
-    );
+    expect(answer(writes)).not.toContain("handling hang-up");
     // Its decision ends the call, still without a later call about the reply.
     call("end_call", {}, 11);
     expect(hangUps()).toMatchObject([{ callId: "call-11", suppressReplyCallback: true }]);
@@ -1350,13 +1358,12 @@ it.each([
   call(tool, args, 10, "one");
   if (run.correction === "before the receipt") {
     correct();
-    // The model is asked once the end is due, not in the middle of the sentence.
-    expect(asks(writes, "has not ended it")).toEqual([]);
+    expect(answer(writes)).toBeUndefined();
   }
   if (run.act === "send") result({ ok: true, delivery: "started", text: "Accepted" });
   await vi.advanceTimersByTimeAsync(0);
   expect(hangUps()).toEqual([]);
-  expect(asks(writes, "has not ended it")).toHaveLength(1);
+  expect(stillOpen(writes).callerSaid).toBe("Actually, stay on the");
   const sends = emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent");
   expect(sends).toHaveLength(run.act === "send" ? 1 : 0);
   expect(command.mock.calls.map(([input]) => input.action)).toEqual(
@@ -1369,6 +1376,36 @@ it.each([
   call("end_call", {}, 11, "one");
   expect(hangUps()).toHaveLength(1);
 });
+
+it.each(["send", "callback", "end"] as const)(
+  "ends after a %s only on words the assistant has judged",
+  async (act) => {
+    const { ask, call, command, emit, hangUps, hear, read, result, start, writes } = requestHost();
+    ask("first", relayRequest);
+    start("one");
+    read("one", relayRequest);
+    hear("Thanks");
+    const [tool, args] = acts[act];
+    call(tool, args, 10, "one");
+    if (act === "send") result({ ok: true, delivery: "started", text: "Accepted" });
+    await vi.advanceTimersByTimeAsync(0);
+    const first = stillOpen(writes);
+    expect(first.callerSaid).toBe("Thanks");
+    hear(" for that");
+    call("end_call", { callerWants: "end", heard: first.heard }, 11, "one");
+    const second = stillOpen(writes, 11);
+    expect(second.callerSaid).toBe("for that");
+    // Neither a judgment that they stay nor a value the host never gave ends the call.
+    call("end_call", { callerWants: "stay", heard: second.heard }, 12, "one");
+    call("end_call", { callerWants: "end", heard: second.heard + 1 }, 13, "one");
+    expect(hangUps()).toEqual([]);
+    call("end_call", { callerWants: "end", heard: second.heard }, 14, "one");
+    expect(hangUps()).toHaveLength(1);
+    const sends = emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent");
+    expect(sends).toHaveLength(act === "send" ? 1 : 0);
+    expect(command).toHaveBeenCalledTimes(act === "callback" ? 1 : 0);
+  },
+);
 
 it.each(["send", "callback", "end"] as const)(
   "ends at once after a %s when nothing but the request was said",
@@ -1384,8 +1421,8 @@ it.each(["send", "callback", "end"] as const)(
     announce("first", relayRequest);
     start("one");
     read("one", relayRequest);
-    hear(" ");
-    hear("\n");
+    // Recorded 150 ms after the request it belongs to.
+    for (const mark of [".", " ", "\n", "…", "。", "؟"]) hear(mark);
     hear("Okay, passing that on.", "assistant");
     phone({ type: "turn", id: "speech", role: "user", createdAt: "2026-01-01T00:00:09Z" });
     const [tool, args] = acts[act];
@@ -1393,7 +1430,7 @@ it.each(["send", "callback", "end"] as const)(
     if (act === "send") result({ ok: true, delivery: "started", text: "Accepted" });
     await vi.advanceTimersByTimeAsync(0);
     expect(hangUps()).toHaveLength(1);
-    expect(asks(writes, "has not ended it")).toEqual([]);
+    expect(answer(writes) ?? "").not.toContain("callStillOpen");
   },
 );
 
@@ -1423,6 +1460,21 @@ it("keeps a request queued behind another turn bound to the turn that reads it",
 });
 
 const callBack = { action: "schedule", when: "hang_up_and_call_back", seconds: 5 };
+it.each(["好", "नहीं", "لا", "5"])("asks again about new speech in any script: %s", (word) => {
+  const { ask, call, hangUps, hear, read, writes } = requestHost();
+  ask("first", "Hang up");
+  read("private-turn", "Hang up");
+  hear(".");
+  hear(` ${word}`);
+  call("end_call", { callerWants: "end", heard: 0 });
+  const { callerSaid, heard } = stillOpen(writes);
+  expect(callerSaid).toBe(`. ${word}`);
+  // Each fragment is only the text added, so closing punctuation alone changes nothing.
+  hear("。");
+  call("end_call", { callerWants: "end", heard }, 11);
+  expect(hangUps()).toHaveLength(1);
+});
+
 it.each([
   { tool: "end_call", args: {} },
   { tool: "end_call", args: { withoutConfirmation: true } },
@@ -1440,14 +1492,12 @@ it.each([
   if (act.tool === "send_to_agent") result({ ok: true, delivery: "started", text: "Accepted" });
   await vi.advanceTimersByTimeAsync(0);
   expect(hangUps()).toEqual([]);
-  expect(asks(writes, "has not ended it")).toHaveLength(1);
+  const open = stillOpen(writes);
+  expect(open.callerSaid).toBe("Actually, stay on the line");
+  expect(open.callback?.id).toBe(act.tool === "t3_callback" ? "owned" : undefined);
   // The message still goes out once. Any return call stands until the assistant cancels it by id.
   const sends = emit.mock.calls.filter(([e]) => "tool" in e && e.tool === "send_to_agent");
   expect(sends).toHaveLength(act.tool === "send_to_agent" ? 1 : 0);
-  expect(asks(writes, "return call they asked for")).toHaveLength(
-    act.tool === "t3_callback" || "callback" in act.args ? 1 : 0,
-  );
-  expect(asks(writes, "owned")).toHaveLength(act.tool === "t3_callback" ? 1 : 0);
   expect(command).not.toHaveBeenCalledWith(
     expect.objectContaining({ action: "cancel" }),
     expect.anything(),
@@ -1470,7 +1520,7 @@ it.each([true, false])(
     result({ ok: true, delivery: "started", text: "Accepted" });
     await vi.advanceTimersByTimeAsync(0);
     expect(hangUps()).toEqual([]);
-    expect(asks(writes, "action cancel and id")).toHaveLength(1);
+    expect(stillOpen(writes).callerSaid).toBe("Hold on, one more thing");
     if (cancels) call("t3_callback", { action: "cancel", id: "owned" }, 12);
     await vi.advanceTimersByTimeAsync(0);
     host.close();
@@ -1497,11 +1547,9 @@ it.each(["stays", "stays and cancels", "cancels after the call"])(
     hear("Actually, stay on the line");
     call(...acts.callback, 10, "one");
     await vi.advanceTimersByTimeAsync(0);
-    const receipt = writes.find((msg) => msg.id === 10)?.result?.contentItems[0]?.text;
-    expect.assert(receipt);
-    const { id } = JSON.parse(receipt);
+    const id = stillOpen(writes).callback?.id;
+    expect.assert(id);
     expect(hangUps()).toEqual([]);
-    expect(asks(writes, id)).toHaveLength(1);
     // More speech alone never changes the saved callback.
     hear(" and forget the callback");
     announce("second", "Actually, stay on the line and forget the callback");
@@ -1593,7 +1641,7 @@ it.each([
   "closes",
   "never confirmed",
 ])("does not hang up after a slow handoff when it %s", async (reason) => {
-  const { accept, acknowledge, hangUps, hear, host, lookup } = slowHandoff(
+  const { accept, acknowledge, hangUps, hear, host, lookup, writes } = slowHandoff(
     reason === "stays open by request" ? { keepCallOpen: true } : {},
   );
   await vi.advanceTimersByTimeAsync(1000);
@@ -1605,6 +1653,9 @@ it.each([
   if (reason === "never confirmed") await vi.advanceTimersByTimeAsync(70_000);
   accept({ delivery: reason === "fails" ? "failed" : "steered" });
   await vi.advanceTimersByTimeAsync(4000);
+  // The assistant's tool call has returned by then, so the voice model gets the caller's words.
+  const told = asks(writes, JSON.stringify(JSON.stringify("Wait, don't hang up yet")).slice(1, -1));
+  expect(told).toHaveLength(reason === "talks on" ? 1 : 0);
   const lookups = lookup.mock.calls.length;
   await vi.advanceTimersByTimeAsync(120_000);
   expect(hangUps()).toEqual([]);

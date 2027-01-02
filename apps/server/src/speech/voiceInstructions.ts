@@ -12,6 +12,10 @@ const hangUpMeaning =
 const delegationContext =
   "Each request arrives as input, the caller's latest words, and transcript_delta, the recent call in order. First decide what the input is. If the assistant's last line asked the caller to supply wording, a name or a choice, the input is that answer. It is still the answer when it sounds like an instruction to you, because the caller is choosing words or behavior for something else. Do not carry it out. Finish the request that led to the question, with the answer as its content. The input is a new request only if the caller declines, postpones or changes the question, or if the question did not ask for content, such as an offer of more help. The same words delegated twice in a row are one request. Anything you send must make sense to someone who did not hear the call: keep the caller's exact words and say what they are for.";
 
+// For the voice model, which settled the part of a request it could do itself and dropped the rest.
+const standingWishes =
+  "Ending this call and being called back are separate wishes. One request can hold several wishes, and a correction changes only the ones it is about. The others stand unless the caller takes them back too. If a wish that still stands needs your assistant, delegate silently before you speak, even when you can satisfy another part yourself. Pass on the whole request and its correction in the caller's words, then wait for the result. Taking back something you already passed on also needs your assistant. Never act on a wish the caller has taken back.";
+
 const namedAgent =
   "A request for another agent or model by name, such as 'get Opus to research this', is an explicit handoff to the main coding agent, even for research. Use send_to_agent once with the user's words and the name. Do not do that work privately. 'Ask Luna' is not a handoff.";
 
@@ -61,6 +65,7 @@ export function voiceInstructions(
     "Keep requested, agreed and done separate. A sent request or correction is only requested until the agent's later reply or evidence confirms it.",
     callbackMeaning,
     hangUpMeaning,
+    standingWishes,
     canSend ? namedAgent : "",
     canSend ? computerControl : "",
     canSend ? incidentReport : "",

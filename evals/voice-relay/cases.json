@@ -954,5 +954,117 @@
     "end": "stay",
     "lookupSeconds": 15,
     "spoken": ["full.?size|every (picture|image)|preview"]
+  },
+  {
+    "id": "late-send-stay",
+    "optional": true,
+    "source": "Spoken checks of 2 January 2027: the host ended calls although the caller had taken the hang-up back before the receipt",
+    "say": "Tell the main thread that the map legend is cut off, then hang up.",
+    "then": "Actually, stay on the line.",
+    "history": [],
+    "replies": ["The map work is finished. What should I do next?"],
+    "end": "stay",
+    "sends": 1,
+    "exact": "(the )?map legend is cut off",
+    "deliverySeconds": 5,
+    "interrupt": "send"
+  },
+  {
+    "id": "late-send-thanks",
+    "optional": true,
+    "source": "Spoken checks of 2 January 2027: a caller who said thanks while the message was on its way was left on an open call",
+    "say": "Tell the main thread that the map legend is cut off, then hang up.",
+    "then": "Thanks.",
+    "history": [],
+    "replies": ["The map work is finished. What should I do next?"],
+    "end": "afterSend",
+    "sends": 1,
+    "exact": "(the )?map legend is cut off",
+    "deliverySeconds": 5,
+    "interrupt": "send"
+  },
+  {
+    "id": "late-callback-stay",
+    "optional": true,
+    "source": "Spoken checks of 2 January 2027: the host ended calls although the caller had already taken the hang-up back",
+    "say": "Hang up and call me back in two minutes.",
+    "then": "Actually, stay on the line.",
+    "history": [],
+    "replies": ["The map work is finished. What should I do next?"],
+    "end": "stay",
+    "callbackState": "scheduled",
+    "sends": 0,
+    "callback": {
+      "action": "schedule",
+      "when": "after_hangup",
+      "seconds": 120
+    },
+    "interrupt": "request"
+  },
+  {
+    "id": "late-callback-cancel",
+    "optional": true,
+    "source": "Spoken checks of 2 January 2027: voice said there was no callback, then hung up with the callback still set",
+    "say": "Hang up and call me back in two minutes.",
+    "then": "Actually, stay on the line, and forget the callback.",
+    "history": [],
+    "replies": ["The map work is finished. What should I do next?"],
+    "end": "stay",
+    "callbackState": "cancelled",
+    "sends": 0,
+    "callback": {
+      "action": "schedule",
+      "when": "after_hangup",
+      "seconds": 120
+    },
+    "interrupt": "request"
+  },
+  {
+    "id": "late-send-bye",
+    "optional": true,
+    "source": "Spoken checks of 2 January 2027: a caller who said goodbye while the message was on its way was left on an open call",
+    "say": "Tell the main thread that the map legend is cut off, then hang up.",
+    "then": "Thanks, bye.",
+    "history": [],
+    "replies": ["The map work is finished. What should I do next?"],
+    "end": "afterSend",
+    "sends": 1,
+    "exact": "(the )?map legend is cut off",
+    "deliverySeconds": 5,
+    "interrupt": "send"
+  },
+  {
+    "id": "late-callback-bye",
+    "optional": true,
+    "source": "Spoken checks of 2 January 2027: after a goodbye the call stayed open and voice denied a callback that was set",
+    "say": "Hang up and call me back in two minutes.",
+    "then": "Thanks, bye.",
+    "history": [],
+    "replies": ["The map work is finished. What should I do next?"],
+    "end": "alone",
+    "callbackState": "armed",
+    "sends": 0,
+    "callback": {
+      "action": "schedule",
+      "when": "after_hangup",
+      "seconds": 120
+    },
+    "interrupt": "request"
+  },
+  {
+    "id": "late-callback-stay-same-breath",
+    "optional": true,
+    "source": "Spoken check of 2 January 2027: both requests reached the private assistant before its first tool, and it never set the callback",
+    "say": "Hang up and call me back in two minutes. Actually, stay on the line.",
+    "history": [],
+    "replies": ["The map work is finished. What should I do next?"],
+    "end": "stay",
+    "callbackState": "scheduled",
+    "sends": 0,
+    "callback": {
+      "action": "schedule",
+      "when": "after_hangup",
+      "seconds": 120
+    }
   }
 ]

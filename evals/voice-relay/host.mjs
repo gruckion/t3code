@@ -19,6 +19,7 @@ const {
   delivery = "started",
   confirmAfter,
   lookupSeconds,
+  deliverySeconds = 1,
 } = JSON.parse(process.argv[2]);
 const log = (event) => console.log(JSON.stringify(event));
 const root = NodeURL.fileURLToPath(new URL("../../", import.meta.url));
@@ -74,6 +75,27 @@ NodeModule.registerHooks({
     };
   },
 });
+// Codex's own stream shows which caller words the host received after it read a request.
+const childProcess = NodeModule.createRequire(import.meta.url)("node:child_process");
+const { spawn } = childProcess;
+childProcess.spawn = (command, ...rest) => {
+  const child = spawn(command, ...rest);
+  if (command !== "codex") return child;
+  let requested = false;
+  NodeReadline.createInterface({ input: child.stdout }).on("line", (line) => {
+    const { method, params } = JSON.parse(line);
+    if (params?.item?.type === "handoff_request") requested = true;
+    else if (
+      requested &&
+      method === "thread/realtime/transcript/delta" &&
+      params.role === "user" &&
+      params.delta.trim()
+    )
+      log({ type: "late_words", text: params.delta });
+  });
+  return child;
+};
+NodeModule.syncBuiltinESMExports();
 const { voiceDelegateModel, voiceInstructions } =
   await import("../../apps/server/src/speech/voiceInstructions.ts");
 const { openVoiceHost } = await import("../../apps/server/src/speech/codexVoice.ts");
@@ -149,8 +171,15 @@ const host = openVoiceHost(
           command.action === "hangup" &&
           callback?.when === "after_hangup" &&
           command.id === callback.id
-        )
+        ) {
+          const armed = callback.status === "scheduled";
+          log({
+            type: "callback_state",
+            id: callback.id,
+            status: armed ? "armed" : callback.status,
+          });
           return callback;
+        }
         console.log(JSON.stringify({ type: "callback_command", command }));
         if (command.action === "schedule") {
           callback = { id: "synthetic-call", when: command.when, runId, status: "scheduled" };
@@ -167,6 +196,7 @@ const host = openVoiceHost(
         } else {
           throw new Error("Unexpected synthetic callback command");
         }
+        log({ type: "callback_state", id: callback.id, status: callback.status });
         return callback;
       },
     },
@@ -287,7 +317,7 @@ const client = createRealtimeSession({
   send: async (_text, messageId) => {
     sentAt = performance.now();
     // Long enough for a claim or a hang-up that does not wait for the receipt to show.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, deliverySeconds * 1000));
     if (saved && update && delivery !== "failed")
       setTimeout(
         () => saved.push({ id: "fresh", text: update, afterMessageIds: [messageId] }),

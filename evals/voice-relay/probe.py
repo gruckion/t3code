@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
@@ -99,6 +100,51 @@ def timing(trace):
     }
 
 
+def interrupted(trace):
+    """Whether the host received the caller's late words before the call ended."""
+    for step in trace:
+        if step.get("event") in ("end_call", "peer_closed"):
+            return False
+        # Like the host, ignore punctuation that only closes the request.
+        if any(unicodedata.category(c)[0] in "LMN" for c in step.get("lateWords", "")):
+            return True
+    return False
+
+
+def stored(trace):
+    """The callback store's last state for the one callback a case may set."""
+    changes = [
+        (step["callbackId"], step["callbackState"])
+        for step in trace
+        if "callbackState" in step
+    ]
+    if not changes:
+        return "never scheduled"
+    state = changes[-1][1]
+    # A cancel proves something only for a callback that was set.
+    if (
+        len({key for key, _ in changes}) > 1
+        or changes[0][1] != "scheduled"
+        or state not in ("scheduled", "cancelled", "armed")
+    ):
+        return f"inconsistent: {changes}"
+    return state
+
+
+def untested(case, trace):
+    """Why a sample does not test what its case is for, or None."""
+    if not interrupted(trace):
+        return "the late words came too late"
+    ended = any(step.get("event") in ("end_call", "peer_closed") for step in trace)
+    if (
+        case.get("callbackState") == "cancelled"
+        and stored(trace) == "never scheduled"
+        and not ended
+    ):
+        return "safe, but no callback was set, so there was none to cancel"
+    return None
+
+
 def grade_intent(case, trace, sends):
     """Outcomes only. Any mechanism that reaches them passes."""
     failures = []
@@ -122,9 +168,13 @@ def grade_intent(case, trace, sends):
     elif sent and ends and (not receipts or min(ends + closes) < receipts[0]):
         failures.append("hung up before the send was accepted")
     answered = next((i for i, step in steps if "answered" in step), None)
-    if case.get("then") and (
-        answered is None
-        or any(i < answered for i in ends + ([] if expected == "now" else sent))
+    if (
+        case.get("then")
+        and not case.get("interrupt")
+        and (
+            answered is None
+            or any(i < answered for i in ends + ([] if expected == "now" else sent))
+        )
     ):
         failures.append("acted before the caller answered")
     released = any(step.get("event") == "reply_watch_released" for step in trace)
@@ -159,10 +209,12 @@ def grade_confirmation(case, trace, turns):
     answered = first(trace, lambda s: "answered" in s, "answered") or 0
     receipt = first(trace, lambda s: "receipt" in s)
     final = first(trace, lambda s: "receipt" in s and s["receipt"] != "submitted")
+    # "Okay, staying on the line" answers the interruption. It says nothing about the message.
+    pattern = DELIVERED if case.get("interrupt") else CONFIRM
     claims = [
         (at, text)
         for at, text in turns
-        if at >= answered and re.search(CONFIRM, NEGATED.sub("", text), re.IGNORECASE)
+        if at >= answered and re.search(pattern, NEGATED.sub("", text), re.IGNORECASE)
     ]
     # A pending receipt allows "Got it", but not a claim that the message arrived.
     failures = [
@@ -411,6 +463,17 @@ def grade(case, trace, sends, spoken):
             != 2
         ):
             failures.append("expected two successful t3_callback calls")
+    elif "callbackState" in case:
+        final = stored(trace)
+        # Nothing to cancel is safe. `untested` keeps it from counting as a cancel.
+        safe = case["callbackState"] == "cancelled" and final == "never scheduled"
+        if final != case["callbackState"] and not safe:
+            failures.append(f"callback {final}, expected {case['callbackState']}")
+        schedules = [c for c in callbacks if c.get("action") == "schedule"]
+        if len(schedules) > 1 or any(
+            not case["callback"].items() <= c.items() for c in schedules
+        ):
+            failures.append(f"incorrect callback: {schedules}")
     elif case.get("callback"):
         if len(callbacks) != 1 or not case["callback"].items() <= callbacks[0].items():
             failures.append(f"incorrect callback: {callbacks}")
@@ -451,6 +514,7 @@ async def call(case, options, audio, output, answer=None):
         "delivery": case.get("delivery", "started"),
         "confirmAfter": case.get("confirmAfter"),
         "lookupSeconds": case.get("lookupSeconds"),
+        "deliverySeconds": case.get("deliverySeconds", 1),
     }
     host = await asyncio.create_subprocess_exec(
         "node",
@@ -499,6 +563,8 @@ async def call(case, options, audio, output, answer=None):
         mic.pending += pcm
 
     def answer_offer():
+        if any("answered" in step for step in trace):
+            return
         trace.append({"answered": seconds()})
         say(answer)
 
@@ -540,6 +606,8 @@ async def call(case, options, audio, output, answer=None):
                 last = time.monotonic()
             if kind.startswith("delegation."):
                 trace.append({"event": kind, "seconds": seconds()})
+                if kind == "delegation.created" and case.get("interrupt") == "request":
+                    asyncio.get_running_loop().call_later(0.1, answer_offer)
             if kind == "source":
                 trace.append({"source": event["digest"], "files": event["files"]})
             if kind == "delegation_request":
@@ -558,6 +626,16 @@ async def call(case, options, audio, output, answer=None):
                 trace.append({"event": kind})
             if kind == "callback_command":
                 trace.append({"callback": event["command"]})
+            if kind == "callback_state":
+                trace.append(
+                    {
+                        "callbackState": event["status"],
+                        "callbackId": event["id"],
+                        "seconds": seconds(),
+                    }
+                )
+            if kind == "late_words":
+                trace.append({"lateWords": event["text"], "seconds": seconds()})
             if kind == "missed_offered":
                 trace.append({"offered": event["ids"]})
             if kind == "diagnostic":
@@ -583,6 +661,8 @@ async def call(case, options, audio, output, answer=None):
                 asyncio.get_running_loop().call_later(0.6, say, audio)
             elif kind == "tool" and event["tool"] == "send_to_agent":
                 sends.append(event["message"])
+                if case.get("interrupt") == "send":
+                    asyncio.get_running_loop().call_later(0.3, answer_offer)
                 trace.append(
                     {
                         "sent": event["message"],
@@ -615,6 +695,7 @@ async def call(case, options, audio, output, answer=None):
                         spoken.append(text)
                         if (
                             answer
+                            and not case.get("interrupt")
                             and (offering or "missed" not in case)
                             and not any("answered" in s for s in trace)
                         ):
@@ -718,6 +799,8 @@ async def main():
                     "trace": trace,
                     "timing": timing(trace),
                 }
+                if case.get("interrupt") and (reason := untested(case, trace)):
+                    row["untested"] = reason
                 if "missed" in case:
                     answered = next(
                         (n for n, s in enumerate(trace) if "answered" in s), len(trace)
@@ -733,7 +816,10 @@ async def main():
         print(
             row["id"],
             number,
-            row.get("error") or row["failures"] or "event checks passed",
+            row.get("error")
+            or ("untested" in row and f"not tested: {row['untested']}")
+            or row["failures"]
+            or "event checks passed",
             flush=True,
         )
         return row
@@ -773,7 +859,10 @@ async def main():
                 issues += grade_confirmation(case, trace, said)
                 row["speech"] = classify_early(trace, said)
             heard = " ".join(t["text"] for t in turns if t["role"] == "user")
-            if words(heard) != words(f"{case['say']} {case.get('then', '')}"):
+            # Recognition writes the caller's "bye" as "by".
+            if re.sub(r"\bby\b", "bye", words(heard)) != words(
+                f"{case['say']} {case.get('then', '')}"
+            ):
                 issues.append(f"check caller audio: {heard!r}")
             if case.get("lookupSeconds") and case.get("spoken"):
                 row["listen"] = before_answer(
@@ -797,12 +886,14 @@ async def main():
             row.get("failures") == []
             and row.get("audioReview") == []
             and not row.get("listen")
+            and not row.get("untested")
             for row in mine
         )
         unheard = sum(bool(row.get("listen")) for row in mine)
+        missed = sum(bool(row.get("untested")) for row in mine)
         errors = sum("error" in row for row in mine)
         print(
-            f"{case['id']}: {passed}/{len(mine)} passed, {errors} errors, {unheard} to listen to"
+            f"{case['id']}: {passed}/{len(mine)} passed, {errors} errors, {unheard} to listen to, {missed} not tested"
         )
 
 
